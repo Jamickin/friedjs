@@ -369,4 +369,4 @@ entries 33-35 have the friction lines and the gates.
 - In the consumer: its film moved onto fried-march and fried-reel and was
   compared frame by frame with itself before the move (48 frames: the same
   glyphs in all but one cell of one frame); its gauge moved onto `steps`
-  and `tip`; `fried sync` ran its 621 tests green.
+  and `tip`; `fried sync` ran its 620 tests green (rules and game).
