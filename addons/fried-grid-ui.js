@@ -13,6 +13,8 @@
 //   if (ui.button("resume", 4, 4, "Back to the desk")) close();
 //   volume = ui.slider("vol", 4, 6, 20, volume);
 //   name = ui.input("name", 4, 8, 20, name);
+//   level = ui.steps("level", 4, 10, 7, level);   // ◂ ▁▂▃▄▅▆█ ▸
+//   const at = ui.tip(px, py, 20);  ui.text(at.x, at.y, " her amethyst ");
 //   ui.end();
 //
 //   // from the pointer and keyboard handlers:
@@ -86,18 +88,20 @@ export function createGridUi(theme = {}) {
   };
 
   // Mark a rectangle as belonging to the UI and report what the pointer is
-  // doing to it: { hot, clicked, wheel, tap }. `tap` is the tap that clicked
-  // it ({ x, y, button }), or null.
+  // doing to it: { hot, clicked, wheel, turns, tap }. `wheel` is the wheel's
+  // movement added up; `turns` how many times it turned (each +1 or -1, so a
+  // thing that moves a step a turn moves as far as the wheel did). `tap` is
+  // the tap that clicked it ({ x, y, button }), or null.
   ui.region = (id, x, y, w, h) => {
     const r = { id, x, y, w, h };
     regions.push(r);
-    if (muted) return { hot: false, clicked: false, wheel: 0, tap: null };
+    if (muted) return { hot: false, clicked: false, wheel: 0, turns: 0, tap: null };
     const hot = inside(r, ptr.x, ptr.y);
     if (hot && id !== null) ui.hot = id;
-    let clicked = false, wheel = 0, tap = null;
+    let clicked = false, wheel = 0, turns = 0, tap = null;
     for (const t of taps) if (!t.used && inside(r, t.x, t.y) && id !== null) { clicked = true; t.used = true; tap = t; }
-    for (const wv of wheels) if (!wv.used && inside(r, wv.x, wv.y) && id !== null) { wheel += wv.dy; wv.used = true; }
-    return { hot, clicked, wheel, tap };
+    for (const wv of wheels) if (!wv.used && inside(r, wv.x, wv.y) && id !== null) { wheel += wv.dy; turns += Math.sign(wv.dy); wv.used = true; }
+    return { hot, clicked, wheel, turns, tap };
   };
 
   ui.text = (x, y, text, fg = ui.theme.ink, bg) => { grid.put(x, y, String(text), fg, bg, bg !== undefined); return len(String(text)); };
@@ -153,6 +157,49 @@ export function createGridUi(theme = {}) {
     const k = Math.round(v * inner);
     grid.put(x, y, "[" + "=".repeat(k) + "-".repeat(inner - k) + "]", r.hot ? t.accent : (opts.fg === undefined ? t.dim : opts.fg), opts.bg, opts.bg !== undefined);
     return v;
+  };
+
+  // A setting that goes in steps (off, low, high...): one cell a step, each
+  // its own glyph and ink, with ◂ and ▸ either side. A click on a step
+  // chooses it; the arrows move one step, the wheel a step a turn (up: higher).
+  // Returns the new index (0..n-1). Steps up to `index` are "on": a gauge
+  // that rises to the setting, the steps above still drawn, dimmer, so the
+  // whole range and where it changes always show.
+  // opts: { glyphs (a string or array, one a step; default "▁▂▃▄▅▆▇█" spread
+  // over n), ink(i, on) (default accent on, faint off), arrows (true),
+  // live (true; false draws it and feels nothing, in "▕ ▏"), bg }.
+  // It is n + 4 cells wide: arrow, space, the steps, space, arrow.
+  ui.steps = (id, x, y, n, index, opts = {}) => {
+    const t = ui.theme, live = opts.live !== false, arrows = opts.arrows !== false, bg = opts.bg;
+    const src = opts.glyphs ? [...opts.glyphs] : [..."▁▂▃▄▅▆▇█"];
+    const glyphAt = (i) => (opts.glyphs ? src[Math.min(src.length - 1, i)] : src[Math.round(i * (src.length - 1) / Math.max(1, n - 1))]);
+    const ink = opts.ink || ((i, on) => (on ? t.accent : t.faint));
+    let v = Math.max(0, Math.min(n - 1, index | 0));
+    const at = arrows ? x + 2 : x;
+    if (live) {
+      if (arrows && ui.button(id + ":less", x, y, "◂", { fg: t.dim, bg })) v = Math.max(0, v - 1);
+      const r = ui.region(id, at, y, n, 1);
+      if (left(r)) v = Math.max(0, Math.min(n - 1, (r.tap ? r.tap.x : ptr.x) - at));
+      if (r.turns) v = Math.max(0, Math.min(n - 1, v - r.turns));
+      if (arrows && ui.button(id + ":more", at + n + 1, y, "▸", { fg: t.dim, bg })) v = Math.min(n - 1, v + 1);
+    } else if (arrows) { grid.set(x, y, "▕", t.faint, bg); grid.set(at + n + 1, y, "▏", t.faint, bg); }
+    if (arrows && bg !== undefined) { grid.set(x + 1, y, " ", t.ink, bg); grid.set(at + n, y, " ", t.ink, bg); }
+    for (let i = 0; i < n; i++) grid.set(at + i, y, glyphAt(i), ink(i, i <= v), bg);
+    return v;
+  };
+
+  // A label standing over a point, with a ▾ under it pointing at the point:
+  // the name of what the pointer has rested on, a value just changed. Places
+  // a `w`-wide bar `rise` rows above (x, y), kept inside `bounds` ({ x, y, w,
+  // h }, default the grid), fills it with `bg` and draws the pointer; you
+  // draw what goes in it at the { x, y } it returns.
+  // opts: { bounds, rise (3), bg (theme ground), fg (pointer ink; theme accent), solid (true) }.
+  ui.tip = (x, y, w, opts = {}) => {
+    const t = ui.theme, b = opts.bounds || { x: 0, y: 0, w: grid.cols, h: grid.rows }, rise = opts.rise === undefined ? 3 : opts.rise;
+    const px = Math.round(x), tx = Math.max(b.x, Math.min(b.x + b.w - w, Math.round(x - w / 2))), ty = Math.max(b.y, Math.round(y) - rise);
+    if (opts.solid !== false) grid.fill(tx, ty, w, 1, " ", t.ink, opts.bg === undefined ? t.ground : opts.bg);
+    grid.set(px, ty + 1, "▾", opts.fg === undefined ? t.accent : opts.fg);
+    return { x: tx, y: ty };
   };
 
   // A window onto a list of lines taller than it. Returns the index of the

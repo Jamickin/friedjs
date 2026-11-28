@@ -352,3 +352,21 @@ entries 13-16 have the friction lines.
   draw) at 5,712 cells, 600 to 1,300 of them redrawn per frame. The
   embedded preview pane throttles animation frames, so a live 60 fps
   reading was not taken there.
+
+## 0.15.0: fried-march, fried-reel, fried-grid-ui steps and tip -- what changed, how verified
+
+An intro film for the same game (eight shots, cameras at any angle, all
+characters) and a clearer gauge for one of its settings. `evolution/EVOLUTION.md`
+entries 33-35 have the friction lines and the gates.
+
+- New: `addons/fried-march.js`, `addons/fried-reel.js`, each with a test
+  file. `addons/fried-grid-ui.js`: `steps`, `tip`, and `region()`'s
+  `turns`. `fried.js` changed only in `VERSION`.
+- `npm test` 239 pass, 0 fail (227 at 0.14.0, +12); docs-truth (both new
+  sections mapped) and version (0.15.0) green. `npm run build` passes.
+  `node stress.js` 43/43 (timings in entry 35: they swing on this machine
+  with or without the change). `node benchmark.js` exit 0.
+- In the consumer: its film moved onto fried-march and fried-reel and was
+  compared frame by frame with itself before the move (48 frames: the same
+  glyphs in all but one cell of one frame); its gauge moved onto `steps`
+  and `tip`; `fried sync` ran its 621 tests green.

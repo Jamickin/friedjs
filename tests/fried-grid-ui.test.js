@@ -164,3 +164,41 @@ test("fried-grid-ui: buttons, rows and fields answer to the left button; a regio
   ui.begin(g); ui.tap(3, 4, 2); ui.input("f", 0, 4, 10, ""); ui.end();
   assert.equal(ui.focus, null, "nor does it put the caret in a field");
 });
+
+test("fried-grid-ui: steps rise to the setting, take a click on a step, the arrows and the wheel; drawn only, they feel nothing", () => {
+  const g = createGrid(30, 4).clear(" ", 0, 0), ui = createGridUi();
+  const ink = (i, on) => (on ? 0x100000 + i : 0x200000 + i);
+  let v = 2;
+  const frame = (ptr, opts = {}) => { ui.begin(g, ptr); v = ui.steps("lvl", 2, 1, 7, v, { ink, ...opts }); ui.end(); };
+  frame({ x: -1, y: -1, down: false });
+  assert.equal(row(g, 1, 2, 13), "◂ ▁▂▃▅▆▇█ ▸", "one bar a step, each taller, arrows either side");
+  for (let i = 0; i < 7; i++) assert.equal(g.fg[1 * 30 + 4 + i], i <= 2 ? 0x100000 + i : 0x200000 + i, "on up to the setting, off above it: step " + i);
+  ui.tap(4 + 5, 1); frame({ x: 9, y: 1, down: false });
+  assert.equal(v, 5, "a click on a step chooses it");
+  ui.tap(12, 1); frame({ x: 12, y: 1, down: false }); assert.equal(v, 6, "▸ goes up one");
+  ui.tap(12, 1); frame({ x: 12, y: 1, down: false }); assert.equal(v, 6, "and no further than the last");
+  ui.tap(2, 1); frame({ x: 2, y: 1, down: false }); assert.equal(v, 5, "◂ goes down one");
+  ui.wheel(6, 1, -1); frame({ x: 6, y: 1, down: false }); assert.equal(v, 6, "wheel up: higher");
+  ui.wheel(6, 1, 1); ui.wheel(6, 1, 1); frame({ x: 6, y: 1, down: false }); assert.equal(v, 4, "wheel down: lower (each turn one step)");
+  ui.tap(4, 1, 2); frame({ x: 4, y: 1, down: false }); assert.equal(v, 4, "a right click does nothing");
+  ui.tap(5, 1); frame({ x: 5, y: 1, down: false }, { live: false });
+  assert.equal(v, 4, "drawn only: a click does nothing");
+  assert.equal(row(g, 1, 2, 13), "▕ ▁▂▃▅▆▇█ ▏");
+  assert.equal(ui.over(5, 1), false, "and it is not part of the UI under the pointer");
+  frame({ x: -1, y: -1, down: false }, { glyphs: "abcdefg", arrows: false });
+  assert.equal(row(g, 1, 2, 9), "abcdefg", "its own glyphs; no arrows");
+});
+
+test("fried-grid-ui: a tip stands over its point, inside its bounds, with a pointer at the point", () => {
+  const g = createGrid(40, 10).clear(" ", 0, 0), ui = createGridUi();
+  ui.begin(g, { x: -1, y: -1, down: false });
+  let at = ui.tip(20, 6, 10);
+  assert.deepEqual(at, { x: 15, y: 3 }, "centred over the point, three rows up");
+  assert.equal(String.fromCodePoint(g.ch[4 * 40 + 20]), "▾");
+  assert.equal(g.bg[3 * 40 + 15], ui.theme.ground, "its bar is filled");
+  at = ui.tip(2, 1, 10, { bounds: { x: 1, y: 1, w: 30, h: 8 } });
+  assert.deepEqual(at, { x: 1, y: 1 }, "kept inside the bounds at their corner");
+  at = ui.tip(39, 8, 12, { rise: 2 });
+  assert.deepEqual(at, { x: 28, y: 6 }, "kept inside the grid on the right");
+  ui.end();
+});

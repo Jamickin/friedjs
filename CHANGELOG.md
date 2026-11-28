@@ -7,6 +7,31 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.15.0] - 2026-11-28
+
+### Added
+- `addons/fried-march.js` (new): a 3D scene drawn in character cells.
+  Signed distance shapes (`ellipsoid`, `capsule`, `box`, `cylinder`,
+  `plane`) and `createMarcher()`, whose `render(grid, scene, opts)` marches
+  one ray per character from a camera: depth by the ray (the nearest
+  surface is what a character shows, from any angle), point lights with
+  soft shadows, a distant light, fog, a vignette, outlines where a thing
+  stands in front of a different thing, and the glyph and ink from a
+  `surface(hit)` callback and a replaceable `pick`; `project`, `visible`
+  and `loose` put sparks and dust in the picture, hidden behind what is
+  nearer; `depth` and `ids` are readable. A ray only tests the shapes whose
+  bounding spheres it passes; a flat `top` is met analytically
+  (`evolution/EVOLUTION.md` entry 33).
+- `addons/fried-reel.js` (new): `createReel(shots, { onCue, tail })`, a
+  run of timed shots with cues, `play` / `skip` / `step` / `at`
+  (`evolution/EVOLUTION.md` entry 34).
+- `addons/fried-grid-ui.js`: `steps()` (a setting in steps drawn as a
+  rising gauge, one glyph and ink a step, arrows, a click on a step, the
+  wheel a step a turn; `live: false` to draw it only), `tip()` (a label
+  over a point with a pointer, kept inside bounds), and `region()` reports
+  `turns` (how many times the wheel turned) as well as `wheel`
+  (`evolution/EVOLUTION.md` entry 35).
+
 ## [0.14.0] - 2026-11-25
 
 ### Added

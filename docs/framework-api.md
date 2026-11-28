@@ -491,8 +491,8 @@ call both draws into a `fried-grid` buffer and answers what happened to it.
 Widgets are known by the id you pass.
 
 - `createGridUi(theme?)` -> `{ begin, end, tap, wheel, key, over, mute,
-  region, text, wrap, fill, box, button, row, slider, scroll, scrollTo,
-  input, theme, focus, hot }`. Per frame: `begin(grid, { x, y, down })`
+  region, text, wrap, fill, box, button, row, slider, steps, tip, scroll,
+  scrollTo, input, theme, focus, hot }`. Per frame: `begin(grid, { x, y, down })`
   (the pointer, in this grid's cells), the widgets, `end()`. From your
   handlers: `tap(x, y, button)`, `wheel(x, y, dy)`, `key(event)` (true when a text
   field took it), and `over(x, y)` to ask whether the UI is under a press
@@ -504,15 +504,109 @@ Widgets are known by the id you pass.
   returns the edited text. `mute(true)` makes the widgets that follow
   feel nothing (drawn, but no hover, click or wheel): mute what a modal
   covers, un-mute, then draw the modal, and the click reaches the modal.
+  `steps(id, x, y, n, index, { glyphs, ink(i, on), arrows, live, bg })` is
+  a setting that goes in steps: `◂ ▁▂▃▅▆▇█ ▸`, one cell a step, the steps up
+  to `index` "on" (a gauge rising to the setting) and the rest still drawn
+  dimmer, so the whole range and where it changes show; a click on a step
+  chooses it, the arrows move one, the wheel a step a turn; it returns the
+  new index and is `n + 4` wide (`live: false` draws it in `▕ ▏` and it
+  feels nothing). `tip(x, y, w, { bounds, rise, bg, fg })` places a
+  `w`-wide label `rise` rows over a point, inside `bounds`, fills it and
+  draws a `▾` at the point, and returns where to write in it (`{ x, y }`).
   `region(id, x, y, w, h)` is what the widgets are made of: it answers
-  `{ hot, clicked, wheel, tap }`, `tap` being the tap that clicked it
-  (`{ x, y, button }`) or null. The widgets themselves (`button`, `row`,
+  `{ hot, clicked, wheel, turns, tap }` (`wheel` the wheel's movement
+  added up, `turns` how many times it turned, each +1 or -1), `tap` being
+  the tap that clicked it (`{ x, y, button }`) or null. The widgets themselves (`button`, `row`,
   `slider`, `input`) answer to the left button only; a region of your own
   hears every button and can tell which. A text field that was being typed in and
   is no longer drawn lets go of the keyboard at `end()`.
   `theme` holds the colours; `ground` may be `fried-grid`'s `TRANSPARENT`.
 - `wrapText(text, width)` -> lines no wider than `width` cells.
 - `BOX` and `BOX_PLAIN` -- border glyph sets for `box`.
+
+## fried-march.js — optional 3D scenes drawn in character cells
+
+```js
+import { createMarcher, ellipsoid, capsule, box, cylinder, plane, distance, local, pickLit } from "./fried-march.js";
+```
+
+`fried-raster` draws flat figures and `fried-light` lights a height field:
+a picture seen from straight above. A camera that looks across a table,
+low along it or round a thing needs the scene in three dimensions. This
+keeps it as signed distance shapes and marches a ray from the camera
+through every character until it meets one, so depth is never drawing
+order: the nearest surface along the ray is what the character shows,
+from any angle. Then it is lit, fades with distance, is outlined where one
+thing stands in front of another, and becomes a glyph and an ink. Plain
+data and arithmetic: runs in Node.
+
+- `ellipsoid(c, [rx, ry, rz], data?)`, `capsule(a, b, r, data?)`,
+  `box(c, [hx, hy, hz], data?)`, `cylinder(base, r, h, data?)` -> a shape.
+  `data` is kept on it and handed back on a hit (`material`, a mark to
+  draw on it...). Read from it: `yaw` (ellipsoid, box) turns it about the
+  vertical, `pitch` (box) tips it about its own x (a lid on a hinge),
+  `round` rounds a box's edges; `id`: shapes sharing one are one thing to
+  the outlines (the parts of a hand); `shadow: false` for something that
+  shines and must not darken what it lights (a flame).
+- `plane(n, offset, data?)` -> an endless flat surface `n . p = offset`
+  facing along `n` (a wall, a floor).
+- `distance(shape, x, y, z)` -> how far the point is from its surface
+  (negative inside). `local(shape, p)` -> the point in the shape's own
+  frame (its middle at 0, its yaw and pitch undone): to find a mark on it.
+- `createMarcher(defaults?)` -> `{ render, project, visible, loose, depth,
+  ids }`. `render(grid, scene, { top, rows, aspect, fade, pick, edgeInk,
+  ground, grain, steps, shadowSteps, maxT })` draws rows `top..top+rows`
+  of `grid` and returns `{ cells, hits }`. `scene` is `{ camera: { pos,
+  look, fov }, shapes, planes, top, lights, sun, ambient, fog, vignette,
+  outline, surface }`: `lights` are points `{ p, col: [r, g, b], power,
+  r, wrap, shadows }` (`wrap` lets light reach a little round the side;
+  `shadows` gives soft shadows), `sun` a distant light `{ dir, col,
+  power }`, `fog` `{ from, k }` (farther than `from`, fainter by `k`),
+  `vignette` how much the picture's edges darken, `top` an optional flat
+  top `{ shape, y, x0, x1, z0, z1 }` (a table: met where a ray crosses its
+  plane instead of in ever smaller steps when a low camera skims it).
+  `surface(hit)` says what a surface looks like: `hit = { p, n, shape,
+  plane, t, x, y }`; return `{ ramp, color }` (a ramp of glyphs from dark
+  to dense, as code points, and the thing's colour), `{ ch, color }` (a
+  fixed glyph, lit), or `{ ch, emit }` (it shines: drawn as bright as it
+  is); `own: k` mixes k of its own colour into its lit ink. `pick(cell)`
+  replaces how a glyph and ink are chosen (cell: `{ x, y, tone, light,
+  albedo, ramp, ch, emit, own, fade, grain }`; return `{ ch, fg }`) and
+  `edgeInk(fg, albedo, fade)` an outline's ink: for a look of your own.
+  `project(p)` -> `[column, row, distance]` of a point in the picture last
+  rendered (null behind the camera); `visible(x, y, distance)` -> whether
+  it is in front of what the picture shows there; `loose(grid, dots,
+  ground?)` draws `{ p, ch, color }` glyphs (sparks, smoke) where they
+  fall unless something nearer hides them, and returns how many it drew.
+  `depth` (the distance each character's ray went; Infinity for nothing)
+  and `ids` (which thing it shows) are the last render's, row by row.
+  A ray only looks at the shapes whose bounding spheres it passes, and a
+  soft shadow is shared by neighbouring characters on one thing: a few
+  thousand characters cost a few tens of milliseconds, so draw it thirty
+  times a second, not sixty, if it fills the screen.
+- `pickLit(cell)` -> the default `pick`: light picked out of a dark
+  ground in the light's own colour, grain only where there is light.
+
+## fried-reel.js — optional runs of timed shots
+
+```js
+import { createReel } from "./fried-reel.js";
+```
+
+A cut scene, a title sequence, a tutorial that plays itself: moments that
+each last so long, things that happen at points in them, played once,
+skippable, saying when they are over. It draws nothing and owns no clock;
+step it from your loop and ask it where it is. Plain data: runs in Node.
+
+- `createReel(shots, { onCue, tail })` -> `{ play, skip, step, at,
+  playing, time, length }`. `shots` are `{ dur, cues: [[u, name], ...] }`
+  (anything else on a shot is yours), a cue at `u` of the way through its
+  shot. `play(onDone?)` starts from the beginning; `step(dt)` moves it on,
+  firing `onCue(name, shot, index)` once for every cue it passes, in
+  order, and ends it `tail` seconds after the last shot; `skip()` ends it
+  now; `onDone` runs once either way. `at(time?)` -> `{ index, shot, u,
+  local, start }`: which shot, how far through it (0..1), how many seconds
+  into it, and when it starts.
 
 ## Server addons (addons/server/) -- Node only
 
