@@ -7,6 +7,19 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.16.0] - 2026-11-28
+
+### Added
+- `addons/fried-tape.js` (new): grid frames recorded once and played back
+  for the cost of drawing them. `createTapeWriter({ cols, rows, fps, bits,
+  keyEvery })` records a region of a fried-grid buffer per frame;
+  `readTape(bytes)` plays it (`draw(frame, grid, x, y, paper)`, `frameAt`),
+  from the frame drawn last or the nearest whole frame. Glyph and ink per
+  cell, inks to `bits` a channel, changed cells only between whole frames,
+  runs and variable-length numbers; `gzip` / `gunzip` over the
+  CompressionStream browsers and Node 18+ have (`evolution/EVOLUTION.md`
+  entry 36).
+
 ## [0.15.0] - 2026-11-28
 
 ### Added

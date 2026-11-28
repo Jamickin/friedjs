@@ -608,6 +608,37 @@ step it from your loop and ask it where it is. Plain data: runs in Node.
   local, start }`: which shot, how far through it (0..1), how many seconds
   into it, and when it starts.
 
+## fried-tape.js — optional grid frames recorded once, played back cheaply
+
+```js
+import { createTapeWriter, readTape, gzip, gunzip } from "./fried-tape.js";
+```
+
+Some pictures cost more to work out than a frame allows (a `fried-march`
+scene at a fineness no machine draws thirty times a second). If the
+picture is the same every time, record it once, offline, at whatever
+fineness and frame rate you like, and play the recording: a frame is the
+cells that changed, written into a `fried-grid` buffer, and the renderer
+draws only those. Plain data: runs in Node.
+
+- `createTapeWriter({ cols, rows, fps, bits, keyEvery })` -> `{ add,
+  finish, frames }`. `add(grid, x?, y?)` records the `cols` x `rows`
+  region of a buffer whose top left is at (x, y) as the next frame (cells
+  past the buffer's edge are blank); `finish()` returns the tape as bytes.
+  Each cell's glyph and ink are kept (not its paper), inks to `bits` a
+  channel (5 by default: what fried-grid's renderer keys on; 8 for the
+  picture to the last bit). Between whole frames (the first, every
+  `keyEvery`, and any frame that is smaller whole, a cut) only the cells
+  that changed are kept, runs of the same cell as one.
+- `readTape(bytes)` -> `{ cols, rows, fps, frames, seconds, frameAt,
+  draw }`. `frameAt(seconds)` is the frame shown then; `draw(frame, grid,
+  x?, y?, paper?)` writes that frame with its top left at (x, y), on the
+  paper given (or leaving each cell's), going on from the frame drawn last
+  or from the nearest whole frame at or before it. It throws on bytes
+  that are not a tape, a tape cut short, or another version.
+- `gzip(bytes)`, `gunzip(bytes)` -> promises of bytes, over the
+  CompressionStream every browser and Node 18+ has: a tape for the wire.
+
 ## Server addons (addons/server/) -- Node only
 
 Four optional modules for a small local Node server, the half of an app

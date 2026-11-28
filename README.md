@@ -22,6 +22,7 @@ The core framework (`fried.js`) is fiercely protected from bloat. Advanced featu
 * `fried-light.js`: Lighting for a character grid: heights, normals, point lights that cast shadows, a glyph for a brightness, and a kept light that works out again only what a moved thing changed.
 * `fried-grid-ui.js`: An immediate-mode user interface drawn in the grid itself: panels, buttons, menus, scrolling text, text fields.
 * `fried-march.js`: A 3D scene in characters: signed distance shapes, a camera, a ray per character, depth, soft shadows, outlines. For a camera that looks across a scene rather than down on it.
+* `fried-tape.js`: Grid frames recorded once (offline, at any fineness) and played back for the cost of drawing them: a cut scene too dear to work out live.
 * `fried-reel.js`: A run of timed shots with cues, played once, skippable: a cut scene or a title sequence.
 * `fried-probe.js`: Tests with no screen: a mouse that sends what a browser sends, a clock turned by hand, and a grid read back as text. A whole session of play runs in milliseconds, in Node.
 * `fried-loop.js`: A frame loop with a fixed-step simulation tick that sits inside FriedJS's microtask batching (one virtual-DOM render per frame, at most).

@@ -83,10 +83,12 @@ what came from where and why, and it's short.
   resolution; lighting with heights, normals and cast shadows, carried by
   which glyph a cell gets; and an immediate-mode UI drawn in the grid
   (for an app whose whole screen is characters).
-- `addons/fried-march.js`, `addons/fried-reel.js` -- optional: a 3D scene
-  of signed distance shapes ray-marched into the grid (a camera at any
-  angle, depth, soft shadows, outlines), and a run of timed shots with
-  cues (a cut scene).
+- `addons/fried-march.js`, `addons/fried-reel.js`, `addons/fried-tape.js`
+  -- optional: a 3D scene of signed distance shapes ray-marched into the
+  grid (a camera at any angle, depth, soft shadows, outlines); a run of
+  timed shots with cues (a cut scene); and grid frames recorded once and
+  played back for the cost of drawing them (a cut scene too dear to work
+  out live).
 - `addons/fried-grid.js`, `addons/fried-loop.js`, `addons/fried-pointer.js`
   -- optional, for something that moves every frame (a game, a
   visualisation): a character-cell buffer with per-cell light and a canvas

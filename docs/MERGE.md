@@ -370,3 +370,13 @@ entries 33-35 have the friction lines and the gates.
   compared frame by frame with itself before the move (48 frames: the same
   glyphs in all but one cell of one frame); its gauge moved onto `steps`
   and `tip`; `fried sync` ran its 620 tests green (rules and game).
+
+## 0.16.0: fried-tape -- what changed, how verified
+
+The intro film of 0.15.0, recorded once and played back (`evolution/EVOLUTION.md` entry 36).
+
+- New: `addons/fried-tape.js` with `tests/fried-tape.test.js`. `fried.js` changed only in `VERSION`.
+- `npm test` 244 pass, 0 fail (+5); docs-truth (the new section mapped) and version (0.16.0) green.
+  `npm run build` passes. `node stress.js` 43/43. `node benchmark.js` exit 0.
+- In the consumer: its 901-frame recording plays in its page at 1.7 ms a frame (1440 x 900), its tests
+  compare the recording with the film drawn live, and `fried sync` ran its tests green.
