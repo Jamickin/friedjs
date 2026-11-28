@@ -183,3 +183,21 @@ test("fried-pointer: losing the pointer capture ends every press without a tap",
   assert.deepEqual(log, ["down:0@5,5", "up:0@5,5"]);
   assert.equal(ptr.presses.size, 0);
 });
+
+test("fried-pointer: dragPx is given the press too: a press marked in onDown as one to hold gets a wider margin", () => {
+  const log = [], t = timers();
+  const ptr = createPointer({
+    setTimer: t.setTimer, clearTimer: t.clearTimer, now: () => 0,
+    onDown: (p, press) => { press.data = { flat: p.x < 50 }; },          // (left of x = 50: a hand laid flat)
+    dragPx: (button, press) => (press && press.data && press.data.flat ? 14 : 4),
+    onHold: (p, press) => log.push("hold@" + p.x), onDragStart: (p) => log.push("drag@" + p.x), onTap: (p) => log.push("tap@" + p.x),
+  });
+  ptr.props.onpointerdown(ev(10, 10)); ptr.props.onpointermove(ev(20, 12)); t.fire(); ptr.props.onpointerup(ev(20, 12));
+  assert.deepEqual(log, ["hold@20"], "ten pixels of wobble: still a hold");
+  log.length = 0;
+  ptr.props.onpointerdown(ev(10, 10)); ptr.props.onpointermove(ev(30, 10)); ptr.props.onpointerup(ev(30, 10));
+  assert.deepEqual(log, ["drag@10"], "twenty: a drag");
+  log.length = 0;
+  ptr.props.onpointerdown(ev(60, 10)); ptr.props.onpointermove(ev(70, 10)); ptr.props.onpointerup(ev(70, 10));
+  assert.deepEqual(log, ["drag@60"], "a press not marked keeps the narrow margin");
+});

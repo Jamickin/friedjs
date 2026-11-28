@@ -20,7 +20,10 @@
 //
 // dragPx may be a function of the button: return Infinity for a button that
 // never drags, and no amount of wobble will cost it its tap or its hold (a
-// hand that only clicks and holds should not need a steady mouse).
+// hand that only clicks and holds should not need a steady mouse). It is also
+// given the press (dragPx(button, press)), with the `data` onDown set on it:
+// a press that is meant to be held (a hand laid flat) can ask for a wider
+// margin than one that is meant to be dragged (a line drawn).
 //
 // A hold is final by default: moved afterwards, it does not become a drag.
 // dragAfterHold (true, or a function of the press) lets it: onHold has been
@@ -50,7 +53,7 @@ export function createPointer(opts = {}) {
   const call = (name, ...args) => { const fn = opts[name]; if (fn) fn(...args); };
   const presses = new Map();
   const ptr = { at: null, inside: false, presses, props: {}, cancel };
-  const slop = (button) => (typeof dragPx === "function" ? dragPx(button) : dragPx);
+  const slop = (press) => (typeof dragPx === "function" ? dragPx(press.button, press) : dragPx);
   const afterHold = (press) => (typeof dragAfterHold === "function" ? !!dragAfterHold(press) : !!dragAfterHold);
   const BIT = [1, 4, 2, 8, 16];                     // e.button -> its bit in e.buttons
   // A press that is over, however it ended: no tap.
@@ -101,7 +104,7 @@ export function createPointer(opts = {}) {
     ptr.at = p; ptr.inside = true;
     for (const press of presses.values()) {
       press.at = p;
-      if (!press.moved && Math.hypot(e.clientX - press.px, e.clientY - press.py) > slop(press.button)) {
+      if (!press.moved && Math.hypot(e.clientX - press.px, e.clientY - press.py) > slop(press)) {
         press.moved = true;
         clearTimer(press.timer);
         if (!press.held || afterHold(press)) { press.dragging = true; call("onDragStart", press.start, press, e); }

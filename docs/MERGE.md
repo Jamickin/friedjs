@@ -380,3 +380,9 @@ The intro film of 0.15.0, recorded once and played back (`evolution/EVOLUTION.md
   `npm run build` passes. `node stress.js` 43/43. `node benchmark.js` exit 0.
 - In the consumer: its 901-frame recording plays in its page at 1.7 ms a frame (1440 x 900), its tests
   compare the recording with the film drawn live, and `fried sync` ran its tests green.
+
+## 0.17.0: fried-pointer dragPx per press -- what changed, how verified
+
+`evolution/EVOLUTION.md` entry 37. `addons/fried-pointer.js` asks `dragPx(button, press)`; `fried.js`
+changed only in `VERSION`. `npm test`, `npm run build`, `node stress.js` (43/43) and `node benchmark.js`
+pass (numbers in the commit); the consumer's tests ran green in `fried sync`.

@@ -364,8 +364,11 @@ import { createPointer } from "./fried-pointer.js";
   ...ptr.props })`. Per mouse button, a press becomes a tap (`onTap`), a
   hold (`onHold`, after `holdMs`, 450 by default, without moving) or a
   drag (`onDragStart`, `onDrag`, `onDragEnd`, past `dragPx`, a number of
-  pixels or a function of the button: return `Infinity` for a button that
-  never drags, and no wobble of the mouse costs it its tap or hold); `onDown`,
+  pixels or a function of the button and the press (`dragPx(button,
+  press)`, the press carrying the `data` your `onDown` set): return
+  `Infinity` for a button that never drags, and no wobble of the mouse
+  costs it its tap or hold; return more for a press meant to be held than
+  for one meant to be dragged); `onDown`,
   `onMove`, `onUp`, `onWheel` and `onLeave` are also called. `toLocal(
   clientX, clientY, element)` converts positions once for every callback
   (to grid cells, say). Each callback gets the position and the press

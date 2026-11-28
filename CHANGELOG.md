@@ -7,6 +7,17 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.17.0] - 2026-11-28
+
+### Added
+- `addons/fried-pointer.js`: `dragPx` is called with the press as well as
+  the button (`dragPx(button, press)`), the press carrying the `data` its
+  `onDown` set. A press meant to be held (a hand laid flat) can ask for a
+  wider margin before a wobble counts as a drag than one meant to be
+  dragged (a line drawn), on the same button. A `dragPx(button)` that
+  ignores the second argument works as before (`evolution/EVOLUTION.md`
+  entry 37).
+
 ## [0.16.0] - 2026-11-28
 
 ### Added
