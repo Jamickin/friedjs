@@ -7,6 +7,17 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.18.0] - 2026-11-29
+
+### Added
+- `addons/fried-march.js`: `createCamera(camera, { cols, rows, aspect })`,
+  render()'s camera as plain arithmetic both ways: `project(p)` (where a
+  point lands, in continuous cells), `unproject(x, y, plane)` (where a
+  cell's line of sight meets a flat surface: a click finding the table),
+  `ray(x, y)` and `scaleAt(p)`. For a picture drawn some other way than
+  marching (a flat room drawn cell by cell) that must still be seen from
+  one eye. The same arithmetic render() uses for its rays.
+
 ## [0.17.0] - 2026-11-28
 
 ### Added

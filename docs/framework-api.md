@@ -530,7 +530,7 @@ Widgets are known by the id you pass.
 ## fried-march.js — optional 3D scenes drawn in character cells
 
 ```js
-import { createMarcher, ellipsoid, capsule, box, cylinder, plane, distance, local, pickLit } from "./fried-march.js";
+import { createMarcher, createCamera, ellipsoid, capsule, box, cylinder, plane, distance, local, pickLit } from "./fried-march.js";
 ```
 
 `fried-raster` draws flat figures and `fried-light` lights a height field:
@@ -556,6 +556,16 @@ data and arithmetic: runs in Node.
 - `distance(shape, x, y, z)` -> how far the point is from its surface
   (negative inside). `local(shape, p)` -> the point in the shape's own
   frame (its middle at 0, its yaw and pitch undone): to find a mark on it.
+- `createCamera(camera, { cols, rows, aspect })` -> `{ project, unproject,
+  ray, scaleAt, pos, fw, rt, up, focal }`: render()'s camera (`{ pos, look,
+  fov }`) as plain arithmetic, both ways, for a picture drawn some other way
+  that must still be seen from one eye (a flat room drawn cell by cell).
+  `project(p)` -> `[x, y, depth]` in continuous cells (cell `(i, j)` spans
+  `[i, i+1)`; its ray goes through its middle, exactly as render() sends it),
+  or null behind the eye. `unproject(x, y, plane)` -> where that cell's line
+  of sight meets `plane` (`{ n, offset }`, as `plane()` makes), or null.
+  `ray(x, y)` -> the unit direction. `scaleAt(p)` -> cells across per unit
+  at `p` (farther is smaller). `aspect` defaults to render()'s 2.1.
 - `createMarcher(defaults?)` -> `{ render, project, visible, loose, depth,
   ids }`. `render(grid, scene, { top, rows, aspect, fade, pick, edgeInk,
   ground, grain, steps, shadowSteps, maxT })` draws rows `top..top+rows`

@@ -129,6 +129,46 @@ export function local(q, p) {
 // -- small vector helpers ------------------------------------------------------------------------------
 const norm3 = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+// -- the camera, for code that is not marching ---------------------------------------------------------
+// The renderer's own camera as plain arithmetic, both ways, for a picture drawn some other way (a flat
+// top-down room drawn cell by cell) that must still be seen from ONE eye: where a point lands on the
+// grid, the way a cell looks, and where a cell's line of sight meets a flat surface (a click finding
+// the table). Positions are continuous cells: cell (i, j) spans [i, i+1) x [j, j+1), its middle at
+// (i + 0.5, j + 0.5), exactly where render() sends that cell's ray. `camera` is render()'s
+// { pos, look, fov }; `rows` the picture's height in cells; cells `aspect` times taller than wide.
+//
+//   const cam = createCamera({ pos: [0, 0.5, 0.6], look: [0, 0, 0], fov: 40 }, { cols: 136, rows: 42 });
+//   cam.project([0.1, 0, -0.2])            // -> [x, y, depth] in cells, or null behind the eye
+//   cam.unproject(x, y, { n: [0, 1, 0], offset: 0 })   // -> where that cell's sight meets y = 0
+//   cam.scaleAt([0.1, 0, -0.2])            // cells across per unit there (things farther are smaller)
+/**
+ * @param {{ pos: number[], look: number[], fov?: number }} camera
+ * @param {{ cols: number, rows: number, aspect?: number }} size
+ */
+export function createCamera(camera, size) {
+  const { cols, rows, aspect = 2.1 } = size;
+  const pos = camera.pos;
+  const fw = norm3([camera.look[0] - pos[0], camera.look[1] - pos[1], camera.look[2] - pos[2]]), rt = norm3(cross(fw, [0, 1, 0])), up = cross(rt, fw);
+  const focal = (rows * aspect / 2) / Math.tan((camera.fov || 40) * Math.PI / 360);
+  const ray = (x, y) => { const sx = x - cols / 2, sy = (rows / 2 - y) * aspect; return norm3([fw[0] * focal + rt[0] * sx + up[0] * sy, fw[1] * focal + rt[1] * sx + up[1] * sy, fw[2] * focal + rt[2] * sx + up[2] * sy]); };
+  return {
+    pos, fw, rt, up, focal, cols, rows, aspect, ray,
+    project(p) {
+      const v = [p[0] - pos[0], p[1] - pos[1], p[2] - pos[2]], z = dot3(v, fw);
+      if (z <= 1e-9) return null;
+      return [dot3(v, rt) * focal / z + cols / 2, rows / 2 - (dot3(v, up) * focal / z) / aspect, z];
+    },
+    unproject(x, y, plane) {
+      const d = ray(x, y), den = dot3(plane.n, d);
+      if (Math.abs(den) < 1e-12) return null;
+      const t = (plane.offset - dot3(plane.n, pos)) / den;
+      return t > 0 ? [pos[0] + d[0] * t, pos[1] + d[1] * t, pos[2] + d[2] * t] : null;
+    },
+    scaleAt(p) { const z = dot3([p[0] - pos[0], p[1] - pos[1], p[2] - pos[2]], fw); return z > 1e-9 ? focal / z : 0; },
+  };
+}
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const grainOf = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const BLANK = 32;

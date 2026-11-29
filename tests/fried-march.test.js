@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createGrid } from "../addons/fried-grid.js";
-import { createMarcher, ellipsoid, capsule, box, cylinder, plane, distance, local, pickLit } from "../addons/fried-march.js";
+import { createMarcher, createCamera, ellipsoid, capsule, box, cylinder, plane, distance, local, pickLit } from "../addons/fried-march.js";
 
 const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
 const RAMP = [..." .:-=+*#%@"].map((c) => c.codePointAt(0));
@@ -155,4 +155,26 @@ test("fried-march: what shines is drawn as bright as it is in the dark; a fixed 
   assert.ok(lit.ch !== 32 && (lit.fg & 0xff) > 0x80, "bright: a dense glyph in a bright ink");
   const chalk = pickLit({ x: 0, y: 0, tone: 0.01, light: [0.01, 0.01, 0.01], albedo: 0xffffff, ramp: RAMP, ch: 0x2022, emit: 0, own: 0.35, fade: 1, grain: 0.5 });
   assert.equal(chalk.ch, 0x2022, "a pale mark (own) holds what light there is");
+});
+
+test("fried-march: createCamera is render()'s camera both ways: a point lands on the cell whose ray finds it; a cell's sight meets a plane where the point was; farther is smaller", () => {
+  const camera = { pos: [0, 0.5, 0.8], look: [0, 0, 0], fov: 40 };
+  const cam = createCamera(camera, { cols: 64, rows: 24 });
+  const table = { n: [0, 1, 0], offset: 0 };
+  for (const p of [[0, 0, 0], [0.2, 0, -0.3], [-0.25, 0, 0.2]]) {
+    const s = cam.project(p), q = cam.unproject(s[0], s[1], table);
+    assert.ok(Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]) < 1e-9, "on the table and back: " + p + " -> " + q);
+  }
+  // It agrees with what render() draws, cell for cell.
+  const m = createMarcher(), g = createGrid(64, 24), c = [0.15, 0.05, -0.1];
+  m.render(g, { camera, shapes: [ellipsoid(c, [0.04, 0.04, 0.04], { id: 7 })], planes: BACK, surface });
+  const s = cam.project(c), cell = Math.floor(s[1]) * 64 + Math.floor(s[0]);
+  assert.equal(m.ids[cell], 7, "the cell it lands on shows it");
+  const mp = m.project(c);
+  assert.deepEqual([mp[0], mp[1]], [Math.floor(s[0]), Math.floor(s[1])], "and the marcher's own project says the same cell");
+  const r = cam.ray(s[0], s[1]), v = [c[0] - camera.pos[0], c[1] - camera.pos[1], c[2] - camera.pos[2]], l = Math.hypot(...v);
+  assert.ok(Math.hypot(r[0] - v[0] / l, r[1] - v[1] / l, r[2] - v[2] / l) < 1e-9, "that cell's ray points straight at it");
+  assert.ok(cam.scaleAt([0, 0, -0.5]) < cam.scaleAt([0, 0, 0.3]), "farther is smaller");
+  assert.equal(cam.project([0, 0.6, 1.0]), null, "behind the eye: nowhere");
+  assert.equal(cam.unproject(32, 23, { n: [0, 1, 0], offset: 5 }), null, "a sight that never meets the plane (a ceiling above the eye, looking down): nowhere");
 });
