@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { edgeGlyph, strokeLine, strokePath, strokeEllipse, strokePoly, fillEllipse, fillPoly, fillRect, fillCapsule } from "../addons/fried-raster.js";
+import { edgeGlyph, strokeLine, strokePath, strokeEllipse, strokePoly, fillEllipse, fillPoly, fillRect, fillCapsule, hull } from "../addons/fried-raster.js";
 
 // Collect what a shape draws into a little text picture.
 function canvas(w, h) {
@@ -104,4 +104,21 @@ test("fried-raster: shapes that are not finite, or have no size, draw nothing in
   const got = [];
   fillCapsule((x, y, t, d) => got.push(d), 2, 2, 2, 2, 1.5, 2);               // a capsule of no length is a dot
   assert.ok(got.length > 0 && got.every((d) => d >= 0 && d <= 1));
+});
+
+test("fried-raster: hull is the convex outline round points; the hull of a foot and its lifted top is the whole solid between them", () => {
+  const sq = hull([[0, 0], [4, 0], [4, 4], [0, 4], [2, 2], [1, 3], [3, 1], [4, 2]]);
+  assert.equal(sq.length, 4, "the inner points and the one on an edge are not corners: " + JSON.stringify(sq));
+  for (const c of [[0, 0], [4, 0], [4, 4], [0, 4]]) assert.ok(sq.some((p) => p[0] === c[0] && p[1] === c[1]), "corner " + c);
+  // A disc's foot, and its top lifted far further than the disc is wide: two ellipses with a gap between.
+  const ring = (cx, cy) => Array.from({ length: 24 }, (_, k) => [cx + Math.cos((k / 24) * Math.PI * 2) * 3, cy + Math.sin((k / 24) * Math.PI * 2) * 1.5]);
+  const foot = ring(10, 12), top = ring(13, 4), both = new Set(), solid = new Set();
+  fillPoly((x, y) => both.add(x + "," + y), foot); fillPoly((x, y) => both.add(x + "," + y), top);
+  fillPoly((x, y) => solid.add(x + "," + y), hull([...foot, ...top]));
+  assert.ok(!both.has("11,8") && solid.has("11,8"), "the cell half way between them is in the solid and in neither outline");
+  for (const k of both) assert.ok(solid.has(k), "the solid covers the foot and the top: " + k);
+  const edge = new Map();
+  strokePoly((x, y, g) => edge.set(x + "," + y, g), hull([...foot, ...top]), { aspect: 2 });
+  for (const k of edge.keys()) assert.ok(solid.has(k), "and strokePoly outlines it on its own rim: " + k);
+  assert.deepEqual(hull([[1, 1], [NaN, 2], [3, 3]]), [[1, 1], [3, 3]], "a point that is not finite is left out; two points are what there is");
 });

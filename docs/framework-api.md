@@ -390,7 +390,7 @@ import { createPointer } from "./fried-pointer.js";
 ## fried-raster.js — optional shapes in character cells
 
 ```js
-import { strokeLine, strokePath, strokeEllipse, strokePoly, fillEllipse, fillPoly, fillRect, fillCapsule, edgeGlyph } from "./fried-raster.js";
+import { strokeLine, strokePath, strokeEllipse, strokePoly, fillEllipse, fillPoly, fillRect, fillCapsule, hull, edgeGlyph } from "./fried-raster.js";
 ```
 
 A figure drawn as a fixed block of characters is a fixed number of cells
@@ -416,6 +416,11 @@ height field, a mask. `aspect` is cell height / cell width (2 by default).
 - `fillPoly(put, points)` and `fillRect(put, x0, y0, x1, y1)` -- `put(x, y)`.
 - `fillCapsule(put, x0, y0, x1, y1, half, aspect?)` -- a fat line with
   round ends; `put(x, y, t, d)`: t along it (0..1), d across it (0..1).
+- `hull(points)` -> the convex hull, a closed outline in order, for
+  `fillPoly` and `strokePoly`. The solid swept between two outlines is the
+  hull of both: a thing standing on a table, seen by an eye looking down at
+  it, is the hull of its foot and its lifted top. Points that are not
+  finite are left out.
 - `edgeGlyph(dx, dy, aspect?, glyphs?)` -- the glyph for a direction.
 - `EDGE` and `ROUND` -- the default glyph sets, to copy and change.
 

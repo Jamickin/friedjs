@@ -101,6 +101,23 @@ export function fillEllipse(put, cx, cy, rx, ry) {
   }
 }
 
+// The convex hull of a set of points, as a closed outline in order (fillPoly
+// and strokePoly take it). The solid swept between two outlines is the hull
+// of both: a thing standing on a table seen from an eye that looks down at
+// it is the hull of its foot and its lifted top (the strip the top does not
+// cover is its front). Points that are not finite are left out; fewer than
+// three distinct points give what there is.
+export function hull(pts) {
+  const ps = pts.filter((p) => Number.isFinite(p[0] + p[1])).map((p) => [p[0], p[1]]).sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  if (ps.length < 3) return ps;
+  const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lower = [], upper = [];
+  for (const p of ps) { while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], p) <= 0) lower.pop(); lower.push(p); }
+  for (let i = ps.length - 1; i >= 0; i--) { const p = ps[i]; while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], p) <= 0) upper.pop(); upper.push(p); }
+  lower.pop(); upper.pop();
+  return lower.concat(upper);
+}
+
 // Every cell whose centre lies inside the polygon (even-odd): put(x, y).
 export function fillPoly(put, pts) {
   let y0 = Infinity, y1 = -Infinity;

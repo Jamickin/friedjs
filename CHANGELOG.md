@@ -7,6 +7,14 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.19.0] - 2026-11-29
+
+### Added
+- `addons/fried-raster.js`: `hull(points)`, the convex hull of points as a
+  closed outline in order, for `fillPoly` and `strokePoly`. The solid swept
+  between two outlines is the hull of both (a thing standing on a table seen
+  from an eye looking down: its foot and its lifted top).
+
 ## [0.18.0] - 2026-11-29
 
 ### Added
