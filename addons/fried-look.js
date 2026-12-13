@@ -139,8 +139,9 @@ const grainAt = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h 
  * Returns { cols, rows, ch, fg, filled } (Uint32Array code points, colours,
  * and 1 for each cell in the cut-out).
  */
-export function pixelsToCells({ width, height, pixels }, { look = createLook(), ramp = RAMPS.plain, light = 1, down = 2, outline = true } = {}) {
+export function pixelsToCells({ width, height, pixels }, { look = createLook(), ramp = RAMPS.plain, light = 1, down = 2, outline = true, fine = false } = {}) {
   const lk = typeof look === "string" ? createLook(look) : look;
+  if (fine) return fineCells({ width, height, pixels }, lk, ramp, light);
   const cols = width, rows = Math.ceil(height / down), n = cols * rows;
   const ch = new Uint32Array(n), fg = new Uint32Array(n), filled = new Uint8Array(n);
   const at = (x, y) => (x < 0 || y < 0 || x >= width || y >= height ? -1 : pixels[y * width + x]);
@@ -171,6 +172,78 @@ export function pixelsToCells({ width, height, pixels }, { look = createLook(), 
     // inside cell is still a speck (an eye, a mouth), not a hole.
     ch[i] = cell.ch === 32 && !lk.paper ? rp[1] : cell.ch;
     fg[i] = cell.fg;
+  }
+  return { cols, rows, ch, fg, filled };
+}
+
+// Fine pixel art: each cell reads a block of 2 x 4 pixels and the glyph is
+// chosen by the SHAPE its inked pixels make, not only by how bright they
+// are, so with no ground behind the glyphs the outline still reads and a
+// small feature (an eye) is not averaged away. Bits are row by row, left
+// then right (bit r * 2 + c). Several shapes may share a glyph.
+const FINE_SHAPES = [
+  ["'", "11 00 00 00"], ["'", "10 00 00 00"], ["'", "01 00 00 00"],
+  ['"', "11 11 00 00"], ["^", "01 11 00 00"], ["^", "10 11 00 00"],
+  ["-", "00 11 00 00"], ["-", "00 11 11 00"], ["-", "00 00 11 00"],
+  ["_", "00 00 00 11"], [".", "00 00 01 11"], [".", "00 00 10 11"], [".", "00 00 11 11"], [".", "00 00 10 00"], [".", "00 00 01 00"], [".", "00 00 00 10"], [".", "00 00 00 01"],
+  ["/", "01 01 10 10"], ["/", "00 01 11 11"], ["/", "01 11 11 11"], ["/", "11 11 10 00"], ["/", "11 11 11 10"], ["/", "01 11 10 00"], ["/", "00 01 11 10"],
+  ["\\", "10 10 01 01"], ["\\", "00 10 11 11"], ["\\", "10 11 11 11"], ["\\", "11 11 01 00"], ["\\", "11 11 11 01"], ["\\", "10 11 01 00"], ["\\", "00 10 11 01"],
+  ["(", "10 10 10 10"], ["(", "11 10 10 11"], ["(", "01 10 10 01"],
+  [")", "01 01 01 01"], [")", "11 01 01 11"], [")", "10 01 01 10"],
+  ["|", "11 11 11 11"],
+  ["=", "11 00 11 00"], ["=", "00 11 00 11"], [":", "10 00 10 00"], [":", "01 00 01 00"],
+  ["v", "11 11 01 00"],
+].map(([g, m]) => { const bits = m.replace(/ /g, ""); let v = 0; for (let i = 0; i < 8; i++) if (bits[i] === "1") v |= 1 << i; return [cp(g), v]; });
+const bitCount = (v) => { let n = 0; for (; v; v &= v - 1) n++; return n; };
+const SHAPE_OF = new Uint32Array(256);
+for (let m = 1; m < 256; m++) {
+  let best = 0, bestD = 99;
+  for (const [g, s] of FINE_SHAPES) { const d = bitCount(m ^ s); if (d < bestD) { bestD = d; best = g; } }
+  SHAPE_OF[m] = best;
+}
+/** The glyph the fine mode gives an inked 2 x 4 mask (bit r * 2 + c), for a part-filled cell. */
+export const fineGlyph = (mask) => String.fromCodePoint(SHAPE_OF[mask & 255] || 32);
+
+function fineCells({ width, height, pixels }, lk, ramp, light) {
+  const cols = Math.ceil(width / 2), rows = Math.ceil(height / 4), n = cols * rows;
+  const ch = new Uint32Array(n), fg = new Uint32Array(n), filled = new Uint8Array(n);
+  const at = (x, y) => (x < 0 || y < 0 || x >= width || y >= height ? -1 : pixels[y * width + x]);
+  const rp = ramp.map(cp), hole = cp("o");
+  const ls = new Float32Array(8), cs = new Int32Array(8);
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    let set = 0, lo = 2, hi = -1;
+    for (let k = 0; k < 8; k++) {
+      const c = at(x * 2 + (k & 1), y * 4 + (k >> 1));
+      cs[k] = c;
+      if (c < 0) continue;
+      set |= 1 << k; ls[k] = luma(c); if (ls[k] < lo) lo = ls[k]; if (ls[k] > hi) hi = ls[k];
+    }
+    if (!set) continue;
+    const i = y * cols + x;
+    filled[i] = 1;
+    // A cell that holds two clearly different tones (a dark eye in a bright
+    // face): the ink is the light part in a scratched look, the dark part on
+    // paper; the rest of the cell counts as not inked, for its shape.
+    let ink = set;
+    if (hi - lo > 0.22) {
+      const mid = (hi + lo) / 2;
+      ink = 0;
+      for (let k = 0; k < 8; k++) if (set & (1 << k) && (lk.paper ? ls[k] <= mid : ls[k] >= mid)) ink |= 1 << k;
+    }
+    let r = 0, g = 0, b = 0, cnt = 0;
+    for (let k = 0; k < 8; k++) if (ink & (1 << k)) { const c = cs[k]; r += (c >> 16) & 255; g += (c >> 8) & 255; b += c & 255; cnt++; }
+    const colour = ((r / cnt) << 16) | ((g / cnt) << 8) | (b / cnt), t = Math.min(1, luma(colour) * light);
+    if (ink === 255) {
+      // Solid: a bare surface, the glyph from the ramp for its light (never blank in the scratched looks).
+      const cell = lk.bare(rp, colour, t, grainAt(x, y) * 0.5);
+      ch[i] = cell.ch === 32 && !lk.paper ? rp[1] : cell.ch;
+      fg[i] = cell.fg;
+    } else if (ink !== set && bitCount(ink) >= 5) {
+      // Mostly ink round a small patch of the other tone: a ring, so the patch (an eye) still shows.
+      ch[i] = hole; fg[i] = lk.drawn(colour, Math.max(t, 0.5));
+    } else {
+      ch[i] = SHAPE_OF[ink]; fg[i] = lk.drawn(colour, Math.max(t, 0.5));
+    }
   }
   return { cols, rows, ch, fg, filled };
 }

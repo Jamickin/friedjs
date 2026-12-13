@@ -7,6 +7,16 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.21.0] - 2026-12-13
+
+### Added
+- `addons/fried-look.js`: `pixelsToCells(pixels, { fine: true })`: each cell
+  reads 2 x 4 pixels and takes its glyph from the shape its inked pixels make
+  (`fineGlyph(mask)`), the ramp only for a solid cell; a cell of two clearly
+  different tones inks the light part (the dark on paper), and a mostly inked
+  cell round a small patch is `o`. For pixel art drawn without its ground,
+  where the glyphs alone carry the outline. Without `fine` nothing changes.
+
 ## [0.20.0] - 2026-12-13
 
 ### Added

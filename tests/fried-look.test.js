@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createLook, LOOKS, DEFAULT_LOOK, RAMPS, FONTS, toneOf, amber, pixelsToCells, paletteRows, paintCells } from "../addons/fried-look.js";
+import { createLook, LOOKS, DEFAULT_LOOK, RAMPS, FONTS, toneOf, amber, pixelsToCells, fineGlyph, paletteRows, paintCells } from "../addons/fried-look.js";
 import { createGridRenderer } from "../addons/fried-grid.js";
 import { createGridUi } from "../addons/fried-grid-ui.js";
 
@@ -63,4 +63,26 @@ test("fried-look: fried-grid's renderer is set in the look's type unless told ot
   const canvas = { getContext: () => ({}), style: {} };
   assert.equal(createGridRenderer({ canvas }).font, FONTS[0].css);
   assert.equal(createGridRenderer({ canvas, font: "monospace" }).font, "monospace");
+});
+
+test("fried-look: fine pixel art reads 2 x 4 pixels a cell and picks the glyph by shape, keeping an eye", () => {
+  const rows = ["....aaaaaaaa....", "..aaaaaaaaaaaa..", ".aaaaaaaaaaaaaa.", "aaaaabbaaaabbaaa", "aaaaabbaaaabbaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", "aaaaaaaaaaaaaaaa", ".aaaaaaaaaaaaaa.", "..aaaaaaaaaaaa..", "...aa......aa...", "...aa......aa..."];
+  const pal = { a: "#8fe0c3", b: "#1a1020" };
+  const cells = pixelsToCells(paletteRows(rows, pal), { fine: true });
+  assert.equal(cells.cols, 8); assert.equal(cells.rows, 3);
+  const p = pic(cells);
+  assert.equal(p[0][0], ".", "the very corner: only its bottom inked");
+  assert.equal(p[0][1], "/", "the rounded top-left slants");
+  assert.equal(p[0][7], ".", "and the other corner");
+  assert.equal(p[0][2], "o", "a dark eye in a bright face is a ring, not averaged away");
+  assert.equal(p[2][0], "'", "the bottom-left corner: only its top inked");
+  assert.equal(p[2][1], "\\", "the bottom curving in");
+  assert.equal(p[2][3], "\"", "between the legs: only the top half inked");
+  assert.equal(fineGlyph(0b11111111 ^ 0b11111111), " ", "nothing inked: nothing");
+  assert.equal(fineGlyph(0b11000000), "_", "the bottom row");
+  assert.equal(fineGlyph(0b01010101), "(", "the left column");
+  const plain = pixelsToCells(paletteRows(rows, pal));
+  assert.equal(plain.cols, 16, "without fine, nothing changes");
+  const wood = pixelsToCells(paletteRows(rows, pal), { fine: true, look: "woodcut" });
+  assert.notEqual(wood.ch[2], cells.ch[2], "on paper the dark is the ink: the eye itself is drawn");
 });

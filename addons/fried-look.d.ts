@@ -17,7 +17,8 @@ export const DEFAULT_LOOK: 'scratch';
 export function amber(t: number): number;
 export function toneOf(light: number): number;
 export function createLook(id?: string): Look;
-export function pixelsToCells(pixels: Pixels, opts?: { look?: Look | string; ramp?: readonly (string | number)[]; light?: number; down?: number; outline?: boolean }): Cells;
+export function pixelsToCells(pixels: Pixels, opts?: { look?: Look | string; ramp?: readonly (string | number)[]; light?: number; down?: number; outline?: boolean; fine?: boolean }): Cells;
+export function fineGlyph(mask: number): string;
 export function paletteRows(rows: readonly string[], palette: Readonly<Record<string, string | number>>): { width: number; height: number; pixels: Int32Array };
 export function paintCells(
   ctx: CanvasRenderingContext2D | OffscreenCanvasRenderingContext2D,
