@@ -80,7 +80,8 @@ test("fried-look: fine pixel art reads 2 x 4 pixels a cell and picks the glyph b
   assert.equal(p[2][3], "\"", "between the legs: only the top half inked");
   assert.equal(fineGlyph(0b11111111 ^ 0b11111111), " ", "nothing inked: nothing");
   assert.equal(fineGlyph(0b11000000), "_", "the bottom row");
-  assert.equal(fineGlyph(0b01010101), "(", "the left column");
+  assert.equal(fineGlyph(0b01010101), ")", "ink in the left column: the shape's right edge");
+  assert.equal(fineGlyph(0b10101010), "(", "ink in the right column: its left edge");
   const plain = pixelsToCells(paletteRows(rows, pal));
   assert.equal(plain.cols, 16, "without fine, nothing changes");
   const wood = pixelsToCells(paletteRows(rows, pal), { fine: true, look: "woodcut" });

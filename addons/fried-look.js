@@ -180,7 +180,9 @@ export function pixelsToCells({ width, height, pixels }, { look = createLook(), 
 // chosen by the SHAPE its inked pixels make, not only by how bright they
 // are, so with no ground behind the glyphs the outline still reads and a
 // small feature (an eye) is not averaged away. Bits are row by row, left
-// then right (bit r * 2 + c). Several shapes may share a glyph.
+// then right (bit r * 2 + c). Several shapes may share a glyph. A glyph is
+// chosen for the edge its ink makes: ink on the right of a cell is a left
+// edge, "(".
 const FINE_SHAPES = [
   ["'", "11 00 00 00"], ["'", "10 00 00 00"], ["'", "01 00 00 00"],
   ['"', "11 11 00 00"], ["^", "01 11 00 00"], ["^", "10 11 00 00"],
@@ -188,8 +190,9 @@ const FINE_SHAPES = [
   ["_", "00 00 00 11"], [".", "00 00 01 11"], [".", "00 00 10 11"], [".", "00 00 11 11"], [".", "00 00 10 00"], [".", "00 00 01 00"], [".", "00 00 00 10"], [".", "00 00 00 01"],
   ["/", "01 01 10 10"], ["/", "00 01 11 11"], ["/", "01 11 11 11"], ["/", "11 11 10 00"], ["/", "11 11 11 10"], ["/", "01 11 10 00"], ["/", "00 01 11 10"],
   ["\\", "10 10 01 01"], ["\\", "00 10 11 11"], ["\\", "10 11 11 11"], ["\\", "11 11 01 00"], ["\\", "11 11 11 01"], ["\\", "10 11 01 00"], ["\\", "00 10 11 01"],
-  ["(", "10 10 10 10"], ["(", "11 10 10 11"], ["(", "01 10 10 01"],
-  [")", "01 01 01 01"], [")", "11 01 01 11"], [")", "10 01 01 10"],
+  // Ink in the right column is the shape's LEFT edge, so it bulges that way: "(".
+  ["(", "01 01 01 01"], ["(", "01 11 11 01"], ["(", "00 01 01 00"],
+  [")", "10 10 10 10"], [")", "10 11 11 10"], [")", "00 10 10 00"],
   ["|", "11 11 11 11"],
   ["=", "11 00 11 00"], ["=", "00 11 00 11"], [":", "10 00 10 00"], [":", "01 00 01 00"],
   ["v", "11 11 01 00"],
@@ -238,8 +241,9 @@ function fineCells({ width, height, pixels }, lk, ramp, light) {
       const cell = lk.bare(rp, colour, t, grainAt(x, y) * 0.5);
       ch[i] = cell.ch === 32 && !lk.paper ? rp[1] : cell.ch;
       fg[i] = cell.fg;
-    } else if (ink !== set && bitCount(ink) >= 5) {
-      // Mostly ink round a small patch of the other tone: a ring, so the patch (an eye) still shows.
+    } else if (set === 255 && ink !== set && bitCount(ink) >= 5) {
+      // A solid cell, mostly ink round a small patch of the other tone: a ring, so the patch (an eye) still shows.
+      // (Not on an edge: there the other tone is an outline, and the ink's own shape is the edge.)
       ch[i] = hole; fg[i] = lk.drawn(colour, Math.max(t, 0.5));
     } else {
       ch[i] = SHAPE_OF[ink]; fg[i] = lk.drawn(colour, Math.max(t, 0.5));
