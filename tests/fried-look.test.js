@@ -95,5 +95,7 @@ test("fried-look: fine edges follow the silhouette, so a dark outline and a ligh
     const p = pic(pixelsToCells(paletteRows(rows, pal), { fine: true, look }));
     assert.equal(p[0][0], "(", look + ": the left edge");
     assert.equal(p[0][3], ")", look + ": the right edge");
+    const solid = pic(pixelsToCells(paletteRows(["obbbbo", "obbbbo", "obbbbo", "obbbbo"], pal), { fine: true, look }));
+    assert.equal(solid[0][0] + solid[0][2], "()", look + ": a solid cell with nothing beside it is an edge too");
   }
 });

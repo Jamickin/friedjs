@@ -236,7 +236,12 @@ function fineCells({ width, height, pixels }, lk, ramp, light) {
     let r = 0, g = 0, b = 0, cnt = 0;
     for (let k = 0; k < 8; k++) if (ink & (1 << k)) { const c = cs[k]; r += (c >> 16) & 255; g += (c >> 8) & 255; b += c & 255; cnt++; }
     const colour = ((r / cnt) << 16) | ((g / cnt) << 8) | (b / cnt), t = Math.min(1, luma(colour) * light);
-    if (ink === 255) {
+    const side = (px) => { for (let k = 0; k < 4; k++) if (at(px, y * 4 + k) >= 0) return true; return false; };
+    const edgeL = set === 255 && !side(x * 2 - 1), edgeR = set === 255 && !side(x * 2 + 2);
+    if (edgeL || edgeR) {
+      // A solid cell with nothing beside it: the picture's left or right edge, as in the plain mode.
+      ch[i] = cp(edgeL && edgeR ? "|" : edgeL ? "(" : ")"); fg[i] = lk.drawn(colour, Math.max(t, 0.45));
+    } else if (ink === 255) {
       // Solid: a bare surface, the glyph from the ramp for its light (never blank in the scratched looks).
       const cell = lk.bare(rp, colour, t, grainAt(x, y) * 0.5);
       ch[i] = cell.ch === 32 && !lk.paper ? rp[1] : cell.ch;
