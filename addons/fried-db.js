@@ -91,6 +91,18 @@ export function createDatabase(name, collections = []) {
         if (updatedItem) idb.write(col, [updatedItem]);
       }),
       
+      // Save under the item's id: the one with that id is replaced (all of
+      // it, not merged), or the item is added when none has it yet. A game's
+      // one save slot, a setting kept by name: no "is it there yet?" branch.
+      put: action(`db.${col}.put`, (item) => {
+        if (!item.id) item.id = Math.random().toString(36).slice(2);
+        let found = false;
+        s.value = s.value.map(old => { if (old.id === item.id) { found = true; return item; } return old; });
+        if (!found) s.value = [...s.value, item];
+        idb.write(col, [item]);
+        return item;
+      }),
+
       remove: action(`db.${col}.remove`, (id) => {
         s.value = s.value.filter(item => item.id !== id);
         idb.remove(col, id);

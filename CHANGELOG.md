@@ -7,6 +7,33 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.20.0] - 2026-12-13
+
+### Added
+- `addons/fried-look.js` (and `fried-look.d.ts`): the look fried games are
+  drawn in, taken from Spellcraft's "We Have Magic at Home". Three looks
+  (`scratch` Scratchboard, the default; `phosphor`; `woodcut`) with
+  `createLook(id)` (`bare`, `drawn`, `shine`, a `createGridUi` theme and CSS
+  custom properties), the material `RAMPS`, the `FONTS`, `toneOf` and
+  `amber`; and `pixelsToCells`, `paletteRows` and `paintCells`, to draw pixel
+  art (a sprite, an icon) as glyphs in the look, on a cut-out of its ground.
+- `addons/fried-db.js`: `.put(item)` on every collection: saves under the
+  item's id, replacing the one with that id or adding the item when there is
+  none (`.update` still does nothing for an id that is not there).
+- `addons/fried-grid-ui.js`: `modal(id, x, y, w, h)` -> `{ outside, tap }`:
+  for the rest of the frame only widgets inside it feel the pointer, taps
+  and wheel turns outside it are taken and reported, `over()` is true
+  everywhere. `mute()` stays.
+- `addons/fried-raster.js`: `createSpace({ x, y, scale, angle, aspect })`:
+  shapes in your own units, turned, with `toCell` and `toUnit`, `moved` and
+  `turned` for a part that hangs from another.
+
+### Changed
+- `addons/fried-grid.js`: `createGridRenderer` with no `font` draws in the
+  look's plain type (`'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu
+  Sans Mono', monospace`) where it drew in `monospace`; it ends in
+  `monospace`, so a machine with none of the others draws as before.
+
 ## [0.19.0] - 2026-11-29
 
 ### Added

@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { edgeGlyph, strokeLine, strokePath, strokeEllipse, strokePoly, fillEllipse, fillPoly, fillRect, fillCapsule, hull } from "../addons/fried-raster.js";
+import { edgeGlyph, strokeLine, strokePath, strokeEllipse, strokePoly, fillEllipse, fillPoly, fillRect, fillCapsule, hull, createSpace } from "../addons/fried-raster.js";
 
 // Collect what a shape draws into a little text picture.
 function canvas(w, h) {
@@ -121,4 +121,29 @@ test("fried-raster: hull is the convex outline round points; the hull of a foot 
   strokePoly((x, y, g) => edge.set(x + "," + y, g), hull([...foot, ...top]), { aspect: 2 });
   for (const k of edge.keys()) assert.ok(solid.has(k), "and strokePoly outlines it on its own rim: " + k);
   assert.deepEqual(hull([[1, 1], [NaN, 2], [3, 3]]), [[1, 1], [3, 3]], "a point that is not finite is left out; two points are what there is");
+});
+
+test("fried-raster: createSpace draws in the scene's own units, turned, and back again", () => {
+  const s = createSpace({ x: 20, y: 10, scale: 4 });           // a unit: 4 columns, 2 rows
+  assert.deepEqual(s.toCell([1, 1]), [24, 12]);
+  assert.deepEqual(s.toUnit(24, 12), [1, 1]);
+  // A circle of radius 2 units covers what fillEllipse covers for 8 x 4 cells there.
+  const a = new Set(), b = new Set();
+  s.fillEllipse((x, y) => a.add(x + "," + y), [0, 0], 2, 2);
+  fillEllipse((x, y) => b.add(x + "," + y), 20, 10, 8, 4);
+  const shared = [...a].filter((k) => b.has(k)).length;
+  assert.ok(shared / b.size > 0.9 && a.size / b.size > 0.9 && a.size / b.size < 1.1, `${a.size} vs ${b.size}, ${shared} shared`);
+  // Turned a quarter: a bar along x now stands up; still round-trips.
+  const t = createSpace({ x: 20, y: 10, scale: 4, angle: Math.PI / 2 });
+  const bar = []; t.fillPoly((x, y) => bar.push([x, y]), [[0, -0.25], [3, -0.25], [3, 0.25], [0, 0.25]]);
+  const xs = bar.map((p) => p[0]), ys = bar.map((p) => p[1]);
+  assert.ok(Math.max(...xs) - Math.min(...xs) < 3 && Math.max(...ys) - Math.min(...ys) >= 5, "upright");
+  const back = t.toUnit(...t.toCell([1.5, -0.75]));
+  assert.ok(Math.abs(back[0] - 1.5) < 1e-9 && Math.abs(back[1] + 0.75) < 1e-9);
+  // A part turned about its joint keeps the joint where it was.
+  const arm = s.turned(0.7, [1, 0]);
+  assert.ok(Math.hypot(arm.toCell([1, 0])[0] - 24, arm.toCell([1, 0])[1] - 10) < 1e-9);
+  // u, v run -1..1 across the ellipse, whatever its turn.
+  let maxU = 0; s.fillEllipse((x, y, u, v) => { maxU = Math.max(maxU, Math.hypot(u, v)); }, [0, 0], 2, 1, 0.5);
+  assert.ok(maxU <= 1.05, String(maxU));
 });
