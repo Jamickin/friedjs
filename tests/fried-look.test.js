@@ -87,3 +87,13 @@ test("fried-look: fine pixel art reads 2 x 4 pixels a cell and picks the glyph b
   const wood = pixelsToCells(paletteRows(rows, pal), { fine: true, look: "woodcut" });
   assert.notEqual(wood.ch[2], cells.ch[2], "on paper the dark is the ink: the eye itself is drawn");
 });
+
+test("fried-look: fine edges follow the silhouette, so a dark outline and a light body make the same edge", () => {
+  const rows = [".obbbbo.", ".obbbbo.", ".obbbbo.", ".obbbbo."];
+  const pal = { o: "#2a2238", b: "#8fe0c3" };
+  for (const look of ["scratch", "woodcut"]) {
+    const p = pic(pixelsToCells(paletteRows(rows, pal), { fine: true, look }));
+    assert.equal(p[0][0], "(", look + ": the left edge");
+    assert.equal(p[0][3], ")", look + ": the right edge");
+  }
+});

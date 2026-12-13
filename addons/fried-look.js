@@ -246,7 +246,9 @@ function fineCells({ width, height, pixels }, lk, ramp, light) {
       // (Not on an edge: there the other tone is an outline, and the ink's own shape is the edge.)
       ch[i] = hole; fg[i] = lk.drawn(colour, Math.max(t, 0.5));
     } else {
-      ch[i] = SHAPE_OF[ink]; fg[i] = lk.drawn(colour, Math.max(t, 0.5));
+      // On the picture's edge the glyph follows the silhouette (every filled pixel), whatever tone is the ink, so an
+      // outline drawn dark and a body drawn light make the same edge; inside, the ink's own shape (a line, a brow).
+      ch[i] = SHAPE_OF[set === 255 ? ink : set]; fg[i] = lk.drawn(colour, Math.max(t, 0.5));
     }
   }
   return { cols, rows, ch, fg, filled };
