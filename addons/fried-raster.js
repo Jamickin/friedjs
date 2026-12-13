@@ -219,3 +219,49 @@ export function strokePoly(put, pts, opts = {}) {
     if (hi) put(hi.x, y, hi.ch);
   }
 }
+
+// A space of your own units (metres, sprite pixels, whatever the scene is
+// measured in), laid on the grid: where its origin lands (in cells), how
+// many columns one unit is across, and how far it is turned. Every shape
+// helper above, in those units: no conversion at every call, no hand-rolled
+// sin and cos. y runs down, as rows do; `angle` is in radians, clockwise on
+// screen. One unit across is `scale` columns and `scale / aspect` rows, so a
+// circle stays round on screen. `moved` and `turned` give a space for a part
+// (an arm, a tail) that moves with the one it hangs from.
+export function createSpace({ x = 0, y = 0, scale = 1, angle = 0, aspect = 2 } = {}) {
+  const cos = Math.cos(angle), sin = Math.sin(angle), sy = scale / aspect;
+  // Turned on screen (where a column is 1 / aspect as tall as it is wide),
+  // so the turn looks like a turn and not a shear.
+  const toCell = (p) => [x + (p[0] * cos - p[1] * sin) * scale, y + (p[0] * sin + p[1] * cos) * sy];
+  const toUnit = (cx, cy) => { const u = (cx - x) / scale, v = (cy - y) / sy; return [u * cos + v * sin, -u * sin + v * cos]; };
+  const ellipse = (c, rx, ry, turn = 0, n = Math.max(16, Math.ceil((rx + ry) * scale * 2))) => {
+    const out = [], tc = Math.cos(turn), ts = Math.sin(turn);
+    for (let k = 0; k < n; k++) { const a = (k / n) * Math.PI * 2, ex = Math.cos(a) * rx, ey = Math.sin(a) * ry; out.push(toCell([c[0] + ex * tc - ey * ts, c[1] + ex * ts + ey * tc])); }
+    return out;
+  };
+  const space = {
+    x, y, scale, angle, aspect, toCell, toUnit,
+    /** Columns across for a length in units. */
+    cols: (len) => len * scale,
+    /** Rows down for a length in units. */
+    rows: (len) => len * sy,
+    /** The points of an ellipse (centre c, radii rx and ry, itself turned by `turn`), in cells. */
+    ellipse,
+    /** Points given in units, in cells. */
+    poly: (pts) => pts.map(toCell),
+    fillPoly: (put, pts) => fillPoly(put, pts.map(toCell)),
+    strokePoly: (put, pts, opts = {}) => strokePoly(put, pts.map(toCell), { aspect, ...opts }),
+    // put(x, y, u, v): (u, v) the cell's place in the ellipse, -1..1, as fillEllipse gives.
+    fillEllipse: (put, c, rx, ry, turn = 0) => {
+      const tc = Math.cos(turn), ts = Math.sin(turn);
+      fillPoly((cx, cy) => { const p = toUnit(cx + 0.5, cy + 0.5), dx = p[0] - c[0], dy = p[1] - c[1]; put(cx, cy, (dx * tc + dy * ts) / rx, (-dx * ts + dy * tc) / ry); }, ellipse(c, rx, ry, turn));
+    },
+    strokeEllipse: (put, c, rx, ry, turn = 0, opts = {}) => strokePoly(put, ellipse(c, rx, ry, turn), { aspect, ...opts }),
+    strokeLine: (put, a, b, opts = {}) => { const p = toCell(a), q = toCell(b); strokeLine(put, p[0], p[1], q[0], q[1], { aspect, ...opts }); },
+    // `half` in units: how far either side of the line the capsule reaches.
+    fillCapsule: (put, a, b, half) => { const p = toCell(a), q = toCell(b); fillCapsule(put, p[0], p[1], q[0], q[1], half * sy, aspect); },
+    moved: (dx, dy) => { const c = toCell([dx, dy]); return createSpace({ x: c[0], y: c[1], scale, angle, aspect }); },
+    turned: (turn, about = [0, 0]) => { const c = toCell(about), s2 = createSpace({ x: c[0], y: c[1], scale, angle: angle + turn, aspect }), back = s2.toCell([-about[0], -about[1]]); return createSpace({ x: back[0], y: back[1], scale, angle: angle + turn, aspect }); },
+  };
+  return space;
+}

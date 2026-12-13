@@ -313,7 +313,9 @@ function inkBand(c) {
   return band > 7 ? 7 : band;
 }
 
-export function createGridRenderer({ canvas, overlay = null, font: font0 = "monospace", weight: weight0 = "400", makeCanvas = null, alpha = false, pixels = false, fonts = undefined }) {
+// (The default type is fried-look's first font, the look fried games are drawn in.)
+const LOOK_FONT = "'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace";
+export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_FONT, weight: weight0 = "400", makeCanvas = null, alpha = false, pixels = false, fonts = undefined }) {
   let font = font0, weight = weight0;
   const newCanvas = makeCanvas || (() => document.createElement("canvas"));
   const ctx = canvas.getContext("2d", { alpha });

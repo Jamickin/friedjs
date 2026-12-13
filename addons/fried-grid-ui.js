@@ -25,7 +25,15 @@
 //                            // behind it can ignore the press)
 //
 // A modal (a menu over everything else) is drawn last so it is on top, which
-// would let what is under it take the click first. So mute what it covers:
+// would let what is under it take the click first. Say where it is before
+// anything is drawn, and only what is inside it feels the pointer:
+//   ui.begin(grid, ptr);
+//   if (menuOpen && ui.modal("menu", 10, 4, 40, 12).outside) menuOpen = false;
+//   drawTheScreen();  if (menuOpen) drawMenu();
+//   ui.end();
+// It takes every click and wheel outside it (and tells you of a click
+// there), and ui.over() is true everywhere while it is up. For finer
+// control, mute what it covers yourself:
 //   ui.mute(menuOpen);  drawTheScreen();  ui.mute(false);  if (menuOpen) drawMenu();
 // Muted widgets are drawn as usual but feel nothing: no hover, click or wheel.
 //
@@ -61,7 +69,7 @@ export function createGridUi(theme = {}) {
     focus: null,               // id of the text field being typed in
     hot: null,                 // id under the pointer this frame
   };
-  let grid = null, ptr = { x: -1, y: -1, down: false }, muted = false;
+  let grid = null, ptr = { x: -1, y: -1, down: false }, muted = false, modal = null;
   let taps = [], wheels = [], keys = [];
   let regions = [], lastRegions = [];
   const scroll = new Map();
@@ -71,11 +79,23 @@ export function createGridUi(theme = {}) {
   const left = (r) => r.clicked && (!r.tap || !r.tap.button);
   const inside = (r, x, y) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 
-  ui.begin = (g, pointer = ptr) => { grid = g; ptr = pointer; regions = []; ui.hot = null; muted = false; fields = new Set(); };
+  ui.begin = (g, pointer = ptr) => { grid = g; ptr = pointer; regions = []; ui.hot = null; muted = false; modal = null; fields = new Set(); };
   ui.mute = (on = true) => { muted = !!on; };
+  // A modal at (x, y, w, h) for the rest of this frame: only widgets wholly
+  // inside it feel the pointer. Taps and wheel turns outside it are taken
+  // here; returns { outside, tap }: whether a tap landed outside it this
+  // frame, and that tap ({ x, y, button }), so a click away can close it.
+  ui.modal = (id, x, y, w, h) => {
+    modal = { id, x, y, w, h };
+    regions.push({ id: null, x: 0, y: 0, w: grid ? grid.cols : Infinity, h: grid ? grid.rows : Infinity });
+    let tap = null;
+    for (const t of taps) if (!t.used && !inside(modal, t.x, t.y)) { t.used = true; if (!tap) tap = t; }
+    for (const wv of wheels) if (!wv.used && !inside(modal, wv.x, wv.y)) wv.used = true;
+    return { outside: !!tap, tap };
+  };
   // (A field that was being typed in and is no longer drawn lets go of the
   // keyboard, or every key after would vanish into it.)
-  ui.end = () => { lastRegions = regions; taps = []; wheels = []; keys = []; if (ui.focus !== null && !fields.has(ui.focus)) ui.focus = null; };
+  ui.end = () => { modal = null; lastRegions = regions; taps = []; wheels = []; keys = []; if (ui.focus !== null && !fields.has(ui.focus)) ui.focus = null; };
   ui.tap = (x, y, button = 0) => { taps.push({ x, y, button }); };
   ui.wheel = (x, y, dy) => { wheels.push({ x, y, dy }); };
   // Is any part of the UI under these cells? (As of the last frame drawn.)
@@ -95,7 +115,7 @@ export function createGridUi(theme = {}) {
   ui.region = (id, x, y, w, h) => {
     const r = { id, x, y, w, h };
     regions.push(r);
-    if (muted) return { hot: false, clicked: false, wheel: 0, turns: 0, tap: null };
+    if (muted || (modal && !(x >= modal.x && y >= modal.y && x + w <= modal.x + modal.w && y + h <= modal.y + modal.h))) return { hot: false, clicked: false, wheel: 0, turns: 0, tap: null };
     const hot = inside(r, ptr.x, ptr.y);
     if (hot && id !== null) ui.hot = id;
     let clicked = false, wheel = 0, turns = 0, tap = null;

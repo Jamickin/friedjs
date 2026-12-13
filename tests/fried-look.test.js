@@ -1,0 +1,66 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createLook, LOOKS, DEFAULT_LOOK, RAMPS, FONTS, toneOf, amber, pixelsToCells, paletteRows, paintCells } from "../addons/fried-look.js";
+import { createGridRenderer } from "../addons/fried-grid.js";
+import { createGridUi } from "../addons/fried-grid-ui.js";
+
+const pic = (c) => { let out = []; for (let y = 0; y < c.rows; y++) { let s = ""; for (let x = 0; x < c.cols; x++) { const i = y * c.cols + x; s += c.filled[i] ? String.fromCodePoint(c.ch[i]) : " "; } out.push(s); } return out; };
+
+test("fried-look: three looks, Scratchboard the default, the words' colours the grid UI's own", () => {
+  assert.deepEqual(LOOKS.map((l) => l.id), ["scratch", "phosphor", "woodcut"]);
+  assert.equal(DEFAULT_LOOK, "scratch");
+  assert.equal(createLook().id, "scratch");
+  assert.equal(createLook("nope").id, "scratch", "an unknown look is the default");
+  assert.deepEqual(createLook().ui, createGridUi().theme, "createGridUi's default theme is the default look's");
+  assert.equal(createLook("woodcut").paper, true);
+  assert.equal(createLook("woodcut").css()["--look-ground"], "#e6dcc4");
+});
+
+test("fried-look: a bare surface takes its glyph from the light; on paper the dark is inked in", () => {
+  const s = createLook("scratch"), w = createLook("woodcut"), p = createLook("phosphor"), wood = 0x9a6c3c;
+  const ramp = RAMPS.wood, cpOf = (c) => c.codePointAt(0);
+  assert.equal(s.bare(ramp, wood, 0).ch, cpOf(" "), "unlit: nothing scratched out");
+  assert.equal(s.bare(ramp, wood, 1).ch, cpOf("≋"), "full light: the densest glyph");
+  assert.equal(w.bare(ramp, wood, 1).ch, cpOf(" "), "woodcut, full light: left bare");
+  assert.equal(w.bare(ramp, wood, 0).ch, cpOf("≋"), "woodcut, dark: inked in");
+  assert.ok(s.bare(ramp, wood, 0.9).fg > s.bare(ramp, wood, 0.2).fg || ((s.bare(ramp, wood, 0.9).fg >> 16) > (s.bare(ramp, wood, 0.2).fg >> 16)), "brighter ink in more light");
+  const a = p.bare(ramp, 0x00ff00, 0.8).fg;
+  assert.ok(((a >> 16) & 255) > (a & 255), "phosphor: amber whatever the surface's colour");
+  assert.ok(toneOf(0) === 0 && toneOf(1) > 0.8 && toneOf(4) < 1);
+  assert.equal(amber(0.5), 0xffb000);
+  assert.equal(w.shine(0xff9a3a) !== w.shine(0x6ab0ff), true, "on paper fire is red and the cold is blue-black");
+});
+
+test("fried-look: pixel art turns into glyph cells, two pixels to a cell down, with soft edges", () => {
+  const rows = ["..aaaa..", ".aaaaaa.", "aabaabaa", "aabaabaa", "aaaaaaaa", "aaaaaaaa", ".aaaaaa.", "..a..a.."];
+  const cells = pixelsToCells(paletteRows(rows, { a: "#8fe0c3", b: "#1a1020" }));
+  assert.equal(cells.cols, 8); assert.equal(cells.rows, 4);
+  const p = pic(cells);
+  assert.equal(p[0][0], " ", "nothing there: not in the cut-out");
+  assert.equal(p[0][1], ".", "only the bottom pixel: the top edge, softened");
+  assert.equal(p[1][0], "(", "the left edge"); assert.equal(p[1][7], ")", "the right edge");
+  assert.equal(p[3][1], "`", "only the top pixel, on the left edge: soft");
+  const eye = cells.ch[1 * 8 + 2], body = cells.ch[2 * 8 + 3];
+  assert.notEqual(eye, body, "a dark eye is a sparser glyph than the bright body round it");
+  assert.notEqual(eye, 32, "but still drawn: no holes in the cut-out");
+  assert.equal(cells.filled.reduce((a, b) => a + b, 0), 8 * 4 - 4, "the cut-out follows the picture");
+  const wc = pixelsToCells(paletteRows(rows, { a: "#8fe0c3", b: "#1a1020" }), { look: "woodcut" });
+  assert.notEqual(wc.ch[1 * 8 + 2], wc.ch[2 * 8 + 3], "woodcut too");
+});
+
+test("fried-look: paintCells draws the cut-out in one colour and then the glyphs", () => {
+  const calls = [];
+  const ctx = new Proxy({}, { get: (_, k) => (k === "fillRect" || k === "fillText" || k === "save" || k === "restore" ? (...a) => calls.push([k, ...a]) : undefined), set: (_, k, v) => { calls.push(["set", k, v]); return true; } });
+  const cells = pixelsToCells(paletteRows(["aa", "aa"], { a: 0xffffff }));
+  paintCells(ctx, cells, { cw: 10, chh: 20, ground: 0x070605 });
+  const rects = calls.filter((c) => c[0] === "fillRect"), texts = calls.filter((c) => c[0] === "fillText");
+  assert.deepEqual(rects, [["fillRect", 0, 0, 20, 20]], "one run for the row");
+  assert.equal(texts.length, 2);
+  assert.ok(calls.some((c) => c[0] === "set" && c[1] === "fillStyle" && c[2] === "#070605"));
+});
+
+test("fried-look: fried-grid's renderer is set in the look's type unless told otherwise", () => {
+  const canvas = { getContext: () => ({}), style: {} };
+  assert.equal(createGridRenderer({ canvas }).font, FONTS[0].css);
+  assert.equal(createGridRenderer({ canvas, font: "monospace" }).font, "monospace");
+});

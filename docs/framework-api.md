@@ -120,7 +120,12 @@ import { createDatabase } from "./fried-db.js";
   each collection's initial data has loaded into memory.
 - `collections[name]` -> a reactive array-backed store: `.value` (current
   array, synchronous, no `await`), `.insert(item)`, `.update(id, changes)`,
-  `.remove(id)`, `.bulkInsert(items)`, `.clear()`. Every mutator is an
+  `.put(item)`, `.remove(id)`, `.bulkInsert(items)`, `.clear()`.
+  `.update` changes an item that is there and does nothing when none has
+  that id; `.put` saves under the item's id either way: it replaces the one
+  with that id (whole, not merged) or adds the item when there is none, so
+  a single saved document (a game's save, a setting kept by name) needs no
+  "is it there yet?" check. Every mutator is an
   `action` under the hood (auto-generated name like `db.notes.insert`) --
   it updates the in-memory `state` instantly (triggering a re-render) and
   flushes to IndexedDB in the background, fire-and-forget.
@@ -303,7 +308,8 @@ integers.
   drawn once and kept. `setFont(font, weight?)` draws in another font from
   then on (every glyph afresh, the whole grid redrawn; the cell size stays as
   `resize` set it), for a settings menu that offers fonts; `font` is the one
-  it draws in now. Each glyph in each
+  it draws in now (with no `font` given, `fried-look`'s plain type, which
+  falls back to `monospace`). Each glyph in each
   colour is drawn once into an atlas and blitted from then on; Braille and
   block characters are drawn as rectangles, so they tile whatever the font.
   With `pixels: true` nothing is blitted: each glyph is kept as a mask (how
@@ -390,7 +396,7 @@ import { createPointer } from "./fried-pointer.js";
 ## fried-raster.js — optional shapes in character cells
 
 ```js
-import { strokeLine, strokePath, strokeEllipse, strokePoly, fillEllipse, fillPoly, fillRect, fillCapsule, hull, edgeGlyph } from "./fried-raster.js";
+import { strokeLine, strokePath, strokeEllipse, strokePoly, fillEllipse, fillPoly, fillRect, fillCapsule, hull, edgeGlyph, createSpace } from "./fried-raster.js";
 ```
 
 A figure drawn as a fixed block of characters is a fixed number of cells
@@ -426,6 +432,18 @@ height field, a mask. `aspect` is cell height / cell width (2 by default).
 
 A shape with a coordinate that is not finite, or with no size, draws
 nothing.
+
+- `createSpace({ x, y, scale, angle?, aspect? })` -> a space in your own
+  units (metres, sprite pixels) laid on the grid: its origin lands at cell
+  (x, y), one unit across is `scale` columns (and `scale / aspect` rows, so
+  a circle stays round), turned `angle` radians clockwise on screen. It has
+  `toCell(p)` and `toUnit(cx, cy)`, `cols(len)` and `rows(len)`,
+  `ellipse(c, rx, ry, turn?)` and `poly(points)` (outlines in cells), the
+  shapes in its units -- `fillPoly`, `strokePoly`, `fillEllipse(put, c, rx,
+  ry, turn?)` (put gets (u, v) as `fillEllipse` does, whatever the turn),
+  `strokeEllipse`, `strokeLine(put, a, b)`, `fillCapsule(put, a, b, half)`
+  -- and `moved(dx, dy)` and `turned(turn, about?)`, a space for a part
+  that hangs from this one (an arm turned at its shoulder).
 
 ## fried-light.js — optional lighting for a character grid
 
@@ -486,6 +504,63 @@ cell background colour at all.
   stable hash of the cell) roughens the band edges, `bands` snaps to hard
   steps first.
 
+## fried-look.js — optional: the look fried games are drawn in
+
+```js
+import { createLook, LOOKS, DEFAULT_LOOK, RAMPS, FONTS, toneOf, amber, pixelsToCells, paletteRows, paintCells } from "./fried-look.js";
+```
+
+FriedJS's own style, taken from the first game built on it (Spellcraft's
+"We Have Magic at Home"). Characters only: the ground behind them is one
+flat colour per look, never a cell background, and how bright a thing is,
+its colour and its shadow are carried by which glyph a cell gets and what
+colour that glyph is. A bare surface takes the glyph for how much light
+falls on it from its material's ramp; a drawn line keeps its glyph and
+takes the light as colour; what shines by itself is as bright as it is.
+`fried-grid`'s renderer is set in `FONTS[0]` and `createGridUi`'s default
+theme is the default look's, so a grid drawn with neither told otherwise
+is already in this look.
+
+- `LOOKS` -- `scratch` (Scratchboard: black ground, light scratched out of
+  it in each thing's colour; the default), `phosphor` (the same through one
+  amber gun), `woodcut` (paper ground, the dark inked in, tinted, only fire
+  in red). Each has `id`, `name`, `note`, `ground`, `paper`, `mono`, `ui`.
+- `DEFAULT_LOOK` -- `"scratch"`.
+- `createLook(id?)` -> `{ id, name, ground, paper, mono, ui, bare, drawn,
+  shine, css }` (an unknown id gives the default). `bare(ramp, albedo, t,
+  grain?, light?)` -> `{ ch, fg }`: a bare surface at tone `t` (0..1),
+  `grain` a stable -0.5..0.5 per cell that roughens where one glyph gives
+  way to the next, `light` the light's colour. `drawn(albedo, t, light?)`
+  -> the ink of a drawn glyph. `shine(emit)` -> the ink of what shines.
+  `ui` is a `createGridUi` theme; `css()` gives `--look-ground`,
+  `--look-ink`, `--look-dim`, `--look-faint`, `--look-accent`,
+  `--look-panel`, `--look-select` and `--look-font`, for whatever round the
+  grid the page draws itself.
+- `RAMPS` -- glyphs from nothing to dense for `plain`, `wood`, `wall`,
+  `floor`, `cloth`, `stone`, `skin`, `fur`, `wax`, `page`, `leather`,
+  `metal`.
+- `FONTS` -- the type: `plain` (the default) and five to offer as choices.
+- `toneOf(light)` -- brightness to a 0..1 tone (1 - e^(-1.85 l)): quick to
+  rise out of the dark, slow to burn out.
+- `amber(t)` -- phosphor's one gun at 0..1.
+- `pixelsToCells({ width, height, pixels }, { look?, ramp?, light?, down?,
+  outline? })` -> `{ cols, rows, ch, fg, filled }`: pixel art in the look.
+  `pixels` holds a colour per pixel, -1 for nothing. A cell is one pixel
+  across and `down` (2) pixels down, so the picture keeps its shape in
+  cells twice as tall as wide. A cell whose pixels are all filled takes a
+  glyph from `ramp` for how bright its colour is (never blank in the
+  scratched looks: a dark eye is a speck, not a hole), or at the picture's
+  left or right edge `(` or `)`; a cell with only its top filled is `'`
+  (a backtick at the left edge), only its bottom `.`. `filled` marks the
+  cut-out.
+- `paletteRows(rows, palette)` -> `{ width, height, pixels }` from rows of
+  palette keys (`.` is nothing).
+- `paintCells(ctx, cells, { x?, y?, cw, chh, font?, weight?, ground?,
+  groundAlpha? })` -- draws cells on any 2D context: the cut-out in
+  `ground` (one flat colour, in runs; left out, the glyphs alone), then
+  each glyph centred in its `cw` x `chh` cell. For a small picture (a
+  sprite, an icon) that does not need a whole `createGridRenderer`.
+
 ## fried-grid-ui.js — optional user interface drawn in character cells
 
 ```js
@@ -498,7 +573,7 @@ This is an immediate-mode UI: every frame you say what is on screen; each
 call both draws into a `fried-grid` buffer and answers what happened to it.
 Widgets are known by the id you pass.
 
-- `createGridUi(theme?)` -> `{ begin, end, tap, wheel, key, over, mute,
+- `createGridUi(theme?)` -> `{ begin, end, tap, wheel, key, over, mute, modal,
   region, text, wrap, fill, box, button, row, slider, steps, tip, scroll,
   scrollTo, input, theme, focus, hot }`. Per frame: `begin(grid, { x, y, down })`
   (the pointer, in this grid's cells), the widgets, `end()`. From your
@@ -512,6 +587,12 @@ Widgets are known by the id you pass.
   returns the edited text. `mute(true)` makes the widgets that follow
   feel nothing (drawn, but no hover, click or wheel): mute what a modal
   covers, un-mute, then draw the modal, and the click reaches the modal.
+  Or, in one call right after `begin`: `modal(id, x, y, w, h)` -> `{ outside,
+  tap }`. For the rest of the frame only widgets wholly inside that
+  rectangle feel the pointer, every tap and wheel turn outside it is taken
+  (`outside` is true and `tap` is the tap when one landed there, so a click
+  away can close it), and `over()` is true everywhere. `end()` lifts it;
+  call it again each frame the modal is up.
   `steps(id, x, y, n, index, { glyphs, ink(i, on), arrows, live, bg })` is
   a setting that goes in steps: `◂ ▁▂▃▅▆▇█ ▸`, one cell a step, the steps up
   to `index` "on" (a gauge rising to the setting) and the rest still drawn

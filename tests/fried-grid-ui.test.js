@@ -202,3 +202,29 @@ test("fried-grid-ui: a tip stands over its point, inside its bounds, with a poin
   assert.deepEqual(at, { x: 28, y: 6 }, "kept inside the grid on the right");
   ui.end();
 });
+
+test("fried-grid-ui: a modal takes the clicks outside it and reports them; widgets inside it work", () => {
+  const g = createGrid(40, 12).clear(), ui = createGridUi();
+  let under = 0, inside = 0, away = 0;
+  const frame = (open, ptr = { x: -1, y: -1, down: false }) => {
+    ui.begin(g, ptr);
+    if (open && ui.modal("menu", 10, 3, 20, 6).outside) away++;
+    ui.scroll("list", 0, 0, 40, 12, 40);                  // a scroll region under everything, declared first
+    if (ui.button("under", 1, 1, "under")) under++;
+    if (open) { ui.box(10, 3, 20, 6, { title: "Menu" }); if (ui.button("in", 12, 5, "inside")) inside++; }
+    ui.end();
+  };
+  frame(true);
+  ui.tap(13, 5); frame(true, { x: 13, y: 5, down: false });
+  assert.equal(inside, 1, "the button inside the modal gets its click although the region under it was declared first");
+  ui.tap(2, 1); frame(true, { x: 2, y: 1, down: false });
+  assert.equal(under, 0, "the button under the modal feels nothing");
+  assert.equal(away, 1, "and the modal reports a click outside it");
+  assert.notEqual(ui.hot, "under");
+  assert.equal(ui.over(39, 11), true, "the whole grid is UI while it is up");
+  frame(false, { x: 2, y: 1, down: false });
+  assert.equal(ui.hot, "under", "closed: what was under it feels the pointer again");
+  assert.equal(ui.over(39, 11), true, "(the scroll region under everything)");
+  frame(true, { x: 2, y: 1, down: false });
+  assert.equal(away, 1, "no tap, no click outside");
+});

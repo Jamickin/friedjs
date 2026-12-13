@@ -1,0 +1,212 @@
+// fried-look.js -- optional addon: the look of a fried game drawn in
+// characters. FriedJS's own style, taken from the first game built on it.
+//
+// Characters only. The ground behind them is ONE flat colour per look (no
+// cell backgrounds), and everything the eye reads -- how bright, what
+// colour, where the shadow falls -- is carried by which glyph a cell gets
+// and what colour that glyph is. A bare surface has no characters of its
+// own: it takes the glyph for how much light falls on it, from its
+// material's ramp (nothing to dense). A drawn line keeps its glyph and takes
+// the light as colour. What shines by itself is drawn as bright as it is.
+//
+//   scratch   Scratchboard: black ground; light scratched out of it, each
+//             thing in its own colour. The default.
+//   phosphor  the same, through one amber gun
+//   woodcut   paper ground; the DARK is inked in, the lit places left bare,
+//             the ink tinted with each thing's colour, only fire in red
+//
+//   const look = createLook("scratch");
+//   const { ch, fg } = look.bare(RAMPS.wood, woodColour, toneOf(light), grain);
+//   grid.set(x, y, ch, fg, look.ground);
+//   const ui = createGridUi(look.ui);              // the words in the same look
+//
+// And pixel art in the same look: pixelsToCells turns a picture made of
+// coloured pixels (a sprite) into glyph cells, two pixels to a cell down;
+// paintCells draws them on a canvas, on a cut-out of the look's ground.
+// Plain data, runs in Node (paintCells takes any 2D context).
+import { mixColor, scaleColor, litColor, luma, quantize, hex } from "./fried-grid.js";
+
+// The type a fried game is set in. The first is the default (fried-grid's
+// renderer uses it when no font is given); the rest are choices to offer.
+export const FONTS = [
+  { id: "plain", name: "plain", css: "'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace" },
+  { id: "typewriter", name: "typewriter", css: "'Courier Prime', 'Courier New', monospace" },
+  { id: "ribbon", name: "old ribbon", css: "'Cutive Mono', 'Courier New', monospace" },
+  { id: "printer", name: "printer's", css: "'Space Mono', monospace" },
+  { id: "terminal", name: "terminal", css: "'VT323', monospace" },
+  { id: "blocks", name: "blocks", css: "'Press Start 2P', monospace" },
+];
+
+// A ramp runs from nothing to dense: the glyph a bare surface of that
+// material takes for how much light falls on it.
+export const RAMPS = {
+  plain: [" ", ".", ":", "-", "=", "+", "*", "#"],
+  wood: [" ", "·", "-", "~", "=", "≈", "≡", "≋"],
+  wall: [" ", ".", ":", ";", "!", "|", "‖"],
+  floor: [" ", ".", ",", "-", "=", "≡"],
+  cloth: [" ", "·", ":", "+", "#"],
+  stone: [" ", ".", ":", "∘", "o", "0"],
+  skin: [" ", ".", ":", "+", "*", "#"],
+  fur: [" ", ".", ":", "~", "≈", "§"],
+  wax: [" ", ".", ":", "o", "O", "@"],
+  page: [" ", ".", "-", "=", "≡"],
+  leather: [" ", ".", ":", "%", "&"],
+  metal: [" ", ".", "+", "*", "#"],
+};
+
+const AMBER_LO = 0x3a1c02, AMBER = 0xffb000, AMBER_HI = 0xfff3d0, INK = 0x241810, BLUE_INK = 0x243450, VERMILION = 0xc8401c;
+/** Phosphor's one gun, 0..1: dim brown to amber to near white. */
+export const amber = (t) => (t < 0.5 ? mixColor(AMBER_LO, AMBER, Math.max(0, t) * 2) : mixColor(AMBER, AMBER_HI, Math.min(1, (t - 0.5) * 2)));
+
+export const LOOKS = [
+  { id: "scratch", name: "Scratchboard", note: "black ground; light scratched out of it, in colour", ground: 0x070605, paper: false, mono: false,
+    ui: { ink: 0xcdbfa0, dim: 0x8a8069, faint: 0x4a4335, accent: 0xe0a458, ground: 0x0b0908, select: 0x1e1811 } },
+  { id: "phosphor", name: "Phosphor", note: "one amber gun", ground: 0x070300, paper: false, mono: true,
+    ui: { ink: 0xffb000, dim: 0xa86a00, faint: 0x4a2604, accent: 0xfff3d0, ground: 0x070300, select: 0x221000 } },
+  { id: "woodcut", name: "Woodcut", note: "ink on paper; the dark is inked in, tinted", ground: 0xe6dcc4, paper: true, mono: false,
+    ui: { ink: 0x241810, dim: 0x6e5a3c, faint: 0xb8a888, accent: 0xc8401c, ground: 0xe6dcc4, select: 0xd4c6a4 } },
+];
+export const DEFAULT_LOOK = "scratch";
+
+// Brightness (0 and up, 1 a well-lit surface) to a 0..1 tone: quick to rise
+// out of the dark, slow to burn out.
+export const toneOf = (light) => (light > 0 ? 1 - Math.exp(-light * 1.85) : 0);
+
+const cp = (c) => (typeof c === "number" ? c : c.codePointAt(0));
+const colourOf = (c) => (typeof c === "number" ? c & 0xffffff : hex(c));
+const top3 = (l) => (l ? Math.max(l[0], l[1], l[2], 1e-3) : 1);
+
+/**
+ * A look by id (unknown ids give the default): its ground, the colours for
+ * its words (`ui`, a createGridUi theme) and what a cell turns into in it.
+ */
+export function createLook(id = DEFAULT_LOOK) {
+  const L = LOOKS.find((l) => l.id === id) || LOOKS[0], paper = L.paper, mono = L.mono;
+  return {
+    id: L.id, name: L.name, note: L.note, ground: L.ground, paper, mono, ui: { ...L.ui },
+    /**
+     * A bare surface: the glyph is the light. `ramp` is a ramp (strings or
+     * code points), `albedo` the surface's colour, `t` its tone 0..1, `grain`
+     * a stable -0.5..0.5 per cell that roughens where one glyph gives way to
+     * the next, `light` the light's colour ([r, g, b]; white if left out).
+     * Returns { ch (a code point), fg }.
+     */
+    bare(ramp, albedo, t, grain = 0, light = null) {
+      const last = ramp.length - 1, tt = paper ? 1 - t : t;
+      let k = Math.floor(tt * last + 0.5 + grain * 0.95);
+      k = k < 0 ? 0 : k > last ? last : k;
+      let fg;
+      if (paper) fg = mixColor(INK, scaleColor(albedo, 0.5), 0.55);
+      else if (mono) fg = amber(Math.min(1, 0.12 + t * 0.8));
+      else { const v = (0.2 + 1.55 * t) / top3(light); fg = light ? litColor(albedo, light[0] * v, light[1] * v, light[2] * v) : scaleColor(albedo, v); }
+      return { ch: cp(ramp[k]), fg: quantize(fg, 5) };
+    },
+    /** A drawn line keeps its glyph and takes the light as colour: its ink at tone t. */
+    drawn(albedo, t, light = null) {
+      let fg;
+      if (paper) fg = mixColor(INK, scaleColor(albedo, 0.55), 0.6);
+      else if (mono) fg = amber(Math.min(1, 0.1 + t * luma(albedo) * 1.5));
+      else { const v = (0.42 + 1.4 * t) / top3(light); fg = light ? litColor(albedo, light[0] * v, light[1] * v, light[2] * v) : scaleColor(albedo, v); }
+      return quantize(fg, 5);
+    },
+    /** What shines by itself, in its own colour (on paper: red if it burns, blue-black if it is cold). */
+    shine(emit) {
+      const warm = ((emit >> 16) & 255) > (emit & 255) * 1.25;
+      return quantize(paper ? (warm ? VERMILION : BLUE_INK) : mono ? amber(Math.min(1, 0.55 + luma(emit) * 0.6)) : mixColor(emit, 0xffffff, 0.15), 5);
+    },
+    /** The look as CSS custom properties, for whatever around the grid is drawn by the page itself. */
+    css() {
+      const h = (c) => "#" + (c & 0xffffff).toString(16).padStart(6, "0");
+      return { "--look-ground": h(L.ground), "--look-ink": h(L.ui.ink), "--look-dim": h(L.ui.dim), "--look-faint": h(L.ui.faint), "--look-accent": h(L.ui.accent), "--look-panel": h(L.ui.ground), "--look-select": h(L.ui.select), "--look-font": FONTS[0].css };
+    },
+  };
+}
+
+// A stable -0.5..0.5 for a cell (grain).
+const grainAt = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296 - 0.5; };
+
+/**
+ * Pixel art in the look. `pixels` holds a colour (0xRRGGBB) per pixel, row
+ * by row, -1 where there is nothing; `width` x `height` pixels. One cell is
+ * one pixel across and `down` pixels down (2: a character cell is about
+ * twice as tall as it is wide, so the picture keeps its shape). Each cell:
+ *   - all its pixels filled: an inside cell, a glyph from `ramp` for how
+ *     bright its colour is (`light` brightens or dims the whole picture), or
+ *     with `outline`, at the picture's left or right edge, `(` or `)`;
+ *   - only the top filled: `'` (or `` ` `` on the left edge); only the
+ *     bottom: `.` -- the picture's top and bottom edges, softened;
+ *   - nothing: empty (it stays out of the cut-out).
+ * Returns { cols, rows, ch, fg, filled } (Uint32Array code points, colours,
+ * and 1 for each cell in the cut-out).
+ */
+export function pixelsToCells({ width, height, pixels }, { look = createLook(), ramp = RAMPS.plain, light = 1, down = 2, outline = true } = {}) {
+  const lk = typeof look === "string" ? createLook(look) : look;
+  const cols = width, rows = Math.ceil(height / down), n = cols * rows;
+  const ch = new Uint32Array(n), fg = new Uint32Array(n), filled = new Uint8Array(n);
+  const at = (x, y) => (x < 0 || y < 0 || x >= width || y >= height ? -1 : pixels[y * width + x]);
+  const half = down / 2, rp = ramp.map(cp), quiet = mixColor(lk.ui.dim, lk.ui.ink, 0.35);
+  const full = (x, y) => { for (let k = 0; k < down; k++) if (at(x, y * down + k) < 0) return false; return true; };
+  const any = (x, y) => { for (let k = 0; k < down; k++) if (at(x, y * down + k) >= 0) return true; return false; };
+  for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    let r = 0, g = 0, b = 0, cnt = 0, upper = 0, lower = 0;
+    for (let k = 0; k < down; k++) {
+      const c = at(x, y * down + k);
+      if (c < 0) continue;
+      r += (c >> 16) & 255; g += (c >> 8) & 255; b += c & 255; cnt++;
+      if (k < half) upper++; else lower++;
+    }
+    if (!cnt) continue;
+    const i = y * cols + x, colour = ((r / cnt) << 16) | ((g / cnt) << 8) | (b / cnt), t = Math.min(1, luma(colour) * light);
+    filled[i] = 1;
+    const edgeL = outline && !any(x - 1, y), edgeR = outline && !any(x + 1, y);
+    if (!lower) { ch[i] = cp(edgeL ? "`" : "'"); fg[i] = lk.drawn(colour, Math.max(t, 0.5)); continue; }
+    if (!upper) { ch[i] = cp("."); fg[i] = lk.drawn(colour, Math.max(t, 0.5)); continue; }
+    if ((edgeL || edgeR) && full(x, y)) {
+      ch[i] = cp(edgeL && edgeR ? "|" : edgeL ? "(" : ")");
+      fg[i] = lk.paper ? lk.drawn(colour, t) : quantize(mixColor(lk.drawn(colour, Math.max(t, 0.45)), quiet, 0.35), 5);
+      continue;
+    }
+    const cell = lk.bare(rp, colour, t, grainAt(x, y) * 0.5);
+    // Nothing in the cut-out is left blank in the scratched looks: the darkest
+    // inside cell is still a speck (an eye, a mouth), not a hole.
+    ch[i] = cell.ch === 32 && !lk.paper ? rp[1] : cell.ch;
+    fg[i] = cell.fg;
+  }
+  return { cols, rows, ch, fg, filled };
+}
+
+/** The pixels of rows of palette keys ('.' or a key not in the palette: nothing), for pixelsToCells. */
+export function paletteRows(rows, palette) {
+  const width = rows.reduce((m, r) => Math.max(m, [...r].length), 0), height = rows.length, pixels = new Int32Array(width * height).fill(-1);
+  rows.forEach((row, y) => [...row].forEach((k, x) => { const c = palette[k]; if (k !== "." && c !== undefined && c !== null) pixels[y * width + x] = colourOf(c); }));
+  return { width, height, pixels };
+}
+
+/**
+ * Draw cells (from pixelsToCells) on a 2D canvas context: the cut-out in
+ * `ground` first (one flat colour; leave it out for glyphs alone), then each
+ * glyph centred in its cell. `cw` x `chh` is a cell in canvas pixels, (x, y)
+ * the top left corner.
+ */
+export function paintCells(ctx, cells, { x = 0, y = 0, cw, chh, font = FONTS[0].css, weight = "400", ground = null, groundAlpha = 1 }) {
+  const { cols, rows, ch, fg, filled } = cells, css = (c) => "#" + (c & 0xffffff).toString(16).padStart(6, "0");
+  if (ground !== null && ground !== undefined) {
+    ctx.save(); ctx.globalAlpha = groundAlpha; ctx.fillStyle = css(ground);
+    for (let r = 0; r < rows; r++) {
+      let s = -1;
+      for (let c = 0; c <= cols; c++) {
+        const on = c < cols && filled[r * cols + c];
+        if (on && s < 0) s = c;
+        else if (!on && s >= 0) { ctx.fillRect(x + Math.round(s * cw), y + Math.round(r * chh), Math.round(c * cw) - Math.round(s * cw), Math.round((r + 1) * chh) - Math.round(r * chh)); s = -1; }
+      }
+    }
+    ctx.restore();
+  }
+  const px = Math.max(4, Math.floor(Math.min(chh * 0.86, cw * 1.72)));
+  ctx.font = `${weight} ${px}px ${font}`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  for (let r = 0, i = 0; r < rows; r++) for (let c = 0; c < cols; c++, i++) {
+    if (!filled[i] || ch[i] === 32) continue;
+    ctx.fillStyle = css(fg[i]);
+    ctx.fillText(String.fromCodePoint(ch[i]), x + (c + 0.5) * cw, y + (r + 0.5) * chh + chh * 0.04);
+  }
+}
