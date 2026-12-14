@@ -8,6 +8,15 @@
 // dependency for a framework whose whole premise is having none.
 //
 // Run: node stress.js
+//
+// Like benchmark.js, this gate never writes friction lines: with
+// FRIED_FRICTION_LOG set, the variable is dropped for this run, so nothing
+// it calls (today or later) logs into a task's harvest log
+// (evolution/EVOLUTION.md entry 42).
+if (process.env.FRIED_FRICTION_LOG) {
+  delete process.env.FRIED_FRICTION_LOG;
+  console.log("FRIED_FRICTION_LOG ignored for this run: a gate writes no friction lines.\n");
+}
 
 class FakeNode {
   constructor(nodeType) { this.nodeType = nodeType; this.parentNode = null; }

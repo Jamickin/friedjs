@@ -175,3 +175,49 @@ test('targets: --dry-run names the target of a non-primary file and writes nothi
   assert.ok(f.logs.some(l => l.startsWith('addons/server/fried-score.js (composer/vendor/fried-score.js): missing -> ')));
   await assert.rejects(readFile(path.join(f.consumer, 'composer', 'vendor', 'fried-score.js')));
 });
+
+// A FriedJS commit that changed only docs or tests leaves every synced file the same; the lock
+// must still move to that commit (friction: ori-bot, op "fried-sync lock", 2026-12-13).
+const OLD = 'a'.repeat(40); const NEW = 'b'.repeat(40);
+const readLock = f => readFile(path.join(f.consumer, 'fried.lock.json'), 'utf8').then(JSON.parse);
+
+test('lock: same files at a newer commit records the commit and writes no file', async t => {
+  const f = await fixture(t); await f.call({}, { commit: OLD });
+  const lib = path.join(f.consumer, 'ui', 'fried.js'); const before = await readFile(lib);
+  let ran = 0;
+  const result = await f.call({}, { commit: NEW, now: () => '2026-02-03T00:00:00.000Z', runTest: async () => { ran++; return { code: 0 }; } });
+  assert.deepEqual(result, { code: 0, alreadyInSync: true, lockUpdated: true }); assert.equal(ran, 1);
+  const lock = await readLock(f);
+  assert.equal(lock.commit, NEW); assert.equal(lock.syncedAt, '2026-02-03T00:00:00.000Z'); assert.equal(lock.version, '1.2.3');
+  assert.deepEqual(Object.keys(lock.files), ['fried.js', 'addons/fried-db.js']);
+  assert.deepEqual(await readFile(lib), before);
+  assert.ok(f.logs.includes('already in sync; fried.lock.json now records commit bbbbbbb (was aaaaaaa)'));
+  assert.deepEqual(await f.call({}, { commit: NEW }), { code: 0, alreadyInSync: true });
+});
+
+test('lock: the same commit, or no git checkout, leaves the lock byte for byte', async t => {
+  const f = await fixture(t); await f.call({}, { commit: OLD });
+  const lockPath = path.join(f.consumer, 'fried.lock.json'); const before = await readFile(lockPath);
+  const later = { now: () => '2030-01-01T00:00:00.000Z' };
+  assert.deepEqual(await f.call({}, { ...later, commit: OLD }), { code: 0, alreadyInSync: true });
+  assert.deepEqual(await f.call({}, { ...later, commit: null }), { code: 0, alreadyInSync: true });
+  assert.deepEqual(await readFile(lockPath), before); assert.equal(f.logs.filter(l => l === 'already in sync').length, 2);
+});
+
+test('lock: --dry-run names the commit move and writes nothing', async t => {
+  const f = await fixture(t); await f.call({}, { commit: OLD });
+  const lockPath = path.join(f.consumer, 'fried.lock.json'); const before = await readFile(lockPath);
+  const result = await f.call({ dryRun: true }, { commit: NEW });
+  assert.equal(result.dryRun, true); assert.ok(f.logs.includes('already in sync; fried.lock.json commit: aaaaaaa -> bbbbbbb'));
+  assert.deepEqual(await readFile(lockPath), before);
+});
+
+test('lock: a failing test puts the old lock back, unless --force', async t => {
+  const f = await fixture(t); await f.call({}, { commit: OLD });
+  const lockPath = path.join(f.consumer, 'fried.lock.json'); const before = await readFile(lockPath);
+  const failing = { commit: NEW, runTest: async () => ({ code: 4 }) };
+  const result = await f.call({}, failing);
+  assert.equal(result.code, 4); assert.equal(result.rolledBack, true); assert.deepEqual(await readFile(lockPath), before);
+  const forced = await f.call({ force: true }, failing);
+  assert.equal(forced.code, 4); assert.equal((await readLock(f)).commit, NEW);
+});

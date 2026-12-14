@@ -2,6 +2,17 @@ import { performance } from "node:perf_hooks";
 import { state, action, uid, ui } from "./fried.js";
 import { setProp, setChildText, addChild, addStatementAfter, validate } from "./patcher.js";
 
+// A gate run measures the patcher, not its friction instrumentation. With
+// FRIED_FRICTION_LOG set (an Orchestra task sets it for every command), each
+// patcher call below would append an "ok" line to that log (about 600 a run)
+// and the patcher timing would read some 75% slow: a false gate failure.
+// The patcher reads the variable at each call, so dropping it here, before
+// the first call, is enough (evolution/EVOLUTION.md entry 42).
+if (process.env.FRIED_FRICTION_LOG) {
+  delete process.env.FRIED_FRICTION_LOG;
+  console.log("FRIED_FRICTION_LOG ignored for this run: a gate writes no friction lines.\n");
+}
+
 // Mock minimal DOM for Node.js environment to stress test ui()
 globalThis.document = {
   createElement(tag) {

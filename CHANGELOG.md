@@ -7,6 +7,23 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.21.1] - 2026-12-14
+
+### Fixed
+- `benchmark.js` and `stress.js` drop `FRIED_FRICTION_LOG` for their own
+  run. With it set (an Orchestra task sets it for every command), one
+  benchmark run wrote about 600 "ok" lines into the task's friction log and
+  its patcher timing read some 75% slow, a false gate failure. Each says
+  so on its first line when it drops the variable.
+- `tooling/fried-sync.mjs`: when every synced file is already the same but
+  FriedJS is at a newer commit (one that changed only docs or tests),
+  `fried.lock.json` now records that commit (and a new `syncedAt`) instead
+  of keeping the old one: `already in sync; fried.lock.json now records
+  commit <new> (was <old>)`, result `{ alreadyInSync: true, lockUpdated:
+  true }`. No other file is written; `--dry-run` only names the move; a
+  failing consumer test puts the old lock back unless `--force`. Outside a
+  git checkout (no commit) nothing changes.
+
 ## [0.21.0] - 2026-12-13
 
 ### Added
