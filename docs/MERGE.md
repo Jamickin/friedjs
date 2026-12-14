@@ -386,3 +386,11 @@ The intro film of 0.15.0, recorded once and played back (`evolution/EVOLUTION.md
 `evolution/EVOLUTION.md` entry 37. `addons/fried-pointer.js` asks `dragPx(button, press)`; `fried.js`
 changed only in `VERSION`. `npm test`, `npm run build`, `node stress.js` (43/43) and `node benchmark.js`
 pass (numbers in the commit); the consumer's tests ran green in `fried sync`.
+
+## 0.21.1: the gates write no friction, fried-sync's lock follows the commit -- what changed, how verified
+
+`evolution/EVOLUTION.md` entry 42. `benchmark.js` and `stress.js` drop `FRIED_FRICTION_LOG` for their own run;
+`tooling/fried-sync.mjs` records a newer FriedJS commit in `fried.lock.json` when the files are already the same.
+`fried.js` changed only in `VERSION`. `npm test` 264 pass (+6, `tests/gates-friction.test.js` and four lock tests in
+`tests/fried-sync.test.js`), `npm run build`, `node stress.js` (43/43) and `node benchmark.js` pass; a by-hand sync
+across a docs-only commit moved the lock and no file.

@@ -229,6 +229,8 @@ per retry; a path in `--file`, never file contents, tokens or secrets.
 - Set `FRIED_FRICTION_LOG` (plus `FRIED_CONSUMER` / `FRIED_AGENT`) and
   every `tooling/patcher.js` call also logs its outcome: op, ok / failed /
   nearest-used, the error, the argument shape. Never source or values.
+  `benchmark.js` and `stress.js` drop the variable for their own run, so
+  the gates never write friction lines or time the instrumentation.
 - `npm run digest -- --since 7d` (`tooling/friction-digest.mjs`) ranks
   what's been logged. Format and rules: `evolution/README.md`.
 

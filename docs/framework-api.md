@@ -507,7 +507,7 @@ cell background colour at all.
 ## fried-look.js — optional: the look fried games are drawn in
 
 ```js
-import { createLook, LOOKS, DEFAULT_LOOK, RAMPS, FONTS, toneOf, amber, pixelsToCells, paletteRows, paintCells } from "./fried-look.js";
+import { createLook, LOOKS, DEFAULT_LOOK, RAMPS, FONTS, toneOf, amber, pixelsToCells, fineGlyph, paletteRows, paintCells } from "./fried-look.js";
 ```
 
 FriedJS's own style, taken from the first game built on it (Spellcraft's
@@ -552,7 +552,15 @@ is already in this look.
   scratched looks: a dark eye is a speck, not a hole), or at the picture's
   left or right edge `(` or `)`; a cell with only its top filled is `'`
   (a backtick at the left edge), only its bottom `.`. `filled` marks the
-  cut-out.
+  cut-out. With `fine: true` a cell reads 2 x 4 pixels instead and its
+  glyph is chosen by the shape its inked pixels make (`/ \ ( ) . _ ' " -`
+  and the rest, `fineGlyph(mask)`); only a solid cell takes the ramp. A
+  cell holding two clearly different tones inks the light part (the dark
+  on paper) and a mostly inked one round a small patch is `o`, so an eye
+  survives. For pixel art drawn with no ground behind it, where the
+  outline has to be carried by the glyphs alone.
+- `fineGlyph(mask)` -- the glyph fine mode gives a 2 x 4 mask (bit
+  `row * 2 + column`).
 - `paletteRows(rows, palette)` -> `{ width, height, pixels }` from rows of
   palette keys (`.` is nothing).
 - `paintCells(ctx, cells, { x?, y?, cw, chh, font?, weight?, ground?,

@@ -60,7 +60,7 @@ export async function sync(consumerDir, options = {}, deps = {}) {
   let pkg;
   try { pkg = JSON.parse(await fs.readFile(path.join(root, 'package.json'), 'utf8')); }
   catch (e) { return fail(`cannot read FriedJS package.json: ${e.message}`); }
-  const commit = await new Promise(resolve => execFile('git', ['rev-parse','HEAD'], {cwd:root}, (e, out) => resolve(e ? null : out.trim())));
+  const commit = deps.commit !== undefined ? deps.commit : await new Promise(resolve => execFile('git', ['rev-parse','HEAD'], {cwd:root}, (e, out) => resolve(e ? null : out.trim())));
   const lockPath = path.join(consumer, 'fried.lock.json');
   let previousLock = null;
   try { previousLock = await fs.readFile(lockPath); } catch (e) { if (e.code !== 'ENOENT') return fail(`cannot read lock: ${e.message}`); }
@@ -69,10 +69,28 @@ export async function sync(consumerDir, options = {}, deps = {}) {
   const matches = oldLock?.version === pkg.version && files.every(f => oldLock.files?.[f.rel] === f.digest);
   let identical = true;
   for (const f of files) { try { if (!(await fs.readFile(f.target)).equals(f.bytes)) identical = false; } catch { identical = false; } }
+  const lockBytes = () => JSON.stringify({ version: pkg.version, commit, syncedAt: (deps.now ?? (() => new Date().toISOString()))(), files: Object.fromEntries(files.map(f => [f.rel, f.digest])) }, null, 2) + '\n';
+  const short = c => (typeof c === 'string' && c ? c.slice(0, 7) : 'none');
   if (matches && identical) {
-    say('already in sync');
-    if (!options.noTest && spec.test) { const result = await (deps.runTest ?? runCommand)(spec.test, consumer); if (result.code !== 0) return { code: result.code, testFailed: true }; }
-    return { code: 0, alreadyInSync: true };
+    // The files are the same, but the lock may name an older FriedJS commit (a commit since
+    // changed only docs or tests). Record the commit the files now come from, so the lock
+    // says which FriedJS they were checked against; nothing else is written.
+    const staleCommit = commit !== null && oldLock.commit !== commit;
+    if (!staleCommit) say('already in sync');
+    else if (options.dryRun) { say(`already in sync; fried.lock.json commit: ${short(oldLock.commit)} -> ${short(commit)}`); return { code: 0, alreadyInSync: true, dryRun: true }; }
+    else {
+      try { await fs.writeFile(lockPath, lockBytes()); } catch (e) { return fail(`cannot write lock: ${e.message}`); }
+      say(`already in sync; fried.lock.json now records commit ${short(commit)} (was ${short(oldLock.commit)})`);
+    }
+    if (!options.noTest && spec.test) {
+      const result = await (deps.runTest ?? runCommand)(spec.test, consumer);
+      if (result.code !== 0) {
+        // The lock only moves to a commit the consumer's tests pass against, as a full sync's would.
+        if (staleCommit && !options.force) { await fs.writeFile(lockPath, previousLock); say(`ROLLED BACK the lock (test exit code ${result.code})`); return { code: result.code, testFailed: true, rolledBack: true }; }
+        return { code: result.code, testFailed: true };
+      }
+    }
+    return staleCommit ? { code: 0, alreadyInSync: true, lockUpdated: true } : { code: 0, alreadyInSync: true };
   }
   if (options.dryRun) {
     for (const f of files) {
@@ -90,7 +108,7 @@ export async function sync(consumerDir, options = {}, deps = {}) {
   };
   try {
     for (const f of files) { await fs.mkdir(path.dirname(f.target), { recursive: true }); await (deps.writeFile ?? fs.writeFile)(f.target, f.bytes); }
-    await fs.writeFile(lockPath, JSON.stringify({ version: pkg.version, commit, syncedAt: (deps.now ?? (() => new Date().toISOString()))(), files: Object.fromEntries(files.map(f => [f.rel, f.digest])) }, null, 2) + '\n');
+    await fs.writeFile(lockPath, lockBytes());
   } catch (e) {
     // A copy that dies half way must not leave some files new and some old.
     try { await restore(); } catch (r) { return fail(`copy failed (${e.message}) and restoring also failed: ${r.message}`); }
