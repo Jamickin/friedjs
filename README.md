@@ -20,7 +20,7 @@ The core framework (`fried.js`) is fiercely protected from bloat. Advanced featu
 * `fried-grid.js`: A character grid for real-time drawing: typed-array cells, per-cell light, Braille sub-cell dots, and a canvas renderer that redraws only the cells that changed.
 * `fried-raster.js`: Shapes in character cells (lines, ellipses, polygons, fat lines), so a figure can be drawn at any grid resolution.
 * `fried-light.js`: Lighting for a character grid: heights, normals, point lights that cast shadows, a glyph for a brightness, and a kept light that works out again only what a moved thing changed.
-* `fried-look.js`: FriedJS's own look for a screen of characters (Scratchboard, Phosphor, Woodcut): no cell backgrounds, brightness carried by which glyph a cell gets, glyph ramps per material, the type, and pixel art drawn as glyphs on a cut-out of the ground.
+* `fried-look.js`: FriedJS's own look for a screen of characters (Scratchboard, Phosphor, Woodcut, Colour on paper): no cell backgrounds, brightness carried by which glyph a cell gets, glyph ramps per material, the type, and pixel art drawn as glyphs on a cut-out of the ground.
 * `fried-grid-ui.js`: An immediate-mode user interface drawn in the grid itself: panels, buttons, menus, scrolling text, text fields.
 * `fried-march.js`: A 3D scene in characters: signed distance shapes, a camera, a ray per character, depth, soft shadows, outlines. For a camera that looks across a scene rather than down on it.
 * `fried-tape.js`: Grid frames recorded once (offline, at any fineness) and played back for the cost of drawing them: a cut scene too dear to work out live.

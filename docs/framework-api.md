@@ -507,7 +507,7 @@ cell background colour at all.
 ## fried-look.js — optional: the look fried games are drawn in
 
 ```js
-import { createLook, LOOKS, DEFAULT_LOOK, RAMPS, FONTS, toneOf, amber, pixelsToCells, fineGlyph, paletteRows, paintCells } from "./fried-look.js";
+import { createLook, LOOKS, DEFAULT_LOOK, RAMPS, FONTS, toneOf, amber, pixelsToCells, shadePixels, fineGlyph, paletteRows, paintCells } from "./fried-look.js";
 ```
 
 FriedJS's own style, taken from the first game built on it (Spellcraft's
@@ -524,9 +524,13 @@ is already in this look.
 - `LOOKS` -- `scratch` (Scratchboard: black ground, light scratched out of
   it in each thing's colour; the default), `phosphor` (the same through one
   amber gun), `woodcut` (paper ground, the dark inked in, tinted, only fire
-  in red). Each has `id`, `name`, `note`, `ground`, `paper`, `mono`, `ui`.
+  in red), `colour` (Colour on paper: an off-white paper ground, each thing
+  in its own colour darkened just enough to read on it, never left bare, the
+  darker the denser its glyph; `lit`, so pixel art in it is lit from the
+  top left by `pixelsToCells`). Each has `id`, `name`, `note`, `ground`,
+  `paper`, `mono`, `ui` (and `lit: true` for `colour`).
 - `DEFAULT_LOOK` -- `"scratch"`.
-- `createLook(id?)` -> `{ id, name, ground, paper, mono, ui, bare, drawn,
+- `createLook(id?)` -> `{ id, name, ground, paper, mono, lit, ui, bare, drawn,
   shine, css }` (an unknown id gives the default). `bare(ramp, albedo, t,
   grain?, light?)` -> `{ ch, fg }`: a bare surface at tone `t` (0..1),
   `grain` a stable -0.5..0.5 per cell that roughens where one glyph gives
@@ -538,13 +542,13 @@ is already in this look.
   grid the page draws itself.
 - `RAMPS` -- glyphs from nothing to dense for `plain`, `wood`, `wall`,
   `floor`, `cloth`, `stone`, `skin`, `fur`, `wax`, `page`, `leather`,
-  `metal`.
+  `metal`, and `dense` (ten glyphs, nothing to `@`, Colour on paper's).
 - `FONTS` -- the type: `plain` (the default) and five to offer as choices.
 - `toneOf(light)` -- brightness to a 0..1 tone (1 - e^(-1.85 l)): quick to
   rise out of the dark, slow to burn out.
 - `amber(t)` -- phosphor's one gun at 0..1.
 - `pixelsToCells({ width, height, pixels }, { look?, ramp?, light?, down?,
-  outline? })` -> `{ cols, rows, ch, fg, filled }`: pixel art in the look.
+  outline?, fine?, shade?, box? })` -> `{ cols, rows, ch, fg, filled }`: pixel art in the look.
   `pixels` holds a colour per pixel, -1 for nothing. A cell is one pixel
   across and `down` (2) pixels down, so the picture keeps its shape in
   cells twice as tall as wide. A cell whose pixels are all filled takes a
@@ -558,7 +562,15 @@ is already in this look.
   cell holding two clearly different tones inks the light part (the dark
   on paper) and a mostly inked one round a small patch is `o`, so an eye
   survives. For pixel art drawn with no ground behind it, where the
-  outline has to be carried by the glyphs alone.
+  outline has to be carried by the glyphs alone. `ramp` defaults to
+  `RAMPS.plain`, or `RAMPS.dense` in a lit look. In a lit look (`colour`)
+  the picture is lit from the top left first (`shadePixels`, round `box`
+  if given); `shade: true` or `false` says so in any look. Pass the
+  thing's own `box` so the light stays put while props come and go.
+- `shadePixels({ width, height, pixels }, { box? })` -> a new picture lit
+  from the top left: each pixel 0.6 to 1.22 times its colour, brighter
+  towards the top left of `box` (`{ x, y, w, h }`, default the box round
+  every filled pixel), darker towards the bottom right and round the rim.
 - `fineGlyph(mask)` -- the glyph fine mode gives a 2 x 4 mask (bit
   `row * 2 + column`).
 - `paletteRows(rows, palette)` -> `{ width, height, pixels }` from rows of

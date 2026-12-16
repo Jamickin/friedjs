@@ -84,7 +84,8 @@ what came from where and why, and it's short.
   which glyph a cell gets; and an immediate-mode UI drawn in the grid
   (for an app whose whole screen is characters).
 - `addons/fried-look.js` -- optional: the look fried games are drawn in
-  (Scratchboard by default, Phosphor, Woodcut): glyph ramps, ink rules,
+  (Scratchboard by default, Phosphor, Woodcut, Colour on paper): glyph
+  ramps, ink rules,
   fonts, and pixel art turned into glyphs. Use it for any new character
   screen unless the owner asks for another style.
 - `addons/fried-march.js`, `addons/fried-reel.js`, `addons/fried-tape.js`

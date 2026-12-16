@@ -7,6 +7,24 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.22.0] - 2026-12-16
+
+### Added
+- `addons/fried-look.js`: a fourth look, `colour` ("Colour on paper"):
+  an off-white paper ground (`#f4f0e6`) with each thing in its own colour,
+  a little stronger than it is and darkened just enough to read on the
+  paper; never left bare, and the darker a surface the denser its glyph.
+  It is `lit`: `pixelsToCells` lights pixel art in it from the top left
+  first, so the shadow side is darker and denser too.
+- `shadePixels(pixels, { box? })`: that lighting on its own (0.6 to 1.22
+  times each pixel's colour, by where it is in `box`, default the box
+  round every filled pixel).
+- `pixelsToCells` options `shade` (light it in any look, or not in a lit
+  one) and `box` (light round the thing itself, not its props); `ramp` now
+  defaults to `RAMPS.dense` in a lit look, `RAMPS.plain` otherwise.
+- `RAMPS.dense`: ten glyphs, nothing to `@`.
+- `LookInfo.lit` / `Look.lit`.
+
 ## [0.21.1] - 2026-12-14
 
 ### Fixed
