@@ -1,8 +1,8 @@
 // Types for fried-look.js, for consumers written in TypeScript.
 export interface LookTheme { ink: number; dim: number; faint: number; accent: number; ground: number; select: number }
-export interface LookInfo { id: string; name: string; note: string; ground: number; paper: boolean; mono: boolean; ui: LookTheme }
+export interface LookInfo { id: string; name: string; note: string; ground: number; paper: boolean; mono: boolean; lit?: boolean; ui: LookTheme }
 export interface Look {
-  id: string; name: string; note: string; ground: number; paper: boolean; mono: boolean; ui: LookTheme;
+  id: string; name: string; note: string; ground: number; paper: boolean; mono: boolean; lit: boolean; ui: LookTheme;
   bare(ramp: readonly (string | number)[], albedo: number, t: number, grain?: number, light?: readonly [number, number, number] | null): { ch: number; fg: number };
   drawn(albedo: number, t: number, light?: readonly [number, number, number] | null): number;
   shine(emit: number): number;
@@ -11,13 +11,15 @@ export interface Look {
 export interface Cells { cols: number; rows: number; ch: Uint32Array; fg: Uint32Array; filled: Uint8Array }
 export interface Pixels { width: number; height: number; pixels: ArrayLike<number> }
 export const FONTS: readonly { id: string; name: string; css: string }[];
-export const RAMPS: Readonly<Record<'plain' | 'wood' | 'wall' | 'floor' | 'cloth' | 'stone' | 'skin' | 'fur' | 'wax' | 'page' | 'leather' | 'metal', readonly string[]>>;
+export const RAMPS: Readonly<Record<'plain' | 'wood' | 'wall' | 'floor' | 'cloth' | 'stone' | 'skin' | 'fur' | 'wax' | 'page' | 'leather' | 'metal' | 'dense', readonly string[]>>;
 export const LOOKS: readonly LookInfo[];
 export const DEFAULT_LOOK: 'scratch';
 export function amber(t: number): number;
 export function toneOf(light: number): number;
 export function createLook(id?: string): Look;
-export function pixelsToCells(pixels: Pixels, opts?: { look?: Look | string; ramp?: readonly (string | number)[]; light?: number; down?: number; outline?: boolean; fine?: boolean }): Cells;
+export interface Box { x: number; y: number; w: number; h: number }
+export function shadePixels(pixels: Pixels, opts?: { box?: Box | null }): { width: number; height: number; pixels: Int32Array };
+export function pixelsToCells(pixels: Pixels, opts?: { look?: Look | string; ramp?: readonly (string | number)[] | null; light?: number; down?: number; outline?: boolean; fine?: boolean; shade?: boolean | null; box?: Box | null }): Cells;
 export function fineGlyph(mask: number): string;
 export function paletteRows(rows: readonly string[], palette: Readonly<Record<string, string | number>>): { width: number; height: number; pixels: Int32Array };
 export function paintCells(

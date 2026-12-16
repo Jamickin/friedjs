@@ -14,6 +14,11 @@
 //   phosphor  the same, through one amber gun
 //   woodcut   paper ground; the DARK is inked in, the lit places left bare,
 //             the ink tinted with each thing's colour, only fire in red
+//   colour    Colour on paper: paper ground; each thing in its own colour,
+//             darkened just enough to read on the paper, the darker the
+//             denser its glyph; pixel art in it is lit from the top left
+//             by itself (pixelsToCells), so the shadow side is darker and
+//             denser too
 //
 //   const look = createLook("scratch");
 //   const { ch, fg } = look.bare(RAMPS.wood, woodColour, toneOf(light), grain);
@@ -52,6 +57,7 @@ export const RAMPS = {
   page: [" ", ".", "-", "=", "≡"],
   leather: [" ", ".", ":", "%", "&"],
   metal: [" ", ".", "+", "*", "#"],
+  dense: [" ", ".", ":", "-", "=", "+", "*", "#", "%", "@"],
 };
 
 const AMBER_LO = 0x3a1c02, AMBER = 0xffb000, AMBER_HI = 0xfff3d0, INK = 0x241810, BLUE_INK = 0x243450, VERMILION = 0xc8401c;
@@ -65,6 +71,8 @@ export const LOOKS = [
     ui: { ink: 0xffb000, dim: 0xa86a00, faint: 0x4a2604, accent: 0xfff3d0, ground: 0x070300, select: 0x221000 } },
   { id: "woodcut", name: "Woodcut", note: "ink on paper; the dark is inked in, tinted", ground: 0xe6dcc4, paper: true, mono: false,
     ui: { ink: 0x241810, dim: 0x6e5a3c, faint: 0xb8a888, accent: 0xc8401c, ground: 0xe6dcc4, select: 0xd4c6a4 } },
+  { id: "colour", name: "Colour on paper", note: "paper ground; each thing in its own colour, lit from the top left", ground: 0xf4f0e6, paper: true, mono: false, lit: true,
+    ui: { ink: 0x241810, dim: 0x6a563a, faint: 0xbcae92, accent: 0xc8401c, ground: 0xf4f0e6, select: 0xe4dac4 } },
 ];
 export const DEFAULT_LOOK = "scratch";
 
@@ -76,14 +84,25 @@ const cp = (c) => (typeof c === "number" ? c : c.codePointAt(0));
 const colourOf = (c) => (typeof c === "number" ? c & 0xffffff : hex(c));
 const top3 = (l) => (l ? Math.max(l[0], l[1], l[2], 1e-3) : 1);
 
+// Colour on paper: a colour a little stronger than it is, then darkened (never lightened) until its brightness is at
+// most what tone t allows, so a bright thing (a yellow sponge) still reads on the paper and the shadow side is darker.
+function inkOnPaper(c, t) {
+  const r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255, m = (r + g + b) / 3;
+  const s = (v) => Math.max(0, Math.min(255, Math.round(m + (v - m) * 1.3)));
+  const strong = (s(r) << 16) | (s(g) << 8) | s(b);
+  const l = luma(strong), want = 0.2 + 0.36 * Math.max(0, Math.min(1, t));
+  return quantize(l > want ? scaleColor(strong, want / l) : strong, 6);
+}
+const tinted = (albedo, light) => (light ? litColor(albedo, light[0] / top3(light), light[1] / top3(light), light[2] / top3(light)) : albedo);
+
 /**
  * A look by id (unknown ids give the default): its ground, the colours for
  * its words (`ui`, a createGridUi theme) and what a cell turns into in it.
  */
 export function createLook(id = DEFAULT_LOOK) {
-  const L = LOOKS.find((l) => l.id === id) || LOOKS[0], paper = L.paper, mono = L.mono;
+  const L = LOOKS.find((l) => l.id === id) || LOOKS[0], paper = L.paper, mono = L.mono, lit = !!L.lit;
   return {
-    id: L.id, name: L.name, note: L.note, ground: L.ground, paper, mono, ui: { ...L.ui },
+    id: L.id, name: L.name, note: L.note, ground: L.ground, paper, mono, lit, ui: { ...L.ui },
     /**
      * A bare surface: the glyph is the light. `ramp` is a ramp (strings or
      * code points), `albedo` the surface's colour, `t` its tone 0..1, `grain`
@@ -92,6 +111,13 @@ export function createLook(id = DEFAULT_LOOK) {
      * Returns { ch (a code point), fg }.
      */
     bare(ramp, albedo, t, grain = 0, light = null) {
+      if (lit) {
+        // Colour on paper: never left bare (the colour is what shows), denser the darker it is.
+        const last = ramp.length - 1;
+        let k = Math.round((0.1 + (1 - t) * 1.45) * last + grain * 0.95);
+        k = k < 1 ? 1 : k > last ? last : k;
+        return { ch: cp(ramp[k]), fg: inkOnPaper(tinted(albedo, light), t) };
+      }
       const last = ramp.length - 1, tt = paper ? 1 - t : t;
       let k = Math.floor(tt * last + 0.5 + grain * 0.95);
       k = k < 0 ? 0 : k > last ? last : k;
@@ -103,6 +129,7 @@ export function createLook(id = DEFAULT_LOOK) {
     },
     /** A drawn line keeps its glyph and takes the light as colour: its ink at tone t. */
     drawn(albedo, t, light = null) {
+      if (lit) return inkOnPaper(tinted(albedo, light), Math.min(t, 0.6));
       let fg;
       if (paper) fg = mixColor(INK, scaleColor(albedo, 0.55), 0.6);
       else if (mono) fg = amber(Math.min(1, 0.1 + t * luma(albedo) * 1.5));
@@ -111,6 +138,7 @@ export function createLook(id = DEFAULT_LOOK) {
     },
     /** What shines by itself, in its own colour (on paper: red if it burns, blue-black if it is cold). */
     shine(emit) {
+      if (lit) return inkOnPaper(emit, 0.9);
       const warm = ((emit >> 16) & 255) > (emit & 255) * 1.25;
       return quantize(paper ? (warm ? VERMILION : BLUE_INK) : mono ? amber(Math.min(1, 0.55 + luma(emit) * 0.6)) : mixColor(emit, 0xffffff, 0.15), 5);
     },
@@ -126,6 +154,31 @@ export function createLook(id = DEFAULT_LOOK) {
 const grainAt = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h ^ (h >>> 13)) * 1274126177 | 0; return ((h ^ (h >>> 16)) >>> 0) / 4294967296 - 0.5; };
 
 /**
+ * Pixel art lit from the top left, as Colour on paper draws it: each pixel brightened towards the top left of `box`
+ * (default: the box round every filled pixel) and darkened towards the bottom right and round the rim, from 0.6 to
+ * 1.22 times its colour. `box` is { x, y, w, h } in pixels: pass the thing's own box (a body, not the apple beside it)
+ * so the light stays put while props come and go. Returns a new { width, height, pixels }.
+ */
+export function shadePixels({ width, height, pixels }, { box = null } = {}) {
+  let b = box;
+  if (!b) {
+    let x0 = width, y0 = height, x1 = -1, y1 = -1;
+    for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) if (pixels[y * width + x] >= 0) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    b = x1 < 0 ? { x: 0, y: 0, w: 1, h: 1 } : { x: x0, y: y0, w: x1 - x0 + 1, h: y1 - y0 + 1 };
+  }
+  const cx = b.x + b.w * 0.5, cy = b.y + b.h * 0.57, rx = Math.max(1, b.w * 0.42), ry = Math.max(1, b.h * 0.37);
+  const out = new Int32Array(width * height);
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const i = y * width + x, c = pixels[i];
+    if (c < 0) { out[i] = -1; continue; }
+    const nx = (x + 0.5 - cx) / rx, ny = (y + 0.5 - cy) / ry;
+    const f = Math.max(0.6, Math.min(1.22, 1.16 - 0.46 * (0.55 * nx + 0.85 * ny) - 0.14 * (nx * nx + ny * ny)));
+    out[i] = scaleColor(c, f) & 0xffffff;
+  }
+  return { width, height, pixels: out };
+}
+
+/**
  * Pixel art in the look. `pixels` holds a colour (0xRRGGBB) per pixel, row
  * by row, -1 where there is nothing; `width` x `height` pixels. One cell is
  * one pixel across and `down` pixels down (2: a character cell is about
@@ -136,11 +189,18 @@ const grainAt = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = (h 
  *   - only the top filled: `'` (or `` ` `` on the left edge); only the
  *     bottom: `.` -- the picture's top and bottom edges, softened;
  *   - nothing: empty (it stays out of the cut-out).
+ * `ramp` defaults to RAMPS.plain, or RAMPS.dense in a lit look. In a lit
+ * look (Colour on paper) the picture is first lit from the top left
+ * (shadePixels, with `box` if given); `shade` true or false says so in any
+ * look.
  * Returns { cols, rows, ch, fg, filled } (Uint32Array code points, colours,
  * and 1 for each cell in the cut-out).
  */
-export function pixelsToCells({ width, height, pixels }, { look = createLook(), ramp = RAMPS.plain, light = 1, down = 2, outline = true, fine = false } = {}) {
+export function pixelsToCells(picture, { look = createLook(), ramp = null, light = 1, down = 2, outline = true, fine = false, shade = null, box = null } = {}) {
   const lk = typeof look === "string" ? createLook(look) : look;
+  // A lit look (Colour on paper) lights the picture itself and reads it with the denser ramp, unless told otherwise.
+  if (ramp === null) ramp = lk.lit ? RAMPS.dense : RAMPS.plain;
+  const { width, height, pixels } = (shade ?? !!lk.lit) ? shadePixels(picture, { box }) : picture;
   if (fine) return fineCells({ width, height, pixels }, lk, ramp, light);
   const cols = width, rows = Math.ceil(height / down), n = cols * rows;
   const ch = new Uint32Array(n), fg = new Uint32Array(n), filled = new Uint8Array(n);

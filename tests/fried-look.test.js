@@ -1,13 +1,14 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createLook, LOOKS, DEFAULT_LOOK, RAMPS, FONTS, toneOf, amber, pixelsToCells, fineGlyph, paletteRows, paintCells } from "../addons/fried-look.js";
+import { createLook, LOOKS, DEFAULT_LOOK, RAMPS, FONTS, toneOf, amber, pixelsToCells, shadePixels, fineGlyph, paletteRows, paintCells } from "../addons/fried-look.js";
+import { luma } from "../addons/fried-grid.js";
 import { createGridRenderer } from "../addons/fried-grid.js";
 import { createGridUi } from "../addons/fried-grid-ui.js";
 
 const pic = (c) => { let out = []; for (let y = 0; y < c.rows; y++) { let s = ""; for (let x = 0; x < c.cols; x++) { const i = y * c.cols + x; s += c.filled[i] ? String.fromCodePoint(c.ch[i]) : " "; } out.push(s); } return out; };
 
-test("fried-look: three looks, Scratchboard the default, the words' colours the grid UI's own", () => {
-  assert.deepEqual(LOOKS.map((l) => l.id), ["scratch", "phosphor", "woodcut"]);
+test("fried-look: four looks, Scratchboard the default, the words' colours the grid UI's own", () => {
+  assert.deepEqual(LOOKS.map((l) => l.id), ["scratch", "phosphor", "woodcut", "colour"]);
   assert.equal(DEFAULT_LOOK, "scratch");
   assert.equal(createLook().id, "scratch");
   assert.equal(createLook("nope").id, "scratch", "an unknown look is the default");
@@ -98,4 +99,41 @@ test("fried-look: fine edges follow the silhouette, so a dark outline and a ligh
     const solid = pic(pixelsToCells(paletteRows(["obbbbo", "obbbbo", "obbbbo", "obbbbo"], pal), { fine: true, look }));
     assert.equal(solid[0][0] + solid[0][2], "()", look + ": a solid cell with nothing beside it is an edge too");
   }
+});
+
+test("fried-look: Colour on paper keeps each thing's colour, dark enough for the paper, denser the darker", () => {
+  const c = createLook("colour"), cpOf = (ch) => ch.codePointAt(0);
+  assert.equal(c.name, "Colour on paper");
+  assert.equal(c.paper, true); assert.equal(c.lit, true); assert.equal(createLook("woodcut").lit, false);
+  assert.equal(c.css()["--look-ground"], "#f4f0e6");
+  const sponge = 0xf2d23c, lit = c.bare(RAMPS.dense, sponge, 1), dark = c.bare(RAMPS.dense, sponge, 0);
+  assert.notEqual(lit.ch, cpOf(" "), "never left bare: the colour is what shows");
+  assert.equal(dark.ch, cpOf("@"), "in the dark: the densest glyph");
+  assert.ok(RAMPS.dense.indexOf(String.fromCodePoint(lit.ch)) < RAMPS.dense.indexOf("#"), "in the light: a sparse one");
+  assert.ok(luma(lit.fg) <= 0.57 && luma(dark.fg) < luma(lit.fg), "a yellow sponge is darkened to read on paper, more in the shade");
+  assert.ok(((lit.fg >> 16) & 255) > (lit.fg & 255) + 40, "and still yellow, not ink-brown");
+  const mint = c.drawn(0x8fe0c3, 1);
+  assert.ok(((mint >> 8) & 255) > ((mint >> 16) & 255), "a drawn line keeps its own hue");
+  assert.notEqual(c.shine(0xff9a3a), c.shine(0x6ab0ff), "what shines keeps its colour too");
+});
+
+test("fried-look: shadePixels lights from the top left; a lit look does it in pixelsToCells by itself", () => {
+  const rows = Array.from({ length: 16 }, () => "a".repeat(16));
+  const pic = paletteRows(rows, { a: 0x808080 });
+  const lit = shadePixels(pic);
+  const at = (p, x, y) => p.pixels[y * 16 + x] & 255;
+  assert.ok(at(lit, 2, 2) > 0x80, "the top left is brighter");
+  assert.ok(at(lit, 13, 14) < 0x80, "the bottom right is darker");
+  assert.ok(at(lit, 13, 14) >= Math.floor(0x80 * 0.6), "but never below 0.6 of its colour");
+  const box = shadePixels(paletteRows(rows.map((r, y) => (y < 8 ? r : ".".repeat(16))), { a: 0x808080 }), { box: { x: 0, y: 0, w: 16, h: 16 } });
+  assert.equal(at(box, 2, 2), at(lit, 2, 2), "with a box, the light is the box's, whatever else is there");
+  assert.equal(shadePixels({ width: 1, height: 1, pixels: [-1] }).pixels[0], -1, "nothing stays nothing");
+  const flat = pixelsToCells(pic, { look: "colour", fine: true, shade: false });
+  const shaded = pixelsToCells(pic, { look: "colour", fine: true });
+  const dense = (cells, i) => RAMPS.dense.indexOf(String.fromCodePoint(cells.ch[i]));
+  const br = shaded.cols * (shaded.rows - 2) + shaded.cols - 2, tl = shaded.cols + 1;
+  assert.ok(dense(shaded, br) > dense(shaded, tl), "the shadow side takes denser glyphs than the lit side");
+  assert.equal(dense(flat, br), dense(flat, tl), "with shade: false, one flat tone");
+  const scratch = pixelsToCells(pic, { look: "scratch", fine: true });
+  assert.equal(scratch.ch[br], scratch.ch[tl], "the other looks are not lit unless asked");
 });
