@@ -24,3 +24,57 @@ test("fried-db: update still does nothing for an id that is not there", () => {
   collections.notes.update("missing", { text: "x" });
   assert.deepEqual(collections.notes.value, []);
 });
+
+// A stand-in IndexedDB, enough for fried-db: each database has its own stores,
+// and a transaction on a store it does not have throws, as a browser's does.
+function fakeIndexedDB() {
+  const dbs = new Map();
+  return {
+    dbs,
+    open(name) {
+      const req = {};
+      setTimeout(() => {
+        let db = dbs.get(name), fresh = false;
+        if (!db) {
+          fresh = true;
+          const stores = new Map();
+          db = {
+            stores,
+            objectStoreNames: { contains: (s) => stores.has(s) },
+            createObjectStore: (s) => stores.set(s, new Map()),
+            transaction(s) {
+              if (!stores.has(s)) throw new Error(`no store "${s}" in "${name}"`);
+              const st = stores.get(s);
+              return { objectStore: () => ({
+                put: (item) => st.set(item.id, item), delete: (id) => st.delete(id), clear: () => st.clear(),
+                getAll() { const r = {}; setTimeout(() => { r.result = [...st.values()]; r.onsuccess && r.onsuccess(); }); return r; },
+              }) };
+            },
+          };
+          dbs.set(name, db);
+        }
+        req.result = db;
+        if (fresh && req.onupgradeneeded) req.onupgradeneeded({ target: req });
+        req.onsuccess && req.onsuccess();
+      });
+      return req;
+    },
+  };
+}
+
+test("fried-db: two databases in one page each write to their own", async () => {
+  const before = globalThis.indexedDB;
+  globalThis.indexedDB = fakeIndexedDB();
+  try {
+    const a = createDatabase("app", ["books", "settings"]), b = createDatabase("app-notes", ["notes"]);
+    await a.init();
+    await b.init();
+    a.collections.books.put({ id: "alice", title: "Alice" });       // threw "no store books in app-notes" when they shared one connection
+    b.collections.notes.put({ id: "alice|rabbit", text: "Late." });
+    assert.deepEqual([...globalThis.indexedDB.dbs.get("app").stores.get("books").keys()], ["alice"]);
+    assert.deepEqual([...globalThis.indexedDB.dbs.get("app-notes").stores.get("notes").keys()], ["alice|rabbit"]);
+    const again = createDatabase("app", ["books", "settings"]);
+    await again.init();
+    assert.deepEqual(again.collections.books.value.map((x) => x.id), ["alice"], "read back on the next visit");
+  } finally { globalThis.indexedDB = before; }
+});

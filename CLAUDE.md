@@ -88,6 +88,11 @@ what came from where and why, and it's short.
   ramps, ink rules,
   fonts, and pixel art turned into glyphs. Use it for any new character
   screen unless the owner asks for another style.
+- `addons/fried-cycle.js` -- optional: colour cycling (palette cycling).
+  The drawing stays still and the colours flow through it, like old
+  pixel-art waterfalls, fire and stars: palette ranges that step a given
+  number of times a second, never blended, and a glyph per palette entry
+  so the shapes cycle too. Only the cells that changed are redrawn.
 - `addons/fried-mesh.js` -- optional: 3D models made of triangles (STL
   files, read and written) drawn in the grid: lit faces, outlines at the
   rim and along sharp folds, a camera that circles a model and turns it a
@@ -98,6 +103,12 @@ what came from where and why, and it's short.
   timed shots with cues (a cut scene); and grid frames recorded once and
   played back for the cost of drawing them (a cut scene too dear to work
   out live).
+- `addons/fried-epub.js`, `addons/fried-lexicon.js` -- optional, plain
+  data: an EPUB read into plain paragraphs (no dependencies, browser or
+  Node); and names in a text, each with one entry (found wherever any of
+  its names stands, wrapped with the names still marked, notes kept from
+  running ahead of the reader). `examples/epub-reader/` is a reader built
+  on them and the grid add-ons.
 - `addons/fried-grid.js`, `addons/fried-loop.js`, `addons/fried-pointer.js`
   -- optional, for something that moves every frame (a game, a
   visualisation): a character-cell buffer with per-cell light and a canvas
