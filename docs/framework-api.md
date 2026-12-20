@@ -636,7 +636,8 @@ Call `apply` after painting the grid each frame and before `shade()` (so a
 light still falls on what cycles) or `r.draw(grid)`. For a look, pass the
 palette through the look's own `shine` or `drawn` (and `setPalette` again
 when the look changes). Types for TypeScript consumers are in
-`addons/fried-cycle.d.ts`.
+`addons/fried-cycle.d.ts`. Where it would fit in each project that uses
+FriedJS, and what to change there for speed: `docs/adopting-fried-cycle.md`.
 
 ## fried-grid-ui.js — optional user interface drawn in character cells
 
