@@ -34,6 +34,10 @@ const WOOD = 0x8b5a2b, GOLD = 0xc9a227, ADD_COLOURS = [0xc08a2e, 0x7a4fa0, 0x2e8
 // ---- where things are kept (IndexedDB through fried-db; memory only if the browser refuses) ----
 const db = createDatabase("fried-reader", ["books", "places", "settings"]);
 const { books: myBooks, places, settings } = db.collections;
+// AI-written notes, one record per book and name: { id: "book|entry", kind, notes: [{ at, text, source }], checkedAt }.
+// (A database of its own: fried-db opens a database once, so a collection added to one already made would not be there.)
+const notesDb = createDatabase("fried-reader-notes", ["notes"]);
+const aiNotes = notesDb.collections.notes;
 const setting = (id, fallback) => { const s = settings.value.find((x) => x.id === id); return s ? s.value : fallback; };
 const saveSetting = (id, value) => settings.put({ id, value });
 
@@ -46,6 +50,8 @@ const app = {
   loading: null,            // words shown while a book opens
   names: true,              // highlights on
   hinted: false,            // "tap a coloured name" has been shown and used
+  ai: false,                // the server can write notes (Claude Haiku 5.5): see server.mjs
+  writing: new Map(),       // entry id -> true while its note is being written, or an error message
 };
 const shelf = () => [
   ...SAMPLE_BOOKS.map((b) => ({ ...b, sample: true, title: b.title || b.spine, author: b.author || "" })),
@@ -105,6 +111,15 @@ async function openBook(desc) {
       lex.add({ id: "new:" + c.name, name: c.name, kind: "unknown", source: "none", notes: [] });
     }
     const seen = scanMentions(lex, story);
+    // Notes written by the AI before, for this book: back on their entries.
+    for (const r of aiNotes.value) {
+      if (!r.id.startsWith(desc.id + "|")) continue;
+      const e = lex.get(r.id.slice(desc.id.length + 1));
+      if (!e) continue;
+      e.notes = [...(e.notes || []).filter((n) => n.source !== "ai"), ...r.notes].sort((a, b) => comparePos(a.at || [0, 0], b.at || [0, 0]));
+      if (e.kind === "unknown" && r.kind) e.kind = r.kind;
+      e.checkedAt = r.checkedAt || null;
+    }
     const place = places.value.find((p) => p.id === desc.id);
     const chapter = place ? Math.min(place.chapter, book.chapters.length - 1) : start;
     app.open = { desc, book, lex, seen, layouts: new Map(), chapter, page: 0, para: place ? place.para : 0 };
@@ -439,6 +454,56 @@ function modalBox(id, w, h, title) {
   gui.box(x, y, w, h, { title, bg: T.ground });
   return { x, y, w, h };
 }
+// ---- notes written by the AI ----
+// The sentences that name an entry, from where the story starts up to `upTo` (and after `after`, if given):
+// what a note may be written from, so it cannot give away what comes later.
+function excerptsFor(id, upTo, after = null) {
+  const o = app.open, out = [], seen = new Set();
+  const lim = [upTo[0], upTo[1], Infinity], from = after ? [after[0], after[1], Infinity] : null;
+  for (const [c, p, at] of o.seen.places(id)) {
+    if (comparePos([c, p, at], lim) > 0) break;
+    if (from && comparePos([c, p, at], from) <= 0) continue;
+    const text = sentenceAt(o.book.chapters[c].paragraphs[p], at);
+    const key = c + ":" + p + ":" + text;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    out.push({ where: o.book.chapters[c].title, text });
+  }
+  return out.length > 54 ? [...out.slice(0, 4), ...out.slice(-50)] : out;     // the first meetings and the latest
+}
+function sentenceAt(text, at) {
+  const re = /(?<=[.!?][”’]?)\s+(?=[“‘"\p{Lu}])/gu;
+  let start = 0, m;
+  while ((m = re.exec(text))) { if (m.index >= at) return text.slice(start, m.index); start = m.index + m[0].length; }
+  return text.slice(start);
+}
+const lastNoteAt = (e) => { let a = e.checkedAt || null; for (const n of e.notes || []) if (n.source === "ai" && n.at && (!a || comparePos(n.at, a) > 0)) a = n.at; return a; };
+async function writeNote(e, more) {
+  const o = app.open, upTo = readTo(), after = more ? lastNoteAt(e) : null;
+  const known = more ? o.lex.notesUpTo(e.id, upTo).map((n) => n.text) : [];
+  const excerpts = excerptsFor(e.id, upTo, after);
+  if (!excerpts.length) return;
+  app.writing.set(e.id, true);
+  draw();
+  try {
+    const res = await fetch("/api/note", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ book: { title: o.book.title, author: o.book.author }, name: e.name, aliases: e.aliases || [], known, excerpts, upTo }),
+    });
+    const out = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(out.message || (out.error === "no-key" ? "No AI key is set on the server." : "The note could not be written (" + res.status + ")."));
+    if (out.kind && e.kind === "unknown") e.kind = out.kind;
+    if (out.note) e.notes = [...(e.notes || []), { at: upTo, text: out.note, source: "ai" }];
+    e.checkedAt = upTo;
+    aiNotes.put({ id: o.desc.id + "|" + e.id, kind: e.kind === "unknown" ? null : e.kind, notes: e.notes.filter((n) => n.source === "ai"), checkedAt: upTo });
+    o.layouts = new Map();
+    app.writing.delete(e.id);
+  } catch (err) {
+    app.writing.set(e.id, err && err.message ? err.message : "The note could not be written.");
+  }
+  draw();
+}
+
 function drawEntry() {
   const o = app.open, e = o.lex.get(app.modal.id);
   if (!e) { app.modal = null; return; }
@@ -448,16 +513,24 @@ function drawEntry() {
   const w = Math.min(cols - 2, 48), inner = w - 4;
   const body = [];
   const push = (text, fg = T.ink) => { for (const l of wrapText(text, inner)) body.push({ text: l, fg }); };
+  const writing = app.writing.get(e.id), busy = writing === true, failed = typeof writing === "string" ? writing : null;
+  // With the AI on: a name with nothing to show yet gets its note written now, once, from what has been read.
+  if (app.ai && !notes.length && writing === undefined && !(e.checkedAt && comparePos(e.checkedAt, at) >= 0) && excerptsFor(e.id, at).length) writeNote(e, false);
   if (notes.length) for (const n of notes) { push(n.text); body.push({ text: "" }); }
-  if (kind === "unknown") {
-    push("No note yet. This name keeps coming up in the book, so it is one an AI would write a note for, from what you have read so far.", T.ink);
+  if (busy) { push("Writing a note from what you have read so far…", T.dim); body.push({ text: "" }); }
+  if (failed) { push(failed, T.accent); body.push({ text: "" }); }
+  if (!notes.length && !busy && !failed) {
+    push(app.ai ? "Nothing to say about this one yet: the pages so far tell too little." : "No note yet. This name keeps coming up in the book, so it is one an AI would write a note for, from what you have read so far.", T.ink);
     body.push({ text: "" });
-    if (first) { push("First met:", T.dim); push("“" + sentenceWith(o.book.chapters[first[0]].paragraphs[first[1]], e.name) + "”", T.dim); body.push({ text: "" }); }
   }
+  if (!notes.length && first) { push("First met:", T.dim); push("“" + sentenceWith(o.book.chapters[first[0]].paragraphs[first[1]], e.name) + "”", T.dim); body.push({ text: "" }); }
   if (hidden > 0) { push("More is written as you read on.", T.dim); body.push({ text: "" }); }
   if ((e.aliases || []).length) push("Also called: " + e.aliases.join(", "), T.dim);
-  push(e.source === "sample" ? "A sample note, written ahead of time." : e.source === "ai" ? "Written by AI." : "", T.faint);
+  if (notes.some((n) => n.source === "ai")) push("Written by Claude Haiku 5.5 from the pages you have read.", T.faint);
+  if (e.source === "sample" && notes.some((n) => n.source !== "ai")) push("A sample note, written ahead of time.", T.faint);
   while (body.length && !body[body.length - 1].text) body.pop();
+  // The book has said more about it since the last note: offer to add that (not for the sample notes, written ahead).
+  const since = lastNoteAt(e), fresh = app.ai && e.source !== "sample" && notes.length && !busy && since ? o.seen.count(e.id, at) - o.seen.count(e.id, since) : 0;
 
   const head = 5, h = Math.min(rows - 2, head + body.length + 3);
   const b = modalBox("entry", w, h, e.name);
@@ -467,6 +540,8 @@ function drawEntry() {
   gui.text(b.x + 12, b.y + 3, count === 1 ? "named once so far" : `named ${count} times so far`, T.dim);
   const viewH = h - head - 3, top = gui.scroll("entry-scroll", b.x + 2, b.y + head, w - 3, viewH, body.length);
   for (let i = 0; i < viewH && top + i < body.length; i++) { const l = body[top + i]; if (l.text) gui.text(b.x + 2, b.y + head + i, l.text, l.fg); }
+  if (fresh >= 4 && gui.button("more", b.x + 2, b.y + h - 2, "[ ✦ what's new ]", { fg: T.accent })) writeNote(e, true);
+  if (failed && gui.button("retry", b.x + 2, b.y + h - 2, "[ try again ]", { fg: T.accent })) { app.writing.delete(e.id); writeNote(e, !!notes.length); }
   if (gui.button("close", b.x + w - 11, b.y + h - 2, "[ close ]", { fg: T.accent })) app.modal = null;
 }
 function drawContents() {
@@ -486,7 +561,7 @@ const ABOUT = [
   "One note serves every place the same thing is named, under any of its names.",
   "A note shows only what is known by the page you are on, so nothing is spoiled. It grows as you read.",
   "Quieter, purple names have no note yet: the book keeps using them, so they are the ones an AI would write next.",
-  "The notes in these three books are samples written ahead of time. No AI is called from this page.",
+  "The notes in the three sample books are written ahead of time. Run the reader from its own server with an API key (see server.mjs) and Claude Haiku 5.5 writes notes for every other name, from the pages you have read, and adds to them as you read on.",
   "Turn the highlights off with “names” at the top of a page. Swipe, or use ◂ ▸, to turn pages.",
 ];
 function drawText(id, title, paras) {
@@ -591,6 +666,14 @@ mount(() => ui("main", { key: "reader", class: "reader" }, [
 
 (async () => {
   try { await db.init(); } catch { /* no IndexedDB here: the shelf works, nothing is kept */ }
+  try { await notesDb.init(); } catch { /* the same */ }
+  // Is there a server that can write notes? (Not on a page served on its own: then the sample notes only.)
+  try {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 3000);
+    const res = await fetch("/api/status", { signal: ctl.signal });
+    clearTimeout(t);
+    if (res.ok) app.ai = !!(await res.json()).ai;
+  } catch { app.ai = false; }
   app.names = setting("names", true);
   app.hinted = setting("hinted", false);
   const hot = window.claude?.hot;

@@ -1,0 +1,14 @@
+{
+  "name": "fried-reader",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "description": "An EPUB reader drawn in characters, on FriedJS, with notes written by Claude Haiku 5.5 when a key is set",
+  "scripts": {
+    "start": "node --env-file-if-exists=.env server.mjs",
+    "test": "node --test server.test.mjs"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.23.0"
+  }
+}

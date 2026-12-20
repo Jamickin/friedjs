@@ -28,9 +28,17 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
   public-domain books; `node examples/epub-reader/preview.mjs <dir>` makes
   a folder that can be served as it is.
 
+- `examples/epub-reader/server.mjs`: a small Node server for the reader
+  that writes notes for names with no note, with Claude Haiku 5.5, when
+  `ANTHROPIC_API_KEY` is set (never sent to the page), from the sentences
+  already read; a daily cap and a cache of every note written.
+
 ### Fixed
 - `addons/fried-grid-ui.js`: `scroll` no longer takes the taps inside it,
   so rows and buttons drawn in a scrolling list get their clicks.
+- `addons/fried-db.js`: two databases in one page each keep their own
+  connection. One wrapper was shared, so every write went to whichever
+  database was opened last, and failed where it had no such store.
 
 ## [0.22.0] - 2026-12-16
 
