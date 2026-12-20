@@ -581,6 +581,64 @@ is already in this look.
   each glyph centred in its `cw` x `chh` cell. For a small picture (a
   sprite, an icon) that does not need a whole `createGridRenderer`.
 
+## fried-cycle.js — optional colour cycling
+
+```js
+import { createCycle, cycleRamp } from "./fried-cycle.js";
+```
+
+Colour cycling (palette cycling), the old pixel-art trick for water, fire
+and stars: the drawing stays still and the colours flow through it. You
+give a palette and ranges of it that cycle; each cell you mark takes one
+palette entry, and every step of a range each entry in it takes the colour
+of the entry before it (the last wraps round to the first), so a waterfall
+painted with entries rising down the fall runs down. Steps are whole and
+never blended: a range at 8 steps a second changes 8 times a second, all
+at once. `fried-grid`'s renderer redraws only the cells whose colour or
+glyph changed, so a cycling scene costs the cells that moved. Plain data,
+runs in Node.
+
+```js
+const cyc = createCycle(cols, rows, {
+  palette: [0x0b2a5a, 0x1f5fa8, 0x6fb6ff, 0xe8f6ff],
+  glyphs: ["|", "¦", ":", "'"],               // optional: the shapes cycle too
+  ranges: [{ from: 0, to: 3, rate: 10 }],     // entries 0..3, 10 steps a second
+});
+for (let y = 6; y < 26; y++) cyc.set(20, y, y % 4); // paint once
+// each frame: paint the grid, then
+cyc.apply(grid, loop.time);                   // before shade() or r.draw(grid)
+```
+
+- `createCycle(cols, rows, { palette, glyphs?, ranges? })` -> a cycle.
+  `palette` is a list of colours (at most 256); `glyphs`, if given, one per
+  entry (a glyph, or `null` where the cell keeps its own); `ranges` a list
+  of `{ from, to, rate, reverse? }`: entries `from..to` (inclusive) step
+  `rate` times a second, forward or with `reverse` the other way. Ranges
+  may not overlap; an entry in no range never changes. Mistakes (a range
+  off the palette, overlapping ranges, a glyph list of the wrong length,
+  an entry not in the palette, a grid of another size) throw and say which.
+  The cycle has `set(x, y, index, ch?)` (the cell takes entry `index` from
+  now on; `ch` is the glyph it keeps where its entry has none, left out the
+  grid's own), `get(x, y)` (its entry, or -1), `unset(x, y)`, `clear()`,
+  `size` (cells set), `apply(grid, time)` (writes each set cell's colour at
+  `time` seconds into the grid's ink, and its glyph where it has one;
+  returns how many cells changed), `shown(index, time)` (the entry that
+  `index` shows then), `step(k, time)` (how many whole steps range `k` has
+  taken), `setPalette(colours, glyphs?)` (another look's colours, same
+  ranges and glyphs, from the next `apply`), `setRanges(ranges)`,
+  `palette`, `ranges`.
+- `cycleRamp(stops, n, { back? })` -> `n` colours in even steps through
+  `stops`, the colours of one range; with `back: true` they come back down
+  again without repeating either end, so the range glows and fades rather
+  than jumping from its last colour to its first.
+
+Call `apply` after painting the grid each frame and before `shade()` (so a
+light still falls on what cycles) or `r.draw(grid)`. For a look, pass the
+palette through the look's own `shine` or `drawn` (and `setPalette` again
+when the look changes). Types for TypeScript consumers are in
+`addons/fried-cycle.d.ts`. Where it would fit in each project that uses
+FriedJS, and what to change there for speed: `docs/adopting-fried-cycle.md`.
+
 ## fried-grid-ui.js — optional user interface drawn in character cells
 
 ```js

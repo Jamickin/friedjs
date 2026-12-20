@@ -21,6 +21,7 @@ The core framework (`fried.js`) is fiercely protected from bloat. Advanced featu
 * `fried-raster.js`: Shapes in character cells (lines, ellipses, polygons, fat lines), so a figure can be drawn at any grid resolution.
 * `fried-light.js`: Lighting for a character grid: heights, normals, point lights that cast shadows, a glyph for a brightness, and a kept light that works out again only what a moved thing changed.
 * `fried-look.js`: FriedJS's own look for a screen of characters (Scratchboard, Phosphor, Woodcut, Colour on paper): no cell backgrounds, brightness carried by which glyph a cell gets, glyph ramps per material, the type, and pixel art drawn as glyphs on a cut-out of the ground.
+* `fried-cycle.js`: Colour cycling, the old pixel-art trick for water, fire and stars: the drawing stays still and the colours (and glyphs) flow through it, in whole steps.
 * `fried-grid-ui.js`: An immediate-mode user interface drawn in the grid itself: panels, buttons, menus, scrolling text, text fields, lines of text with tappable names.
 * `fried-epub.js`: An EPUB book read into plain paragraphs (title, author, chapters), with no dependencies, in the browser or Node.
 * `fried-lexicon.js`: Names in a text, each with one entry: finds every place a person, place or thing is named, wraps paragraphs with those names still marked, and keeps notes from running ahead of the reader.
