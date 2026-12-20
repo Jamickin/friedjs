@@ -99,6 +99,12 @@ what came from where and why, and it's short.
   timed shots with cues (a cut scene); and grid frames recorded once and
   played back for the cost of drawing them (a cut scene too dear to work
   out live).
+- `addons/fried-epub.js`, `addons/fried-lexicon.js` -- optional, plain
+  data: an EPUB read into plain paragraphs (no dependencies, browser or
+  Node); and names in a text, each with one entry (found wherever any of
+  its names stands, wrapped with the names still marked, notes kept from
+  running ahead of the reader). `examples/epub-reader/` is a reader built
+  on them and the grid add-ons.
 - `addons/fried-grid.js`, `addons/fried-loop.js`, `addons/fried-pointer.js`
   -- optional, for something that moves every frame (a game, a
   visualisation): a character-cell buffer with per-cell light and a canvas

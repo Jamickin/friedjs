@@ -15,6 +15,7 @@
 //   name = ui.input("name", 4, 8, 20, name);
 //   level = ui.steps("level", 4, 10, 7, level);   // ◂ ▁▂▃▄▅▆█ ▸
 //   const at = ui.tip(px, py, 20);  ui.text(at.x, at.y, " her amethyst ");
+//   const name = ui.marks("page", 2, 12, line.text, line.marks);   // a tapped name, or null
 //   ui.end();
 //
 //   // from the pointer and keyboard handlers:
@@ -112,14 +113,16 @@ export function createGridUi(theme = {}) {
   // movement added up; `turns` how many times it turned (each +1 or -1, so a
   // thing that moves a step a turn moves as far as the wheel did). `tap` is
   // the tap that clicked it ({ x, y, button }), or null.
-  ui.region = (id, x, y, w, h) => {
+  // opts.taps false: the region feels the wheel but leaves taps to whatever
+  // is declared inside it after it (a scrolling list of rows: see scroll).
+  ui.region = (id, x, y, w, h, opts) => {
     const r = { id, x, y, w, h };
     regions.push(r);
     if (muted || (modal && !(x >= modal.x && y >= modal.y && x + w <= modal.x + modal.w && y + h <= modal.y + modal.h))) return { hot: false, clicked: false, wheel: 0, turns: 0, tap: null };
     const hot = inside(r, ptr.x, ptr.y);
     if (hot && id !== null) ui.hot = id;
     let clicked = false, wheel = 0, turns = 0, tap = null;
-    for (const t of taps) if (!t.used && inside(r, t.x, t.y) && id !== null) { clicked = true; t.used = true; tap = t; }
+    if (!opts || opts.taps !== false) for (const t of taps) if (!t.used && inside(r, t.x, t.y) && id !== null) { clicked = true; t.used = true; tap = t; }
     for (const wv of wheels) if (!wv.used && inside(r, wv.x, wv.y) && id !== null) { wheel += wv.dy; turns += Math.sign(wv.dy); wv.used = true; }
     return { hot, clicked, wheel, turns, tap };
   };
@@ -133,6 +136,27 @@ export function createGridUi(theme = {}) {
     return row;
   };
   ui.fill = (x, y, w, h, bg = ui.theme.ground, ch = " ", fg = ui.theme.ink) => { grid.fill(x, y, w, h, ch, fg, bg); };
+
+  // A line of text with spans in it that can be tapped (the names in a page
+  // of a book, words that are links). `marks` are [{ x, len, id, ... }], x
+  // counted from the line's start. The text is drawn in `fg`, each mark in
+  // `markFg(mark)` (default the accent) and, while the pointer is on it, on
+  // the select colour. Each mark is a region of its own (id + ":" + its
+  // index). Returns the mark tapped this frame (the object you passed), or
+  // null. opts: { fg, bg, markFg(mark), markBg(mark) }.
+  ui.marks = (id, x, y, text, marks = [], opts = {}) => {
+    const t = ui.theme, fg = opts.fg === undefined ? t.ink : opts.fg;
+    grid.put(x, y, String(text), fg, opts.bg, opts.bg !== undefined);
+    const cps = [...String(text)];
+    let hit = null;
+    marks.forEach((m, k) => {
+      const r = ui.region(id + ":" + k, x + m.x, y, m.len, 1);
+      const mfg = opts.markFg ? opts.markFg(m) : t.accent, mbg = r.hot ? t.select : opts.markBg ? opts.markBg(m) : opts.bg;
+      for (let i = 0; i < m.len; i++) grid.set(x + m.x + i, y, cps[m.x + i] || " ", mfg, mbg);
+      if (left(r) && !hit) hit = m;
+    });
+    return hit;
+  };
 
   // A filled panel with a border, and a title set into its top edge.
   ui.box = (x, y, w, h, opts = {}) => {
@@ -224,9 +248,10 @@ export function createGridUi(theme = {}) {
 
   // A window onto a list of lines taller than it. Returns the index of the
   // first line shown (it keeps its own scroll position, moved by the wheel);
-  // draws a scroll bar in the last column when the list does not fit.
+  // draws a scroll bar in the last column when the list does not fit. It
+  // takes no taps, so rows and buttons drawn in it after it get theirs.
   ui.scroll = (id, x, y, w, h, total, opts = {}) => {
-    const r = ui.region(id, x, y, w, h), most = Math.max(0, total - h);
+    const r = ui.region(id, x, y, w, h, { taps: false }), most = Math.max(0, total - h);
     let off = scroll.has(id) ? scroll.get(id) : (opts.end ? most : 0);
     if (opts.stick && scroll.get(id + ":total") !== total && off >= (scroll.get(id + ":most") || 0)) off = most;   // was at the end: stay there
     off = Math.max(0, Math.min(most, off + Math.sign(r.wheel) * 2));

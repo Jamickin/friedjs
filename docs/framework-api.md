@@ -653,7 +653,7 @@ Widgets are known by the id you pass.
 
 - `createGridUi(theme?)` -> `{ begin, end, tap, wheel, key, over, mute, modal,
   region, text, wrap, fill, box, button, row, slider, steps, tip, scroll,
-  scrollTo, input, theme, focus, hot }`. Per frame: `begin(grid, { x, y, down })`
+  scrollTo, input, marks, theme, focus, hot }`. Per frame: `begin(grid, { x, y, down })`
   (the pointer, in this grid's cells), the widgets, `end()`. From your
   handlers: `tap(x, y, button)`, `wheel(x, y, dy)`, `key(event)` (true when a text
   field took it), and `over(x, y)` to ask whether the UI is under a press
@@ -680,16 +680,98 @@ Widgets are known by the id you pass.
   feels nothing). `tip(x, y, w, { bounds, rise, bg, fg })` places a
   `w`-wide label `rise` rows over a point, inside `bounds`, fills it and
   draws a `▾` at the point, and returns where to write in it (`{ x, y }`).
-  `region(id, x, y, w, h)` is what the widgets are made of: it answers
+  `marks(id, x, y, text, marks, { fg, bg, markFg(mark), markBg(mark) })`
+  draws a line of text with spans in it that can be tapped (the names on a
+  page of a book: `marks` are `[{ x, len, ... }]`, x from the line's start,
+  as `fried-lexicon`'s `wrapMarked` gives them), each span in `markFg(mark)`
+  (the accent by default) and on the select colour while the pointer is on
+  it, and returns the mark tapped this frame (the object passed) or null.
+  `scroll` takes no taps, so rows and buttons drawn inside it get theirs.
+  `region(id, x, y, w, h, { taps? })` is what the widgets are made of: it answers
   `{ hot, clicked, wheel, turns, tap }` (`wheel` the wheel's movement
   added up, `turns` how many times it turned, each +1 or -1), `tap` being
-  the tap that clicked it (`{ x, y, button }`) or null. The widgets themselves (`button`, `row`,
+  the tap that clicked it (`{ x, y, button }`) or null; with `taps: false`
+  it feels the wheel and the pointer but leaves taps to what is inside it. The widgets themselves (`button`, `row`,
   `slider`, `input`) answer to the left button only; a region of your own
   hears every button and can tell which. A text field that was being typed in and
   is no longer drawn lets go of the keyboard at `end()`.
   `theme` holds the colours; `ground` may be `fried-grid`'s `TRANSPARENT`.
 - `wrapText(text, width)` -> lines no wider than `width` cells.
 - `BOX` and `BOX_PLAIN` -- border glyph sets for `box`.
+
+## fried-epub.js — optional: an EPUB book read into plain paragraphs
+
+```js
+import { readEpub, unzip, xhtmlBlocks, decodeEntities, joinPath, firstStoryChapter } from "./fried-epub.js";
+```
+
+A reader drawn in characters wants a book's words, not its HTML: a title,
+an author and, for each section, a title and its paragraphs as plain text,
+to wrap at whatever width the grid has. No dependencies: the zip is read
+here, deflate goes through the platform's `DecompressionStream` (every
+current browser, Node 18 and later), and the XHTML through a small tag
+reader, not a DOM, so it runs in Node. No CSS, no pictures (a picture's alt
+text is kept as `[picture: ...]`), and nothing in the book is run.
+
+- `readEpub(bytes)` -> a promise of `{ title, author, language, chapters:
+  [{ id, href, title, kind, linear, paragraphs }] }` (an `ArrayBuffer` or
+  `Uint8Array`, EPUB 2 or 3): one chapter per spine item with any words, in
+  reading order. A chapter's `title` comes from the table of contents (the
+  EPUB 3 nav or EPUB 2 `toc.ncx`), else its first heading, else "Section n";
+  the heading is not repeated in `paragraphs`. A `<br>` stays as `"\n"` in
+  a paragraph (verse), zero-width joiners and soft hyphens are dropped.
+  `kind` is the `epub:type` of its section or body (`"chapter"`,
+  `"titlepage"`, ...), or `""`.
+- `firstStoryChapter(book)` -> the index of the first chapter whose `kind`
+  says it is the story (`bodymatter` or `chapter`), else 0: where to open a
+  book that starts with a title page, an imprint and a dedication.
+- `unzip(bytes)` -> `{ names, has(name), bytes(name), text(name) }` (the
+  last two promises; an entry is unpacked only when asked for). Stored and
+  deflated entries; an encrypted one, or another method, throws.
+- `xhtmlBlocks(source)` -> one page's blocks of text in order: `[{ text,
+  heading, kind }]`. `decodeEntities(s)` and `joinPath(base, href)` (an
+  href inside the zip, against the file it is in) are the small pieces.
+
+## fried-lexicon.js — optional: names in a text, each with one entry
+
+```js
+import { createLexicon, scanMentions, findCandidates, wrapMarked, comparePos } from "./fried-lexicon.js";
+```
+
+For a reader that lights up the people, places and things in a book and
+opens a note on one when it is tapped. One entry serves every place its
+name, or any of its other names, appears. A position is `[chapter,
+paragraph]`, optionally with a third number, the character in it. Plain
+data, runs in Node.
+
+- `createLexicon(entries?)` -> `{ add, get, has, remove, all, size, idFor,
+  find, notesUpTo, toJSON }`. An entry is `{ id, name, kind, aliases, notes,
+  source, caseless }` and anything else you keep on it; `add` makes an id
+  from the name when there is none and replaces an entry with the same id.
+  `find(text)` -> every place a name stands as a whole word, longest name
+  first, never overlapping: `[{ start, end, id, term }]` (UTF-16 offsets).
+  Case matters unless the entry is `caseless`; straight and curly
+  apostrophes match each other. `idFor(term)` -> the id a name finds, or
+  null. `notes` are `[{ at, text }]`: `notesUpTo(id, pos)` gives the ones
+  whose `at` is at or before `pos` (or that have none), so a note written
+  for chapter nine is not shown on chapter two.
+- `scanMentions(lex, chapters)` -> `{ first(id), count(id, upTo?), places(id),
+  ids() }`: where each entry is named in a book (`chapters`: `[{ paragraphs
+  }]`). `count` with a position counts up to it (a whole paragraph when it
+  has no third number).
+- `findCandidates(chapters, { lexicon?, min = 3, max = 60 })` -> `[{ name,
+  count, first }]`: the names a book keeps using that have no entry (in
+  `lexicon`): runs of up to three capitalised words, with "of", "of the"
+  and the like inside ("Witch of the West"), found at least `min` times
+  away from the start of a sentence, leaving out words only capitalised for
+  that reason and a single word the book uses more often in lower case.
+- `wrapMarked(paragraphs, width, find?, { indent = 2, gap = 0 })` -> lines
+  `[{ text, para, first, marks: [{ x, len, id }] }]`: paragraphs wrapped to
+  `width` cells with what `find(text)` marks (as `find` above) still marked
+  on each line, a name broken over two lines on both. A `"\n"` in a
+  paragraph starts a new line; a word longer than the width is cut. Hand a
+  line to `fried-grid-ui`'s `marks` to draw it with its names tappable.
+- `comparePos(a, b)` -> negative, 0 or positive.
 
 ## fried-march.js — optional 3D scenes drawn in character cells
 

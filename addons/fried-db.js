@@ -1,7 +1,9 @@
 import { state, action } from "../fried.js";
 
-// Tiny, zero-dependency IndexedDB wrapper for background persistence
-const idb = {
+// Tiny, zero-dependency IndexedDB wrapper for background persistence: one
+// per database, so two databases in one page each keep their own connection
+// (one shared wrapper sent every write to whichever was opened last).
+const openIdb = () => ({
   db: null,
   init(dbName, stores) {
     return new Promise((resolve, reject) => {
@@ -43,7 +45,7 @@ const idb = {
     const tx = this.db.transaction(store, "readwrite");
     tx.objectStore(store).clear();
   }
-};
+});
 
 /**
  * Creates a POES fast, memory-first reactive database.
@@ -52,6 +54,7 @@ const idb = {
  */
 export function createDatabase(name, collections = []) {
   const dbState = {};
+  const idb = openIdb();
   let readyPromise = null;
 
   const init = async () => {
