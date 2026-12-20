@@ -7,6 +7,27 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.24.0] - 2026-12-20
+
+### Added
+- `addons/fried-cycle.js`: colour cycling (palette cycling). `createCycle(cols,
+  rows, { palette, glyphs?, ranges })`: cells marked with a palette entry
+  take its colour, and ranges of the palette step `rate` times a second
+  (forward, or `reverse`), in whole steps, never blended. A palette entry
+  can carry a glyph so the shapes cycle with the colours. `apply(grid,
+  time)` writes the colours (and glyphs) into a fried-grid grid and returns
+  how many cells changed, so the renderer redraws only those.
+  `setPalette` swaps the colours (another look) and keeps the ranges.
+  `cycleRamp(stops, n, { back? })` makes a range's colours.
+- `addons/fried-cycle.d.ts`: types for TypeScript consumers.
+- `examples/colour-cycling/`: a waterfall, a pool, a fire and stars, all
+  cycling, phone first; tap to switch between Scratchboard and Colour on
+  paper.
+
+(0.23.0 is the open EPUB reader pull request; this one skips its number so
+the two don't collide. Whichever merges second rebases its CHANGELOG and
+version lines.)
+
 ## [0.22.0] - 2026-12-16
 
 ### Added

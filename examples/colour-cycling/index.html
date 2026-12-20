@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Colour cycling in fried</title>
+<meta name="claude:search" content="A small night scene drawn in characters, where a waterfall, its foam, a pool's ripples, a camp fire and the stars move by colour cycling alone, the old pixel-art palette trick, in whole 8-bit steps. Tap to switch between a black Scratchboard ground and an off-white Colour on paper ground. A demo of the fried game engine's colour cycling." />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono&display=swap" />
+<style>
+:root{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--look-ground,#070605);color:var(--look-dim,#8a8069);font:14px/1.4 var(--look-font,monospace);overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;padding:12px;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+canvas{display:block;image-rendering:pixelated}
+p{margin:0;text-align:center;max-width:36ch}
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="A waterfall into a pool at night, a camp fire on a ledge, stars above"></canvas>
+<p id="note">Colour cycling in fried. Tap to change the ground.</p>
+<script type="module">
+import { createGrid, createGridRenderer } from "../../addons/fried-grid.js";
+import { createLook } from "../../addons/fried-look.js";
+import { createLoop } from "../../addons/fried-loop.js";
+import { paintScene, fit, COLS, ROWS } from "./scene.js";
+
+{
+  const canvas = document.getElementById("scene"), note = document.getElementById("note");
+  const grid = createGrid(COLS, ROWS);
+  const r = createGridRenderer({ canvas });
+  const looks = ["scratch", "colour"];
+  let which = 0, look = null, cyc = null;
+
+  function useLook(id) {
+    look = createLook(id);
+    cyc = paintScene(grid, look);
+    for (const [k, v] of Object.entries(look.css())) document.documentElement.style.setProperty(k, v);
+    document.documentElement.style.colorScheme = look.paper ? "light" : "dark";
+  }
+
+  function size() {
+    const box = fit(window.innerWidth, window.innerHeight, note.offsetHeight + 10);
+    r.resize(COLS, ROWS, box.width, box.height, window.devicePixelRatio || 1);
+  }
+
+  const still = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let playing = !still;
+  if (still) note.textContent = "Your device asks for less motion, so the scene is still. Tap to play it.";
+
+  const loop = createLoop({
+    render() {
+      cyc.apply(grid, playing ? loop.time : 0);
+      r.draw(grid);
+    },
+  });
+
+  canvas.parentElement.addEventListener("click", () => {
+    if (!playing) { playing = true; note.textContent = "Colour cycling in fried. Tap to change the ground."; return; }
+    which = (which + 1) % looks.length;
+    useLook(looks[which]);
+  });
+  window.addEventListener("resize", size);
+
+  useLook(looks[which]);
+  size();
+  loop.start();
+}
+</script>
+</body>
+</html>
