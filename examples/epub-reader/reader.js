@@ -87,8 +87,10 @@ async function openBook(desc) {
   app.modal = null;
   draw();
   try {
-    const bytes = desc.bytes || (await (await fetch(desc.file)).arrayBuffer());
-    const book = await readEpub(bytes);
+    // (A sample may come already read, as JSON: where .epub files cannot be served, preview.mjs writes them that way.)
+    const book = desc.bytes ? await readEpub(desc.bytes)
+      : desc.file.endsWith(".json") ? await (await fetch(desc.file)).json()
+      : await readEpub(await (await fetch(desc.file)).arrayBuffer());
     const lex = createLexicon();
     for (const e of desc.entries || []) lex.add({ ...e, source: "sample", notes: [] });
     // Where a name is first met, and how often, count from where the story starts (not the introduction).
