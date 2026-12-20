@@ -93,6 +93,10 @@ what came from where and why, and it's short.
   pixel-art waterfalls, fire and stars: palette ranges that step a given
   number of times a second, never blended, and a glyph per palette entry
   so the shapes cycle too. Only the cells that changed are redrawn.
+- `addons/fried-mesh.js` -- optional: 3D models made of triangles (STL
+  files, read and written) drawn in the grid: lit faces, outlines at the
+  rim and along sharp folds, a camera that circles a model and turns it a
+  step at a time. `examples/mesh-viewer/` is a page that uses it.
 - `addons/fried-march.js`, `addons/fried-reel.js`, `addons/fried-tape.js`
   -- optional: a 3D scene of signed distance shapes ray-marched into the
   grid (a camera at any angle, depth, soft shadows, outlines); a run of
