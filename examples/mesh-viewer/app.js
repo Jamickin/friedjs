@@ -24,7 +24,7 @@ function setModel(bytes, name, key) {
   try {
     mesh = readStl(bytes);
   } catch (e) {
-    problem.value = "That file isn't an STL fried can read (" + e.message.replace(/^readStl: /, "") + ").";
+    problem.value = "fried couldn't read that file as an STL.";
     return;
   }
   info = meshInfo(mesh);
@@ -67,6 +67,7 @@ function paintPage() {
 // -- the model, drawn each frame only when its key changed ---------------------------------------------------
 function fit() {
   const r = stageEl.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+  if (!(r.width > 0 && r.height > 0)) return;      // (not laid out yet: the observer calls again once it is)
   const cols = Math.max(40, Math.min(160, Math.floor(r.width / 6)));
   const cw = r.width / cols, rows = Math.max(16, Math.floor(r.height / (cw * 2.1)));
   if (!grid || grid.cols !== cols || grid.rows !== rows) grid = createGrid(cols, rows);
@@ -99,7 +100,7 @@ function onUp() { if (drag) endDrag(); }
 // -- the page --------------------------------------------------------------------------------------------------
 const C = css({
   page: "display:flex;flex-direction:column;height:100dvh;margin:0;background:var(--look-ground);color:var(--look-ink);font:14px/1.35 var(--look-font);",
-  head: "padding:10px 14px 4px;",
+  head: "padding:calc(10px + env(safe-area-inset-top)) 14px 4px;",
   title: "font-size:15px;letter-spacing:0.04em;",
   facts: "color:var(--look-dim);font-size:12px;min-height:16px;",
   problem: "color:var(--look-accent);font-size:12px;",
@@ -120,7 +121,10 @@ function App() {
       ui("div", { key: "facts", class: C.facts }, [facts.value]),
       problem.value ? ui("div", { key: "problem", class: C.problem }, [problem.value]) : null,
     ].filter(Boolean)),
-    ui("div", { key: "stage", class: C.stage, ref: (el) => { if (el && el !== stageEl) attachStage(el); }, onpointerdown: onDown, onpointermove: onMove, onpointerup: onUp, onpointercancel: onUp }, []),
+    // (The canvas is fried's own node, so a re-render keeps it; the grid renderer owns its pixels.)
+    ui("div", { key: "stage", class: C.stage, ref: (el) => { if (el) stageEl = el; }, onpointerdown: onDown, onpointermove: onMove, onpointerup: onUp, onpointercancel: onUp }, [
+      ui("canvas", { key: "view", class: C.canvas, ref: (el) => { if (el && el !== canvasEl) attachCanvas(el); } }, []),
+    ]),
     ui("div", { key: "models", class: C.bar }, [
       ...SAMPLES.map((s) => btn("model-" + s.id, s.name, () => pickSample(s), modelName.value === s.name)),
       ui("label", { key: "openLabel", class: C.btn, style: "display:flex;align-items:center;justify-content:center;position:relative;" }, [
@@ -139,18 +143,25 @@ function App() {
   ]);
 }
 
-function attachStage(el) {
-  stageEl = el;
-  canvasEl = document.createElement("canvas");
-  canvasEl.className = C.canvas;
-  el.appendChild(canvasEl);
-  renderer = createGridRenderer({ canvas: canvasEl, pixels: true });
-  new ResizeObserver(fit).observe(el);
+function attachCanvas(el) {
+  canvasEl = el;
+  renderer = createGridRenderer({ canvas: el, pixels: true });
+  // (The stage was made before its child, so it is there to measure.)
+  new ResizeObserver(fit).observe(stageEl);
   fit();
 }
 
+// (Where the page runs as a Claude artifact, a new version keeps the model, look and angle it was showing.)
+const hot = /** @type {any} */ (globalThis).claude?.hot;
+hot?.snapshot?.(() => ({ sample: SAMPLES.find((s) => s.name === modelName.value)?.id, look: lookId.value, yaw: currentYaw(), pitch, turning: turning.value }));
+const kept = hot?.data || {};
+if (kept.look && LOOKS.some((l) => l.id === kept.look)) { lookId.value = kept.look; look = createLook(kept.look); }
+if (typeof kept.yaw === "number") yaw = kept.yaw;
+if (typeof kept.pitch === "number") pitch = kept.pitch;
+if (kept.turning === false) turning.value = false;
 paintPage();
-setModel(SAMPLES[0].make(), SAMPLES[0].name, SAMPLES[0].id);
+const first = SAMPLES.find((s) => s.id === kept.sample) || SAMPLES[0];
+setModel(first.make(), first.name, first.id);
 mount(App, document.getElementById("app"));
 turnFrom = performance.now();
 requestAnimationFrame(frame);

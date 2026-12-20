@@ -36,11 +36,10 @@ function lathe(profile, sides) {
   return faces;
 }
 
-/** A chess rook, 40 mm tall, with four cuts in its crown. */
+/** A chess rook, 40 mm tall, with four teeth on its crown. */
 export function rook() {
   const faces = lathe([[0, 0], [12, 0], [12, 3], [10, 4.5], [8, 6], [6.5, 9], [6, 24], [8.5, 27], [8.5, 30], [9.5, 30], [9.5, 36], [0, 36]], 32);
-  // The crown's four cuts: boxes of the background drawn as dark notches are not geometry, so carve the top ring
-  // into eight teeth instead (each tooth a sector raised to 40 mm).
+  // The crown: four teeth standing on the top, each a closed block (a sector of the ring raised to 40 mm).
   for (let i = 0; i < 8; i++) {
     if (i % 2) continue;
     const a0 = (i / 8) * Math.PI * 2 + 0.12, a1 = ((i + 1) / 8) * Math.PI * 2 - 0.12, ri = 6.5, ro = 9.5, h0 = 36, h1 = 40;
@@ -48,6 +47,7 @@ export function rook() {
     faces.push([p(ro, a0, h0), p(ro, a1, h0), p(ro, a1, h1), p(ro, a0, h1)]);       // outside
     faces.push([p(ri, a1, h0), p(ri, a0, h0), p(ri, a0, h1), p(ri, a1, h1)]);       // inside
     faces.push([p(ro, a0, h1), p(ro, a1, h1), p(ri, a1, h1), p(ri, a0, h1)]);       // top
+    faces.push([p(ro, a1, h0), p(ro, a0, h0), p(ri, a0, h0), p(ri, a1, h0)]);       // bottom, so each tooth is closed
     faces.push([p(ri, a0, h0), p(ro, a0, h0), p(ro, a0, h1), p(ri, a0, h1)]);       // sides
     faces.push([p(ro, a1, h0), p(ri, a1, h0), p(ri, a1, h1), p(ro, a1, h1)]);
   }
