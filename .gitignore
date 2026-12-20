@@ -3,3 +3,4 @@ node_modules/
 cloudflared
 .claude
 .DS_Store
+examples/mesh-viewer/dist/

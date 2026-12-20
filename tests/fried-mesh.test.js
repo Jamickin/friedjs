@@ -1,0 +1,171 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createGrid } from "../addons/fried-grid.js";
+import { createLook } from "../addons/fried-look.js";
+import { createCamera } from "../addons/fried-march.js";
+import { createMesh, readStl, writeStl, meshInfo, orbitCamera, stepAngle, createMeshRenderer } from "../addons/fried-mesh.js";
+
+const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
+const text = (g) => { const rows = []; for (let y = 0; y < g.rows; y++) { let l = ""; for (let x = 0; x < g.cols; x++) l += String.fromCodePoint(g.ch[y * g.cols + x]); rows.push(l); } return rows; };
+
+// A closed box from (x0, y0, z0) to (x1, y1, z1), Y up, wound outward (counter-clockwise seen from outside).
+function boxTris(x0, y0, z0, x1, y1, z1) {
+  const c = (i) => [i & 1 ? x1 : x0, i & 2 ? y1 : y0, i & 4 ? z1 : z0];
+  const quads = [[0, 4, 6, 2], [1, 3, 7, 5], [0, 1, 5, 4], [2, 6, 7, 3], [0, 2, 3, 1], [4, 5, 7, 6]];
+  const out = [];
+  for (const [a, b, cc, d] of quads) out.push(...c(a), ...c(b), ...c(cc), ...c(a), ...c(cc), ...c(d));
+  return out;
+}
+// The same box as a text STL, Z up in the file (so the file's y is depth, its z height).
+function textStl(tris, name = "cube") {
+  let s = `solid ${name}\n`;
+  for (let i = 0; i < tris.length; i += 9) {
+    s += "  facet normal 0 0 0\n    outer loop\n";
+    for (let k = 0; k < 9; k += 3) s += `      vertex ${tris[i + k]} ${-tris[i + k + 2]} ${tris[i + k + 1]}\n`;
+    s += "    endloop\n  endfacet\n";
+  }
+  return new TextEncoder().encode(s + `endsolid ${name}\n`);
+}
+
+test("fried-mesh: a box made in code, its normals, box, volume, area and closedness", () => {
+  const m = createMesh(boxTris(0, 0, 0, 2, 3, 4), { name: "brick" });
+  assert.equal(m.triangles, 12); assert.equal(m.name, "brick");
+  assert.deepEqual(m.min, [0, 0, 0]); assert.deepEqual(m.max, [2, 3, 4]);
+  const top = [...Array(12).keys()].filter((t) => near(m.normals[t * 3 + 1], 1));
+  assert.equal(top.length, 2, "two triangles face up, outward");
+  const info = meshInfo(m);
+  assert.ok(near(info.volume, 24) && near(info.area, 2 * (6 + 8 + 12)), `volume ${info.volume}, area ${info.area}`);
+  assert.ok(info.closed, "every edge shared by two triangles");
+  assert.deepEqual(info.size, [2, 3, 4]); assert.deepEqual(info.centre, [1, 1.5, 2]);
+  assert.ok(near(info.radius, Math.hypot(1, 1.5, 2)), "radius: the farthest corner from the middle");
+  const open = createMesh(boxTris(0, 0, 0, 1, 1, 1).slice(0, 9 * 11));
+  assert.equal(meshInfo(open).closed, false, "a face short: not closed");
+  const flat = createMesh([0, 0, 0, 1, 1, 1, 2, 2, 2]);
+  assert.deepEqual([...flat.normals], [0, 0, 0], "no area: a zero normal");
+});
+
+test("fried-mesh: STL text and binary read the same, Z up in the file becomes Y up", () => {
+  const tris = boxTris(0, 0, 0, 2, 3, 4);
+  const fromText = readStl(textStl(tris, "cube"));
+  assert.equal(fromText.name, "cube"); assert.equal(fromText.triangles, 12);
+  assert.deepEqual(fromText.min, [0, 0, 0]); assert.deepEqual(fromText.max, [2, 3, 4], "the file's Z (3 tall) is Y here");
+  const bin = writeStl(fromText, { name: "cube" });
+  assert.equal(bin.length, 84 + 12 * 50, "binary: header, count, 50 bytes a triangle");
+  const fromBin = readStl(bin);
+  assert.equal(fromBin.name, "cube");
+  assert.deepEqual([...fromBin.positions], [...fromText.positions], "binary round trip keeps every corner");
+  // A binary file whose header starts "solid" (many exporters do this) is still read as binary.
+  const solid = new Uint8Array(bin); solid.set(new TextEncoder().encode("solid exported"), 0);
+  assert.equal(readStl(solid).triangles, 12);
+  // up: "y" leaves the corners as they are.
+  assert.deepEqual(readStl(textStl(tris), { up: "y" }).max, [2, 0, 3], "the file's own axes: depth runs to -4 along its y, height 3 along its z");
+  assert.ok(near(meshInfo(fromBin).volume, 24));
+  // An ArrayBuffer, or a view into a bigger buffer, reads too.
+  const big = new Uint8Array(bin.length + 16); big.set(bin, 8);
+  assert.equal(readStl(new Uint8Array(big.buffer, 8, bin.length)).triangles, 12);
+  assert.equal(readStl(bin.buffer.slice(0)).triangles, 12);
+});
+
+test("fried-mesh: what is not an STL is refused with a reason", () => {
+  assert.throws(() => readStl(new TextEncoder().encode("hello")), /not an STL/);
+  assert.throws(() => readStl(new TextEncoder().encode("solid x\n vertex 1 2 3\n vertex 4 5 6\nendsolid")), /whole, numeric triangles/);
+  assert.throws(() => readStl(new TextEncoder().encode("solid x\n vertex 1 2 nope\n vertex 4 5 6\n vertex 7 8 9\nendsolid")), /whole, numeric triangles/);
+  assert.equal(readStl(new TextEncoder().encode("solid empty\nendsolid empty")).triangles, 0, "an empty solid is an empty mesh");
+});
+
+test("fried-mesh: turning goes in whole steps, never smoothly", () => {
+  assert.equal(stepAngle(0), 0);
+  assert.equal(stepAngle(0.24), 0, "a quarter second at 4 steps a second: still the first step");
+  assert.equal(stepAngle(0.26), 15);
+  assert.equal(stepAngle(1.9), 105);
+  assert.equal(stepAngle(10, { step: 45, fps: 1 }), 90, "10 steps of 45 wraps past 360");
+  const seen = new Set(); for (let t = 0; t < 30; t += 0.01) seen.add(stepAngle(t));
+  assert.ok([...seen].every((a) => a % 15 === 0), "every angle a multiple of the step");
+});
+
+test("fried-mesh: the orbit camera keeps the whole model in the picture from any side", () => {
+  const info = meshInfo(createMesh(boxTris(-10, 0, -5, 10, 30, 5)));
+  for (const [cols, rows] of [[60, 36], [160, 37], [40, 60]]) for (let yaw = 0; yaw < 360; yaw += 45) for (const pitch of [-40, 0, 25, 85, 120]) {
+    const camera = orbitCamera(info, { yaw, pitch, cols, rows }), cam = createCamera(camera, { cols, rows });
+    for (let i = 0; i < 8; i++) {
+      const p = cam.project([i & 1 ? 10 : -10, i & 2 ? 30 : 0, i & 4 ? 5 : -5]);
+      assert.ok(p && p[0] >= 0 && p[0] <= cols && p[1] >= 0 && p[1] <= rows, `corner ${i} at ${p} in ${cols}x${rows}, yaw ${yaw}, pitch ${pitch}`);
+    }
+  }
+  const front = orbitCamera(info, { yaw: 0, pitch: 0 });
+  assert.ok(near(front.pos[0], 0) && near(front.pos[1], 15) && front.pos[2] > 5, "yaw 0 looks from the front (+Z)");
+  const side = orbitCamera(info, { yaw: 90, pitch: 0 });
+  assert.ok(side.pos[0] > 10 && near(side.pos[2], 0, 1e-9), "yaw 90 from the right (+X)");
+  assert.deepEqual(front.look, info.centre);
+});
+
+test("fried-mesh: a box drawn in cells: solid inside, outlined at its rim, nearest face wins", () => {
+  const mesh = createMesh(boxTris(-1, -1, -1, 1, 1, 1)), g = createGrid(40, 20), r = createMeshRenderer();
+  const res = r.render(g, { camera: { pos: [0, 0, 6], look: [0, 0, 0], fov: 40 }, meshes: [{ mesh }] });
+  assert.ok(res.hits > 40 && res.triangles === 2, `only the front face's two triangles show (${res.triangles}), ${res.hits} cells`);
+  const rows = text(g);
+  assert.equal(rows[0].trim(), "", "nothing at the top"); assert.equal(rows[19].trim(), "", "or bottom");
+  const mid = rows[10];
+  assert.match(mid, /^\s+\|[^|\s]+\|\s+$/, "a row through the middle: a wall, the face, a wall: " + JSON.stringify(mid));
+  assert.equal(r.ids[10 * 40 + 20], 1, "ids: the first mesh is 1");
+  assert.equal(r.ids[0], 0, "nothing is 0");
+  assert.ok(near(r.depth[10 * 40 + 20], 5, 1e-4), "depth: the front face is 5 along the line of sight, " + r.depth[10 * 40 + 20]);
+  assert.equal(r.depth[0], Infinity);
+  // A second, nearer box in front hides the first where they overlap, whatever order they come in.
+  const small = createMesh(boxTris(-0.3, -0.3, 1.5, 0.3, 0.3, 2.1));
+  for (const meshes of [[{ mesh, id: 7 }, { mesh: small, id: 9 }], [{ mesh: small, id: 9 }, { mesh, id: 7 }]]) {
+    r.render(g, { camera: { pos: [0, 0, 6], look: [0, 0, 0], fov: 40 }, meshes });
+    assert.equal(r.ids[10 * 40 + 20], 9, "the near box shows in the middle");
+    assert.equal(r.ids[10 * 40 + 13], 7, "the far box round it");
+  }
+});
+
+test("fried-mesh: lit faces, two-sided faces, culling, creases and the look", () => {
+  const cube = boxTris(-1, -1, -1, 1, 1, 1), cam = { pos: [3, 2.5, 4], look: [0, 0, 0], fov: 40 };
+  const g = createGrid(48, 24), r = createMeshRenderer();
+  const scene = (mesh, extra = {}) => ({ camera: cam, meshes: [{ mesh, color: 0xc0c0c0 }], sun: { dir: [0, -1, 0], col: [1, 1, 1], power: 1.2 }, ...extra });
+  r.render(g, scene(createMesh(cube)), { pick: (c) => ({ ch: 0x30 + Math.min(9, Math.round(c.tone * 9)), fg: 0xffffff }) });
+  const digits = text(g).join("").replace(/[^0-9]/g, "");
+  const top = Math.max(...digits.split("").map(Number)), side = Math.min(...digits.split("").map(Number));
+  assert.ok(top >= side + 4, `the face the light falls on is brighter: ${top} vs ${side}`);
+  // Wound inside out, it still draws and lights the same (both sides of a face are lit).
+  const inside = []; for (let i = 0; i < cube.length; i += 9) inside.push(...cube.slice(i, i + 3), ...cube.slice(i + 6, i + 9), ...cube.slice(i + 3, i + 6));
+  const a = createGrid(48, 24); r.render(a, scene(createMesh(cube))); const b = createGrid(48, 24); r.render(b, scene(createMesh(inside)));
+  assert.deepEqual(text(b), text(a), "an inside-out model draws the same");
+  // Culled, an inside-out model shows only its far faces.
+  const c = createGrid(48, 24); const shown = r.render(c, scene(createMesh(inside)), { cull: true });
+  assert.ok(shown.triangles > 0 && text(c).join("") !== text(a).join(""), "cull keeps only the faces turned toward the eye");
+  // The cube's three visible faces meet in folds: lines inside it, not only at its rim. creases: 0 turns them off.
+  const lines = (g2) => text(g2).join("").replace(/[^|/\\_‾-]/g, "").length;
+  const off = createGrid(48, 24); r.render(off, scene(createMesh(cube), { creases: 0 }));
+  assert.ok(lines(a) > lines(off) + 4, `folds drawn: ${lines(a)} line glyphs with creases, ${lines(off)} without`);
+  const none = createGrid(48, 24); r.render(none, scene(createMesh(cube), { outline: false }));
+  assert.ok(lines(none) < lines(off), "outline: false draws no lines at all");
+  // A look: its ground under every cell, and the glyphs from its ramps.
+  const look = createLook("colour"), lk = createGrid(48, 24);
+  r.render(lk, scene(createMesh(cube)), { look });
+  assert.ok([...lk.bg].every((v) => v === look.ground), "the look's paper under every cell");
+  assert.ok(text(lk).join("").replace(/\s/g, "").length > 50, "and something drawn on it");
+});
+
+test("fried-mesh: a mesh behind the camera, or with no area, is skipped, not drawn wrong", () => {
+  const g = createGrid(20, 10), r = createMeshRenderer();
+  const res = r.render(g, { camera: { pos: [0, 0, 0], look: [0, 0, -1], fov: 40 }, meshes: [{ mesh: createMesh(boxTris(-1, -1, 2, 1, 1, 4)) }, { mesh: createMesh([0, 0, -2, 1, 1, -2, 2, 2, -2]) }] });
+  assert.equal(res.hits, 0); assert.equal(text(g).join("").trim(), "");
+});
+
+test("fried-mesh: 200,000 triangles read, measured and drawn in reasonable time", () => {
+  const R = 14, rr = 6, U = 500, V = 200, out = new Float32Array(U * V * 18);
+  const at = (u, v) => { const a = (u / U) * Math.PI * 2, b = (v / V) * Math.PI * 2; return [(R + rr * Math.cos(b)) * Math.cos(a), rr * Math.sin(b), -(R + rr * Math.cos(b)) * Math.sin(a)]; };
+  let o = 0;
+  for (let u = 0; u < U; u++) for (let v = 0; v < V; v++) { const A = at(u, v), B = at(u + 1, v), C = at(u + 1, v + 1), D = at(u, v + 1); for (const p of [A, B, C, A, C, D]) { out[o++] = p[0]; out[o++] = p[1]; out[o++] = p[2]; } }
+  const t0 = performance.now();
+  const mesh = readStl(writeStl(createMesh(out)), {}), info = meshInfo(mesh);
+  assert.equal(mesh.triangles, 200000);
+  assert.ok(info.closed, "a torus worked out in floats still closes at its seam");
+  assert.ok(Math.abs(info.volume - 2 * Math.PI * Math.PI * R * rr * rr) / info.volume < 0.01, "volume within 1%");
+  const g = createGrid(120, 50), r = createMeshRenderer();
+  r.render(g, { camera: orbitCamera(info, { yaw: 30, pitch: 30, cols: 120, rows: 50 }), meshes: [{ mesh }] });
+  const took = performance.now() - t0;
+  assert.ok(took < 5000, `read, measured and drawn in ${took.toFixed(0)} ms`);
+});

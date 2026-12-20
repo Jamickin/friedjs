@@ -706,6 +706,77 @@ data and arithmetic: runs in Node.
 - `pickLit(cell)` -> the default `pick`: light picked out of a dark
   ground in the light's own colour, grain only where there is light.
 
+## fried-mesh.js — optional 3D models (STL files) drawn in character cells
+
+```js
+import { readStl, writeStl, createMesh, meshInfo, orbitCamera, stepAngle, createMeshRenderer } from "./fried-mesh.js";
+```
+
+`fried-march` builds a scene from signed distance shapes. A model made in a
+modelling program or exported by a slicer is something else: a list of
+triangles in an STL file, often tens of thousands. This reads one and draws
+it the way fried draws everything: each character takes the glyph for how
+much light falls on the face it shows, lines run round the model's rim and
+along its sharp folds, and it turns a step at a time. Units are the file's
+own (millimetres for a print). Plain data and arithmetic: runs in Node.
+
+- `readStl(bytes, { up })` -> a mesh `{ name, triangles, positions,
+  normals, min, max }` from a binary or text STL (`Uint8Array`,
+  `ArrayBuffer` or a view). `positions` holds nine numbers a triangle,
+  `normals` three, worked out from the corners (files often leave theirs
+  at zero). `up: "z"` (the default) is how printers write files: the
+  file's Z becomes Y here, a quarter turn that keeps the winding; `"y"`
+  leaves the corners as they are. A binary file is known by its size
+  (84 bytes plus 50 a triangle), so one whose header starts `solid` still
+  reads. Anything else throws an `Error` saying why.
+- `writeStl(mesh, { up, name })` -> a binary STL as a `Uint8Array`, back
+  to Z up unless `up: "y"`.
+- `createMesh(positions, { name })` -> a mesh from nine numbers a triangle,
+  already Y up: a model made in code.
+- `meshInfo(mesh)` -> `{ triangles, min, max, size, centre, radius,
+  volume, area, closed }`: its box, the distance from its middle to its
+  farthest corner, its volume and surface area in the file's units
+  (cubic and square millimetres for a print) and whether it is closed
+  (every edge shared by exactly two triangles, corners matched to a
+  millionth of its size). The volume is only right for a closed model.
+  The closed check is skipped (false) above 400,000 triangles.
+- `orbitCamera(info, { yaw, pitch, fov, margin, cols, rows, aspect })` ->
+  a camera `{ pos, look, fov }` circling the model's middle: `yaw` degrees
+  round it (0 from the front, +Z; 90 from the right, +X), `pitch` degrees
+  above it (kept within 85), far enough back that the whole model fits a
+  `cols` x `rows` picture from every side with `margin` (1.06) to spare.
+- `stepAngle(seconds, { step, fps })` -> the angle reached after `seconds`
+  turning `step` degrees (15) a step, `fps` steps (4) a second, within
+  360. fried turns things a jump at a time, never smoothly.
+- `createMeshRenderer(defaults?)` -> `{ render, depth, ids }`.
+  `render(grid, scene, { top, rows, aspect, look, pick, edgeInk, ground,
+  grain, cull, fade })` draws rows `top..top+rows` of `grid` and returns
+  `{ cells, hits, triangles }` (characters, characters showing a model,
+  triangles showing in at least one). `scene` is `{ camera, meshes, sun,
+  lights, ambient, outline, creases }`: `camera` as fried-march takes it
+  (`orbitCamera` makes one); `meshes` a list of `{ mesh, color, ramp, id,
+  emit }` (`id` for `ids`, default its place plus one; `emit` draws it as
+  shining); `sun` `{ dir, col, power }` (default: from the viewer's upper
+  left), `lights` points `{ p, col, power, r }`, `ambient` `[r, g, b]`;
+  `outline: false` draws no lines; `creases` the angle in degrees between
+  two faces that makes their fold a line (40; 0 for none), its glyph
+  picked by which way the fold runs on screen. Every triangle goes onto
+  the characters whose middles it covers, the nearest kept (exactly, under
+  perspective); a face is lit as one (facets) and from either side, so a
+  model wound the wrong way still shows. `cull: true` skips faces turned
+  away from the eye. `look` (a `createLook`) picks glyphs, inks and the
+  ground in that look; without it, `pick` and `edgeInk` work as
+  fried-march's do (default `pickLit`). `depth` (how far along the line of
+  sight each character's surface lies; Infinity for nothing) and `ids`
+  (which model it shows; 0 for nothing) are the last render's, row by
+  row. Measured in Node: 200,000 triangles at 140 x 60 in about 10 ms,
+  60 x 40 in about 19 ms; draw only when the angle or the model changes.
+
+`examples/mesh-viewer/` is a page that uses it: three models made in code
+(`samples.js`), or an STL you open, turned in steps by a button or a drag,
+in any look. `node examples/mesh-viewer/build.mjs` makes it one HTML file,
+in its own `dist` folder (or at a path you give it).
+
 ## fried-reel.js — optional runs of timed shots
 
 ```js

@@ -394,3 +394,10 @@ pass (numbers in the commit); the consumer's tests ran green in `fried sync`.
 `fried.js` changed only in `VERSION`. `npm test` 264 pass (+6, `tests/gates-friction.test.js` and four lock tests in
 `tests/fried-sync.test.js`), `npm run build`, `node stress.js` (43/43) and `node benchmark.js` pass; a by-hand sync
 across a docs-only commit moved the lock and no file.
+
+## 0.25.0: fried-mesh -- what changed, how verified
+
+`evolution/EVOLUTION.md` entry 46. New `addons/fried-mesh.js` with `tests/fried-mesh.test.js` and
+`examples/mesh-viewer/`; `fried.js` changed only in `VERSION`. `npm test`: every test that needs no
+`magic-string` passes, docs-truth and version (0.25.0) included; `node stress.js` 43/43; the build's type check passes with a
+global TypeScript. Numbers and what was not run are in the entry.

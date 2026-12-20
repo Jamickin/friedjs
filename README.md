@@ -23,6 +23,7 @@ The core framework (`fried.js`) is fiercely protected from bloat. Advanced featu
 * `fried-look.js`: FriedJS's own look for a screen of characters (Scratchboard, Phosphor, Woodcut, Colour on paper): no cell backgrounds, brightness carried by which glyph a cell gets, glyph ramps per material, the type, and pixel art drawn as glyphs on a cut-out of the ground.
 * `fried-grid-ui.js`: An immediate-mode user interface drawn in the grid itself: panels, buttons, menus, scrolling text, text fields.
 * `fried-march.js`: A 3D scene in characters: signed distance shapes, a camera, a ray per character, depth, soft shadows, outlines. For a camera that looks across a scene rather than down on it.
+* `fried-mesh.js`: 3D models from STL files in characters: read and write STL, size and volume, lit faces, outlines along the rim and the sharp folds, a camera that circles the model and turns it a step at a time. `examples/mesh-viewer/` shows it.
 * `fried-tape.js`: Grid frames recorded once (offline, at any fineness) and played back for the cost of drawing them: a cut scene too dear to work out live.
 * `fried-reel.js`: A run of timed shots with cues, played once, skippable: a cut scene or a title sequence.
 * `fried-probe.js`: Tests with no screen: a mouse that sends what a browser sends, a clock turned by hand, and a grid read back as text. A whole session of play runs in milliseconds, in Node.

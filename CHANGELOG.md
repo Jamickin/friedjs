@@ -7,6 +7,26 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.25.0] - 2026-12-20
+
+### Added
+- `addons/fried-mesh.js` (new): 3D models made of triangles, drawn in
+  character cells. `readStl` reads a binary or text STL (Z up in the
+  file, as printers and slicers write it, becomes Y up here), `writeStl`
+  writes one, `createMesh` makes one from a list of corners, and
+  `meshInfo` gives its triangle count, box, size, volume, surface area and
+  whether it is closed. `createMeshRenderer().render(grid, scene, opts)`
+  draws models into a fried-grid: every triangle onto the characters
+  whose middles it covers, the nearest kept, each face lit (facets, both
+  sides), outlined where it stands in front of what is behind it and
+  along folds sharper than `creases` degrees, in any fried-look `look`.
+  It uses fried-march's camera, and keeps `depth` and `ids` as fried-march
+  does. `orbitCamera` circles a model and keeps all of it in the picture;
+  `stepAngle` turns it a step at a time, never smoothly.
+- `examples/mesh-viewer/`: a phone-first page that shows a d20, a rook, a
+  ring or your own STL, turned in 15 degree steps, in any look, with its
+  size and volume; `build.mjs` makes it one HTML file.
+
 ## [0.22.0] - 2026-12-16
 
 ### Added
