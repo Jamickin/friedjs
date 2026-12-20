@@ -228,3 +228,43 @@ test("fried-grid-ui: a modal takes the clicks outside it and reports them; widge
   frame(true, { x: 2, y: 1, down: false });
   assert.equal(away, 1, "no tap, no click outside");
 });
+
+test("fried-grid-ui: marks draws a line with tappable names and reports the one tapped", () => {
+  const g = createGrid(30, 3).clear(" ", 0, 0), ui = createGridUi();
+  const marks = [{ x: 4, len: 5, id: "alice" }, { x: 14, len: 6, id: "rabbit" }];
+  const frame = (ptr) => { ui.begin(g, ptr); const hit = ui.marks("page", 1, 1, "and Alice saw a Rabbit", marks, { markFg: (m) => (m.id === "alice" ? 0x112233 : 0x445566) }); ui.end(); return hit; };
+  assert.equal(frame({ x: 0, y: 0 }), null);
+  assert.equal(row(g, 1, 1, 23), "and Alice saw a Rabbit");
+  assert.equal(g.fg[1 * 30 + 5], 0x112233, "a mark in its own ink");
+  assert.equal(g.fg[1 * 30 + 15], 0x445566);
+  assert.equal(g.fg[1 * 30 + 1], ui.theme.ink, "the rest in the text's");
+  ui.tap(17, 1);
+  assert.equal(frame({ x: 17, y: 1 }), marks[1], "the tapped mark, as passed");
+  assert.equal(g.bg[1 * 30 + 16], ui.theme.select, "under the pointer: on the select colour");
+  ui.tap(10, 1);
+  assert.equal(frame({ x: 10, y: 1 }), null, "between names: nothing");
+  ui.tap(6, 1);
+  ui.begin(g, { x: 6, y: 1 }); ui.modal("m", 20, 0, 10, 3); const hit = ui.marks("page", 1, 1, "and Alice saw a Rabbit", marks); ui.end();
+  assert.equal(hit, null, "under a modal the names feel nothing");
+});
+
+test("fried-grid-ui: a scroll window leaves taps to the rows drawn in it, and still takes the wheel", () => {
+  const g = createGrid(30, 10).clear(" ", 0, 0), ui = createGridUi();
+  const items = Array.from({ length: 20 }, (_, i) => "item " + i);
+  const frame = () => {
+    ui.begin(g, { x: -1, y: -1 });
+    const top = ui.scroll("list", 1, 1, 20, 5, items.length);
+    let picked = null;
+    for (let i = 0; i < 5; i++) if (ui.row("it:" + (top + i), 1, 1 + i, 19, items[top + i])) picked = top + i;
+    ui.end();
+    return { top, picked };
+  };
+  frame();
+  ui.tap(4, 3);
+  assert.equal(frame().picked, 2, "the row under the tap gets it, not the window round it");
+  ui.wheel(4, 3, 1);
+  assert.equal(frame().top, 2, "the wheel still scrolls");
+  ui.tap(4, 3);
+  ui.begin(g, { x: -1, y: -1 }); const r = ui.region("own", 0, 0, 30, 10, { taps: false }); ui.end();
+  assert.equal(r.clicked, false, "a region of your own can leave taps alone too");
+});

@@ -7,6 +7,39 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.23.0] - 2026-12-20
+
+### Added
+- `addons/fried-epub.js`: `readEpub(bytes)` -> `{ title, author, language,
+  chapters: [{ id, href, title, kind, linear, paragraphs }] }` for EPUB 2
+  and 3, with no dependencies (its own zip reader, the platform's
+  `DecompressionStream`, a small tag reader, so it runs in Node);
+  `firstStoryChapter`, `unzip`, `xhtmlBlocks`, `decodeEntities`, `joinPath`.
+- `addons/fried-lexicon.js`: `createLexicon` (entries found by every one of
+  their names, whole words, longest first; notes shown only from their
+  place in the book), `scanMentions`, `findCandidates` (the names a book
+  keeps using that have no entry), `wrapMarked` (paragraphs wrapped with
+  their names still marked), `comparePos`.
+- `addons/fried-grid-ui.js`: `marks(id, x, y, text, marks, opts)`: a line
+  of text with tappable spans; returns the one tapped. `region(id, x, y, w,
+  h, { taps: false })`: a region that leaves taps to what is inside it.
+- `examples/epub-reader/`: an EPUB reader drawn in characters, phone first
+  (a bookshelf, paged reading, tappable names with notes), with three
+  public-domain books; `node examples/epub-reader/preview.mjs <dir>` makes
+  a folder that can be served as it is.
+
+- `examples/epub-reader/server.mjs`: a small Node server for the reader
+  that writes notes for names with no note, with Claude Haiku 5.5, when
+  `ANTHROPIC_API_KEY` is set (never sent to the page), from the sentences
+  already read; a daily cap and a cache of every note written.
+
+### Fixed
+- `addons/fried-grid-ui.js`: `scroll` no longer takes the taps inside it,
+  so rows and buttons drawn in a scrolling list get their clicks.
+- `addons/fried-db.js`: two databases in one page each keep their own
+  connection. One wrapper was shared, so every write went to whichever
+  database was opened last, and failed where it had no such store.
+
 ## [0.22.0] - 2026-12-16
 
 ### Added

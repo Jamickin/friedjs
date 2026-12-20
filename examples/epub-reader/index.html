@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>fried reader</title>
+<meta name="claude:search" content="An EPUB reader drawn entirely in characters, made for phones. Pick a book from an ASCII bookshelf, read it in pages, and tap the coloured names of people, places and things for a note about them that never runs ahead of where you are. Like an e-reader with a built-in character guide, in the style of a text-mode game.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+  html, body { margin: 0; height: 100%; background: #f4f0e6; overflow: hidden; }
+  body { display: flex; align-items: center; justify-content: center; }
+  #app, .reader { width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+  canvas { display: block; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+  .file { display: none; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<script type="module" src="./reader.js"></script>
+</body>
+</html>
