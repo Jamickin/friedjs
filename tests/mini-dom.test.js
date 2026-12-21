@@ -34,3 +34,17 @@ test("mini-dom: findAll walks a drawn tree", async () => {
   await settle();
   assert.deepEqual(findAll(el, (n) => n.tagName === "LI").map((n) => n.textContent), ["a", "b", "c"]);
 });
+
+test("mini-dom: focus moves with focus and blur events, as in a browser", () => {
+  const a = document.createElement("input"), b = document.createElement("input");
+  const seen = [];
+  a.addEventListener("focus", () => seen.push("a focus"));
+  a.addEventListener("blur", () => seen.push("a blur"));
+  b.addEventListener("focus", () => seen.push("b focus"));
+  a.focus();
+  a.focus();
+  b.focus();
+  b.blur();
+  assert.deepEqual(seen, ["a focus", "a blur", "b focus"]);
+  assert.equal(document.activeElement, null);
+});

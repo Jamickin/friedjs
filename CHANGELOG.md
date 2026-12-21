@@ -26,7 +26,8 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - The test DOM in `tests/helpers/mini-dom.js` is now meant for apps on
   fried too: style sheets for `css()`, `installMiniWindow(url)` (an address
   and history for fried-router) and `findAll(node, test)`, with types in
-  `types/mini-dom.d.ts`.
+  `types/mini-dom.d.ts`. Focus moves with `focus` and `blur` events, as in
+  a browser.
 
 - `css()`: a key like `"bar@(min-width: 640px)"` changes a class at a
   width (any media query in the brackets), as a utility framework's `sm:`

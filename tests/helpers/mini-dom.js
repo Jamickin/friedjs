@@ -68,8 +68,20 @@ class Element extends Node {
   getAttribute(k) { return this.attributes.has(k) ? this.attributes.get(k) : null; }
   hasAttribute(k) { return this.attributes.has(k); }
   removeAttribute(k) { this.attributes.delete(k); }
-  focus() { globalThis.document.activeElement = this; }
-  blur() { if (globalThis.document.activeElement === this) globalThis.document.activeElement = null; }
+  // Focus moves as in a browser: the element losing it gets "blur", the one
+  // gaining it "focus" (neither bubbles), so onfocus/onblur handlers run.
+  focus() {
+    const was = globalThis.document.activeElement;
+    if (was === this) return;
+    globalThis.document.activeElement = this;
+    if (was && was.dispatch) was.dispatch("blur");
+    this.dispatch("focus");
+  }
+  blur() {
+    if (globalThis.document.activeElement !== this) return;
+    globalThis.document.activeElement = null;
+    this.dispatch("blur");
+  }
   closest(sel) {
     const tag = sel.split("[")[0].toUpperCase();
     let n = this;
