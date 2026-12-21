@@ -27,7 +27,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
   fried too: style sheets for `css()`, `installMiniWindow(url)` (an address
   and history for fried-router) and `findAll(node, test)`, with types in
   `types/mini-dom.d.ts`. Focus moves with `focus` and `blur` events, as in
-  a browser.
+  a browser, and a focused element taken off the page loses focus.
 
 - `css()`: a key like `"bar@(min-width: 640px)"` changes a class at a
   width (any media query in the brackets), as a utility framework's `sm:`

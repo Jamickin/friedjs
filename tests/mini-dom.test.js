@@ -48,3 +48,16 @@ test("mini-dom: focus moves with focus and blur events, as in a browser", () => 
   assert.deepEqual(seen, ["a focus", "a blur", "b focus"]);
   assert.equal(document.activeElement, null);
 });
+
+test("mini-dom: a focused element taken out of the page loses focus without a blur", () => {
+  const box = document.createElement("div");
+  const field = document.createElement("input");
+  box.appendChild(field);
+  document.body.appendChild(box);
+  let blurs = 0;
+  field.addEventListener("blur", () => blurs++);
+  field.focus();
+  box.remove();
+  assert.equal(document.activeElement, null);
+  assert.equal(blurs, 0);
+});

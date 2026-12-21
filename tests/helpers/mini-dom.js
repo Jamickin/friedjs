@@ -30,7 +30,11 @@ class Node {
     return c;
   }
   removeChild(c) { this._drop(c); return c; }
-  _drop(c) { const i = this.childNodes.indexOf(c); if (i >= 0) this.childNodes.splice(i, 1); c.parentNode = null; }
+  _drop(c) {
+    const i = this.childNodes.indexOf(c); if (i >= 0) this.childNodes.splice(i, 1); c.parentNode = null;
+    // A focused element taken out of the page loses focus, quietly, as in a browser.
+    for (let n = globalThis.document?.activeElement; n; n = n.parentNode) if (n === c) { globalThis.document.activeElement = null; break; }
+  }
   remove() { if (this.parentNode) this.parentNode._drop(this); }
   replaceWith(n) { const p = this.parentNode; if (!p) return; p.insertBefore(n, this); p._drop(this); }
   addEventListener(type, fn) { (this._listeners[type] ??= []).push(fn); }
