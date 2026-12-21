@@ -19,6 +19,10 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - `addons/fried-router.js`: real addresses with `routeByPath({ base })`
   (back and forward, in-app link clicks taken over), `href(path)`,
   `linkRoute(...)`, and `navigate(path, { replace, keepScroll })`.
+- TypeScript types in `types/`: `types/fried.d.ts` and
+  `types/fried-router.d.ts`. `tests/types.test.js` checks they declare
+  exactly what each module exports and that a small TypeScript app
+  compiles against them.
 
 ### Changed
 - Fields: a focused field now takes a value the app changes (cleared on

@@ -160,6 +160,15 @@ typing). A focused field that the app clears, or into which it puts a
 suggestion, takes the change; when the text after the cursor is unchanged
 the cursor stays before it.
 
+**TypeScript** (0.26.0): `types/fried.d.ts` and `types/fried-router.d.ts`
+describe `fried.js` and the router for a consumer written in TypeScript.
+They sit in `types/` rather than beside the code, so fried's own
+JavaScript check keeps reading the code itself. A consumer gives its
+bundler and its type checker the same name for each, for example in
+Vite `resolve.alias` `{ fried: ".../fried.js" }` and in tsconfig `paths`
+`{ "fried": [".../types/fried.d.ts"] }`. fried itself stays plain
+JavaScript, and `tests/types.test.js` keeps the types in step with it.
+
 ## fried-db.js — optional persisted, reactive collections
 
 ```js
