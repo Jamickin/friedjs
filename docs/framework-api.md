@@ -81,6 +81,10 @@ import { mount, state, action, ui, uid, css, cssVar, onRender } from "./fried.js
   of a shared, deduped one, so the state cannot leak onto another name
   with the same declarations); `"@keyframes blink"` or `"@media (...)"` is
   an at-rule, inserted once, verbatim, its value being the rule's body.
+  Since 0.26.0, `"bar@(min-width: 640px)"` changes the class named before
+  the `@` at that width (any media query in the brackets), the way a
+  utility framework's `sm:` prefix does; like a state, it gives the class a
+  name of its own.
 - `cssVar(name, value?)` -> gets (no `value`) or sets a CSS custom property
   on `documentElement` directly. Setting one costs **zero re-renders** --
   it's a plain style write, not framework state.

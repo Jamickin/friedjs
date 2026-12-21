@@ -28,6 +28,10 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
   and history for fried-router) and `findAll(node, test)`, with types in
   `types/mini-dom.d.ts`.
 
+- `css()`: a key like `"bar@(min-width: 640px)"` changes a class at a
+  width (any media query in the brackets), as a utility framework's `sm:`
+  prefix does. A plain `@media` body couldn't name the generated classes.
+
 ### Changed
 - Fields: a focused field now takes a value the app changes (cleared on
   send, a suggestion put in), keeping the cursor before unchanged text

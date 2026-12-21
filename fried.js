@@ -182,15 +182,28 @@ function ensureSheet() {
 //       can't leak onto another name that happens to share its declarations.
 //   "@keyframes blink", "@media (max-width: 700px)"
 //       an at-rule, inserted once, verbatim; its value is the rule's body.
-// Neither kind adds a key to the returned map.
+//   "bar@(min-width: 640px)"  (0.26.0)
+//       the class named before the "@", changed at that width (any media
+//       query in the brackets). Like a state, the class then gets a name of
+//       its own. This is what a utility framework's "sm:" prefix gives: the
+//       generated class names can't be written into a plain @media body.
+// None of these kinds adds a key to the returned map.
+const atWidth = (name) => {
+  const at = name.indexOf("@");
+  if (at <= 0) return -1;
+  const colon = name.indexOf(":");
+  return colon < 0 || at < colon ? at : -1;
+};
 export function css(rules) {
   ensureSheet();
   const out = {};
   const insert = (text) => _sheet.insertRule(text, _sheet.cssRules.length);
   let withStates = null;
   for (const name in rules) {
+    const at = atWidth(name);
     const colon = name.indexOf(":");
-    if (colon > 0 && name.charAt(0) !== "@") (withStates || (withStates = new Set())).add(name.slice(0, colon));
+    const cut = at > 0 ? at : colon > 0 && name.charAt(0) !== "@" ? colon : -1;
+    if (cut > 0) (withStates || (withStates = new Set())).add(name.slice(0, cut));
   }
   for (const name in rules) {
     const decl = rules[name];
@@ -199,7 +212,7 @@ export function css(rules) {
       if (!_cssCache.has(key)) { _cssCache.set(key, ""); insert(`${name}{${decl}}`); }
       continue;
     }
-    if (name.indexOf(":") > 0) continue;
+    if (atWidth(name) > 0 || name.indexOf(":") > 0) continue;
     const own = withStates !== null && withStates.has(name);
     const key = own ? name + "{" + decl : decl;
     let cls = _cssCache.get(key);
@@ -212,6 +225,15 @@ export function css(rules) {
   }
   if (withStates !== null) {
     for (const name in rules) {
+      const at = atWidth(name);
+      if (at > 0) {
+        const base = out[name.slice(0, at)];
+        if (!base) continue;
+        const query = name.slice(at + 1).trim();
+        const key = base + "@" + query + "{" + rules[name];
+        if (!_cssCache.has(key)) { _cssCache.set(key, ""); insert(`@media ${query}{.${base}{${rules[name]}}}`); }
+        continue;
+      }
       const colon = name.indexOf(":");
       if (colon <= 0 || name.charAt(0) === "@") continue;
       const base = out[name.slice(0, colon)];
