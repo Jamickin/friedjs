@@ -200,3 +200,24 @@ test("fields: a field without focus always takes the value", async () => {
   assert.equal(el.value, "two");
   r.destroy();
 });
+
+test("children: an unkeyed node arriving in front of a keyed one doesn't take its place", async () => {
+  const show = state(false);
+  const el = document.createElement("div");
+  document.body.appendChild(el);
+  createRoot(() => ui("div", {}, [
+    show.value ? ui("p", {}, ["Note deleted.", ui("button", {}, ["Undo"])]) : null,
+    ui("p", {}, [ui("span", {}, ["Around now:"]), ui("button", { key: "check-in" }, ["Check-in"])])
+  ]), el);
+  await settle();
+  show.value = true;
+  await settle();
+  const buttons = [];
+  const walk = (n) => { if (n.tagName === "BUTTON") buttons.push(n.textContent); for (const c of n.childNodes ?? []) walk(c); };
+  walk(el);
+  assert.deepEqual(buttons, ["Undo", "Check-in"]);
+  assert.equal(el.textContent, "Note deleted.UndoAround now:Check-in");
+  show.value = false;
+  await settle();
+  assert.equal(el.textContent, "Around now:Check-in");
+});

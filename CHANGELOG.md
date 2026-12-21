@@ -36,6 +36,12 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
   keyboard is mid-word. Before, a focused field ignored every change, so a
   composer could not clear itself after sending.
 
+### Fixed
+- Children: an unkeyed node that appears in front of a keyed one no longer
+  takes the keyed node's place. It was matched by position and then
+  removed again as an unused key, so a keyed button vanished when an
+  unkeyed one was drawn before it (found by Pivot's composer).
+
 ## [0.26.0] - 2026-12-22
 
 ### Added

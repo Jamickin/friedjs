@@ -491,7 +491,11 @@ function hydrateChildren(op, np) {
       seenKeys.add(k);
     }
 
-    const match = k ? km.get(k) : cur;
+    // An unkeyed child takes the node in its place only when that node has no
+    // key either: a keyed node belongs to its key, and taking it here left it
+    // in `km`, which removed it again below (a keyed button vanished when an
+    // unkeyed one appeared in front of it).
+    const match = k ? km.get(k) : (cur && cur._friedKey == null ? cur : null);
 
     if (match?.parentNode === op) {
       if (k) km.delete(k);
