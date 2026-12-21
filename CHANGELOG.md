@@ -46,6 +46,10 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
   takes the keyed node's place. It was matched by position and then
   removed again as an unused key, so a keyed button vanished when an
   unkeyed one was drawn before it (found by Pivot's composer).
+- css(): a key like `"tab[aria-current=page]"` is a state of `tab`, the
+  way `"tab:hover"` is. It used to make a class of its own that nothing
+  used, so the "on" look of a pressed button or current tab was never
+  drawn (found on Pivot's layout buttons).
 
 ## [0.26.0] - 2026-12-22
 

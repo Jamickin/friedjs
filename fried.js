@@ -194,6 +194,14 @@ const atWidth = (name) => {
   const colon = name.indexOf(":");
   return colon < 0 || at < colon ? at : -1;
 };
+// Where a state key's selector starts: the first ":" or "[" ("btn:hover",
+// "tab[aria-current=page]"), or -1 for a plain name.
+function stateCut(name) {
+  const colon = name.indexOf(":"), bracket = name.indexOf("[");
+  if (colon <= 0) return bracket;
+  return bracket > 0 && bracket < colon ? bracket : colon;
+}
+
 export function css(rules) {
   ensureSheet();
   const out = {};
@@ -201,7 +209,7 @@ export function css(rules) {
   let withStates = null;
   for (const name in rules) {
     const at = atWidth(name);
-    const colon = name.indexOf(":");
+    const colon = stateCut(name);
     const cut = at > 0 ? at : colon > 0 && name.charAt(0) !== "@" ? colon : -1;
     if (cut > 0) (withStates || (withStates = new Set())).add(name.slice(0, cut));
   }
@@ -212,7 +220,7 @@ export function css(rules) {
       if (!_cssCache.has(key)) { _cssCache.set(key, ""); insert(`${name}{${decl}}`); }
       continue;
     }
-    if (atWidth(name) > 0 || name.indexOf(":") > 0) continue;
+    if (atWidth(name) > 0 || stateCut(name) > 0) continue;
     const own = withStates !== null && withStates.has(name);
     const key = own ? name + "{" + decl : decl;
     let cls = _cssCache.get(key);
@@ -234,7 +242,7 @@ export function css(rules) {
         if (!_cssCache.has(key)) { _cssCache.set(key, ""); insert(`@media ${query}{.${base}{${rules[name]}}}`); }
         continue;
       }
-      const colon = name.indexOf(":");
+      const colon = stateCut(name);
       if (colon <= 0 || name.charAt(0) === "@") continue;
       const base = out[name.slice(0, colon)];
       if (!base) continue;

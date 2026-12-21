@@ -75,8 +75,9 @@ import { mount, state, action, ui, uid, css, cssVar, onRender } from "./fried.js
   dedupes identical declaration strings by content, so calling `css(...)`
   with the same rules twice never grows the stylesheet. Two more kinds of
   key (0.6.0), neither of which adds a name to the returned map:
-  `"btn:hover"`, `"row::after"`, `"item:not(:last-child)"` are a state or
-  pseudo-element of the class named before the first colon (which must be
+  `"btn:hover"`, `"row::after"`, `"item:not(:last-child)"` (and, since
+  0.26.0, `"tab[aria-current=page]"`) are a state or pseudo-element of the
+  class named before the first colon or bracket (which must be
   a plain key of the same call, and then gets a class of its own instead
   of a shared, deduped one, so the state cannot leak onto another name
   with the same declarations); `"@keyframes blink"` or `"@media (...)"` is

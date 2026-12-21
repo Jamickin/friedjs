@@ -70,3 +70,13 @@ test("css(): a class changed at a width gets its own name and a media rule after
   css({ bar: "display:flex", "bar@(min-width: 640px)": "display:none" });
   assert.equal(inserted.length, n, "the same call twice inserts nothing new");
 });
+
+test("css(): an attribute selector is a state too, so the on look is drawn", () => {
+  const before = inserted.length;
+  const s = css({ tab: "color:#666", "tab[aria-current=page]": "color:#00f", "tab[aria-pressed=true]:hover": "color:#fff" });
+  assert.deepEqual(Object.keys(s), ["tab"]);
+  const mine = inserted.slice(before);
+  assert.ok(mine.includes(`.${s.tab}{color:#666}`));
+  assert.ok(mine.includes(`.${s.tab}[aria-current=page]{color:#00f}`));
+  assert.ok(mine.includes(`.${s.tab}[aria-pressed=true]:hover{color:#fff}`));
+});
