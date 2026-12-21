@@ -7,6 +7,27 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.27.0] - 2026-12-22
+
+### Added
+- Scoped roots in `fried.js`: `createRoot(fn, el)` draws into an element
+  and redraws only when a `state` it read is set; `island(key, fn, props,
+  tag)` puts such a root inside a parent's tree, which leaves its children
+  alone (`own: true`); `effect(fn)` runs side effects on the states it
+  reads, with cleanup. `mount()` is unchanged and still redraws on every
+  state change and action.
+- `addons/fried-router.js`: real addresses with `routeByPath({ base })`
+  (back and forward, in-app link clicks taken over), `href(path)`,
+  `linkRoute(...)`, and `navigate(path, { replace, keepScroll })`.
+
+### Changed
+- Fields: a focused field now takes a value the app changes (cleared on
+  send, a suggestion put in), keeping the cursor before unchanged text
+  after it. It is still held back while the app is behind the typing (its
+  value a non-empty start of what is typed), and now also while a phone
+  keyboard is mid-word. Before, a focused field ignored every change, so a
+  composer could not clear itself after sending.
+
 ## [0.26.0] - 2026-12-22
 
 ### Added
