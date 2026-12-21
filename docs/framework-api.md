@@ -169,6 +169,13 @@ Vite `resolve.alias` `{ fried: ".../fried.js" }` and in tsconfig `paths`
 `{ "fried": [".../types/fried.d.ts"] }`. fried itself stays plain
 JavaScript, and `tests/types.test.js` keeps the types in step with it.
 
+**Testing screens without a browser** (0.26.0): `tests/helpers/mini-dom.js`
+is a small DOM for Node: `installMiniDom()`, `installMiniWindow(url)` (an
+address and history for fried-router), `findAll(node, test)` and
+`settle()` (lets fried's batched redraws run). It is enough to draw a
+screen, dispatch `input` and `submit` events and read what changed; types
+are in `types/mini-dom.d.ts`.
+
 ## fried-db.js — optional persisted, reactive collections
 
 ```js

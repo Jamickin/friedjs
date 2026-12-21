@@ -23,6 +23,10 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
   `types/fried-router.d.ts`. `tests/types.test.js` checks they declare
   exactly what each module exports and that a small TypeScript app
   compiles against them.
+- The test DOM in `tests/helpers/mini-dom.js` is now meant for apps on
+  fried too: style sheets for `css()`, `installMiniWindow(url)` (an address
+  and history for fried-router) and `findAll(node, test)`, with types in
+  `types/mini-dom.d.ts`.
 
 ### Changed
 - Fields: a focused field now takes a value the app changes (cleared on

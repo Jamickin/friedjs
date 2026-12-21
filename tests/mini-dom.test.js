@@ -1,0 +1,36 @@
+// The test DOM that ships with fried (tests/helpers/mini-dom.js): css()
+// writes into it, and installMiniWindow gives fried-router an address with
+// history. Apps on fried (Pivot) test their screens with it.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { installMiniDom, installMiniWindow, findAll, settle } from "./helpers/mini-dom.js";
+
+const document = installMiniDom();
+const window = installMiniWindow("https://example.test/f/");
+const { css, createRoot, ui, state } = await import("../fried.js");
+const { routeByPath, navigate, currentRoute } = await import("../addons/fried-router.js");
+
+test("mini-dom: css() rules land in a sheet", () => {
+  const s = css({ box: "color:red", "box:hover": "color:blue" });
+  const sheet = document.head.childNodes.find((n) => n.sheet).sheet;
+  assert.ok(sheet.cssRules.some((r) => r.startsWith(`.${s.box}{color:red`)));
+  assert.ok(sheet.cssRules.some((r) => r.startsWith(`.${s.box}:hover{`)));
+});
+
+test("mini-dom: the router moves through a real-looking history", async () => {
+  routeByPath({ base: "/f" });
+  navigate("/day/2026-12-20");
+  assert.equal(window.location.pathname, "/f/day/2026-12-20");
+  window.history.back();
+  assert.equal(currentRoute.value, "/");
+});
+
+test("mini-dom: findAll walks a drawn tree", async () => {
+  const el = document.createElement("div");
+  document.body.appendChild(el);
+  const items = state(["a", "b"]);
+  createRoot(() => ui("ul", {}, items.value.map((t) => ui("li", { key: t }, [t]))), el);
+  items.value = ["a", "b", "c"];
+  await settle();
+  assert.deepEqual(findAll(el, (n) => n.tagName === "LI").map((n) => n.textContent), ["a", "b", "c"]);
+});

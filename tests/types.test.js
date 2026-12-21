@@ -16,7 +16,7 @@ const read = (f) => readFileSync(path.join(root, f), "utf8");
 const exported = (src) => new Set([...src.matchAll(/^export\s+(?:const|function|let|class)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]));
 const declared = (src) => new Set([...src.matchAll(/^export\s+(?:const|function|let|class)\s+([A-Za-z_$][\w$]*)/gm)].map((m) => m[1]));
 
-for (const [js, dts] of [["fried.js", "types/fried.d.ts"], ["addons/fried-router.js", "types/fried-router.d.ts"]]) {
+for (const [js, dts] of [["fried.js", "types/fried.d.ts"], ["addons/fried-router.js", "types/fried-router.d.ts"], ["tests/helpers/mini-dom.js", "types/mini-dom.d.ts"]]) {
   test(`types: ${dts} declares exactly what ${js} exports`, () => {
     const have = exported(read(js));
     const typed = declared(read(dts));

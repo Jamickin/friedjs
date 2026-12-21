@@ -1,7 +1,10 @@
 // A very small DOM for testing fried's renderer in Node: just the parts
 // fried.js touches (elements, text, children, attributes, listeners, value,
-// focus and selection). Not a browser; enough to see what fried does.
-// installMiniDom() puts `document` on globalThis and returns it.
+// focus and selection, and style sheets for css()). Not a browser; enough to
+// see what fried does. installMiniDom() puts `document` on globalThis and
+// returns it; installMiniWindow(url) adds a `window` with an address and
+// history, for fried-router. Apps built on fried can use it for their own
+// screen tests (Pivot does), so it ships with fried.
 
 class Node {
   constructor(type) { this.nodeType = type; this.parentNode = null; this.childNodes = []; this._listeners = {}; }
@@ -55,6 +58,8 @@ class Element extends Node {
     this._value = "";
     this.selectionStart = 0;
     this.selectionEnd = 0;
+    // A <style> fried's css() writes rules into.
+    if (this.tagName === "STYLE") this.sheet = { cssRules: [], insertRule(text, i) { this.cssRules.splice(i, 0, text); return i; } };
   }
   get value() { return this._value; }
   set value(v) { this._value = String(v); this.selectionStart = this.selectionEnd = this._value.length; }
@@ -79,7 +84,7 @@ export function installMiniDom() {
     createElement: (tag) => new Element(tag),
     createElementNS: (ns, tag) => new Element(tag, ns),
     createTextNode: (text) => new Text(text),
-    head: { appendChild() {} },
+    head: { childNodes: [], appendChild(c) { this.childNodes.push(c); return c; }, prepend(c) { this.childNodes.unshift(c); } },
     documentElement: { style: { setProperty() {} } },
     _listeners: {},
     addEventListener(type, fn) { (this._listeners[type] ??= []).push(fn); },
@@ -87,6 +92,38 @@ export function installMiniDom() {
   document.body = new Element("body");
   globalThis.document = document;
   return document;
+}
+
+// A window at `url` with working history: pushState/replaceState move the
+// address, back() goes back and fires popstate. Returns the window.
+export function installMiniWindow(url = "https://example.test/") {
+  const listeners = {};
+  const at = (href) => {
+    const u = new URL(href, window.location.href || undefined);
+    Object.assign(window.location, { href: u.href, origin: u.origin, pathname: u.pathname, search: u.search, hash: u.hash });
+  };
+  const stack = [];
+  const window = {
+    location: { href: "", origin: "", pathname: "/", search: "", hash: "" },
+    addEventListener(type, fn) { (listeners[type] ??= []).push(fn); },
+    history: {
+      pushState(_s, _t, href) { stack.push(window.location.href); at(href); },
+      replaceState(_s, _t, href) { at(href); },
+      back() { const prev = stack.pop(); if (prev) { at(prev); for (const fn of listeners.popstate || []) fn({ type: "popstate" }); } },
+    },
+    scrollTo() {},
+  };
+  globalThis.window = window;
+  at(url);
+  return window;
+}
+
+// Every element under `node` (itself included) that `test` accepts, in document order.
+export function findAll(node, test) {
+  const out = [];
+  const walk = (n) => { if (n.nodeType === 1 && test(n)) out.push(n); for (const c of n.childNodes) walk(c); };
+  walk(node);
+  return out;
 }
 
 // Lets queued microtasks (fried's batched redraws) run.
