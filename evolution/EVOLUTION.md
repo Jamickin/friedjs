@@ -468,7 +468,8 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - consumers migrated: none needed: `mount()`, `state`, `action` and hash routes behave as before, except one deliberate change to fields: a focused field now takes a value the app changes (unless the app is behind the typing or a keyboard is mid-word). An app that set a different value on a focused field and relied on it being ignored would now see it written; `ori-bot`, `whmah-ascii` and Spellcraft were not checked for that from here.
 
 ## 49. fried-preload: every part of an app, up front (0.28.0)
-
+- id: 49
+- date: 2026-12-22
 - friction evidence: Pivot on fried loads each screen on first use (`import()` per screen) so its notes page opens on 289 KB instead of 471 KB, but the first tap on every other tab then waits on the network and shows "Opening…". The owner asked (2026-12-22) for "a loading state that loads all of pivot", built into fried if fried couldn't do it. fried had no way to load a set of parts with a count to draw.
 - change: new `addons/fried-preload.js`: `preload(loaders, { concurrency, retries, onProgress })` runs the loaders a few at a time with a reactive `progress` state `{ loaded, failed, total }` and a `done` promise; a loader that throws is tried again, then counted as failed and skipped. `preloadFraction(progress)` for a bar. Types in `types/fried-preload.d.ts`.
 - tests: new `tests/fried-preload.test.js` (5): every part loads and is counted in order, never more than `concurrency` at once, a failing part is retried and then skipped without stopping the rest, an empty list is done, the fraction counts failed parts.
