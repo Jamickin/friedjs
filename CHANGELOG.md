@@ -7,6 +7,24 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.26.0] - 2026-12-22
+
+### Added
+- `addons/fried-cycle.js`: a palette entry may be `null`, see-through: a
+  cell showing it is left as the grid has it, so rain or a lighthouse
+  beam can cycle over a scene, and one cycle can lie over another.
+  `cycle.paint(picture, { x, y, ch })` marks a cell for every pixel of a
+  picture. `readIndexedPng(bytes)` reads a palette (indexed) PNG, 1 to 8
+  bits a pixel, into its palette (see-through entries from its
+  transparency) and each pixel's entry. `ditherToPalette(picture,
+  palette, { dither, spread, use })` turns any picture (pixels or a
+  canvas's ImageData) into entries of a palette with ordered (Bayer)
+  dithering, a fixed pattern that stays still while colours cycle.
+- `examples/palette-picture/`: a phone-first harbour at dusk in the rain
+  where only colours move (the sea, a lighthouse lamp and its sweeping
+  beam, the rain), as solid pixels or as characters; open your own
+  picture to cycle it. `build.mjs` makes it one HTML file.
+
 ## [0.25.0] - 2026-12-20
 
 ### Added

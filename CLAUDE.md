@@ -92,7 +92,11 @@ what came from where and why, and it's short.
   The drawing stays still and the colours flow through it, like old
   pixel-art waterfalls, fire and stars: palette ranges that step a given
   number of times a second, never blended, and a glyph per palette entry
-  so the shapes cycle too. Only the cells that changed are redrawn.
+  so the shapes cycle too. Only the cells that changed are redrawn. A
+  `null` entry is see-through (rain, a sweeping beam), and a whole
+  picture can cycle: `readIndexedPng` reads a palette PNG,
+  `ditherToPalette` stipples any other picture into a palette, and
+  `cycle.paint` marks its pixels. `examples/palette-picture/` uses them.
 - `addons/fried-mesh.js` -- optional: 3D models made of triangles (STL
   files, read and written) drawn in the grid: lit faces, outlines at the
   rim and along sharp folds, a camera that circles a model and turns it a

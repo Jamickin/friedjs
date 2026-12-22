@@ -4,3 +4,4 @@ cloudflared
 .claude
 .DS_Store
 examples/mesh-viewer/dist/
+examples/palette-picture/dist/

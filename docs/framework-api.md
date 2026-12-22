@@ -584,7 +584,7 @@ is already in this look.
 ## fried-cycle.js — optional colour cycling
 
 ```js
-import { createCycle, cycleRamp } from "./fried-cycle.js";
+import { createCycle, cycleRamp, readIndexedPng, ditherToPalette } from "./fried-cycle.js";
 ```
 
 Colour cycling (palette cycling), the old pixel-art trick for water, fire
@@ -631,6 +631,35 @@ cyc.apply(grid, loop.time);                   // before shade() or r.draw(grid)
   `stops`, the colours of one range; with `back: true` they come back down
   again without repeating either end, so the range glows and fades rather
   than jumping from its last colour to its first.
+- A palette entry of `null` is see-through: a cell showing it is left as
+  the grid has it, so the scene under it shows (and `palette` reads it back
+  as `null`). Rain is a range of see-through entries with one bright one
+  and a dimmer tail; a lighthouse beam is a fan of rays, ray `k` taking
+  entry `k` of a range with one lit entry. Repaint what lies under a
+  see-through cell every frame before `apply` (`grid.copyFrom(still)`), or
+  the colour it last showed stays. Two cycles can be laid one over the
+  other on one grid: apply the lower one first.
+- `cycle.paint(picture, { x?, y?, ch? })` marks a cell for every pixel of
+  `{ width, height, indices }` (an index of -1 marks nothing), its top
+  left at cell `(x, y)`; `ch` is the glyph each keeps where its entry has
+  none (`"█"` for solid pixels). Pixels off the grid are left out.
+- `await readIndexedPng(bytes)` -> `{ width, height, palette, indices }`
+  from a palette (indexed) PNG's bytes (`Uint8Array` or `ArrayBuffer`):
+  its colours, with `null` for an entry its transparency marks as mostly
+  see-through (alpha below 128), and each pixel's entry, a row at a time.
+  1, 2, 4 and 8 bits a pixel; a truecolour, greyscale or interlaced file is
+  refused with what to do instead. Needs `DecompressionStream` (any current
+  browser, Node 18 or later).
+- `ditherToPalette(picture, palette, { dither?, spread?, use? })` ->
+  `{ width, height, indices }`: any picture as entries of `palette`, the
+  nearest to each pixel. `picture` is `{ width, height, pixels }`
+  (0xRRGGBB, -1 for nothing, as fried-look's `paletteRows` gives) or a
+  canvas's `ImageData` (alpha below 128 is nothing). `dither` is
+  `"bayer4"` (the default), `"bayer2"` or `"none"`: a fixed 4 x 4 or 2 x 2
+  pattern of dots, `spread` levels wide (0..255, default 32), added before
+  the nearest is picked, so a smooth sky comes out as bands stippled
+  together and stays still while colours cycle through it. `use` limits
+  the entries it may pick; see-through entries are never picked.
 
 Call `apply` after painting the grid each frame and before `shade()` (so a
 light still falls on what cycles) or `r.draw(grid)`. For a look, pass the
@@ -638,6 +667,10 @@ palette through the look's own `shine` or `drawn` (and `setPalette` again
 when the look changes). Types for TypeScript consumers are in
 `addons/fried-cycle.d.ts`. Where it would fit in each project that uses
 FriedJS, and what to change there for speed: `docs/adopting-fried-cycle.md`.
+`examples/palette-picture/` is a whole picture that moves this way: a
+harbour at dusk in the rain (a dithered sky, the sea, a lighthouse lamp and
+its beam, the rain as a second, see-through cycle over the first), or a
+picture you open.
 
 ## fried-grid-ui.js — optional user interface drawn in character cells
 

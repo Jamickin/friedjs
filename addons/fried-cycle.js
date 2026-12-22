@@ -14,6 +14,20 @@
 // A palette entry can carry a glyph as well, so in a character grid the
 // shapes cycle too (water's ~ to ≈ to -), not only the colours.
 //
+// A palette entry can also be null: see-through. A cell showing it is left
+// as the grid has it, so whatever was painted under it shows. Rain is a
+// range of see-through entries with one bright one, the bright one running
+// down the column over the scene behind. (Repaint what lies under a
+// see-through cell each frame, before apply, or the colour it last showed
+// stays there.)
+//
+// And a whole picture can cycle, the way Mark Ferrari's scenes do:
+// readIndexedPng reads a palette (indexed) PNG as its palette and the entry
+// of each pixel; ditherToPalette turns any other picture into entries of a
+// palette with ordered dithering (a fixed pattern of dots between two
+// colours, so it stays still while the colours cycle); cyc.paint marks a
+// cell for each pixel.
+//
 //   const cyc = createCycle(cols, rows, {
 //     palette: [0x0b2a5a, 0x1f5fa8, 0x6fb6ff, 0xe8f6ff],
 //     glyphs:  ["|", "¦", ":", "'"],               // optional, one per entry
@@ -31,7 +45,7 @@ const mod = (a, n) => ((a % n) + n) % n;
 
 /**
  * A colour cycle over a cols x rows grid. `palette` is a list of colours (at
- * most 256), `glyphs` an optional list of the same length (a glyph per entry,
+ * most 256; null for a see-through entry), `glyphs` an optional list of the same length (a glyph per entry,
  * or null where the cell keeps its own), `ranges` a list of
  * { from, to, rate, reverse? }: palette entries from..to (inclusive) cycle
  * `rate` steps a second, forward (each entry takes the colour of the one
@@ -42,10 +56,11 @@ export function createCycle(cols, rows, { palette = [], glyphs = null, ranges = 
   const at = new Int16Array(n).fill(-1);   // the palette entry each cell takes, -1 for none
   const own = new Int32Array(n).fill(-1);  // the glyph a cell keeps when its entry has none (-1: the grid's)
   let list = [], stale = 0;                // the cells that are set (and how many in it were unset since)
-  let pal = Uint32Array.from([]), gly = Int32Array.from([]), rs = [], map = new Int16Array(0);
+  let pal = Uint32Array.from([]), see = new Uint8Array(0), gly = Int32Array.from([]), rs = [], map = new Int16Array(0);
 
   function check(p, g, r) {
     if (p.length > 256) throw new Error(`fried-cycle: a palette has at most 256 colours (got ${p.length})`);
+    p.forEach((c, i) => { if (c !== null && !(Number.isInteger(c) && c >= 0)) throw new Error(`fried-cycle: palette entry ${i} is ${c}; give a 0xRRGGBB colour, or null for see-through`); });
     if (g && g.length !== p.length) throw new Error(`fried-cycle: glyphs has ${g.length} entries, the palette ${p.length}; give one per colour (null to keep the cell's own)`);
     const owner = new Int16Array(p.length).fill(-1);
     r.forEach((q, k) => {
@@ -60,7 +75,8 @@ export function createCycle(cols, rows, { palette = [], glyphs = null, ranges = 
 
   function setPalette(p, g = gly.length === p.length && gly.some((c) => c >= 0) ? Array.from(gly, (c) => (c < 0 ? null : c)) : null) {
     check(p, g, rs);
-    pal = Uint32Array.from(p, (c) => c & 0xffffff);
+    pal = Uint32Array.from(p, (c) => (c === null ? 0 : c & 0xffffff));
+    see = Uint8Array.from(p, (c) => (c === null ? 1 : 0));
     gly = g ? Int32Array.from(g, code) : new Int32Array(p.length).fill(-1);
     map = new Int16Array(p.length);
     return cyc;
@@ -87,7 +103,7 @@ export function createCycle(cols, rows, { palette = [], glyphs = null, ranges = 
 
   const cyc = {
     cols, rows,
-    get palette() { return Array.from(pal); },
+    get palette() { return Array.from(pal, (c, i) => (see[i] ? null : c)); },
     get ranges() { return rs.map((q) => ({ ...q })); },
     /** How many cells are set. */
     get size() { return list.length - stale; },
@@ -122,11 +138,28 @@ export function createCycle(cols, rows, { palette = [], glyphs = null, ranges = 
     },
     clear() { for (const i of list) { at[i] = -1; own[i] = -1; } list = []; stale = 0; return cyc; },
     /**
+     * Mark a cell for every pixel of `picture` ({ width, height, indices },
+     * as readIndexedPng and ditherToPalette give it; an index of -1 is
+     * nothing), its top left corner at cell (x, y). `ch` is the glyph each
+     * cell keeps where its entry carries none (left out: the grid's own;
+     * "█" for solid pixels). Pixels off the grid are left out.
+     */
+    paint(picture, { x = 0, y = 0, ch = undefined } = {}) {
+      const { width, height, indices } = picture;
+      if (!(indices && indices.length >= width * height)) throw new Error("fried-cycle: paint takes { width, height, indices }, as readIndexedPng or ditherToPalette give it");
+      for (let py = 0; py < height; py++) for (let px = 0; px < width; px++) {
+        const e = indices[py * width + px];
+        if (e >= 0) cyc.set(x + px, y + py, e, ch);
+      }
+      return cyc;
+    },
+    /**
      * Write every set cell's colour at `time` seconds into `grid`'s ink (and
      * its glyph, where the entry carries one or the cell was given one).
      * `grid` is a fried-grid grid (anything with `ch`, `fg` and `cols` x
      * `rows` cells). Returns how many cells changed. Call it after painting
-     * the grid and before shading or drawing it.
+     * the grid and before shading or drawing it. A cell whose entry is
+     * see-through at `time` is left as it is.
      */
     apply(grid, time) {
       if (grid.cols !== cols || grid.rows !== rows) throw new Error(`fried-cycle: made for ${cols} x ${rows}, given a ${grid.cols} x ${grid.rows} grid`);
@@ -141,7 +174,9 @@ export function createCycle(cols, rows, { palette = [], glyphs = null, ranges = 
       for (let k = 0; k < list.length; k++) {
         const i = list[k], e = at[i];
         if (e < 0) continue;
-        const m = map[e], c = pal[m], gc = gly[m] >= 0 ? gly[m] : own[i];
+        const m = map[e];
+        if (see[m]) continue;                 // see-through: the grid's own cell shows
+        const c = pal[m], gc = gly[m] >= 0 ? gly[m] : own[i];
         if (fg[i] !== c || (gc >= 0 && ch[i] !== gc)) {
           fg[i] = c;
           if (gc >= 0) ch[i] = gc;
@@ -172,4 +207,133 @@ export function cycleRamp(stops, n, { back = false } = {}) {
   }
   if (back) for (let k = n - 2; k >= 1; k--) out.push(out[k]);
   return out;
+}
+
+// -- pictures --------------------------------------------------------------------
+
+const PNG_SIGNATURE = [137, 80, 78, 71, 13, 10, 26, 10];
+
+async function inflate(bytes) {
+  if (typeof DecompressionStream !== "function") throw new Error("fried-cycle: readIndexedPng needs DecompressionStream (any current browser, Node 18 or later)");
+  const out = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate"));
+  return new Uint8Array(await new Response(out).arrayBuffer());
+}
+
+/**
+ * Read a palette (indexed) PNG: { width, height, palette, indices }.
+ * `palette` is its colours as 0xRRGGBB, with null for an entry the file
+ * marks as mostly see-through (alpha below 128), so it can go straight to
+ * createCycle; `indices` is the palette entry of each pixel, a row at a
+ * time. Takes the file's bytes (a Uint8Array or an ArrayBuffer). Bit depths
+ * 1, 2, 4 and 8; interlaced files and truecolour ones are refused with what
+ * to do instead. Runs in the browser and in Node.
+ */
+export async function readIndexedPng(bytes) {
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  if (b.length < 8 || PNG_SIGNATURE.some((v, i) => b[i] !== v)) throw new Error("fried-cycle: this is not a PNG file");
+  const u32 = (o) => ((b[o] << 24) | (b[o + 1] << 16) | (b[o + 2] << 8) | b[o + 3]) >>> 0;
+  let width = 0, height = 0, depth = 0, type = -1, interlace = 0, rgb = null, alpha = null;
+  const data = [];
+  for (let o = 8; o + 8 <= b.length;) {
+    const len = u32(o), kind = String.fromCharCode(b[o + 4], b[o + 5], b[o + 6], b[o + 7]), at = o + 8;
+    if (at + len > b.length) throw new Error(`fried-cycle: the PNG's ${kind} chunk runs past the end of the file`);
+    const chunk = b.subarray(at, at + len);
+    if (kind === "IHDR") { width = u32(at); height = u32(at + 4); depth = chunk[8]; type = chunk[9]; interlace = chunk[12]; }
+    else if (kind === "PLTE") rgb = chunk;
+    else if (kind === "tRNS") alpha = chunk;
+    else if (kind === "IDAT") data.push(chunk);
+    else if (kind === "IEND") break;
+    o = at + len + 4;
+  }
+  if (type !== 3) throw new Error(`fried-cycle: readIndexedPng reads palette (indexed) PNGs; this one is ${type === 2 || type === 6 ? "truecolour" : "greyscale"}. Draw it into a canvas and use ditherToPalette instead`);
+  if (![1, 2, 4, 8].includes(depth)) throw new Error(`fried-cycle: a palette PNG of ${depth} bits a pixel is not one this reads (1, 2, 4 or 8)`);
+  if (interlace) throw new Error("fried-cycle: this PNG is interlaced; save it again without interlacing");
+  if (!rgb || rgb.length % 3) throw new Error("fried-cycle: this PNG has no palette (PLTE) chunk");
+  const n = rgb.length / 3;
+  const palette = Array.from({ length: n }, (_, i) => (alpha && i < alpha.length && alpha[i] < 128 ? null : (rgb[i * 3] << 16) | (rgb[i * 3 + 1] << 8) | rgb[i * 3 + 2]));
+  let joined = new Uint8Array(data.reduce((s, c) => s + c.length, 0));
+  data.reduce((o, c) => (joined.set(c, o), o + c.length), 0);
+  const raw = await inflate(joined);
+  joined = null;
+  const stride = Math.ceil((width * depth) / 8);
+  if (raw.length < (stride + 1) * height) throw new Error("fried-cycle: this PNG's picture data is shorter than its size says");
+  // Undo each row's filter (one byte a pixel step for palette PNGs).
+  const rows = new Uint8Array(stride * height);
+  for (let y = 0; y < height; y++) {
+    const f = raw[y * (stride + 1)], src = y * (stride + 1) + 1, dst = y * stride, up = dst - stride;
+    for (let x = 0; x < stride; x++) {
+      const v = raw[src + x], a = x > 0 ? rows[dst + x - 1] : 0, c = y > 0 && x > 0 ? rows[up + x - 1] : 0, u = y > 0 ? rows[up + x] : 0;
+      let p;
+      if (f === 0) p = v;
+      else if (f === 1) p = v + a;
+      else if (f === 2) p = v + u;
+      else if (f === 3) p = v + ((a + u) >> 1);
+      else if (f === 4) { const q = a + u - c, pa = Math.abs(q - a), pb = Math.abs(q - u), pc = Math.abs(q - c); p = v + (pa <= pb && pa <= pc ? a : pb <= pc ? u : c); }
+      else throw new Error(`fried-cycle: row ${y} of this PNG has an unknown filter (${f})`);
+      rows[dst + x] = p & 255;
+    }
+  }
+  const indices = new Uint8Array(width * height), per = 8 / depth, mask = (1 << depth) - 1;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const byte = rows[y * stride + Math.floor(x / per)], e = (byte >> ((per - 1 - (x % per)) * depth)) & mask;
+    if (e >= n) throw new Error(`fried-cycle: pixel (${x}, ${y}) uses palette entry ${e}, past the palette's ${n}`);
+    indices[y * width + x] = e;
+  }
+  return { width, height, palette, indices };
+}
+
+// Ordered-dither thresholds (Bayer): a fixed pattern, so a dithered picture
+// is the same every frame and only the colours cycling through it move.
+const BAYER = {
+  bayer2: [0, 2, 3, 1],
+  bayer4: [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5],
+};
+
+/**
+ * Turn a picture into entries of `palette`: { width, height, indices }, -1
+ * where the picture has nothing. `picture` is { width, height, pixels }
+ * (0xRRGGBB, -1 for nothing, as fried-look's paletteRows gives) or an
+ * ImageData-like { width, height, data } (RGBA bytes; alpha below 128 is
+ * nothing). Each pixel takes the nearest entry; with `dither` ("bayer4",
+ * the default, "bayer2" or "none") a fixed pattern of dots is added first,
+ * `spread` levels wide (0..255, default 32), so a smooth sky comes out as
+ * bands of two colours stippled together, the old way. `use` limits the
+ * entries it may pick (a list of indices); see-through entries are never
+ * picked.
+ */
+export function ditherToPalette(picture, palette, { dither = "bayer4", spread = 32, use = null } = {}) {
+  const { width, height } = picture;
+  const order = dither === "none" ? null : BAYER[dither];
+  if (dither !== "none" && !order) throw new Error(`fried-cycle: dither is "bayer4", "bayer2" or "none" (got ${dither})`);
+  const side = order ? Math.round(Math.sqrt(order.length)) : 1;
+  const ids = (use ?? palette.map((_, i) => i)).filter((i) => palette[i] !== null && palette[i] !== undefined);
+  if (!ids.length) throw new Error("fried-cycle: ditherToPalette needs at least one colour (not see-through) to pick from");
+  const R = ids.map((i) => (palette[i] >> 16) & 255), G = ids.map((i) => (palette[i] >> 8) & 255), B = ids.map((i) => palette[i] & 255);
+  const nearest = (r, g, bl) => {
+    let best = 0, bd = Infinity;
+    for (let k = 0; k < ids.length; k++) {
+      const dr = r - R[k], dg = g - G[k], db = bl - B[k], d = 2 * dr * dr + 4 * dg * dg + 3 * db * db;
+      if (d < bd) { bd = d; best = k; }
+    }
+    return ids[best];
+  };
+  const indices = new Int16Array(width * height).fill(-1), rgba = picture.data;
+  for (let y = 0; y < height; y++) for (let x = 0; x < width; x++) {
+    const i = y * width + x;
+    let r, g, bl;
+    if (rgba) {
+      if (rgba[i * 4 + 3] < 128) continue;
+      r = rgba[i * 4]; g = rgba[i * 4 + 1]; bl = rgba[i * 4 + 2];
+    } else {
+      const c = picture.pixels[i];
+      if (c < 0) continue;
+      r = (c >> 16) & 255; g = (c >> 8) & 255; bl = c & 255;
+    }
+    if (order) {
+      const t = ((order[(y % side) * side + (x % side)] + 0.5) / order.length - 0.5) * spread;
+      r += t; g += t; bl += t;
+    }
+    indices[i] = nearest(r, g, bl);
+  }
+  return { width, height, indices };
 }
