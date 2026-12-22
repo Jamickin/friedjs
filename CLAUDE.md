@@ -97,6 +97,12 @@ what came from where and why, and it's short.
   picture can cycle: `readIndexedPng` reads a palette PNG,
   `ditherToPalette` stipples any other picture into a palette, and
   `cycle.paint` marks its pixels. `examples/palette-picture/` uses them.
+- `addons/fried-forge.js` -- optional: the Forge, a site builder. Pages
+  are lists of sections, each a type with cleaned settings and blocks;
+  the output is an ordinary website (HTML and CSS, no fried in it), with
+  `html` escaping every value a section puts in. Changes between two
+  versions are listed and published through a commit function.
+  `examples/forge-editor/` is its editor, drawn in the fried look.
 - `addons/fried-mesh.js` -- optional: 3D models made of triangles (STL
   files, read and written) drawn in the grid: lit faces, outlines at the
   rim and along sharp folds, a camera that circles a model and turns it a

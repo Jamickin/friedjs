@@ -950,6 +950,95 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
 in any look. `node examples/mesh-viewer/build.mjs` makes it one HTML file,
 in its own `dist` folder (or at a path you give it).
 
+## fried-forge.js — optional: the Forge, a site builder
+
+```js
+import { defineSection, createForge, html, raw, esc, memoryCommit, gitHubCommit } from "./fried-forge.js";
+```
+
+A site builder in the spirit of a shop theme editor: a site is plain data
+(pages, each a list of sections, each section a type with settings and,
+where its type takes them, blocks), and the Forge turns it into an
+ordinary website, HTML and CSS with nothing of fried in it. Every edit
+returns a new object and leaves the old one as it was, so a `state`
+holding the site re-renders on reassignment and Undo is the old value.
+Settings are cleaned whenever they are stored or read, so a render
+function never sees a colour that isn't `#rrggbb` or a `javascript:`
+link. Plain data: runs in Node and the browser.
+
+- `defineSection(def)` -> the section type, checked. `def` is `{ type,
+  name, settings, blocks?, preset?, css?, render }`: `settings` a list of
+  `{ id, type, label, default, ... }` (types in `SETTING_TYPES`;
+  `select` takes `options: [{ value, label }]`, `range` and `number`
+  take `min`, `max`, `step` and `unit`); `blocks` `{ types: { kind: {
+  name, settings } }, max }`; `preset` `{ settings, blocks: [{ type,
+  settings }] }`, what a new section starts with; `css` added to a page
+  that uses the section; `render(settings, ctx)` returns `html`, with
+  `ctx` `{ blocks, snippet(name, props), site, page, section, theme,
+  html, esc, raw }` (each block `{ id, type, settings, attrs }`: put
+  `attrs` on the block's element so an editor can find it). Throws on a
+  bad type, a repeated or bad setting id, or a select with no options.
+- `createForge({ sections, snippets, themeSettings, css, lang })` -> a
+  forge. `snippets` are `(props, ctx) => html` pieces sections share;
+  `themeSettings` (default `THEME_SETTINGS`) become CSS variables on
+  `:root` (`colour_accent` is `--colour-accent`; a `select` option's
+  `css`; a range with `unit: "px"`). On the forge: `newSection`,
+  `newBlock`, `newPage({ title, slug, sections })`, `newSite({ name,
+  pages, theme })` and `loadSite(json)` (cleaned; unknown sections and
+  blocks dropped); edits `addSection(page, type, at?, settings?)`,
+  `removeSection`, `moveSection(page, id, by)`, `duplicateSection`,
+  `setHidden`, `setSetting(page, sectionId, key, value)`, `addBlock`
+  (refused past the type's `max`), `removeBlock`, `moveBlock`,
+  `setBlockSetting`, `putPage(site, page)`, `removePage`, `setPageInfo`,
+  `setTheme`; `check(site)` (`{ level, message }` for no home page, two
+  pages at one address, a page in the site's own forge folder, no sections);
+  `renderSection(site, page, section, { preview })`;
+  `renderPage(site, pageId, { preview, extraHead })` (a whole document;
+  `preview` keeps hidden sections, hidden, and marks sections and blocks
+  with `data-forge-section` / `data-forge-block`); `pageHref`;
+  `exportSite(site)` (`{ files, problems }`: `index.html`,
+  `<slug>/index.html`, and the site's data as forge/site.json); `diffSites(before, after)`
+  (pages added, removed or changed, sections added, removed, edited,
+  hidden or shown, moved, the theme); `describeChanges(diff)` (a commit
+  message); `publish(site, published, { commit, message, force })`
+  (async: refuses with `{ ok: false, reason }` on a check error or no
+  change, else calls `commit({ files, message, deleted })` and returns `{
+  ok: true, commit, diff, files, message, deleted }`).
+- `html` -> a tagged template that escapes every value put into it;
+  arrays are joined, `null`, `undefined` and booleans put in nothing, and
+  `html` or `raw` goes in as it is.
+- `raw(text)` -> HTML to put in unescaped. Only for HTML you wrote.
+- `esc(value)` -> text escaped for an element or a quoted attribute.
+- `safeUrl(value, fallback)` -> http(s), mailto, tel or a path on the
+  site; anything else (`javascript:`, `data:`, `//host`) gives `fallback`.
+- `safeImage(value, fallback)` -> what `safeUrl` allows (not mailto or
+  tel) plus `data:image/...`.
+- `safeColour(value, fallback)` -> `#rrggbb`, from `#rgb` too.
+- `slugify(text)` -> a page address: lower case, dashes, `/` between parts.
+- `cleanSetting(def, value)` and `cleanSettings(defs, values)` -> values
+  cleaned to their settings (a missing or bad one takes the default).
+- `SETTING_TYPES`, `THEME_SETTINGS` -> the setting types, and the theme a
+  forge has when given none.
+- `memoryCommit({ now })` -> a commit function that keeps commits in
+  memory (`.log`, `.files`) and sends nothing: for tests and a pretend
+  Publish.
+- `gitHubCommit({ owner, repo, branch, token, fetch, api, author })` -> a
+  commit function that makes one commit on `branch` through GitHub's REST
+  API (ref, tree with the files and deletions, commit, ref moved). The
+  token must never reach a page: run it on a small server (or a Netlify
+  function) the editor calls. Netlify, watching the repo, then builds the
+  site.
+
+`examples/forge-editor/` is the editor: a made-up miniatures shop (nine
+section types in `sections.js`), the settings drawn in fried's character
+look, the real site beside them on a computer and above them on a phone,
+updated a section at a time as you type; a tap on a section in the
+preview opens it. Save draft keeps the draft in the browser's storage;
+Publish lists what changed and asks before it commits (with
+`memoryCommit`: it only pretends). `node examples/forge-editor/build.mjs`
+makes it one HTML file, in its own `dist` folder (or at a path you give
+it).
+
 ## fried-reel.js — optional runs of timed shots
 
 ```js
