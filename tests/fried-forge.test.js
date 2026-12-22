@@ -294,3 +294,22 @@ test("forge: the editor's demo shop renders every page, and every section type t
   for (const s of SECTIONS) assert.match(files["all/index.html"], new RegExp(`class="forge-section forge-${s.type}"`));
   assert.match(files["index.html"], /--radius:8px/);
 });
+
+test("forge: a header setting is a heading with no value, and info and descriptions pass through", () => {
+  const s = defineSection({
+    type: "note", name: "Note", description: "A short note.",
+    settings: [{ type: "header", label: "Words" }, { id: "text", type: "text", label: "Text", default: "Hi", info: "Keep it short." }],
+    render: (v, ctx) => html`<p${ctx.blocks.length ? "" : ""}>${v.text}</p>`,
+  });
+  assert.deepEqual(cleanSettings(s.settings, { text: "Yo" }), { text: "Yo" });
+  assert.throws(() => defineSection({ type: "x", render() {}, settings: [{ type: "header" }] }), /a header needs a label/);
+  const forge = createForge({ sections: [s], themeSettings: [{ type: "header", label: "Colours" }, { id: "colour_text", type: "colour", label: "Text", default: "#111111" }] });
+  assert.equal(forge.sectionTypes()[0].description, "A short note.");
+  let site = forge.newSite({ pages: [{ title: "Home", slug: "", sections: ["note"] }] });
+  assert.deepEqual(site.theme, { colour_text: "#111111" });
+  const page = site.pages[0];
+  assert.throws(() => forge.setSetting(page, page.sections[0].id, undefined, "x"), /no setting/);
+  const out = forge.renderPage(site, page.id);
+  assert.match(out, /:root\{--colour-text:#111111\}/);
+  assert.match(forge.renderPage(site, page.id, { preview: true }), /data-forge-name="Note"/);
+});

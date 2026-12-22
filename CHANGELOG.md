@@ -27,14 +27,19 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
   checks, refuses no change and hands the files to a commit function.
   `html` (a tagged template that escapes every value), `raw`, `esc`,
   `safeUrl`, `safeImage`, `safeColour`, `slugify`, `cleanSetting`,
-  `cleanSettings`; `memoryCommit` (pretend commits, kept in memory) and
+  `cleanSettings`. A `header` setting is a heading between groups of
+  settings with no value; any setting may carry `info` (help) and a
+  section `description`; the preview names each section and block with
+  `data-forge-name`. `memoryCommit` (pretend commits, kept in memory) and
   `gitHubCommit` (one commit through GitHub's REST API, for a server that
   holds the token).
 - `examples/forge-editor/`: the Forge's editor, drawn in fried's character
   look, with a made-up miniatures shop (nine section types). The site's
   preview sits beside the settings on a computer and above them on a
-  phone, changes as you type, and a tap on a section in it opens its
-  settings. Save draft keeps the draft in the browser; Publish shows what
+  phone (where it stays at the top while the settings scroll), changes as
+  you type, and a tap on a section in it opens its settings and frames it
+  with its name. Sections are added where you are, moved in a Move mode,
+  copied, hidden and removed, with Undo and Redo. Save draft keeps the draft in the browser; Publish shows what
   changed and asks before it commits; here the commit only pretends.
   `build.mjs` makes it one HTML file.
 

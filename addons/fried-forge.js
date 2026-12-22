@@ -103,8 +103,13 @@ export function slugify(text) {
 
 // ----------------------------------------------------------- settings
 
-/** The kinds of setting a section, block or theme can have. */
-export const SETTING_TYPES = ["text", "textarea", "url", "image", "colour", "checkbox", "select", "range", "number"];
+/**
+ * The kinds of setting a section, block or theme can have. A `header` holds
+ * no value: it is a heading an editor shows between groups of settings
+ * (`{ type: "header", label }`, no id needed). Any setting may carry `info`,
+ * a line of help an editor shows under it.
+ */
+export const SETTING_TYPES = ["text", "textarea", "url", "image", "colour", "checkbox", "select", "range", "number", "header"];
 
 const TEXT_MAX = { text: 300, textarea: 5000, url: 2000, image: 3_000_000 };
 
@@ -166,13 +171,17 @@ export function cleanSetting(def, value) {
 /** Every setting in `defs`, cleaned, from `values` (missing ones take their default). Keys not in `defs` are dropped. */
 export function cleanSettings(defs, values = {}) {
   const out = {};
-  for (const d of defs ?? []) out[d.id] = cleanSetting(d, values?.[d.id]);
+  for (const d of defs ?? []) if (d.type !== "header") out[d.id] = cleanSetting(d, values?.[d.id]);
   return out;
 }
 
 function checkDefs(defs, where) {
   const ids = new Set();
   for (const d of defs ?? []) {
+    if (d && d.type === "header") {
+      if (typeof d.label !== "string" || !d.label) throw new Error(`fried-forge: ${where}: a header needs a label`);
+      continue;
+    }
     if (!d || typeof d.id !== "string" || !/^[a-z][\w-]*$/i.test(d.id)) throw new Error(`fried-forge: ${where}: a setting needs an id of letters, digits, _ or - (got ${JSON.stringify(d?.id)})`);
     if (ids.has(d.id)) throw new Error(`fried-forge: ${where}: two settings are called "${d.id}"`);
     ids.add(d.id);
@@ -358,7 +367,7 @@ export function createForge(opts = {}) {
   }
   function setSetting(page, sid, key, value) {
     return withSection(page, sid, (s) => {
-      const def = typeOf(s.type).settings.find((d) => d.id === key);
+      const def = typeOf(s.type).settings.find((d) => d.id === key && d.type !== "header");
       if (!def) throw new Error(`fried-forge: section "${s.type}" has no setting "${key}"`);
       return { ...s, settings: { ...s.settings, [key]: cleanSetting(def, value) } };
     });
@@ -392,7 +401,7 @@ export function createForge(opts = {}) {
   }
   function setBlockSetting(page, sid, bid, key, value) {
     return withSection(page, sid, (s) => {
-      const i = findBlock(s, bid), b = s.blocks[i], def = blockDef(s, b.type).settings.find((d) => d.id === key);
+      const i = findBlock(s, bid), b = s.blocks[i], def = blockDef(s, b.type).settings.find((d) => d.id === key && d.type !== "header");
       if (!def) throw new Error(`fried-forge: block "${b.type}" has no setting "${key}"`);
       const blocks = s.blocks.slice();
       blocks[i] = { ...b, settings: { ...b.settings, [key]: cleanSetting(def, value) } };
@@ -414,7 +423,7 @@ export function createForge(opts = {}) {
     return { ...page, ...(title !== undefined ? { title: String(title).slice(0, 120) } : {}), ...(slug !== undefined ? { slug: slugify(slug) } : {}) };
   }
   function setTheme(site, key, value) {
-    const def = themeDefs.find((d) => d.id === key);
+    const def = themeDefs.find((d) => d.id === key && d.type !== "header");
     if (!def) throw new Error(`fried-forge: the theme has no setting "${key}"`);
     return { ...site, theme: { ...site.theme, [key]: cleanSetting(def, value) } };
   }
@@ -439,7 +448,7 @@ export function createForge(opts = {}) {
   // -- rendering
   function themeCss(theme) {
     const t = cleanSettings(themeDefs, theme);
-    const lines = themeDefs.map((d) => {
+    const lines = themeDefs.filter((d) => d.type !== "header").map((d) => {
       const name = "--" + d.id.replace(/_/g, "-");
       let v = t[d.id];
       if (d.type === "select") v = d.options.find((o) => o.value === v)?.css ?? v;
@@ -470,13 +479,13 @@ export function createForge(opts = {}) {
     const base = { site, page, theme, html, esc, raw };
     const ctx = {
       ...base, section,
-      blocks: (section.blocks ?? []).filter((b) => d.blocks?.types?.[b.type]).map((b) => ({ id: b.id, type: b.type, settings: cleanSettings(d.blocks.types[b.type].settings, b.settings), attrs: preview ? raw(` data-forge-block="${esc(b.id)}"`) : raw("") })),
+      blocks: (section.blocks ?? []).filter((b) => d.blocks?.types?.[b.type]).map((b) => ({ id: b.id, type: b.type, settings: cleanSettings(d.blocks.types[b.type].settings, b.settings), attrs: preview ? raw(` data-forge-block="${esc(b.id)}" data-forge-name="${esc(d.blocks.types[b.type].name ?? b.type)}"`) : raw("") })),
       snippet: null,
     };
     ctx.snippet = snippetFn(ctx);
     const inner = toSafe(d.render(cleanSettings(d.settings, section.settings), ctx)).text;
     const cls = `forge-section forge-${d.type}${section.hidden ? " forge-hidden" : ""}`;
-    const mark = preview ? ` data-forge-section="${esc(section.id)}"` : "";
+    const mark = preview ? ` data-forge-section="${esc(section.id)}" data-forge-name="${esc(d.name)}"` : "";
     return `<section id="${esc(section.id)}" class="${cls}"${mark}>${inner}</section>`;
   }
 
@@ -606,7 +615,7 @@ ${body}
   }
 
   return {
-    sectionTypes: () => [...types.values()].map((d) => ({ type: d.type, name: d.name, settings: d.settings, blocks: d.blocks ?? null })),
+    sectionTypes: () => [...types.values()].map((d) => ({ type: d.type, name: d.name, description: d.description ?? "", settings: d.settings, blocks: d.blocks ?? null })),
     sectionType: typeOf,
     themeSettings: themeDefs,
     newSection, newPage, newSite, newBlock, loadSite,

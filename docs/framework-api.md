@@ -968,9 +968,12 @@ link. Plain data: runs in Node and the browser.
 
 - `defineSection(def)` -> the section type, checked. `def` is `{ type,
   name, settings, blocks?, preset?, css?, render }`: `settings` a list of
-  `{ id, type, label, default, ... }` (types in `SETTING_TYPES`;
+  `{ id, type, label, default, info?, ... }` (types in `SETTING_TYPES`;
   `select` takes `options: [{ value, label }]`, `range` and `number`
-  take `min`, `max`, `step` and `unit`); `blocks` `{ types: { kind: {
+  take `min`, `max`, `step` and `unit`; `{ type: "header", label }`
+  holds no value, a heading an editor shows between groups; `info` is a
+  line of help shown under a setting); `description` a line an editor
+  shows when adding the section; `blocks` `{ types: { kind: {
   name, settings } }, max }`; `preset` `{ settings, blocks: [{ type,
   settings }] }`, what a new section starts with; `css` added to a page
   that uses the section; `render(settings, ctx)` returns `html`, with
@@ -995,7 +998,8 @@ link. Plain data: runs in Node and the browser.
   `renderSection(site, page, section, { preview })`;
   `renderPage(site, pageId, { preview, extraHead })` (a whole document;
   `preview` keeps hidden sections, hidden, and marks sections and blocks
-  with `data-forge-section` / `data-forge-block`); `pageHref`;
+  with `data-forge-section` / `data-forge-block` and their names with
+  `data-forge-name`); `pageHref`;
   `exportSite(site)` (`{ files, problems }`: `index.html`,
   `<slug>/index.html`, and the site's data as forge/site.json); `diffSites(before, after)`
   (pages added, removed or changed, sections added, removed, edited,
@@ -1033,7 +1037,10 @@ link. Plain data: runs in Node and the browser.
 section types in `sections.js`), the settings drawn in fried's character
 look, the real site beside them on a computer and above them on a phone,
 updated a section at a time as you type; a tap on a section in the
-preview opens it. Save draft keeps the draft in the browser's storage;
+preview opens it and frames it there with its name. On a phone the
+preview stays at the top while the settings scroll under it. Sections are
+added below the one you are on or above the footer, moved in a Move mode,
+copied, hidden and removed; Undo and Redo cover every edit. Save draft keeps the draft in the browser's storage;
 Publish lists what changed and asks before it commits (with
 `memoryCommit`: it only pretends). `node examples/forge-editor/build.mjs`
 makes it one HTML file, in its own `dist` folder (or at a path you give

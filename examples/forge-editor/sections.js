@@ -39,6 +39,7 @@ const text = (id, label, def = "") => ({ id, type: "text", label, default: def }
 const area = (id, label, def = "") => ({ id, type: "textarea", label, default: def });
 const link = (id, label, def = "") => ({ id, type: "url", label, default: def });
 const picture = (id, label, def = "") => ({ id, type: "image", label, default: def });
+const head = (label) => ({ type: "header", label });
 const choice = (id, label, def, options) => ({ id, type: "select", label, default: def, options: options.map(([value, l]) => ({ value, label: l })) });
 
 // Paragraphs from a textarea: a blank line starts a new one.
@@ -48,14 +49,14 @@ const paras = (t) => String(t).split(/\n\s*\n/).map((p) => p.trim()).filter(Bool
 
 export const SECTIONS = [
   defineSection({
-    type: "announcement", name: "Announcement bar",
-    settings: [text("message", "Message", "Free shipping on orders over R800"), link("link", "Link"), colour("bg", "Background", "#241810"), colour("fg", "Text", "#f6f2ea")],
+    type: "announcement", name: "Announcement bar", description: "One line across the top: a sale, shipping, news.",
+    settings: [text("message", "Message", "Free shipping on orders over R800"), { ...link("link", "Link"), info: "Leave empty for no link." }, head("Colours"), colour("bg", "Background", "#241810"), colour("fg", "Text", "#f6f2ea")],
     css: ".forge-announcement{font-size:.85rem;text-align:center}.forge-announcement .lo-ann{padding:8px 12px}.forge-announcement a{color:inherit}",
     render: (s) => html`<div class="lo-ann" style="background:${s.bg};color:${s.fg}">${s.link ? html`<a href="${s.link}">${s.message}</a>` : s.message}</div>`,
   }),
   defineSection({
-    type: "header", name: "Header",
-    settings: [text("shop", "Shop name", "Lantern Oak"), picture("logo", "Logo"), { id: "sticky", type: "checkbox", label: "Stay at the top when scrolling", default: false }],
+    type: "header", name: "Header", description: "The shop's name or logo and the menu.",
+    settings: [text("shop", "Shop name", "Lantern Oak"), { ...picture("logo", "Logo"), info: "Shown beside the name. A short, wide picture works best." }, { id: "sticky", type: "checkbox", label: "Stay at the top when scrolling", default: false }],
     blocks: { max: 6, types: { link: { name: "Menu link", settings: [text("label", "Label", "Shop"), link("url", "Link", "/")] } } },
     preset: { blocks: [{ type: "link", settings: { label: "Shop", url: "/" } }, { type: "link", settings: { label: "Our story", url: "/our-story/" } }, { type: "link", settings: { label: "FAQ", url: "/faq/" } }] },
     css: `.forge-header{background:var(--colour-background);border-bottom:1px solid color-mix(in srgb,var(--colour-text) 15%,transparent)}
@@ -68,13 +69,18 @@ export const SECTIONS = [
     render: (s, ctx) => html`${s.sticky ? html`<style>#${ctx.section.id}{position:sticky;top:0;z-index:5}</style>` : ""}<div class="forge-wrap lo-head"><a class="lo-shop" href="/">${s.logo ? html`<img src="${s.logo}" alt="">` : ""}${s.shop}</a><nav aria-label="Main">${ctx.blocks.map((b) => html`<a${b.attrs} href="${b.settings.url || "/"}">${b.settings.label}</a>`)}</nav></div>`,
   }),
   defineSection({
-    type: "hero", name: "Hero banner",
+    type: "hero", name: "Hero banner", description: "A big heading, a line or two and a button, with a picture.",
     settings: [
+      head("Words"),
       text("eyebrow", "Small line above", "Hand-painted in Cape Town"), text("heading", "Heading", "Miniatures with a story"),
-      area("text", "Text", "Resin minis for your table, printed to order and painted by hand if you like."),
-      picture("image", "Picture", pic("knight")), text("button", "Button label", "Shop the range"), link("link", "Button link", "/"),
-      choice("align", "Text position", "left", [["left", "Left"], ["centre", "Centre"]]),
+      { ...area("text", "Text", "Resin minis for your table, printed to order and painted by hand if you like."), info: "A blank line starts a new paragraph." },
+      head("Picture"),
+      picture("image", "Picture", pic("knight")),
       choice("layout", "Layout", "split", [["split", "Picture beside text"], ["cover", "Picture behind text"]]),
+      head("Button"),
+      { ...text("button", "Button label", "Shop the range"), info: "Leave empty for no button." }, link("link", "Button link", "/"),
+      head("Look"),
+      choice("align", "Text position", "left", [["left", "Left"], ["centre", "Centre"]]),
       colour("bg", "Background", "#241810"), colour("fg", "Text colour", "#f6f2ea"),
     ],
     css: `.forge-hero .lo-hero{position:relative;overflow:hidden}
@@ -94,9 +100,9 @@ export const SECTIONS = [
     },
   }),
   defineSection({
-    type: "products", name: "Product grid",
-    settings: [text("title", "Heading", "New on the shelf"), area("intro", "Text"), choice("columns", "Columns on a computer", "3", [["2", "2"], ["3", "3"], ["4", "4"]]), text("button", "Button label", "See everything"), link("link", "Button link", "/")],
-    blocks: { max: 12, types: { product: { name: "Product", settings: [picture("image", "Picture"), text("name", "Name", "A new mini"), text("price", "Price", "R120"), text("badge", "Badge (e.g. New)"), link("link", "Link", "/")] } } },
+    type: "products", name: "Product grid", description: "Cards with a picture, a name and a price. Add a card for each product.",
+    settings: [text("title", "Heading", "New on the shelf"), area("intro", "Text"), { ...choice("columns", "Columns on a computer", "3", [["2", "2"], ["3", "3"], ["4", "4"]]), info: "Phones show as many as fit." }, head("Button under the cards"), text("button", "Button label", "See everything"), link("link", "Button link", "/")],
+    blocks: { max: 12, types: { product: { name: "Product", settings: [picture("image", "Picture"), text("name", "Name", "A new mini"), text("price", "Price", "R120"), { ...text("badge", "Badge"), info: "A word on the corner, like New or Sale. Leave empty for none." }, link("link", "Link", "/")] } } },
     preset: { blocks: [
       { type: "product", settings: { image: pic("knight"), name: "Oathsworn knight", price: "R140", badge: "New" } },
       { type: "product", settings: { image: pic("dragon"), name: "Ember drake", price: "R420" } },
@@ -113,7 +119,7 @@ export const SECTIONS = [
     render: (s, ctx) => html`<div class="forge-wrap"><h2>${s.title}</h2>${paras(s.intro)}<div class="lo-grid lo-cols-${s.columns}">${ctx.blocks.map((b) => html`<a${b.attrs} class="lo-card" href="${b.settings.link || "/"}">${b.settings.badge ? html`<span class="lo-badge">${b.settings.badge}</span>` : ""}${ctx.snippet("picture", { src: b.settings.image, alt: b.settings.name, ratio: "1 / 1" })}<span class="lo-card-body"><span>${b.settings.name}</span>${ctx.snippet("price", { amount: b.settings.price })}</span></a>`)}</div>${ctx.snippet("button", { label: s.button, href: s.link, style: "line" })}</div>`,
   }),
   defineSection({
-    type: "image-text", name: "Picture with text",
+    type: "image-text", name: "Picture with text", description: "A picture beside a heading and some text.",
     settings: [picture("image", "Picture", pic("bench")), text("heading", "Heading", "Printed, cleaned, primed"), area("text", "Text", "Every mini is printed in tough resin, washed, cured and checked by hand before it leaves the bench.\n\nWant it painted? Pick a painting tier at checkout."), text("button", "Button label"), link("link", "Button link"), choice("side", "Picture on the", "left", [["left", "Left"], ["right", "Right"]])],
     css: `.forge-image-text{padding:clamp(28px,6vw,64px) 0}
 .forge-image-text .lo-it{display:grid;gap:20px;align-items:center}
@@ -122,13 +128,13 @@ export const SECTIONS = [
     render: (s, ctx) => html`<div class="forge-wrap lo-it ${s.side === "right" ? "lo-right" : ""}">${ctx.snippet("picture", { src: s.image, alt: s.heading })}<div><h2>${s.heading}</h2>${paras(s.text)}${ctx.snippet("button", { label: s.button, href: s.link })}</div></div>`,
   }),
   defineSection({
-    type: "text", name: "Text",
+    type: "text", name: "Text", description: "A heading and paragraphs.",
     settings: [text("heading", "Heading", "About the shop"), area("text", "Text", "Lantern Oak started as two friends printing minis for their own games."), choice("align", "Text position", "left", [["left", "Left"], ["centre", "Centre"]]), choice("width", "Width", "narrow", [["narrow", "Narrow"], ["wide", "Wide"]])],
     css: ".forge-text{padding:clamp(24px,5vw,56px) 0}.forge-text .lo-narrow{max-width:68ch}.forge-text .lo-centre{text-align:center;margin-left:auto;margin-right:auto}",
     render: (s) => html`<div class="forge-wrap"><div class="${s.width === "narrow" ? "lo-narrow" : ""} ${s.align === "centre" ? "lo-centre" : ""}"><h2>${s.heading}</h2>${paras(s.text)}</div></div>`,
   }),
   defineSection({
-    type: "faq", name: "Questions and answers",
+    type: "faq", name: "Questions and answers", description: "Questions that open to show their answers.",
     settings: [text("heading", "Heading", "Questions")],
     blocks: { max: 20, types: { item: { name: "Question", settings: [text("q", "Question", "A question"), area("a", "Answer", "Its answer.")] } } },
     preset: { blocks: [
@@ -142,14 +148,14 @@ export const SECTIONS = [
     render: (s, ctx) => html`<div class="forge-wrap" style="max-width:min(var(--page-width),760px)"><h2>${s.heading}</h2>${ctx.blocks.map((b) => html`<details${b.attrs}><summary>${b.settings.q}</summary>${paras(b.settings.a)}</details>`)}</div>`,
   }),
   defineSection({
-    type: "banner", name: "Call to action",
-    settings: [text("heading", "Heading", "Got a model in mind?"), area("text", "Text", "Send us an STL and we'll quote printing and painting."), text("button", "Button label", "Get a quote"), link("link", "Button link", "mailto:hello@example.com"), colour("bg", "Background", "#b4441f"), colour("fg", "Text colour", "#fffaf2")],
+    type: "banner", name: "Call to action", description: "A coloured band that asks the visitor to do one thing.",
+    settings: [text("heading", "Heading", "Got a model in mind?"), area("text", "Text", "Send us an STL and we'll quote printing and painting."), head("Button"), text("button", "Button label", "Get a quote"), link("link", "Button link", "mailto:hello@example.com"), head("Colours"), colour("bg", "Background", "#b4441f"), colour("fg", "Text colour", "#fffaf2")],
     css: ".forge-banner .lo-banner{padding:clamp(28px,6vw,64px) 0;text-align:center}",
     render: (s, ctx) => html`<div class="lo-banner" style="background:${s.bg};color:${s.fg}"><div class="forge-wrap"><h2>${s.heading}</h2>${paras(s.text)}${ctx.snippet("button", { label: s.button, href: s.link, style: "line" })}</div></div>`,
   }),
   defineSection({
-    type: "footer", name: "Footer",
-    settings: [text("note", "Small print", "Lantern Oak Miniatures · Printed in South Africa"), colour("bg", "Background", "#241810"), colour("fg", "Text", "#e6dcc4")],
+    type: "footer", name: "Footer", description: "Links and small print at the bottom.",
+    settings: [text("note", "Small print", "Lantern Oak Miniatures · Printed in South Africa"), head("Colours"), colour("bg", "Background", "#241810"), colour("fg", "Text", "#e6dcc4")],
     blocks: { max: 8, types: { link: { name: "Link", settings: [text("label", "Label", "Contact"), link("url", "Link", "/")] } } },
     preset: { blocks: [{ type: "link", settings: { label: "Our story", url: "/our-story/" } }, { type: "link", settings: { label: "FAQ", url: "/faq/" } }] },
     css: ".forge-footer .lo-foot{padding:28px 0;font-size:.9rem}.forge-footer nav{display:flex;flex-wrap:wrap;gap:6px 16px;margin-bottom:12px}.forge-footer a{color:inherit}",
@@ -165,12 +171,15 @@ const FONTS = [
   { value: "mono", label: "Typewriter", css: "'Courier Prime','Courier New',monospace" },
 ];
 export const THEME = [
+  head("Colours"),
   colour("colour_text", "Text", "#241810"),
   colour("colour_background", "Background", "#f6f2ea"),
   colour("colour_surface", "Cards", "#ebe3d3"),
   colour("colour_accent", "Accent", "#b4441f"),
+  head("Type"),
   { id: "font_body", type: "select", label: "Body font", default: "system", options: FONTS },
   { id: "font_heading", type: "select", label: "Heading font", default: "serif", options: FONTS },
+  head("Layout"),
   { id: "page_width", type: "range", label: "Page width", min: 720, max: 1440, step: 20, default: 1120, unit: "px" },
   { id: "radius", type: "range", label: "Corner roundness", min: 0, max: 24, step: 2, default: 8, unit: "px" },
 ];
