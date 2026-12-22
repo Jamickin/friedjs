@@ -7,6 +7,17 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.28.0] - 2026-12-22
+
+### Added
+- `addons/fried-preload.js`: `preload(loaders, { concurrency, retries,
+  onProgress })` loads every part of an app that loads on first use, a few
+  at a time, with a reactive `progress` count (`loaded`, `failed`, `total`)
+  to draw as a loading screen, and `done` once every part has loaded or
+  failed. A part that fails is tried again, then counted and skipped, so one
+  missing part never stops the app. `preloadFraction(progress)` gives 0 to 1
+  for a bar. Types in `types/fried-preload.d.ts`.
+
 ## [0.27.0] - 2026-12-22
 
 ### Added

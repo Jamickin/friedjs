@@ -350,6 +350,25 @@ parseRoute("/done?agent=codex&day=today");
 // -> { path: "/done", query: { agent: "codex", day: "today" } }
 ```
 
+## fried-preload.js — optional: load every part of an app up front
+
+```js
+import { preload, preloadFraction } from "./addons/fried-preload.js";
+```
+
+For an app whose parts load on first use (`import()` per screen): load
+them all now, so the first tap on each part doesn't wait (0.28.0).
+
+- `preload(loaders, { concurrency = 4, retries = 1, onProgress })` runs the
+  loaders a few at a time and returns `{ progress, done }`. `progress` is a
+  state holding `{ loaded, failed, total }`, so a loading screen that reads
+  it redraws as parts arrive; `done` resolves with each loader's result in
+  order (undefined for one that failed) once every part has loaded or
+  failed. A loader that throws is tried again `retries` times, then counted
+  in `failed` and skipped: one missing part never stops the app opening.
+- `preloadFraction(progress)` is how far it has got, 0 to 1, counting failed
+  parts as finished so a bar always reaches the end; an empty list is 1.
+
 ## fried-grid.js — optional character grid for real-time drawing
 
 ```js
