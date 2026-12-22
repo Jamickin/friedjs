@@ -1,7 +1,7 @@
 // fried.js — fast, small, AI-first reactive UI runtime.
 // Real JS, ES modules, no build step, no special syntax.
 // API: mount state action ui uid css cssVar onRender nextTick render
-//      createRoot island effect (0.26.0: independent roots)
+//      createRoot island effect (0.27.0: independent roots)
 //
 // This file is a merge of two independently-evolved iterations of
 // fried.js: the vnode-based rewrite (real virtual-node objects from
@@ -23,7 +23,7 @@
 
 // Kept equal to package.json "version" and the top CHANGELOG.md entry
 // (asserted by tests/version.test.js).
-export const VERSION = "0.26.0";
+export const VERSION = "0.27.0";
 
 const perf = typeof performance !== "undefined" ? performance : null;
 const t = () => perf?.now() ?? 0;
@@ -39,7 +39,7 @@ export function uid()          { return Math.random().toString(36).slice(2, 10);
 
 // -- Roots ----------------------------------------------------------------
 // mount() keeps one root that redraws on every state change and every
-// action, exactly as before 0.26.0. createRoot(), island() and effect()
+// action, exactly as before 0.27.0. createRoot(), island() and effect()
 // make scoped roots instead: while one runs, every state it reads is
 // recorded, and it runs again only when one of those states is set (or
 // when its own render() is called). A large app draws each area as its own
@@ -182,7 +182,7 @@ function ensureSheet() {
 //       can't leak onto another name that happens to share its declarations.
 //   "@keyframes blink", "@media (max-width: 700px)"
 //       an at-rule, inserted once, verbatim; its value is the rule's body.
-//   "bar@(min-width: 640px)"  (0.26.0)
+//   "bar@(min-width: 640px)"  (0.27.0)
 //       the class named before the "@", changed at that width (any media
 //       query in the brackets). Like a state, the class then gets a name of
 //       its own. This is what a utility framework's "sm:" prefix gives: the
@@ -406,7 +406,7 @@ function hydrateAttrs(o, n) {
   o._friedProps = valueSkipped ? { ...np, value: op.value } : np;
 }
 
-// Writes a field's value after the app changed it (0.26.0). Returns false
+// Writes a field's value after the app changed it (0.27.0). Returns false
 // when the write was held back, so the caller keeps tracking the old value
 // and tries again on a later render.
 //   - Not focused: write.

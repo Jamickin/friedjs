@@ -76,13 +76,13 @@ import { mount, state, action, ui, uid, css, cssVar, onRender } from "./fried.js
   with the same rules twice never grows the stylesheet. Two more kinds of
   key (0.6.0), neither of which adds a name to the returned map:
   `"btn:hover"`, `"row::after"`, `"item:not(:last-child)"` (and, since
-  0.26.0, `"tab[aria-current=page]"`) are a state or pseudo-element of the
+  0.27.0, `"tab[aria-current=page]"`) are a state or pseudo-element of the
   class named before the first colon or bracket (which must be
   a plain key of the same call, and then gets a class of its own instead
   of a shared, deduped one, so the state cannot leak onto another name
   with the same declarations); `"@keyframes blink"` or `"@media (...)"` is
   an at-rule, inserted once, verbatim, its value being the rule's body.
-  Since 0.26.0, `"bar@(min-width: 640px)"` changes the class named before
+  Since 0.27.0, `"bar@(min-width: 640px)"` changes the class named before
   the `@` at that width (any media query in the brackets), the way a
   utility framework's `sm:` prefix does; like a state, it gives the class a
   name of its own.
@@ -113,7 +113,7 @@ convenience and tooling.
 - `VERSION` -> the fried.js version string (e.g. `"0.2.0"`), kept equal to
   `package.json`'s `version` and the top `CHANGELOG.md` entry.
 
-## Scoped roots -- createRoot, island, effect (0.26.0)
+## Scoped roots -- createRoot, island, effect (0.27.0)
 
 `mount()` keeps one root that redraws the whole tree on every state change
 and every action (see `docs/known-limitations.md`'s whole-tree entry). A
@@ -157,7 +157,7 @@ createRoot(() => ui("main", { key: "page" }, [
 // typing redraws only the composer; adding a note redraws only the page
 ```
 
-**Fields** (0.26.0, every root, `mount()`'s too): a field's `value` is
+**Fields** (0.27.0, every root, `mount()`'s too): a field's `value` is
 written when the app changes it, and held back in two cases: while a phone
 keyboard (or any IME) is mid-word, and while the field has focus and the
 app's value is a non-empty start of what is typed (the app is behind the
@@ -165,7 +165,7 @@ typing). A focused field that the app clears, or into which it puts a
 suggestion, takes the change; when the text after the cursor is unchanged
 the cursor stays before it.
 
-**TypeScript** (0.26.0): `types/fried.d.ts` and `types/fried-router.d.ts`
+**TypeScript** (0.27.0): `types/fried.d.ts` and `types/fried-router.d.ts`
 describe `fried.js` and the router for a consumer written in TypeScript.
 They sit in `types/` rather than beside the code, so fried's own
 JavaScript check keeps reading the code itself. A consumer gives its
@@ -174,7 +174,7 @@ Vite `resolve.alias` `{ fried: ".../fried.js" }` and in tsconfig `paths`
 `{ "fried": [".../types/fried.d.ts"] }`. fried itself stays plain
 JavaScript, and `tests/types.test.js` keeps the types in step with it.
 
-**Testing screens without a browser** (0.26.0): `tests/helpers/mini-dom.js`
+**Testing screens without a browser** (0.27.0): `tests/helpers/mini-dom.js`
 is a small DOM for Node: `installMiniDom()`, `installMiniWindow(url)` (an
 address and history for fried-router), `findAll(node, test)` and
 `settle()` (lets fried's batched redraws run). It is enough to draw a
@@ -282,7 +282,7 @@ real length.
 import { currentRoute, navigate, router, matchRoute, parseRoute, routeByPath, href, linkRoute } from "./addons/fried-router.js";
 ```
 
-Real addresses (0.26.0): call `routeByPath({ base })` once, before the
+Real addresses (0.27.0): call `routeByPath({ base })` once, before the
 first render, and the route is the page's own path under `base` (an empty
 string for the site's root, "/f" for an app served from the f folder)
 instead of the hash. The server has to answer every path under `base` with

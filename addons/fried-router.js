@@ -5,7 +5,7 @@ import { state, action } from "../fried.js";
  *
  * Two modes:
  *   - Hash routes (the default): #/about. Works on any static file server
- *     with no setup, as before 0.26.0.
+ *     with no setup, as before 0.27.0.
  *   - Real addresses: call routeByPath({ base }) once, before the first
  *     render, and the route is the page's own path (/about, /day/2026-12-20).
  *     The server has to answer every path with the app's page (a "200.html"

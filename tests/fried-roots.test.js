@@ -1,4 +1,4 @@
-// 0.26.0: scoped roots (createRoot, island, effect) redraw only on the
+// 0.27.0: scoped roots (createRoot, island, effect) redraw only on the
 // states they read; mount() still redraws on everything; fields keep the
 // cursor while you type and still take the app's own changes.
 import test from "node:test";

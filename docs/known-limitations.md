@@ -144,7 +144,7 @@ list-sized. Reach for it once a single list in an app is large enough (a
 few hundred rows or more) that its rebuild cost is what's actually making
 the app feel slow; a small app with a few dozen rows doesn't need it.
 
-**Since 0.26.0 there is a second way out:** scoped roots (`createRoot`,
+**Since 0.27.0 there is a second way out:** scoped roots (`createRoot`,
 `island`, in `docs/framework-api.md`). Each area of the page is its own
 root and redraws only when a `state` it read is set, so a clock tick or a
 keystroke in one area rebuilds that area alone. `mount()` itself still

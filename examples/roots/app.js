@@ -1,5 +1,5 @@
 // examples/roots: a phone-first notes page drawn as three scoped roots
-// (fried 0.26.0). The clock ticks every second and the composer redraws on
+// (fried 0.27.0). The clock ticks every second and the composer redraws on
 // every keystroke, yet the list of notes only redraws when a note is added
 // or removed. Each area shows how many times it has been drawn.
 import { state, ui, css, createRoot, island, uid } from "../../fried.js";

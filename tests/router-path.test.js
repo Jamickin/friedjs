@@ -1,4 +1,4 @@
-// addons/fried-router.js, 0.26.0: real addresses (routeByPath), href(),
+// addons/fried-router.js, 0.27.0: real addresses (routeByPath), href(),
 // navigate with replace, back and forward, and which link clicks it takes.
 import test from "node:test";
 import assert from "node:assert/strict";
