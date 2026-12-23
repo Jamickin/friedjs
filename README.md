@@ -49,6 +49,8 @@ npm test
 # Run the high-scale correctness stress tests, and the timing benchmark
 node stress.js
 node benchmark.js
+# ...and print fresh tables for evolution/baseline.md (new machine or Node)
+npm run baseline
 
 # Print what an app file exposes to the patcher (server files also get
 # REG:/TOOLS:/ROUTES: lines)

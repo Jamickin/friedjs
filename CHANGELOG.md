@@ -7,6 +7,21 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [Unreleased]
+
+### Changed
+- `fried.js`: `ui()` lowers a tag only when it holds a capital (or a
+  character past ASCII). Lowering every tag made a new string for every
+  element on every render; it was most of what `ui()` itself left for the
+  garbage collector, and Node v26 collects young garbage about twice as
+  often as v24. Same result as before for every tag.
+
+### Added
+- `tooling/baseline.mjs` (`npm run baseline`): runs `stress.js` and
+  `benchmark.js` four times each (`--runs N`) and prints the medians as
+  the tables `evolution/baseline.md` holds, ready to paste, for when the
+  machine or the Node version changes. It writes nothing.
+
 ## [0.26.0] - 2026-12-22
 
 ### Added

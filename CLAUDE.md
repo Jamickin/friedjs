@@ -131,7 +131,8 @@ what came from where and why, and it's short.
 - `stress.js` and `benchmark.js` -- correctness at scale and timings
   (`npm run stress`, `npm run bench`). Compare against
   `evolution/baseline.md` (25% tolerance) after touching `fried.js` or
-  `tooling/patcher.js`.
+  `tooling/patcher.js`. `npm run baseline` (`tooling/baseline.mjs`)
+  prints fresh baseline tables when the machine or Node version changes.
 - `CHANGELOG.md` and `fried.js`'s `VERSION` export -- kept equal to
   `package.json`'s version (`tests/version.test.js` checks it).
 - `evolution/` -- the log of why FriedJS changed (`evolution/EVOLUTION.md`),

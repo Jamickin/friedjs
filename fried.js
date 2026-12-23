@@ -412,6 +412,19 @@ export function action(name, fn) {
 
 // -- Element Builder -----------------------------------------------------
 
+// A tag is nearly always written lower case already. Lowering it anyway
+// made a new string for every ui() call, and on Node v26 (V8 14.6) that
+// alone made ui() about twice as slow as on v24 (evolution/EVOLUTION.md
+// entry 48). So it is lowered only when it holds a capital (or anything
+// past ASCII, so the result is exactly toLowerCase's).
+function lowerTag(tag) {
+  for (let i = 0; i < tag.length; i++) {
+    const c = tag.charCodeAt(i);
+    if ((c >= 65 && c <= 90) || c > 127) return tag.toLowerCase();
+  }
+  return tag;
+}
+
 export function ui(tag, props = {}, children = []) {
   if (tag === "img") {
     props = { loading: "lazy", decoding: "async", ...props };
@@ -448,5 +461,5 @@ export function ui(tag, props = {}, children = []) {
     }
   }
 
-  return { tag: tag.toLowerCase(), props, children: flatChildren, _friedKey: props.key, _friedHandlers: handlers };
+  return { tag: lowerTag(tag), props, children: flatChildren, _friedKey: props.key, _friedHandlers: handlers };
 }
