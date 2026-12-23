@@ -7,6 +7,24 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [Unreleased]
+
+### Fixed
+- `addons/server/fried-proc.js`: `killTree` ends the whole process tree on
+  macOS and Linux too. `spawnLineProcess` starts the child in its own
+  process group (`detached` off Windows) and `killTree` signals the group,
+  falling back to the child alone, so nothing an agent CLI started
+  outlives a stop.
+
+### Added
+- `addons/server/fried-tools.js`: `createMcpStdioServer({ tools })`, a
+  local mode where each tool `{ name, description, inputSchema, run }`
+  runs in this process and no tool-server `url` is needed. `run` may
+  return a string, `{ text, isError }` or any value (sent as JSON).
+
+Both were made first in Orchestra's vendored copies and are brought back
+here so a `fried sync` keeps them.
+
 ## [0.26.0] - 2026-12-22
 
 ### Added
