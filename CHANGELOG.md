@@ -7,6 +7,24 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [Unreleased]
+
+### Added
+- `addons/fried-grid.js`: `spriteView({ x, y, w, h, grow, min, max,
+  snap }, cols, rows)`: sprites given in units of their own (a game's
+  base cells) and a window on them that the whole grid shows. `place`
+  puts a sprite on the cell under it now and sizes its glyph with the
+  zoom (`grow` 1 as much as the view, 0 one cell, `min` and `max` hold
+  it); `back` turns a point in cells into the view's units, for a tap;
+  `snap` puts sprites on whole steps of a cell, for 8-bit motion.
+  `renderer.sprites(list, view)` takes the same object and does it
+  itself, skipping sprites wholly off the grid, and `sprites()` now
+  returns how many it drew.
+- `examples/sprite-scaling/`: a phone-first pond at dusk, in Colour on
+  paper, with fireflies, a frog, a dragonfly and a lantern as sprites in
+  the pond's units: zoom in on any spot, make the cells finer or coarser,
+  choose how the glyphs grow, 8-bit steps or smooth.
+
 ## [0.26.0] - 2026-12-22
 
 ### Added

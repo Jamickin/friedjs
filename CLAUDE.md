@@ -117,7 +117,10 @@ what came from where and why, and it's short.
   -- optional, for something that moves every frame (a game, a
   visualisation): a character-cell buffer with per-cell light and a canvas
   renderer that redraws only changed cells; a fixed-step frame loop; tap,
-  hold and drag per mouse button. The VDOM stays for the UI round it. Use
+  hold and drag per mouse button. `spriteView` lets the renderer's
+  sprites live in units of their own (a game's base cells) and land, and
+  grow, wherever the view and the grid put them
+  (`examples/sprite-scaling/`). The VDOM stays for the UI round it. Use
   plain functions, not `action()`, inside the loop and the pointer
   callbacks.
 - `patcher.js` (repo root) -- a one-line re-export of

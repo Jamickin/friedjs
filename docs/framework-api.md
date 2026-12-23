@@ -294,12 +294,28 @@ integers.
   or that function itself). The layer remembers the bounds of what was
   set, so `clear` and `blit` cost only the marks, not the whole grid;
   after writing `v` directly, call `touch(x0, y0, x1, y1)`.
+- `spriteView({ x, y, w, h, grow?, min?, max?, snap? }, cols, rows)` ->
+  sprites in units of their own (a game's base cells, metres, sprite
+  pixels): `x, y, w, h` is the window on them that the whole grid shows.
+  `place(sprite, out?)` gives `{ x, y, scale }` in cells, the sprite's
+  middle on the cell under it now; `back(cellX, cellY)` turns a point in
+  cells (from `cellAt`) back into the view's units, for a tap. A glyph's
+  size follows the zoom: its `scale` times `(cols / w) ** grow` (`grow` 1
+  by default, as much as the view; 0 keeps a glyph one cell big), that
+  factor held between `min` and `max` (0 and no limit). `snap: n` puts a
+  sprite on a step of 1/n of a cell and its size on a quarter step, for
+  motion that jumps as 8-bit games move. `kx`, `ky` (cells per unit) and
+  `size` (the zoom's share) are on it too. `renderer.sprites(list, view)`
+  takes the same object and does this itself; `glow` stays in CSS pixels.
 - `createGridRenderer({ canvas, overlay?, font?, weight?, alpha?, pixels? })` -> draws
   grids on a canvas. `resize(cols, rows, cssWidth, cssHeight, dpr)` fits
   whole device pixels per cell; `draw(grid)` redraws changed cells and
-  returns how many; `sprites(list)` draws loose glyphs at fractional cell
+  returns how many; `sprites(list, view?)` draws loose glyphs at fractional cell
   positions on the `overlay` canvas (`{ x, y, ch, color, alpha?, scale?,
-  add?, glow? }`), so smooth motion never dirties the cell layer;
+  add?, glow? }`), so smooth motion never dirties the cell layer, and
+  returns how many it drew; with a `view` (see `spriteView`) the sprites
+  are given in the view's own units and placed, grown and, when wholly
+  off the grid, skipped for the grid as it is now;
   `cellAt(clientX, clientY)`, `invalidate()` (pass `{ atlas: true }` to
   draw every glyph afresh too), `stats`. Whenever a font finishes loading
   (`document.fonts`, or the `fonts` you pass; `null` for none) it draws
