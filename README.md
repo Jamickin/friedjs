@@ -27,6 +27,7 @@ The core framework (`fried.js`) is fiercely protected from bloat. Advanced featu
 * `fried-lexicon.js`: Names in a text, each with one entry: finds every place a person, place or thing is named, wraps paragraphs with those names still marked, and keeps notes from running ahead of the reader.
 * `fried-march.js`: A 3D scene in characters: signed distance shapes, a camera, a ray per character, depth, soft shadows, outlines. For a camera that looks across a scene rather than down on it.
 * `fried-mesh.js`: 3D models from STL files in characters: read and write STL, size and volume, lit faces, outlines along the rim and the sharp folds, a camera that circles the model and turns it a step at a time. `examples/mesh-viewer/` shows it.
+* `fried-brain.js`: A work log across projects for AI sessions: handoffs, tasks, decisions, work done and notes, keyword search, and a briefing cut to a size a model reads. Every write is one line for an append-only file. `examples/brain/` keeps one in a JSONL file, with a phone-first page, an HTTP server and an MCP server.
 * `fried-tape.js`: Grid frames recorded once (offline, at any fineness) and played back for the cost of drawing them: a cut scene too dear to work out live.
 * `fried-reel.js`: A run of timed shots with cues, played once, skippable: a cut scene or a title sequence.
 * `fried-probe.js`: Tests with no screen: a mouse that sends what a browser sends, a clock turned by hand, and a grid read back as text. A whole session of play runs in milliseconds, in Node.

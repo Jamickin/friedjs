@@ -5,3 +5,4 @@ cloudflared
 .DS_Store
 examples/mesh-viewer/dist/
 examples/palette-picture/dist/
+examples/brain/dist/

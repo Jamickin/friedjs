@@ -950,6 +950,87 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
 in any look. `node examples/mesh-viewer/build.mjs` makes it one HTML file,
 in its own `dist` folder (or at a path you give it).
 
+## fried-brain.js — optional work log across projects, read back by an AI
+
+```js
+import { createBrain, brainTools, readBrainLog, brainLine, brainId, estimateTokens, slugify, BRAIN_TYPES } from "./fried-brain.js";
+```
+
+A record of what's happening across projects that a new AI session reads
+instead of re-reading a codebase: where each project stands (a handoff),
+what's open (tasks), why things are the way they are (decisions and
+gotchas), what was done (sessions, the work log) and notes. Reads are
+synchronous, from fried-db collections in memory, so a fried page
+re-renders on every change. Every write is also handed to `onWrite`
+listeners as the whole new record, which is all an append-only log on disk
+needs: a session can read a file, not a browser's IndexedDB.
+`examples/brain/` keeps one in a JSONL file and serves it to a page, over
+HTTP and as an MCP server. Plain data: runs in the browser or Node.
+
+- `createBrain({ db, name, now, source })` -> a brain. `db` is a fried-db
+  database with `projects` and `entries` collections (one named `name` is
+  made when left out; call `brain.init()` in a browser to load and keep it
+  in IndexedDB). `now` is the clock, for tests; `source` is written on
+  entries that don't name one. Times only move forward within one brain.
+  - `project(ref, { name, aliases, paths })` registers or changes a
+    project (its id is a slug); aliases and folder path suffixes are added
+    to those it has. `findProject(ref)` by slug, name or alias;
+    `projectFor(cwd)` by the longest registered path a working folder ends
+    in or sits under. `projects()` lists each with its entry count, open
+    tasks, latest handoff and last activity, most recently active first.
+    `overview({ days = 30, maxChars = 3000 })` is one line a project
+    active in that time.
+  - `add({ type, project, title, body, tags, status, source, ts, id })`
+    -> the entry. An unknown project is registered on the way; a task
+    starts `open` (`open`, `doing`, `done`, `dropped`); tags go lower case,
+    once each. `log`, `handoff`, `task`, `decide`, `note` are
+    `(project, title, body, extra)` shortcuts for each type.
+  - `get(ref)` by id or by the start of one (throws when more than one id
+    starts that way); `update(ref, { title, body, tags, status, project })`
+    (anything else throws; null when there is no such entry); `done(ref)`;
+    `remove(ref)`.
+  - `list({ project, type, status, tag, since, limit = 50 })` newest first;
+    `status: "active"` is open or doing. `project` also takes a folder.
+  - `search(query, { project, type, status, limit = 10 })` -> `[{ id,
+    type, project, title, status, ts, score, snippet, partial? }]`. Every
+    term must be found: words match the start of a word, stemmed (so
+    "handoffs" finds "handoff"), joined words also by their parts
+    ("fried-db" by "db"), and a "quoted phrase" as written. Title hits
+    count most, then tags, then the body; newer entries edge ahead. When
+    nothing has every term, entries with half of them come back marked
+    `partial`.
+  - `context(ref, { maxChars = 6000, sessions = 8, notes = 5 })` -> `{
+    project, text, ids, chars, tokens, truncated }`: the briefing to read
+    before starting on a project, in markdown: the latest handoff (up to
+    60% of the room), open tasks (doing first), decisions and gotchas,
+    work since the handoff, notes. Each section gives way to the ones
+    before it, and what is left out is counted with the call that reads
+    it; `text` is never longer than `maxChars` (400 at least). `ref` may
+    be a working folder.
+  - `changesSince(cursor)` -> `{ entries, projects, cursor }`: what changed
+    after the cursor, oldest first; pass the cursor back next time.
+  - `load({ projects, entries })` replaces everything (no listeners told);
+    `merge({ projects, entries })` takes each record that is new here or
+    later than ours and tells the listeners, returning how many;
+    `toJSONL()` is every record, one line each (a compacted log).
+  - `onWrite(fn)` -> a function that stops it; `fn({ kind, record })` for
+    every write, `kind` `"project"` or `"entry"`. A removal is `{ id,
+    removed: true }`; a project record carries `kind: "project"`.
+  - `entries` and `projectList` are the live arrays; `db` the database.
+- `brainTools(brain, { write = true })` -> tools `{ description, input,
+  run }` for fried-tools' `createToolRegistry`: `brain_projects`,
+  `brain_overview`, `brain_context` (a project or `cwd`, `max_chars`),
+  `brain_search`, `brain_list`, `brain_show`, `brain_changes`, and unless
+  `write` is false `brain_add`, `brain_update`, `brain_project`.
+- `readBrainLog(text)` -> `{ projects, entries, bad, lines }`: an
+  append-only log read back; the last line for an id wins, a removal takes
+  it away, and a line that is not a record (a write cut short) is counted
+  in `bad` and skipped. `brainLine(record)` is one record as a line.
+- `brainId(type, now)`: `"<s|h|t|d|n>-<base-36 time><4 random>"`.
+  `estimateTokens(text)`: a quarter of its characters, rounded up.
+  `slugify(text)`: lower case letters and digits joined by hyphens.
+  `BRAIN_TYPES`: `["session", "handoff", "task", "decision", "note"]`.
+
 ## fried-reel.js — optional runs of timed shots
 
 ```js

@@ -7,6 +7,26 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [Unreleased]
+
+### Added
+- `addons/fried-brain.js`: a work log across projects that an AI session
+  reads back instead of re-reading a codebase. Projects (slug, name,
+  aliases, folder path suffixes) and entries of five kinds (session,
+  handoff, task, decision, note) in fried-db collections; `search` by
+  keywords (stemmed, joined words by their parts, quoted phrases, titles
+  over tags over bodies, a partial fallback); `context` for the briefing
+  a session reads first (latest handoff, open tasks, decisions, work
+  since), never longer than `maxChars`, saying what it left out;
+  `overview`, `changesSince`, `merge`, `toJSONL`, `onWrite` (each write as
+  one record, for an append-only log), `readBrainLog`, and `brainTools`
+  for fried-tools.
+- `examples/brain/`: a phone-first page for the brain (briefing at three
+  sizes, log, find, add, export and import), a JSONL file store that more
+  than one process can share, a localhost server (page, log and tools
+  behind a token) and an MCP server over stdio for Claude Code.
+  `build.mjs` makes the page one HTML file.
+
 ## [0.26.0] - 2026-12-22
 
 ### Added
