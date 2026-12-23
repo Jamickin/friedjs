@@ -50,9 +50,11 @@ export function lineReader(stream, onLine) {
 
 /**
  * Ends a child and its whole process tree.
- * Default (a running AI CLI): async `taskkill /T /F` on Windows, child.kill(signal) elsewhere; no-op once it exited.
- * sync: true (a check that timed out, spawned detached on POSIX): `spawnSync('taskkill' …)` on Windows,
- * else the whole process group with signal (default SIGKILL), falling back to the child alone.
+ * Default (a running AI CLI): async `taskkill /T /F` on Windows; elsewhere the child's process group with signal
+ * (default SIGTERM), falling back to the child alone when it isn't a group leader; no-op once it exited.
+ * sync: true (a check that timed out): `spawnSync('taskkill' …)` on Windows, else the whole process group with
+ * signal (default SIGKILL), falling back to the child alone.
+ * On POSIX the tree is only reachable as a group, so spawn with `detached: !isWindows` (spawnLineProcess does).
  * @param {import('node:child_process').ChildProcess | null | undefined} child
  * @param {{ sync?: boolean, signal?: NodeJS.Signals }} [options]
  */
@@ -71,7 +73,13 @@ export function killTree(child, { sync = false, signal } = {}) {
   }
   if (!child || child.exitCode !== null) return;
   if (process.platform === 'win32') execFile('taskkill', ['/pid', String(child.pid), '/T', '/F'], { windowsHide: true }, () => {});
-  else child.kill(signal || 'SIGTERM');
+  else {
+    try {
+      process.kill(-child.pid, signal || 'SIGTERM');
+    } catch {
+      child.kill(signal || 'SIGTERM');
+    }
+  }
 }
 
 /**
@@ -200,7 +208,7 @@ export function spawnLineProcess({
   command, args = [], cwd, env, adapter = null, resumeId = null,
   onRawLine, onParsedLine, onSession, onSpoke, onLimit, onResumeFailed, onClose,
 }) {
-  const child = spawn(command, args, { cwd, env: env || process.env, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(command, args, { cwd, env: env || process.env, windowsHide: true, detached: process.platform !== 'win32', stdio: ['ignore', 'pipe', 'pipe'] });
   const parser = adapter?.parser ? adapter.parser() : null;
   let limit = null; // the line that reported a usage limit
   let spoke = false; // the CLI has started working (not just starting up)

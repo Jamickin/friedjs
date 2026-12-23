@@ -358,10 +358,28 @@ export function createMcpStdioServer(options) {
     stdout = process.stdout,
     fetchImpl = globalThis.fetch,
     onEnd,
+    // Local mode: tools that run in this process instead of a remote tool server. Each is
+    // { name, description, inputSchema, run(args) } and run may return a string, { text, isError },
+    // or any value (sent as JSON). With tools, url is not needed.
+    tools: localTools,
   } = options || {};
-  if (typeof url !== "string" || !url) throw new TypeError("createMcpStdioServer: url is required");
+  if (localTools !== undefined && !Array.isArray(localTools)) throw new TypeError("createMcpStdioServer: tools must be an array");
+  if (!localTools && (typeof url !== "string" || !url)) throw new TypeError("createMcpStdioServer: url is required (or pass tools)");
 
-  const base = url.replace(/\/+$/, "");
+  const base = localTools ? "" : url.replace(/\/+$/, "");
+  const listLocal = () => localTools.map(({ name, description, inputSchema }) => ({ name, description, inputSchema: inputSchema || { type: "object", properties: {} } }));
+  async function callLocal(name, args) {
+    const tool = localTools.find((t) => t?.name === name);
+    if (!tool || typeof tool.run !== "function") return { content: [{ type: "text", text: `unknown tool: ${name}` }], isError: true };
+    try {
+      const out = await tool.run(args || {});
+      if (typeof out === "string") return { content: [{ type: "text", text: out }] };
+      if (isPlainObject(out) && typeof out.text === "string") return { content: [{ type: "text", text: out.text }], ...(out.isError && { isError: true }) };
+      return { content: [{ type: "text", text: JSON.stringify(out ?? null, null, 2) }] };
+    } catch (e) {
+      return { content: [{ type: "text", text: e?.message || String(e) }], isError: true };
+    }
+  }
   const write = (msg) => { stdout.write(JSON.stringify(msg) + "\n"); };
   const reply = (id, result) => write({ jsonrpc: "2.0", id, result });
   const fail = (id, code, message) => write({ jsonrpc: "2.0", id, error: { code, message } });
@@ -395,6 +413,7 @@ export function createMcpStdioServer(options) {
       }
       if (method === "ping") return reply(id, {});
       if (method === "tools/list") {
+        if (localTools) return reply(id, { tools: listLocal() });
         try {
           const { tools } = await api(listPath);
           return reply(id, { tools: Array.isArray(tools) ? tools : [] });
@@ -404,6 +423,7 @@ export function createMcpStdioServer(options) {
         }
       }
       if (method === "tools/call") {
+        if (localTools) return reply(id, await callLocal(params?.name, params?.arguments));
         try {
           const { result } = await api(callPath, { method: "POST", body: JSON.stringify({ tool: params?.name, args: params?.arguments || {} }) });
           return reply(id, { content: [{ type: "text", text: JSON.stringify(result ?? null, null, 2) }] });
