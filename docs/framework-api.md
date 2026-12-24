@@ -786,6 +786,83 @@ harbour at dusk in the rain (a dithered sky, the sea, a lighthouse lamp and
 its beam, the rain as a second, see-through cycle over the first), or a
 picture you open.
 
+## fried-fire.js — optional fire, sparks, embers and smoke in character cells
+
+```js
+import { createFire, createSparks, FIRE_GLYPHS, FIRE_GLYPHS_THIN, PARTICLE_KINDS, seeded } from "./fried-fire.js";
+```
+
+A fire that is alive: a field of heat over the grid, stepped a fixed
+number of times a second. Fuel along a source row keeps it hot; each step
+the heat rises a row, spreads a little sideways and cools by a pattern
+that rises with it, so the fire breaks into tongues that lick up, part and
+join. Drawing turns heat into characters: thin ones where it is thin
+(`. ' \``), denser as it gets hotter (`^ * % #`), slanted ones along a
+tongue's steep side (`/ \`), and a colour from a ramp, deep at the tips to
+bright at the heart. Particles rise off it: sparks, embers and smoke that
+slow, flutter, change glyph as they age and fade. Plain data, runs in Node;
+ASCII only by default; the same seed gives the same fire.
+
+```js
+const back = createFire(cols, rows, { sources: [{ x: 26, y: 21, width: 28, power: 0.8 }], height: 18 });
+const body = createFire(cols, rows, { sources: [{ x: 30, y: 21, width: 20 }], height: 14, seed: 2 });
+const sparks = createSparks();
+// each frame:
+back.update(loop.time); body.update(loop.time);
+grid.copyFrom(still);
+back.draw(grid, { colors: dim, glyphs: FIRE_GLYPHS_THIN, edges: false });  // depth: behind
+body.draw(grid, { colors: bright });                                         // over it
+if (Math.random() < 0.3) sparks.emit(1, { x: 34, y: body.top(30, 49), w: 12, colors: [0xfff0a0, 0xffa020, 0x902010] });
+sparks.update(loop.time);
+renderer.draw(grid);
+renderer.sprites(sparks.sprites());                                          // smooth, on the overlay
+```
+
+- `createFire(cols, rows, { sources?, height?, rate?, turbulence?, wind?, flicker?, seed?, warm? })`
+  -> a fire. `sources` is a list of `{ x, y, width, power? }`: fuel along
+  row `y` from column `x`, `width` wide, at `power` (0..1, hottest in its
+  middle); the flames rise from that row and nothing burns below it.
+  `height` is about how many rows a full flame reaches (default three
+  quarters of `rows`), `rate` steps a second (default 24: more is
+  livelier), `turbulence` 0..1 how ragged the tongues are, `wind` -1..1
+  how far they lean a row, `flicker` 0..1 how much the whole fire breathes,
+  `warm` steps run at once so the first picture already burns (default
+  48). The fire has `update(time)` (steps on to a loop's clock at `rate`, at
+  most 6 at once so a page that slept wakes to a fire, not a fast-forward;
+  returns the steps taken), `tick(n)`, `draw(grid, { colors, glyphs?,
+  min?, max?, edges?, x?, y?, bg? })` (cells at least `min` hot take a
+  glyph from `glyphs`, a list of bands coolest first, a cell keeping its
+  pick while the flame rises through it, and a colour from `colors`, deep
+  to bright; colder cells are left as the grid has them, so fires drawn
+  one after another lie in layers; returns the cells drawn), `heat(x, y)`,
+  `top(x0?, x1?, min?)` (the highest row that hot between two columns, for
+  where sparks start; -1 for none), `setSources(list)`, `set({ height,
+  rate, turbulence, wind, flicker })`, `resize(cols, rows)`, `clear()`,
+  `cols`, `rows`, `ticks`, `sources`. Mistakes (no size, a source with no
+  width, no colours) throw and say which.
+- `FIRE_GLYPHS` -> the bands a fire is drawn in by default, coolest first;
+  `FIRE_GLYPHS_THIN` -> thin all the way up, for a dim fire behind another.
+- `createSparks({ max?, seed? })` -> particles. `emit(n, { kind?, x, y,
+  w?, h?, colors, ... })` throws `n` from cell `(x, y)` spread over `w` x
+  `h` (none past `max`, default 240): `kind` is `"spark"` (quick, bright),
+  `"ember"` (slow, drifting) or `"smoke"` (slow, thinning, not additive),
+  and any of its settings can be given: `vx`, `vy` (cells a second, up is
+  negative), `spread`, `life` (seconds, or `[least, most]`), `rise` (how
+  hard they are carried up), `drag`, `flutter` (sideways wobble),
+  `glyphs` and `colors` (by age, young first), `scale`, `add`. Then
+  `update(time)`, `sprites()` (`{ x, y, ch, color, alpha, scale, add }`
+  for fried-grid's `r.sprites`), `draw(grid)` (into the cells they are in),
+  `clear()`, `count`.
+- `PARTICLE_KINDS` -> the settings of `spark`, `ember` and `smoke`.
+- `seeded(seed)` -> a small seeded random number function (0..1), the
+  one the fire and the particles use.
+
+For depth, lay two or three fires over one another and draw the furthest
+first: a wide dim one with `FIRE_GLYPHS_THIN` and `edges: false`, the
+body, and a small hot heart with a high `min`. Draw the still scene (logs,
+stones) first and the fire over it. Types for TypeScript consumers are in
+`addons/fried-fire.d.ts`.
+
 ## fried-grid-ui.js — optional user interface drawn in character cells
 
 ```js
