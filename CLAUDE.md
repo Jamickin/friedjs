@@ -100,7 +100,9 @@ what came from where and why, and it's short.
 - `addons/fried-fire.js` -- optional: fire that is alive, in character
   cells: a heat field that rises from its fuel and breaks into tongues
   (`createFire`), drawn thin at the tips and dense at the heart, in layers
-  for depth; and sparks, embers and smoke that rise off it (`createSparks`).
+  for depth; and sparks, embers and smoke that rise off it (`createSparks`);
+  fuel for a fire that floats (`floatingSources`), and the turn that keeps a
+  fire burning up on a phone from its motion sensors (`createUpright`).
 - `addons/fried-mesh.js` -- optional: 3D models made of triangles (STL
   files, read and written) drawn in the grid: lit faces, outlines at the
   rim and along sharp folds, a camera that circles a model and turns it a
