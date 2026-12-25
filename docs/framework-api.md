@@ -797,7 +797,7 @@ number of times a second. Fuel along a source row keeps it hot; each step
 the heat rises a row, spreads a little sideways and cools by a pattern
 that rises with it, so the fire breaks into tongues that lick up, part and
 join. Drawing turns heat into characters: thin ones where it is thin
-(`. ' \``), denser as it gets hotter (`^ * % #`), slanted ones along a
+(dots, quotes and backticks), denser as it gets hotter (`^ * % #`), slanted ones along a
 tongue's steep side (`/ \`), and a colour from a ramp, deep at the tips to
 bright at the heart. Particles rise off it: sparks, embers and smoke that
 slow, flutter, change glyph as they age and fade. Plain data, runs in Node;

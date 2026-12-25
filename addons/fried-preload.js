@@ -30,22 +30,23 @@ export function preload(loaders, { concurrency = 4, retries = 1, onProgress = un
   const bump = (field) => {
     const p = progress.value;
     progress.value = { ...p, [field]: p[field] + 1 };
-    if (onProgress) onProgress(progress.value);
+    if (onProgress) { try { onProgress(progress.value); } catch (err) { console.error(err); } }
   };
 
   const attempt = async (i) => {
-    for (let tries = 0; ; tries++) {
+    // Only the loader is inside the try: an error from onProgress is the
+    // app's own, not a part that failed to load, so it must not run the
+    // loader again or count the part twice.
+    let field = "";
+    for (let tries = 0; !field; tries++) {
       try {
         results[i] = await list[i]();
-        bump("loaded");
-        return;
+        field = "loaded";
       } catch (err) {
-        if (tries >= retries) {
-          bump("failed");
-          return;
-        }
+        if (tries >= retries) field = "failed";
       }
     }
+    bump(field);
   };
 
   const worker = async () => {
@@ -55,7 +56,7 @@ export function preload(loaders, { concurrency = 4, retries = 1, onProgress = un
     }
   };
 
-  const lanes = Math.max(1, Math.min(concurrency, list.length));
+  const lanes = Math.max(1, Math.min(Math.floor(concurrency) || 1, list.length));
   const done = list.length
     ? Promise.all(Array.from({ length: lanes }, worker)).then(() => results)
     : Promise.resolve(results);

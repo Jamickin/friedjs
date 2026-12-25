@@ -221,3 +221,60 @@ test("children: an unkeyed node arriving in front of a keyed one doesn't take it
   await settle();
   assert.equal(el.textContent, "Around now:Check-in");
 });
+
+test("a cycle stops after 100 passes instead of freezing the page", async () => {
+  const n = state(0);
+  let runs = 0;
+  const said = [];
+  const was = console.error;
+  console.error = (m) => said.push(String(m));
+  try {
+    const stop = effect(() => { runs++; if (runs < 5000) n.value = n.value + 1; });
+    await settle();
+    stop();
+  } finally { console.error = was; }
+  assert.ok(runs <= 101, `ran ${runs} times`);
+  assert.equal(said.length, 1);
+  assert.match(said[0], /100 redraws/);
+  // and drawing still works afterwards
+  const m = state(1);
+  const r = createRoot(() => ui("p", {}, [String(m.value)]), host());
+  m.value = 2;
+  await settle();
+  assert.equal(r.element.textContent, "2");
+  r.destroy();
+});
+
+test("one root that throws doesn't stop the others, and its error still surfaces", async () => {
+  const n = state(0);
+  const bad = createRoot(() => { if (n.value === 1) throw new Error("boom"); return ui("p", {}, ["a" + n.value]); }, host());
+  const good = createRoot(() => ui("p", {}, ["b" + n.value]), host());
+  const caught = [];
+  const onError = (err) => caught.push(err.message);
+  const others = process.listeners("uncaughtException");
+  process.removeAllListeners("uncaughtException");
+  process.on("uncaughtException", onError);
+  try { n.value = 1; await settle(); await settle(); }
+  finally { process.removeListener("uncaughtException", onError); for (const fn of others) process.on("uncaughtException", fn); }
+  assert.deepEqual(caught, ["boom"]);
+  assert.equal(good.element.textContent, "b1");
+  n.value = 2;
+  await settle();
+  assert.equal(bad.element.textContent, "a2", "the broken root draws again once it can");
+  bad.destroy(); good.destroy();
+});
+
+test("a focused menu or slider takes the app's value even when it starts the shown one", async () => {
+  const v = state("apple-pie"), size = state("10"), text = state("hello");
+  const r = createRoot(() => ui("div", {}, [
+    ui("select", { key: "s", value: v.value }), ui("input", { key: "r", type: "range", value: size.value }), ui("input", { key: "t", value: text.value }),
+  ]), host());
+  const [menu, slider, field] = r.element.firstChild.childNodes;
+  menu.focus(); v.value = "apple"; await settle();
+  assert.equal(menu.value, "apple");
+  slider.focus(); size.value = "1"; await settle();
+  assert.equal(slider.value, "1");
+  field.focus(); text.value = "hel"; await settle();
+  assert.equal(field.value, "hello", "a typed field still waits for the app to catch up");
+  r.destroy();
+});
