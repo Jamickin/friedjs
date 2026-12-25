@@ -165,3 +165,23 @@ test("fried-grid: setFont draws in another font from then on, both ways of drawi
   early.resize(4, 2, 16, 12, 1);
   assert.equal(early.font, "Gamma");
 });
+
+test("fried-grid pixels: a cell copied from one already worked out is the same cell", () => {
+  const { r, at } = make(true);
+  const g = createGrid(20, 10);
+  // More pairs of colours than are kept, over and over, on paper and on none.
+  const colour = (k) => (k * 2654435) & 0xffffff;
+  for (let frame = 0; frame < 6; frame++) {
+    for (let i = 0; i < g.n; i++) { const k = (i * 7 + frame) % 90; g.ch[i] = k % 5 ? 65 + (k % 5) : 32; g.fg[i] = colour(k); g.bg[i] = k % 3 ? colour(k + 200) : TRANSPARENT; }
+    r.draw(g);
+    for (const i of [0, 19, 77, 123, 199]) {
+      const x = (i % 20) * 4, y = Math.floor(i / 20) * 6, fg = g.fg[i], bg = g.bg[i], rgb = (c) => [c >> 16 & 255, c >> 8 & 255, c & 255];
+      if (g.ch[i] !== 32) assert.deepEqual(at(x, y), [...rgb(fg), 255], `cell ${i}, frame ${frame}`);
+      assert.deepEqual(at(x + 2, y + 1), bg === TRANSPARENT ? [0, 0, 0, 0] : [...rgb(bg), 255], `paper of ${i}, frame ${frame}`);
+    }
+  }
+  // A new size starts afresh.
+  r.resize(20, 10, 160, 120, 1);
+  r.draw(g);
+  assert.equal(r.stats.drawn, 200);
+});
