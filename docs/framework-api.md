@@ -1973,6 +1973,36 @@ without any print nothing new.
 `tooling/fried-map.mjs` for programmatic use -- the CLI above is a thin
 wrapper over them.
 
+## fried.sync (tooling/fried-sync.mjs) -- fried's files in another project
+
+`node tooling/fried-sync.mjs ../my-app`, run from this repo, copies the files
+that the app's own fried.json names:
+
+```json
+{ "dest": "src/vendor/fried",
+  "files": ["fried.js", "addons/fried-db.js"],
+  "targets": [{ "dest": "server/lib", "flat": true, "files": ["addons/server/fried-serve.js"] }],
+  "test": "npm test" }
+```
+
+`targets` (more folders; `"flat": true` drops `addons/server/`) and `test`
+are optional. It runs the test afterwards and puts everything back when that
+fails, and records the version, the commit and each file's hash in
+`fried.lock.json`. It warns when a copied file imports one that isn't in the
+list. **A copy that was changed in the project is not written over**: it
+stops, names the file and the command that shows the change, and writes
+nothing. Make the change here and sync again, or pass `--overwrite` to drop
+it. Also `--dry-run`, `--no-test` and `--force` (keep the new files even when
+the test fails).
+
+## Starting an app (create-fried-app.sh)
+
+`./create-fried-app.sh my-app --db --router --ai` makes a folder with a
+small working app, sized for a phone, and fried's files beside it: no build
+step, nothing to install to run it. `--db`, `--virtual`, `--router`, `--ai`
+(the patcher, the map and these docs), `--shopify`, or `--bare` for none;
+with no option it asks. It never writes over an app that is there.
+
 ## Tests and checks
 
 `npm test` runs `tests/test.js` and every `tests/*.test.js` file through
@@ -1988,8 +2018,9 @@ passing when touching `fried.js`, `tooling/patcher.js` or
 `tests/patcher-server.test.js` the tool and roster ops, and
 `tests/fried-score.test.js`, `tests/fried-serve.test.js`,
 `tests/fried-tools.test.js` and `tests/fried-proc.test.js` the server
-addons. The map's browser lines (`T:`, `CSS:`, the `!` lines) and most
-`-- nearest:` messages still have no dedicated tests.
+addons. `tests/patcher-edits.test.js` holds ordinary edits on the example
+apps, and `tests/create-fried-app.test.js` runs the installer with a
+stand-in for `curl`.
 
 ## fried-probe.js — optional tests with no screen
 
