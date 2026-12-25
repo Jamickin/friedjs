@@ -18,10 +18,11 @@
 //   POST /api/change           { id, set, was }: the fields that changed, and what they
 //                              were on the page; or { id, remove: true, updated }.
 //                              409 when someone changed the same thing meanwhile
-//   GET  /api/changes?cursor=  what changed after the cursor
+//   GET  /api/changes?cursor=  what changed after the cursor, how many entries there
+//                              are now and how many lines could not be read
 //   POST /api/compact          rewrite the file, one line a record
 //   GET  /api/tools, POST /api/call   the brain tools (fried-tools)
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { homedir, networkInterfaces } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -33,6 +34,15 @@ import { openBrainFile } from "./store.mjs";
 
 const HERE = dirname(fileURLToPath(import.meta.url)), ROOT = resolve(HERE, "../..");
 export const defaultBrainFile = () => process.env.BRAIN_FILE || join(homedir(), ".fried-brain", "brain.jsonl");
+
+/** Was this file started by itself (node server.mjs), through a link or a drive letter in either case too? */
+export function isMain(url) {
+  if (!process.argv[1]) return false;
+  let at = resolve(process.argv[1]);
+  try { at = realpathSync(at); } catch {}
+  const file = fileURLToPath(url);
+  return process.platform === "win32" ? at.toLowerCase() === file.toLowerCase() : at === file;
+}
 
 /** The token for a brain file: BRAIN_TOKEN, or the one kept beside the file (made the first time). */
 export function brainToken(file, env = process.env) {
@@ -112,7 +122,7 @@ export function createBrainServer(o = {}) {
         const done = store.write(() => changeEntry(brain, change));
         return done.error ? send(409, done) : done;
       },
-      "GET /api/changes": fresh(({ query }) => brain.changesSince(query.get("cursor") || "")),
+      "GET /api/changes": fresh(({ query }) => ({ ...brain.changesSince(query.get("cursor") || ""), count: brain.entries.length, bad: store.bad })),
       "POST /api/compact": fresh(() => store.compact()),
       "GET /api/tools": fresh(http.handleList),
       "POST /api/call": fresh(http.handleCall),
@@ -141,7 +151,7 @@ export function createBrainServer(o = {}) {
   };
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+if (isMain(import.meta.url)) {
   const s = createBrainServer({ port: Number(process.env.PORT || 4848), host: process.env.HOST });
   const { urls } = await s.listen();
   console.log(`brain: ${s.file} (${s.brain.entries.length} entries${s.store.bad ? `, ${s.store.bad} unreadable lines skipped` : ""})`);

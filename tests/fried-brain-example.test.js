@@ -91,7 +91,7 @@ test("brain example: the server serves the page and the brain, and needs the tok
     assert.ok(tools.tools.some((t) => t.name === "brain_context"));
     const call = await (await fetch(url + "/api/call", { method: "POST", headers: H, body: JSON.stringify({ tool: "brain_context", args: { project: "friedjs", max_chars: 2000 } }) })).json();
     assert.match(call.result.text, /main is 0\.26\.0/);
-    assert.ok(call.result.chars <= 2000);
+    assert.ok(call.result.text.length <= 2000);
     const compacted = await (await fetch(url + "/api/compact", { method: "POST", headers: H })).json();
     assert.ok(compacted.after <= compacted.before);
   } finally { await s.close(); rmSync(d, { recursive: true, force: true }); }

@@ -18,7 +18,8 @@ export const BRAIN_TYPES = ["session", "handoff", "task", "decision", "note"];
 const TASK_STATUSES = ["open", "doing", "done", "dropped"];
 const PREFIX = { session: "s", handoff: "h", task: "t", decision: "d", note: "n" };
 const EDITABLE = ["title", "body", "tags", "status", "project"];
-const STOP = new Set(["a", "an", "and", "are", "as", "at", "be", "by", "for", "from", "in", "is", "it", "of", "on", "or", "the", "to", "was", "with"]);
+const STOP = new Set(("a an and are as at be by for from in is it of on or the to was with "
+  + "about can could did do does had has have how i if its my our should that then there these they this those we were what when where which who why will would you your").split(" "));
 
 /** An entry id: the type's letter, the time in base 36 and four random characters. */
 export function brainId(type, now = Date.now()) {
@@ -37,14 +38,17 @@ export const brainLine = (record) => JSON.stringify(record);
  * Read an append-only log back: the last line for each id wins, a line
  * `{ id, removed: true }` takes the record away, and a line that is not JSON
  * (a write cut short) is counted in `bad`, kept as it stands in `badLines`,
- * and skipped.
+ * and skipped. `before` is what this gave for the lines before these: the end
+ * of a long log can be read without the rest.
  * @param {string} text
+ * @param {{ projects: any[], entries: any[], badLines?: string[], lines?: number }} [before]
  * @returns {{ projects: any[], entries: any[], bad: number, badLines: string[], lines: number }}
  */
-export function readBrainLog(text) {
-  const projects = new Map(), entries = new Map();
-  const badLines = [];
-  let lines = 0;
+export function readBrainLog(text, before) {
+  const byId = (records) => new Map((records || []).map((r) => [r.id, r]));
+  const projects = byId(before?.projects), entries = byId(before?.entries);
+  const badLines = [...(before?.badLines || [])];
+  let lines = before?.lines || 0;
   for (const raw of String(text || "").split("\n")) {
     const line = raw.trim();
     if (!line) continue;
@@ -79,7 +83,7 @@ export function brainProblem(record) {
 const SLUG_MAX = 48;
 // Letters that carry an accent, without it (é is e), whichever way the accent
 // was typed; the marks other scripts write with (Hindi's vowels) stay.
-const unaccent = (text) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC");
+const unaccent = (text) => (/^[\0-\x7f]*$/.test(text) ? text : text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC"));
 const plain = (text) => unaccent(String(text || "").toLowerCase());
 // Six characters that differ for two texts (FNV-1a, base 36).
 function shortHash(text) {
@@ -126,6 +130,12 @@ const oneLine = (s, n) => { const t = String(s || "").replace(/\s+/g, " ").trim(
 const cameIn = (r) => r.taken || r.updated || r.ts || "";
 const time = (iso) => { const t = Date.parse(iso); return Number.isNaN(t) ? 0 : t; };
 const size = (n, usual, least) => { const v = Math.floor(Number(n ?? usual)); return Math.max(least, Number.isFinite(v) ? v : usual); };
+// A time as every record has it, or a word on how to write one.
+const isoOf = (when) => {
+  const t = new Date(when);
+  if (Number.isNaN(+t)) throw new TypeError(`fried-brain: can't read the time "${when}"; write it like 2026-12-25 or 2026-12-25T18:30:00Z`);
+  return t.toISOString();
+};
 const byNewest = (a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : a.id < b.id ? 1 : -1);
 
 // Words of a text, lower case and without accents; letters, digits and marks
@@ -139,8 +149,10 @@ const words = (text) => {
   }
   return out;
 };
-// A rough stem, so "handoffs" finds "handoff" and "decided" finds "decide".
-const stem = (w) => (w.length > 4 ? w.replace(/(ing|ed|es|s)$/, "") : w);
+// A rough stem, so "handoffs" finds "handoff", "decided" finds "decide",
+// "queries" finds "query" and "running" finds "run".
+const stem = (w) => (w.length <= 4 ? w : /(ies|ied)$/.test(w) ? w.slice(0, -3) + "y"
+  : w.replace(/([bdgmnprt])\1(ing|ed)$/, "$1").replace(/(ing|ed|es|s)$/, ""));
 
 /**
  * Split a query into terms: quoted phrases stay whole, and short common
@@ -149,39 +161,61 @@ const stem = (w) => (w.length > 4 ? w.replace(/(ing|ed|es|s)$/, "") : w);
 function terms(query) {
   const out = [];
   const rest = String(query || "").replace(/"([^"]+)"/g, (_, p) => { const t = plain(p).trim(); if (t) out.push({ phrase: t }); return " "; });
-  const ws = words(rest);
+  const ws = [...new Set(words(rest))];
   const kept = ws.filter((w) => !STOP.has(w));
-  for (const w of (kept.length ? kept : ws)) out.push({ word: stem(w) });
+  for (const w of (kept.length || out.length ? kept : ws)) out.push({ word: stem(w) });
   return out;
 }
 
-// How many times a term occurs in a text: a phrase as a substring, a word as
-// the start of a word (stemmed both ways).
-function hits(term, text, ws) {
-  if (term.phrase) {
-    let n = 0, i = 0;
-    const low = plain(text);
-    while ((i = low.indexOf(term.phrase, i)) !== -1) { n++; i += term.phrase.length; }
-    return n;
-  }
+// An entry's texts made ready to search, once: records are replaced, never
+// changed, so the next search (the next letter typed) finds them ready.
+const ready = new WeakMap();
+function textsOf(e) {
+  let t = ready.get(e);
+  if (!t) ready.set(e, t = [[3, e.title], [2.5, (e.tags || []).join(" ")], [1, e.body], [1, e.project]].map(([weight, text]) => ({ weight, low: plain(text), words: /** @type {string[] | null} */ (null) })));
+  return t;
+}
+// Every word a term matches has this in it, and looking for it is quick.
+const rootOf = (term) => term.phrase || term.word.replace(/y$/, "");
+
+// How well a term matches a text: a phrase each time it occurs, a word once
+// for each word that is it (stemmed), half for one that only starts with it.
+function hits(term, text) {
+  const root = rootOf(term);
+  if (!text.low.includes(root)) return 0;
+  if (term.phrase) return text.low.split(term.phrase).length - 1;
   let n = 0;
-  for (const w of ws) if (w.startsWith(term.word) || stem(w) === term.word) n++;
+  for (const w of (text.words ||= words(text.low))) {
+    if (!w.startsWith(root)) continue;
+    if (w === term.word || stem(w) === term.word) n++; else if (w.startsWith(term.word)) n += 0.5;
+  }
   return n;
 }
 
+// A line of the text round the first of these terms that is in it.
 function snippetOf(entry, ts) {
   const text = String(entry.body || "").normalize("NFC").replace(/\s+/g, " ").trim();
   if (!text) return "";
   const low = plain(text);
-  let at = -1;
-  for (const t of ts) {
-    const i = low.indexOf(t.phrase || t.word);
-    if (i !== -1 && (at === -1 || i < at)) at = i;
-  }
-  if (at === -1) return oneLine(text, 160);
+  const at = ts.map((t) => low.indexOf(rootOf(t))).find((i) => i !== -1);
+  if (at === undefined) return oneLine(text, 160);
   const from = Math.max(0, at - 60);
-  const cut = text.slice(from, from + 160);
+  const cut = first(text.slice(from).replace(/^[\udc00-\udfff]/, ""), 160);
   return (from > 0 ? "…" : "") + cut.trim() + (from + 160 < text.length ? "…" : "");
+}
+
+// A record from a file may have been written by hand or by another program:
+// tags as one text, a time as a number. What a page or a search would trip
+// over is put right as it is read, in memory; the file is left as it is.
+function tidy(e) {
+  const good = typeof e.ts === "string" && /^\d{4}-\d\d-\d\d/.test(e.ts) && typeof e.title === "string" && Array.isArray(e.tags) && typeof e.project === "string";
+  if (good) return e;
+  const t = typeof e.ts === "string" || typeof e.ts === "number" ? new Date(e.ts) : new Date(NaN);
+  const known = !Number.isNaN(+t);
+  return {
+    ...e, title: String(e.title ?? "") || "(no title)", tags: tagList(e.tags), project: String(e.project ?? ""),
+    ts: known ? t.toISOString() : new Date(time(e.updated)).toISOString(), ...(!known && e.ts != null && { ts_was: e.ts }),
+  };
 }
 
 /**
@@ -255,7 +289,31 @@ export function createBrain(options = {}) {
     return best;
   }
 
-  const lookUp = (ref) => findNow(ref) || projectFor(ref) || findOld(ref);
+  // A folder nobody has tied to a project, called what a project is called:
+  // C:\work\barter is barter. Not when that project has folders of its own.
+  function byFolderName(ref) {
+    const raw = String(ref ?? "").trim(), slug = isFolder(raw) ? slugify(lastFolder(raw)) : "";
+    if (!slug) return null;
+    return P.value.find((p) => !p.paths?.length && [p.id, ...(p.aliases || []).map(slugify)].includes(slug)) || null;
+  }
+
+  const lookUp = (ref) => findNow(ref) || projectFor(ref) || byFolderName(ref) || findOld(ref);
+
+  // The shortest thing to call a project by that finds it again.
+  const callIt = (p) => { const short = slugify(projectTitle(p)); return short.length < p.id.length && findNow(short) === p ? short : p.id; };
+
+  // What to say when there is no such project: those there are, and what to do.
+  function noProject(ref, tools) {
+    if (ref == null || String(ref).trim() === "") return new Error(`fried-brain: say which project: its name${tools ? " (project), or the working folder (cwd)" : " or its folder"}`);
+    const names = projects().map((r) => callIt(P.value.find((p) => p.id === r.id)));
+    const folders = isFolder(String(ref)) ? String(ref).split(/[\\/]+/).filter(slugify) : [];
+    const near = names.find((n) => folders.some((f) => slugify(f) === n)), at = folders.findIndex((f) => slugify(f) === near);
+    const tie = (n) => { const path = folders.slice(Math.max(0, at - 1), at + 1).join("/"); return tools ? `brain_project { project: "${n}", paths: ["${path}"] }` : `brain.project("${n}", { paths: ["${path}"] })`; };
+    return new Error(`fried-brain: no project "${ref}". `
+      + (near ? `There is one called ${near}: if that is it, use "${near}", or have the folder found from now on with ${tie(near)}.`
+        : names.length ? `There ${names.length === 1 ? "is" : "are"}: ${names.slice(0, 12).join(", ")}${names.length > 12 ? ` and ${names.length - 12} more` : ""}. A new one starts with its first entry.`
+          : "There are none yet: the first entry starts one."));
+  }
 
   /** Register a project, or change one: `name`, plus `aliases` and `paths` added to those it has. */
   function project(ref, fields = {}) {
@@ -291,7 +349,7 @@ export function createBrain(options = {}) {
     if (f.project == null || f.project === "") throw new TypeError("fried-brain: an entry needs a project");
     if (f.status != null && !TASK_STATUSES.includes(f.status)) throw new TypeError(`fried-brain: unknown status "${f.status}" (one of ${TASK_STATUSES.join(", ")})`);
     const now = stamp();
-    const ts = f.ts ? new Date(f.ts).toISOString() : now;
+    const ts = f.ts ? isoOf(f.ts) : now;
     const e = {
       id: f.id || brainId(f.type, Date.parse(ts)),
       type: f.type,
@@ -347,135 +405,169 @@ export function createBrain(options = {}) {
     return true;
   }
 
-  /** @param {any} e @param {{ project?: string, type?: string, status?: string, tag?: string, since?: string }} [filter] */
-  function matches(e, { project: proj, type, status, tag, since } = {}) {
-    if (proj) { const p = lookUp(proj); if (!p || e.project !== p.id) return false; }
-    if (type && e.type !== type) return false;
-    if (status === "active") { if (e.status !== "open" && e.status !== "doing") return false; }
-    else if (status && e.status !== status) return false;
-    if (tag && !(e.tags || []).includes(tagList([tag])[0])) return false;
-    if (since && e.ts < new Date(since).toISOString()) return false;
-    return true;
+  /**
+   * Which entries a filter lets through. (The project is looked up once, not for every entry.)
+   * @param {{ project?: string, type?: string, status?: string, tag?: string, since?: string }} [filter]
+   * @returns {(e: any) => boolean}
+   */
+  function through({ project: proj, type, status, tag, since } = {}) {
+    const p = proj ? lookUp(proj) : null, from = since ? isoOf(since) : "", t = tag ? tagList([tag])[0] : "";
+    if (proj && !p) return () => false;
+    return (e) => (!p || e.project === p.id) && (!type || e.type === type)
+      && (!status || (status === "active" ? e.status === "open" || e.status === "doing" : e.status === status))
+      && (!t || (e.tags || []).includes(t)) && (!from || e.ts >= from);
   }
 
   /** Entries, newest first, filtered by project, type, status (`active` = open or doing), tag or `since`. */
   function listEntries(filter = {}) {
     const limit = filter.limit ?? 50;
-    return E.value.filter((e) => matches(e, filter)).sort(byNewest).slice(0, limit);
+    return E.value.filter(through(filter)).sort(byNewest).slice(0, limit);
   }
 
   /**
    * Keywords across titles, tags and bodies. Every term must be found (a
-   * phrase in "quotes" as written); when nothing has them all, entries with
-   * at least half are given, marked `partial`. Title hits count most, then
-   * tags, then the body; newer entries edge ahead of older ones.
+   * phrase in "quotes" as written); when nothing has them all, the entries
+   * with the most and the rarest of them are given, marked `partial`. Title
+   * hits count most, then tags, then the body; a word few entries have counts
+   * more than one that many have; newer entries edge ahead of older ones.
    */
   function search(query, filter = {}) {
     const ts = terms(query);
     if (!ts.length) return [];
     const limit = filter.limit ?? 10;
     const nowMs = clock();
-    const scored = [];
-    for (const e of E.value) {
-      if (!matches(e, filter)) continue;
-      const tw = words(e.title), gw = (e.tags || []).flatMap(words), bw = words(e.body), pw = words(e.project);
-      const tagText = (e.tags || []).join(" ");
-      let score = 0, found = 0;
-      for (const t of ts) {
-        const s = 3 * hits(t, e.title, tw) + 2.5 * hits(t, tagText, gw) + Math.min(5, hits(t, e.body || "", bw)) + hits(t, e.project, pw);
-        if (s > 0) { found++; score += s; }
-      }
-      if (!found) continue;
-      const age = Math.max(0, (nowMs - Date.parse(e.ts)) / 86_400_000);
-      score *= 1 + 0.25 * Math.exp(-age / 30);
-      scored.push({ e, score, found });
+    const pool = E.value.filter(through(filter)), have = ts.map(() => 0), found = [];
+    for (const e of pool) {
+      const texts = textsOf(e);
+      const each = ts.map((t) => texts.reduce((sum, x) => sum + Math.min(x.weight === 1 ? 5 : 99, hits(t, x)) * x.weight, 0));
+      if (!each.some(Boolean)) continue;
+      each.forEach((n, i) => { if (n) have[i]++; });
+      found.push({ e, each });
     }
-    let hitsAll = scored.filter((s) => s.found === ts.length);
-    let partial = false;
-    if (!hitsAll.length) { hitsAll = scored.filter((s) => s.found * 2 >= ts.length); partial = true; }
-    return hitsAll.sort((a, b) => b.score - a.score || byNewest(a.e, b.e)).slice(0, limit).map(({ e, score }) => ({
+    const rare = have.map((n) => (n ? Math.log(1 + pool.length / n) : 0));
+    const scored = found.map(({ e, each }) => {
+      const age = Math.max(0, (nowMs - Date.parse(e.ts)) / 86_400_000);
+      return {
+        e, all: each.every(Boolean), part: each.reduce((sum, n, i) => sum + (n ? rare[i] : 0), 0),
+        score: each.reduce((sum, n, i) => sum + n * rare[i], 0) * (1 + 0.25 * Math.exp(-age / 30)),
+      };
+    });
+    let best = scored.filter((s) => s.all);
+    const partial = !best.length;
+    if (partial) {
+      const most = scored.reduce((m, s) => Math.max(m, s.part), 0);
+      best = scored.filter((s) => s.part >= most * 0.6);
+    }
+    const order = ts.map((t, i) => ({ t, rare: rare[i] })).sort((a, b) => b.rare - a.rare).map((x) => x.t);
+    return best.sort((a, b) => (partial ? b.score * b.part - a.score * a.part : b.score - a.score) || byNewest(a.e, b.e)).slice(0, limit).map(({ e, score }) => ({
       id: e.id, type: e.type, project: e.project, title: e.title, ...(e.status && { status: e.status }),
-      ts: e.ts, score: Math.round(score * 100) / 100, snippet: snippetOf(e, ts), ...(partial && { partial: true }),
+      ts: e.ts, score: Math.round(score * 100) / 100, snippet: snippetOf(e, order), ...(partial && { partial: true }),
     }));
   }
 
   /**
    * The briefing an AI session reads before it starts on a project: the
    * latest handoff, open tasks, decisions and recent work, cut to fit
-   * `maxChars` (6000 by default, about 1,500 tokens). Sections come in that
-   * order and each gives way to the ones before it; whatever is left out is
-   * counted, with the call that reads it.
+   * `maxChars` (6000 by default, about 1,500 tokens). Each part has a share of
+   * the room (the handoff half of it), and what one doesn't need goes to the
+   * others in that order; when everything fits with room to spare, more of
+   * each text is shown. Whatever is left out is counted, with the call that
+   * reads it: the brain's functions, or its tools with `tools: true`.
+   * @param {string} ref
+   * @param {{ maxChars?: number, sessions?: number, notes?: number, tools?: boolean }} [opts]
    */
   function context(ref, opts = {}) {
     const p = lookUp(ref);
-    if (!p) throw new Error(`fried-brain: no project "${ref}" (brain.projects() lists them)`);
+    if (!p) throw noProject(ref, opts.tools);
+    const me = callIt(p);
+    const show = (id) => (opts.tools ? `brain_show { id: "${id}" }` : `brain.get("${id}")`);
+    const listing = (what) => (opts.tools ? `brain_list { project: "${me}", ${what} }` : `brain.list({ project: "${me}", ${what} })`);
     const maxChars = size(opts.maxChars, 6000, 400);
     const mine = E.value.filter((e) => e.project === p.id).sort(byNewest);
     const handoff = mine.find((e) => e.type === "handoff");
-    const sections = [
+    // Sessions that worked side by side each leave one: the others of the last days are named.
+    const others = mine.filter((e) => e.type === "handoff" && e !== handoff && time(handoff.ts) - time(e.ts) < 2 * 86_400_000);
+    const more = (e, usual, roomy, long) => (e.body ? ": " + oneLine(e.body, roomy ? long : usual) : "");
+    const lists = [
       {
-        title: "Open tasks", what: "open tasks", call: 'type: "task", status: "active"', most: Infinity,
+        title: "Other handoffs just before it", what: "handoffs", call: 'type: "handoff"', share: 0.04, most: 3, items: others,
+        line: (e) => `- ${day(e.ts)} ${oneLine(e.title, 160)} [${e.id}]\n`,
+      }, {
+        title: "Open tasks", what: "open tasks", call: 'type: "task", status: "active"', share: 0.16, most: Infinity,
         items: mine.filter((e) => e.type === "task" && (e.status === "open" || e.status === "doing"))
           .sort((a, b) => (a.status === b.status ? byNewest(a, b) : a.status === "doing" ? -1 : 1)),
-        line: (e) => `- [${e.status === "doing" ? "~" : " "}] ${oneLine(e.title, 200)} [${e.id}]\n`,
+        line: (e, roomy) => `- [${e.status === "doing" ? "~" : " "}] ${oneLine(e.title, 200)}${roomy || e.status === "doing" ? more(e, 200, roomy, 400) : ""} [${e.id}]\n`,
       }, {
-        title: "Decisions and gotchas", what: "decisions", call: 'type: "decision"', most: Infinity,
+        title: "Decisions and gotchas", what: "decisions", call: 'type: "decision"', share: 0.16, most: Infinity,
         items: mine.filter((e) => e.type === "decision"),
-        line: (e) => `- **${oneLine(e.title, 160)}**${e.body ? ": " + oneLine(e.body, 220) : ""} [${e.id}]\n`,
+        // (The newest with their reasons, then titles: knowing that something was decided is worth more than a few more reasons.)
+        line: (e, roomy, i) => `- **${oneLine(e.title, 160)}**${roomy || i < 6 ? more(e, 220, roomy, 600) : ""} [${e.id}]\n`,
       }, {
-        title: handoff ? "Work since the handoff" : "Recent work", what: "pieces of work", call: 'type: "session"', most: size(opts.sessions, 8, 0),
+        title: handoff ? "Work since the handoff" : "Recent work", what: "pieces of work", call: 'type: "session"', share: 0.1, most: size(opts.sessions, 8, 0),
         items: mine.filter((e) => e.type === "session" && (!handoff || e.ts >= handoff.ts)),
-        line: (e) => `- ${day(e.ts)} ${oneLine(e.title, 160)}${e.body ? ": " + oneLine(e.body, 140) : ""} [${e.id}]\n`,
+        line: (e, roomy) => `- ${day(e.ts)} ${oneLine(e.title, 160)}${more(e, 140, roomy, 600)} [${e.id}]\n`,
       }, {
-        title: "Notes", what: "notes", call: 'type: "note"', most: size(opts.notes, 5, 0),
+        title: "Notes", what: "notes", call: 'type: "note"', share: 0.04, most: size(opts.notes, 5, 0),
         items: mine.filter((e) => e.type === "note"),
-        line: (e) => `- ${oneLine(e.title, 160)} [${e.id}]\n`,
+        line: (e, roomy) => `- ${oneLine(e.title, 160)}${roomy ? more(e, 0, roomy, 300) : ""} [${e.id}]\n`,
       },
     ].filter((x) => x.items.length);
-    const footer = `\nMore: brain.search("<words>", { project: "${p.id}" }) · brain.get("<id>")\n`;
+    const footer = `\nMore: ${opts.tools ? `brain_search { query: "<words>", project: "${me}" }` : `brain.search("<words>", { project: "${me}" })`} · ${show("<id>")}\n`;
     const missing = (left) => (left.length ? `\nNo room for: ${left.join(", ")}.\n` : "");
-    const theHandoff = handoff ? `the latest handoff (brain.get("${handoff.id}"))` : "";
 
-    // Written once as if everything fits; when a whole section doesn't, again
-    // with room kept for the line that says so.
-    const write = (kept) => {
-      const budget = maxChars - footer.length - kept;
-      const ids = [], left = [];
-      let text = `# Brain: ${oneLine(projectTitle(p), 80)} (${p.id})\n`, cut = false;
-      const room = () => budget - text.length;
-      if (handoff) {
-        const head = `\n## Latest handoff, ${day(handoff.ts)}: ${oneLine(handoff.title, Math.min(160, Math.floor(budget / 4)))} [${handoff.id}]\n\n`;
-        const rest = `\n… (cut; brain.get("${handoff.id}") has it all)`;
-        // The handoff may take up to 60% of the briefing, so the lists still fit.
-        const cap = Math.min(Math.floor(budget * 0.6) - head.length, room() - head.length - 1);
-        let body = handoff.body || "(no body)";
-        const long = body.length > cap;
-        if (long) body = first(body, cap - rest.length).trimEnd() + rest;
-        if (head.length + body.length + 1 <= room()) { text += head + body + "\n"; ids.push(handoff.id); if (long) cut = true; }
-        else left.push(theHandoff);
-      } else text += "\n(No handoff yet.)\n";
-      for (const { title, what, call, most, items, line } of sections) {
-        const more = (count) => `- …${count} more: brain.list({ project: "${p.id}", ${call} })\n`;
-        const head = `\n## ${title} (${items.length})\n\n`;
+    // Each part draws itself into the room it is given: null when not even
+    // its heading fits, `cut` when there was more to show.
+    const parts = lists.map(({ title, what, call, share, most, items, line }) => ({
+      share, name: `${items.length} ${what}`,
+      draw(room, roomy) {
+        const over = (count) => `- …${count} more: ${listing(call)}\n`;
+        const head = `\n## ${title} (${items.length})\n\n`, want = Math.min(items.length, most);
         const lines = [];
-        let used = head.length, shown = 0;
-        while (shown < Math.min(items.length, most)) {
-          const l = line(items[shown]), after = items.length - shown - 1;
-          if (used + l.length + (after ? more(after).length : 0) > room()) break;
-          lines.push(l); used += l.length; shown++;
+        let used = head.length;
+        while (lines.length < want) {
+          const l = line(items[lines.length], roomy, lines.length), after = items.length - lines.length - 1;
+          if (used + l.length + (after ? over(after).length : 0) > room) break;
+          lines.push(l); used += l.length;
         }
-        const over = items.length - shown;
-        if (used + (over ? more(over).length : 0) > room()) { left.push(`${items.length} ${what}`); continue; }
-        text += head + lines.join("") + (over ? more(over) : "");
-        for (const e of items.slice(0, shown)) ids.push(e.id);
-        if (over) cut = true;
-      }
-      return { text, ids, left, cut };
+        const rest = items.length - lines.length, text = head + lines.join("") + (rest ? over(rest) : "");
+        return text.length > room ? null : { text, ids: items.slice(0, lines.length).map((e) => e.id), cut: lines.length < want, less: rest > 0 };
+      },
+    }));
+    if (handoff) parts.unshift({
+      share: 0.5, name: `the latest handoff (${show(handoff.id)})`,
+      draw(room) {
+        const head = `\n## Latest handoff, ${day(handoff.ts)}: ${oneLine(handoff.title, Math.min(160, Math.floor(maxChars / 4)))} [${handoff.id}]\n\n`;
+        const body = handoff.body || "(no body)", cap = room - head.length - 1;
+        if (body.length <= cap) return { text: head + body + "\n", ids: [handoff.id], cut: false, less: false };
+        const note = `\n… (cut; ${show(handoff.id)} has it all)\n`, room2 = cap - note.length;
+        if (room2 < 0) return null;
+        // The end stays as well as the start: that is where "next" is written.
+        const end = room2 > 300 ? body.slice(-Math.floor(room2 * 0.4)).replace(/^[\udc00-\udfff]/, "") : "";
+        const line = end.indexOf("\n"), tail = line >= 0 && line < end.length / 2 ? end.slice(line + 1) : end.replace(/^\S*\s/, "");
+        const text = (head + first(body, room2 - tail.length).trimEnd() + note + tail).trimEnd() + "\n";
+        return { text, ids: [handoff.id], cut: true, less: true };
+      },
+    });
+
+    const title = `# Brain: ${oneLine(projectTitle(p), 80)} (${p.id})\n${handoff ? "" : "\n(No handoff yet.)\n"}`;
+    const write = (kept, roomy = false) => {
+      const budget = maxChars - footer.length - title.length - kept;
+      const got = parts.map((x) => x.draw(Math.floor(budget * x.share), roomy));
+      let spare = budget - got.reduce((n, g) => n + (g ? g.text.length : 0), 0);
+      parts.forEach((x, i) => {
+        if (got[i] && !got[i].cut) return;
+        const had = got[i]?.text.length || 0, now = x.draw(had + spare, roomy);
+        if (now) { spare -= now.text.length - had; got[i] = now; }
+      });
+      return { got, left: parts.filter((_, i) => !got[i]).map((x) => x.name), cut: got.some((g) => !g || g.cut) };
     };
-    let out = write(0);
-    if (out.left.length) out = write(missing([...(handoff ? [theHandoff] : []), ...sections.map((x) => `${x.items.length} ${x.what}`)]).length);
-    const text = first(out.text + missing(out.left) + footer, maxChars);
-    return { project: p.id, text, ids: out.ids, chars: text.length, tokens: estimateTokens(text), truncated: out.cut || out.left.length > 0 };
+    // With more of each text if all of it fits; else as usual; and when a
+    // whole part doesn't fit, with room kept for the line that says so.
+    let out = write(0, true);
+    if (out.cut) out = write(0);
+    if (out.left.length) out = write(missing(parts.map((x) => x.name)).length);
+    const text = first(title + out.got.map((g) => (g ? g.text : "")).join("") + missing(out.left) + footer, maxChars);
+    return { project: p.id, text, ids: out.got.flatMap((g) => (g ? g.ids : [])), chars: text.length, tokens: estimateTokens(text), truncated: out.got.some((g) => !g || g.less) };
   }
 
   /** Every project with its entry count, open tasks, latest handoff and last activity, the most recently active first. */
@@ -505,7 +597,8 @@ export function createBrain(options = {}) {
       if (text.length + l.length > maxChars - 60) break;
       text += l; shown++;
     }
-    if (shown < rows.length) text += `- …${rows.length - shown} more: brain.projects()\n`;
+    if (!rows.length) text += "(Nothing in that time.)\n";
+    if (shown < rows.length) text += `- …${rows.length - shown} more: ${opts.tools ? "brain_projects {}" : "brain.projects()"}\n`;
     return { text, chars: text.length, tokens: estimateTokens(text), projects: rows.slice(0, shown).map((r) => r.id) };
   }
 
@@ -525,8 +618,8 @@ export function createBrain(options = {}) {
 
   /** Replace everything with these records (no listeners told): what a log or a file read back holds. */
   function load({ projects: ps = [], entries: es = [] } = {}) {
-    P.value = ps.map(({ kind, ...p }) => p);
-    E.value = es.slice();
+    P.value = ps.map(({ kind, ...p }) => (Array.isArray(p.aliases) && Array.isArray(p.paths) ? p : { ...p, aliases: list(p.aliases), paths: list(p.paths) }));
+    E.value = es.map(tidy);
     for (const r of [...ps, ...es]) last = Math.max(last, time(cameIn(r)));
   }
 
@@ -541,30 +634,34 @@ export function createBrain(options = {}) {
       const wrong = brainProblem(r);
       if (wrong) throw new TypeError(`fried-brain: nothing was taken, because of the record "${oneLine(r?.id || r?.title || "?", 40)}": ${wrong}`);
     }
-    let taken = 0;
     const mineP = new Map(P.value.map((x) => [x.id, x])), mineE = new Map(E.value.map((x) => [x.id, x]));
+    // (Saved together: one by one, each would go through the whole list.)
+    const keep = (col, kind, all) => { if (all.length) col.bulkInsert(all); for (const x of all) tell(kind, kind === "project" ? { kind, ...x } : x); };
+    const newP = [], newE = [];
     for (const { kind, ...p } of ps) {
       const mine = mineP.get(p.id);
       if (mine && (p.updated || "") <= (mine.updated || "")) continue;
       const now = stamp();
       const got = { ...p, name: String(p.name || p.id), aliases: list(p.aliases), paths: list(p.paths), ts: p.ts || now, updated: p.updated || now, taken: now };
-      mineP.set(p.id, save(P, "project", got)); taken++;
+      mineP.set(p.id, got); newP.push(got);
     }
-    for (const e of es) {
-      const mine = mineE.get(e.id);
-      if (mine && (e.updated || e.ts || "") <= (mine.updated || mine.ts || "")) continue;
+    keep(P, "project", newP);
+    for (const raw of es) {
+      const e = tidy(raw), mine = mineE.get(e.id);
+      if (mine && (e.updated || e.ts) <= (mine.updated || mine.ts || "")) continue;
       const now = stamp();
       let into = mineP.get(e.project) || lookUp(e.project);
       if (!into) {
         // Its own record may still come: this one, with the earliest time there is, gives way to it.
         into = save(P, "project", { id: slugify(e.project), name: projectTitle({ name: e.project }), aliases: [], paths: [], ts: now, updated: new Date(0).toISOString(), taken: now });
-        mineP.set(into.id, into);
       }
-      const ts = Number.isNaN(Date.parse(e.ts)) ? now : e.ts;
+      mineP.set(e.project, into);
+      const ts = raw.ts == null || e.ts_was != null ? now : e.ts;
       const got = { ...e, project: into.id, body: String(e.body ?? ""), tags: tagList(e.tags), ts, updated: e.updated || ts, taken: now };
-      mineE.set(e.id, save(E, "entry", got)); taken++;
+      mineE.set(e.id, got); newE.push(got);
     }
-    return taken;
+    keep(E, "entry", newE);
+    return newP.length + newE.length;
   }
 
   /** Every project and entry, one line each: a compacted log. */
@@ -585,6 +682,8 @@ export function createBrain(options = {}) {
     get entries() { return E.value; },
     get projectList() { return P.value; },
     project: guard(project), findProject, projectFor, projects, overview,
+    /** The project a name or folder stands for; throws, saying which there are, when there is none. */
+    need: (ref) => { const p = lookUp(ref); if (!p) throw noProject(ref, true); return p; },
     add: addOne, log: quick("session"), handoff: quick("handoff"), task: quick("task"), decide: quick("decision"), note: quick("note"),
     get, update: updateOne, done: (ref) => updateOne(ref, { status: "done" }), remove: guard(remove),
     list: listEntries, search, context, changesSince,
@@ -596,27 +695,70 @@ export function createBrain(options = {}) {
  * The brain as tools an AI calls (for fried-tools' `createToolRegistry`, or
  * any registry that takes `{ description, input, run }`): read tools first,
  * then the ones that write. Pass `{ write: false }` for read-only tools.
+ * What they answer is kept short (a long text is cut, and says so), and what
+ * they refuse says what to send instead: a session pays for every character.
  */
 export function brainTools(brain, { write = true } = {}) {
   const s = (description) => ({ type: "string", description });
   const n = (description) => ({ type: "number", description });
   const o = (properties, required = []) => ({ type: "object", properties, required });
+  const names = (description) => ({ type: "array", items: { type: "string" }, description });
   const types = { type: "string", enum: BRAIN_TYPES, description: "session (work done), handoff, task, decision or note" };
   const statuses = { type: "string", enum: [...TASK_STATUSES, "active"], description: "a task's status; active = open or doing" };
+  const status = { type: "string", enum: TASK_STATUSES, description: "a task's status, open when left out" };
+  const brief = (e, most = 300) => (String(e.body || "").length > most ? { ...e, body: oneLine(e.body, most) + ` (cut: brain_show { id: "${e.id}" })` } : e);
+  // A name that is no project is a mistake to hear of, not an empty answer.
+  const inOne = (a, run) => { if (a.project) brain.need(a.project); return run(); };
   const read = {
     brain_projects: { description: "Every project in the brain with its entry count, open tasks, latest handoff and last activity.", input: o({}), run: () => brain.projects() },
-    brain_overview: { description: "One line per project active lately: what's happening across everything, in a few hundred tokens.", input: o({ days: n("how far back, default 30"), max_chars: n("cap on the text, default 3000") }), run: (a) => brain.overview({ days: a.days, maxChars: a.max_chars }) },
-    brain_context: { description: "The briefing to read before starting on a project: latest handoff, open tasks, decisions and gotchas, work since the handoff, cut to max_chars. Name the project or pass cwd.", input: o({ project: s("slug, name or alias"), cwd: s("or the working folder"), max_chars: n("cap on the text, default 6000") }), run: (a) => brain.context(a.project || a.cwd, { maxChars: a.max_chars }) },
-    brain_search: { description: "Search titles, tags and bodies by keywords (\"quotes\" for a phrase). Cheaper than re-reading a codebase to rediscover a decision.", input: o({ query: s("keywords"), project: s("only this project"), type: types, status: statuses, limit: n("default 10") }, ["query"]), run: (a) => brain.search(a.query, a) },
-    brain_list: { description: "Entries newest first, filtered by project, type, status, tag or since.", input: o({ project: s("slug, name or alias"), type: types, status: statuses, tag: s("one tag"), since: s("ISO date or time"), limit: n("default 50") }), run: (a) => brain.list(a) },
+    brain_overview: { description: "One line per project active lately: what's happening across everything, in a few hundred tokens.", input: o({ days: n("how far back, default 30"), max_chars: n("cap on the text, default 3000") }), run: (a) => ({ text: brain.overview({ days: a.days, maxChars: a.max_chars, tools: true }).text }) },
+    brain_context: { description: "The briefing to read before starting on a project: latest handoff, open tasks, decisions and gotchas, work since the handoff, cut to max_chars. Name the project or pass cwd.", input: o({ project: s("slug, name or alias"), cwd: s("or the working folder"), max_chars: n("cap on the text, default 6000") }), run: (a) => { const { project, text, truncated } = brain.context(a.project || a.cwd, { maxChars: a.max_chars, tools: true }); return { project, text, truncated }; } },
+    brain_search: { description: "Search titles, tags and bodies by keywords (\"quotes\" for a phrase). Cheaper than re-reading a codebase to rediscover a decision.", input: o({ query: s("keywords"), project: s("only this project"), type: types, status: statuses, limit: n("default 10") }, ["query"]), run: (a) => inOne(a, () => brain.search(a.query, a)) },
+    brain_list: { description: "Entries newest first, filtered by project, type, status, tag or since. Long bodies are cut; brain_show has them whole.", input: o({ project: s("slug, name or alias"), type: types, status: statuses, tag: s("one tag"), since: s("ISO date or time"), limit: n("default 50") }), run: (a) => inOne(a, () => brain.list(a).map((e) => brief(e))) },
     brain_show: { description: "One entry in full, by id (the start of an id is enough when only one matches).", input: o({ id: s("entry id") }, ["id"]), run: (a) => brain.get(a.id) || { error: `no entry "${a.id}"` } },
-    brain_changes: { description: "What changed after a cursor; pass back the cursor it returns to see only what's new next time.", input: o({ cursor: s("the last cursor, or nothing for everything") }), run: (a) => brain.changesSince(a.cursor) },
+    brain_changes: {
+      description: "What changed after a cursor, oldest first; pass back the cursor it returns to see only what's new next time. Without a cursor: the latest changes.",
+      input: o({ cursor: s("the last cursor"), limit: n("default 50") }),
+      run: (a) => {
+        const { entries, projects, cursor } = brain.changesSince(a.cursor), limit = size(a.limit, 50, 1), over = entries.length - limit;
+        if (over <= 0) return { entries: entries.map((e) => brief(e)), projects, cursor };
+        if (!a.cursor) return { entries: entries.slice(-limit).map((e) => brief(e)), earlier: over, projects: projects.slice(-limit), cursor };
+        // The rest comes next time: the cursor stops at the last one given.
+        const given = entries.slice(0, limit), at = cameIn(given[limit - 1]);
+        return { entries: given.map((e) => brief(e)), projects: projects.filter((p) => cameIn(p) <= at), cursor: at, more: over };
+      },
+    },
   };
-  if (!write) return read;
-  return {
-    ...read,
-    brain_add: { description: "Add an entry: a session (what was done), a handoff (where the project stands, for the next session), a task, a decision (why, or a gotcha) or a note.", input: o({ type: types, project: s("slug, name or alias; a new one is registered"), title: s("one line"), body: s("markdown, optional"), tags: { type: "array", items: { type: "string" }, description: "optional" }, status: statuses }, ["type", "project", "title"]), run: (a) => brain.add(a) },
-    brain_update: { description: "Change an entry's title, body, tags, status or project.", input: o({ id: s("entry id"), title: s(""), body: s(""), tags: { type: "array", items: { type: "string" }, description: "" }, status: statuses, project: s("") }, ["id"]), run: ({ id, ...changes }) => brain.update(id, Object.fromEntries(Object.entries(changes).filter(([, v]) => v !== undefined))) || { error: `no entry "${id}"` } },
-    brain_project: { description: "Register or change a project: display name, aliases, and folder path suffixes (like Documents/GitHub/friedjs) so a session in that folder finds it.", input: o({ project: s("slug or name"), name: s(""), aliases: { type: "array", items: { type: "string" }, description: "" }, paths: { type: "array", items: { type: "string" }, description: "" } }, ["project"]), run: (a) => brain.project(a.project, a) },
+  const change = {
+    brain_add: {
+      description: "Add an entry: a session (what was done), a handoff (where the project stands and what's next, for the next session), a task, a decision (why, or a gotcha) or a note.",
+      input: o({ type: types, project: s("slug, name or alias; a new one is registered"), title: s("one line"), body: s("markdown, optional"), tags: names("optional"), status }, ["type", "project", "title"]),
+      run: (a) => {
+        const had = new Set(brain.projectList.map((p) => p.id)), e = brain.add(a);
+        if (had.has(e.project) || !had.size) return brief(e);
+        return { ...brief(e), new_project: `"${e.project}" is new. If this belongs to one there was (${brain.projects().filter((p) => p.id !== e.project).slice(0, 8).map((p) => p.id).join(", ")}), move it: brain_update { id: "${e.id}", project: "..." }` };
+      },
+    },
+    brain_update: {
+      description: "Change an entry's title, body, tags, status or project. What you leave out stays.",
+      input: o({ id: s("entry id"), title: s("the new title"), body: s("the new body, all of it"), tags: names("the new tags, all of them"), status, project: s("move it to this project") }, ["id"]),
+      run: ({ id, ...rest }) => {
+        const changes = Object.fromEntries(Object.entries(rest).filter(([, v]) => v !== undefined));
+        if (!Object.keys(changes).length) return { error: `nothing to change: give one of ${EDITABLE.join(", ")}` };
+        const e = brain.update(id, changes);
+        return e ? brief(e) : { error: `no entry "${id}"` };
+      },
+    },
+    brain_project: { description: "Register or change a project: display name, aliases, and folder path endings (like Documents/GitHub/friedjs) so a session in that folder finds it.", input: o({ project: s("slug or name"), name: s("what to call it"), aliases: names("other names it goes by"), paths: names("folder path endings") }, ["project"]), run: (a) => brain.project(a.project, a) },
   };
+  const tools = write ? { ...read, ...change } : read;
+  // An argument no tool has (text for body) would be dropped without a word, and what it said with it.
+  return /** @type {any} */ (Object.fromEntries(Object.entries(tools).map(([name, t]) => [name, {
+    ...t,
+    run: (a = {}) => {
+      const takes = Object.keys(t.input.properties), odd = Object.keys(a).filter((k) => !takes.includes(k) && a[k] !== undefined);
+      if (odd.length) throw new TypeError(`fried-brain: ${name} has no "${odd.join('", "')}"; it takes ${takes.join(", ") || "nothing"}. Nothing was done.`);
+      return /** @type {any} */ (t).run(a);
+    },
+  }])));
 }

@@ -90,15 +90,18 @@ export async function openRemoteBrain({ key, base = "", fetch: go = (...a) => fe
     },
   };
 
-  let away = false;
+  let away = false, bad = 0;
   /** Bring in what sessions wrote since the last time. */
   async function pull() {
     try {
       const changes = await ask("/api/changes?cursor=" + encodeURIComponent(cursor));
       if (changes.entries.length || changes.projects.length) take(changes);
       cursor = changes.cursor || cursor;
+      // A change that is no record: something was deleted, by another page.
+      if (changes.count !== undefined && changes.count !== brain.entries.length) brain.load(readBrainLog(await ask("/api/log")));
+      bad = changes.bad || 0;
       if (away) onStatus(away = false);
     } catch { if (!away) onStatus(away = true); }
   }
-  return { brain, store, pull };
+  return { brain, store, pull, /** Lines of the file that could not be read, as of the last pull. */ get bad() { return bad; } };
 }

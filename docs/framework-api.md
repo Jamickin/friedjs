@@ -259,28 +259,68 @@ are in `types/mini-dom.d.ts`.
 import { createDatabase } from "./addons/fried-db.js";
 ```
 
-- `createDatabase(name, collectionNames, { onError }?)` -> `{ init, collections }`.
-  `init()` opens IndexedDB (creating one object store per collection,
-  keyed by `id`, on first use) and returns a promise that resolves once
-  each collection's initial data has loaded into memory.
+```js
+const db = createDatabase("shopping", ["items"], {
+  onError: () => { trouble.value = "Not saved: this phone's storage is full."; },
+});
+const items = db.collections.items;
+await db.init();                                 // read what was saved
+if (!items.value.length) items.insert({ name: "Milk", done: false });
+// in a view: items.value.map(renderItem); in a handler:
+items.update(item.id, { done: true });
+```
+
+- `createDatabase(name, collectionNames, { onError }?)` -> `{ init, saved,
+  collections }`. `init()` opens IndexedDB (creating one object store per
+  collection, keyed by `id`, on first use) and returns a promise that
+  resolves once each collection's data has loaded into memory. Until then
+  every collection reads as empty, so wait for it before you take "empty" to
+  mean "a first visit". It rejects where the browser keeps storage from the
+  page; the collections then work in memory only, and calling `init()`
+  again tries again.
 - `collections[name]` -> a reactive array-backed store: `.value` (current
   array, synchronous, no `await`), `.insert(item)`, `.update(id, changes)`,
   `.put(item)`, `.remove(id)`, `.bulkInsert(items)`, `.clear()`.
-  `.update` changes an item that is there and does nothing when none has
-  that id; `.put` saves under the item's id either way: it replaces the one
-  with that id (whole, not merged) or adds the item when there is none, so
-  a single saved document (a game's save, a setting kept by name) needs no
-  "is it there yet?" check. Every mutator is an
-  `action` under the hood (auto-generated name like `db.notes.insert`) --
-  it updates the in-memory `state` instantly (triggering a re-render) and
-  flushes to IndexedDB in the background. Nothing waits for that write, so
-  pass `onError(error, collectionName)` to hear of one the browser refused
-  (its storage full, `error.name === "QuotaExceededError"`, is the usual
-  one) and tell the person; without it the error goes to the console. A
+  `.update` changes the fields you give and returns the changed item, or
+  does nothing and returns `undefined` when none has that id; `.put` saves
+  under the item's id either way: it replaces the one with that id (whole,
+  not merged) or adds the item when there is none, so a single saved
+  document (a game's save, a setting kept by name) needs no "is it there
+  yet?" check. `.insert` and `.put` return the item, with its id. Every
+  mutator is an `action` under the hood (auto-generated name like
+  `db.notes.insert`): it updates the in-memory `state` instantly
+  (triggering a re-render) and flushes to IndexedDB in the background. A
   write made before `init()` is kept and sent once the database is open.
+- **Only these calls save.** Changing an item in place
+  (`items.value[0].done = true`, `item.tags.push("x")`) or assigning
+  `items.value = [...]` changes what is in memory, redraws nothing or only
+  that, and is gone after a reload. Write `items.update(id, { tags:
+  [...item.tags, "x"] })`.
+- **Saved or not.** `await db.saved()` is `true` once everything written so
+  far is on the disk, and `false` when something was refused; it tries what
+  was refused once more, so it is also what a "Try again" button calls.
+  `onError(error, collectionName, item)` hears of each refusal as it
+  happens: storage full (`error.name === "QuotaExceededError"`), an item
+  holding something that can't be stored, such as a function
+  (`"DataCloneError"`; the others written with it are saved), or storage
+  that never opened (said once). `item` is there when it was about one item.
+  Without `onError` it goes to the console.
+- **What an item may hold:** anything a browser can clone: dates, `Map`s,
+  `Blob`s and `undefined` come back as they were; functions and DOM
+  elements are refused. An id is a string or a number, and `5` and `"5"`
+  are two ids: one read from the page's address or a `data-` attribute is a
+  string.
 - IDs are generated client-side if not supplied on insert, in the order the
-  items were added, so they come back in that order. A collection added to
-  a database that already exists is made the next time it opens.
+  items were added, so they come back in that order. Items with ids of your
+  own come back sorted by id (numbers before strings), so sort by a field
+  when order matters. A collection added to a database that already exists is
+  made the next time it opens.
+- **Two tabs.** Each keeps its own copy and shows only its own changes until
+  it is reloaded. `.update` puts its fields on top of what the other tab
+  saved, so two tabs changing different fields of an item keep both; for one
+  field, and for `.put`, the last write wins. (Two writes to one item within
+  a few milliseconds of each other can still overwrite; so can browsers
+  without `BroadcastChannel`.)
 
 Only reach for this when an app needs data to survive a page reload.
 Transient UI state (a form's current input, a toggle) should stay a plain
@@ -1441,7 +1481,9 @@ HTTP and as an MCP server. Plain data: runs in the browser or Node.
     to those it has. A project first named by a whole folder path is called
     by its last folder. `findProject(ref)` by slug, name or alias;
     `projectFor(cwd)` by the longest registered path a working folder ends
-    in or sits under. `projects()` lists each with its entry count, open
+    in or sits under; `need(ref)` by any of these, and throws, naming the
+    projects there are, when there is none. A folder nobody registered
+    stands for the project of the same name when that one has no paths. `projects()` lists each with its entry count, open
     tasks, latest handoff and last activity, most recently active first.
     `overview({ days = 30, maxChars = 3000 })` is one line a project
     active in that time.
@@ -1461,23 +1503,30 @@ HTTP and as an MCP server. Plain data: runs in the browser or Node.
     term must be found: words match the start of a word, stemmed (so
     "handoffs" finds "handoff"), joined words also by their parts
     ("fried-db" by "db"), and a "quoted phrase" as written. Title hits
-    count most, then tags, then the body; newer entries edge ahead. When
-    nothing has every term, entries with half of them come back marked
-    `partial`.
-  - `context(ref, { maxChars = 6000, sessions = 8, notes = 5 })` -> `{
-    project, text, ids, chars, tokens, truncated }`: the briefing to read
-    before starting on a project, in markdown: the latest handoff (up to
-    60% of the room), open tasks (doing first), decisions and gotchas,
-    work since the handoff, notes. Each section gives way to the ones
-    before it, and what is left out is counted with the call that reads
-    it, or in a "No room for" line when a whole section is; `text` is never
-    longer than `maxChars` (400 at least). `ref` may
-    be a working folder.
+    count most, then tags, then the body; a word that few entries have
+    counts more than a common one; newer entries edge ahead. When nothing
+    has every term, those with the most and rarest of them come back marked
+    `partial`, so a question in whole sentences works too.
+  - `context(ref, { maxChars = 6000, sessions = 8, notes = 5, tools })` ->
+    `{ project, text, ids, chars, tokens, truncated }`: the briefing to read
+    before starting on a project, in markdown: the latest handoff, the titles
+    of others from the two days before it (sessions side by side), open tasks
+    (doing first), decisions and gotchas, work since the handoff, notes. The
+    handoff may take half the room and the others have a share each; what one
+    leaves goes to the rest in that order, so nothing is crowded out and no
+    room is wasted. A handoff too long for it keeps its start and its end
+    (put what's next last). When all of it fits, more of each text is shown.
+    What is left out is counted with the call that reads it, or in a "No room
+    for" line when a whole part is; `text` is never longer than `maxChars`
+    (400 at least). Those calls are the functions here, or the tools
+    (`brain_show { id }`) with `tools: true`; `overview` takes it too.
+    `ref` may be a working folder.
   - `changesSince(cursor)` -> `{ entries, projects, cursor }`: what came
     into this brain after the cursor, oldest first: changes made here, and
     merged records, which carry the time they were `taken` beside their own
     times. Pass the cursor back next time.
-  - `load({ projects, entries })` replaces everything (no listeners told);
+  - `load({ projects, entries })` replaces everything (no listeners told;
+    tags written as one text or a time as a number are put right);
     `merge({ projects, entries })` takes each record that is new here or
     later than ours and tells the listeners, returning how many; when one
     has something wrong with it, it throws and takes none;
@@ -1490,9 +1539,14 @@ HTTP and as an MCP server. Plain data: runs in the browser or Node.
   run }` for fried-tools' `createToolRegistry`: `brain_projects`,
   `brain_overview`, `brain_context` (a project or `cwd`, `max_chars`),
   `brain_search`, `brain_list`, `brain_show`, `brain_changes`, and unless
-  `write` is false `brain_add`, `brain_update`, `brain_project`.
-- `readBrainLog(text)` -> `{ projects, entries, bad, badLines, lines }`: an
-  append-only log read back; the last line for an id wins, a removal takes
+  `write` is false `brain_add`, `brain_update`, `brain_project`. Their
+  answers are kept short: bodies over 300 characters are cut in lists
+  (`brain_show` has them whole), `brain_changes` gives 50 at a time (`more`
+  says how many are left for the next cursor). An argument a tool doesn't
+  take, or a project there is none of, is an error that says what to send.
+- `readBrainLog(text, before?)` -> `{ projects, entries, bad, badLines,
+  lines }`: an append-only log read back (`before`: what it gave for the
+  lines ahead of these, to read only what was added); the last line for an id wins, a removal takes
   it away, and a line that is not a record (a write cut short) is counted
   in `bad`, kept in `badLines` and skipped. `brainLine(record)` is one record
   as a line. `brainProblem(record)` is what is wrong with a record from
