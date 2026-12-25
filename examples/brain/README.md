@@ -55,10 +55,9 @@ that on a network you trust. The token is made once and kept beside the file in 
 claude mcp add brain -- node /path/to/friedjs/examples/brain/mcp.mjs
 ```
 
-A session only writes when it
-is told to; a line in the project's CLAUDE.md does it: "Call brain_context
-with this folder before you start, and brain_add a session and a handoff
-before you stop."
+A session only writes when it is told to. A line in the project's CLAUDE.md
+does it: "Call brain_context with this folder before you start, and
+brain_add a session and a handoff before you stop."
 
 The session gets `brain_context` (pass the project or its working folder),
 `brain_search`, `brain_list`, `brain_show`, `brain_overview`,
