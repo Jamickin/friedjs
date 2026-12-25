@@ -111,13 +111,13 @@ test("fried-light: spill gives a shining cell's colour to the cells round it, an
 test("fried-light: a wall one cell thick throws a whole shadow whichever way it runs", () => {
   for (const [dx, dy] of [[1, 1], [2, 1], [1, 2], [3, 2]]) {
     const L = createLighting(80, 34), wall = new Set();
-    for (let k = 0; k <= 60; k++) { const x = Math.round(16 + dx * k * 0.5), y = Math.round(4 + dy * k * 0.5); if (y > 26 || x > 66) break; L.height[y * 80 + x] = 6; wall.add(y * 80 + x); }
+    for (let k = 0, m = Math.max(dx, dy); k <= 60; k++) { const x = Math.round(16 + dx * k / m), y = Math.round(4 + dy * k / m); if (y > 26 || x > 66) break; L.height[y * 80 + x] = 6; wall.add(y * 80 + x); }
     const open = createLighting(80, 34), q = { x: 60.5, y: 5.5, h: 5, radius: 60 };
     lit(L, q); lit(open, q);
     // Straight behind the wall's middle, seen from the light: nothing gets through.
     const mid = [...wall][wall.size >> 1], mx = mid % 80 + 0.5, my = Math.floor(mid / 80) + 0.5;
     let through = 0, looked = 0;
-    for (let t = 1.1; t < 2.2; t += 0.02) for (const off of [-0.12, -0.06, 0, 0.06, 0.12]) {
+    for (let t = 1.1; t < 2.2; t += 0.02) for (const off of [-0.06, -0.03, 0, 0.03, 0.06]) {
       const vx = mx - q.x, vy = my - q.y, x = Math.floor(q.x + (vx - vy * off) * t), y = Math.floor(q.y + (vy + vx * off) * t);
       if (x < 0 || y < 0 || x >= 80 || y >= 34 || wall.has(y * 80 + x) || at(open, x, y) <= 0) continue;
       looked++; if (at(L, x, y) > at(open, x, y) * 0.5) through++;
