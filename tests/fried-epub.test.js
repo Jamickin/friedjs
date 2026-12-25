@@ -76,3 +76,58 @@ test("fried-epub: the small pieces: entities, paths, blocks", async () => {
   assert.deepEqual(xhtmlBlocks("<body><h1>Hi</h1><p>a\n  b</p><div>c<p>d</p></div></body>").map((b) => [b.text, b.heading]), [["Hi", true], ["a b", false], ["c", false], ["d", false]]);
   await assert.rejects(readEpub(makeZip([["x.txt", "x"]])), /not an EPUB/);
 });
+
+// ---- books as they are really made (0.33) ----
+const words = (who, n) => Array.from({ length: n }, (_, i) => `<p>${who} walked by the sea on day ${i + 1}, and saw nothing there but the sea.</p>`).join("");
+const ncx = (points) => `<ncx xmlns="http://www.daisy.org/z3986/2005/ncx/"><navMap>${points}</navMap></ncx>`;
+const point = (title, src, inside = "") => `<navPoint id="p"><navLabel><text>${title}</text></navLabel><content src="${src}"/>${inside}</navPoint>`;
+function epub2(files, toc, guide = "") {
+  const opf = `<package version="2.0"><metadata><dc:title>T</dc:title></metadata><manifest><item id="ncx" href="toc.ncx" media-type="application/x-dtbncx+xml"/>${files.map(([n], i) => `<item id="i${i}" href="${n}" media-type="application/xhtml+xml"/>`).join("")}</manifest><spine toc="ncx">${files.map((_, i) => `<itemref idref="i${i}"/>`).join("")}</spine>${guide}</package>`;
+  return readEpub(makeZip([["META-INF/container.xml", CONTAINER], ["OEBPS/content.opf", opf], ["OEBPS/toc.ncx", toc], ...files.map(([n, html]) => ["OEBPS/" + n, page(`<body>${html}</body>`)])]));
+}
+
+test("fried-epub: several chapters in one file (Project Gutenberg) are several chapters, each with its own words", async () => {
+  const book = await epub2([
+    ["h-0.htm", `<h1 id="t">THE SHORE</h1><p>by A. Writer</p>`],
+    ["h-1.htm", `<h2 id="c1">CHAPTER I.<br/>The Boat</h2>${words("Ann", 3)}<hr class="chap"/><h2><a id="c2"></a>CHAPTER II.<br/>The Storm</h2>${words("Tom", 2)}<h3 id="s">Night</h3><p>Dark.</p>`],
+  ], ncx(point("THE SHORE", "h-0.htm#t") + point("CHAPTER I. The Boat", "h-1.htm#c1") + point("CHAPTER II. The Storm", "h-1.htm#c2", point("Night", "h-1.htm#s"))));
+  assert.deepEqual(book.chapters.map((c) => [c.title, c.paragraphs.length]), [["THE SHORE", 1], ["CHAPTER I. The Boat", 3], ["CHAPTER II. The Storm", 4]], "a section inside a chapter doesn't cut it; the rule between chapters is no scene break");
+  assert.match(book.chapters[2].paragraphs[0], /^Tom /);
+  assert.deepEqual(book.chapters.map((c) => c.href), ["OEBPS/h-0.htm", "OEBPS/h-1.htm", "OEBPS/h-1.htm#c2"]);
+  assert.equal(firstStoryChapter(book), 1, "with no epub:type, the first chapter is known by its title");
+
+  const parts = await epub2([["a.htm", `<h1 id="p1">Part One</h1><h2 id="a">Morning</h2>${words("Ann", 2)}<h2 id="b">Noon</h2><p>Hot.</p>`]],
+    ncx(point("Part One", "a.htm#p1", point("Morning", "a.htm#a") + point("Noon", "a.htm#b"))));
+  assert.deepEqual(parts.chapters.map((c) => [c.title, c.paragraphs.length]), [["Part One", 0], ["Morning", 2], ["Noon", 1]], "a part that is only a heading opens onto its chapters");
+});
+
+test("fried-epub: a chapter a converter cut in two goes on, and the guide says where the story starts (Calibre)", async () => {
+  const book = await epub2([
+    ["text/part0000_split_000.html", `<p>Copyright 2020</p>`],
+    ["text/part0001_split_000.html", `<h1>1</h1>${words("Ann", 2)}`],
+    ["text/part0001_split_001.html", words("Ann", 2)],
+    ["text/part0002.html", `<h1>2</h1><p>End.</p>`],
+  ], ncx(point("1", "text/part0001_split_000.html") + point("2", "text/part0002.html")), `<guide><reference type="cover" href="x.html"/><reference type="text" href="text/part0001_split_000.html"/></guide>`);
+  assert.deepEqual(book.chapters.map((c) => c.title), ["Section 1", "1", "1 (continued)", "2"]);
+  assert.equal(book.chapters[1].kind, "bodymatter");
+  assert.equal(firstStoryChapter(book), 1);
+});
+
+test("fried-epub: a contents page in single quotes, beside other lists of links", async () => {
+  const opf = `<package><metadata><dc:title>T</dc:title></metadata><manifest><item id="nav" href="nav.xhtml" properties="nav" media-type="application/xhtml+xml"/><item id="a" href="a.xhtml" media-type="application/xhtml+xml"/></manifest><spine><itemref idref="a"/></spine></package>`;
+  const nav = page(`<body><nav epub:type="landmarks"><ol><li><a href="a.xhtml" epub:type="bodymatter">Start of Content</a></li></ol></nav><nav epub:type='toc'><ol><li><a href='a.xhtml'>The <i>First</i> &amp; Last</a></li></ol></nav></body>`);
+  const { chapters } = await readEpub(makeZip([["META-INF/container.xml", CONTAINER], ["OEBPS/content.opf", opf], ["OEBPS/nav.xhtml", nav], ["OEBPS/a.xhtml", page(`<body><p>Hi.</p></body>`)]]));
+  assert.deepEqual([chapters[0].title, chapters[0].kind], ["The First & Last", "bodymatter"]);
+});
+
+test("fried-epub: what the look of a page said is said in characters: breaks, notes, lists, rows, verse, pictures", () => {
+  const t = (html) => xhtmlBlocks(`<body>${html}</body>`).map((b) => b.text);
+  assert.deepEqual(t(`<hr/><p>One.</p><hr/><p>Two.</p><hr/><h2>Next</h2><p>Three.</p><hr/>`), ["One.", "* * *", "Two.", "Next", "Three."], "a break stands only between two paragraphs");
+  assert.deepEqual(t(`<p>The king<sup>12</sup> slept.<a epub:type="noteref" href="n#1">3</a> His 4<sup>th</sup> nap.<a class="fnanchor" href="#F1"><sup>[1]</sup></a></p>`), ["The king¹² slept.³ His 4th nap.¹"]);
+  assert.deepEqual(t(`<ul><li>Rope</li><li><p>Oars</p><p>(two)</p></li></ul><ol start="4"><li>Row</li><li>Rest</li></ol><ol><li>I. The Boat</li></ol>`), ["• Rope", "• Oars", "(two)", "4. Row", "5. Rest", "I. The Boat"]);
+  assert.deepEqual(t(`<table><tr><th>Name</th><th>Age</th></tr><tr><td>Ann</td><td>12</td></tr><tr><td><p>One.</p><p>Two.</p></td></tr></table>`), ["Name · Age", "Ann · 12", "One.", "Two."]);
+  assert.deepEqual(t(`<pre>The sea,\n  the sea.</pre>`), ["The sea,\nthe sea."]);
+  assert.deepEqual(t(`<p><img alt="[Illustration]"/></p><p><img alt="[Illustration: A boat]"/></p><p><img alt=""/></p>`), ["[picture]", "[picture: A boat]"]);
+  assert.deepEqual(t(`<p>Jose\u0301\u200f</p>`), ["José"], "an accent is part of its letter, a direction mark takes no cell");
+  assert.deepEqual(xhtmlBlocks(`<body></h2><h1>A</h1><p>b</p></body>`).map((b) => b.heading), [true, false], "a stray end tag");
+});

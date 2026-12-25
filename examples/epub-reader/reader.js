@@ -50,17 +50,20 @@ const aiNotes = notesDb.collections.notes;
 const setting = (id, fallback) => { const s = settings.value.find((x) => x.id === id); return s ? s.value : fallback; };
 const saveSetting = (id, value) => settings.put({ id, value });
 
+// What was kept is back (or can't be: no IndexedDB here, and then the shelf works and nothing is kept).
+const ready = Promise.allSettled([db.init(), notesDb.init()]);
+
 // ---- the app's own state (plain data; every change ends in draw()) ----
 const app = {
   view: "shelf",            // "shelf" | "read"
   selected: null,           // a book's id on the shelf
-  open: null,               // the book being read: { desc, book, lex, seen, layouts, chapter, page }
+  open: null,               // the book being read: { desc, book, lex, seen, layouts, chapter, page, at,
+                            //   writing (entry id -> true while its note is being written, or an error message) }
   modal: null,              // { kind: "entry", id } | { kind: "contents" } | { kind: "about" } | { kind: "message", text }
   loading: null,            // words shown while a book opens
   names: true,              // highlights on
   hinted: false,            // "tap a coloured name" has been shown and used
   ai: false,                // the server can write notes (Claude Haiku 5.5): see server.mjs
-  writing: new Map(),       // entry id -> true while its note is being written, or an error message
 };
 const shelf = () => [
   ...SAMPLE_BOOKS.map((b) => ({ ...b, sample: true, title: b.title || b.spine, author: b.author || "" })),
@@ -92,33 +95,87 @@ function fit() {
   frame();
 }
 
+// ---- books written from right to left ----
+// The grid puts letters down from left to right, one to a cell, so a line of
+// Hebrew or Arabic is turned round for it here (what is Latin or a number in
+// it keeps its own direction), and an Arabic letter takes the shape it has
+// beside its neighbours, which the browser can't see from inside one cell.
+const RTL = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/, POINTS = /[\u0591-\u05bd\u05bf\u05c1\u05c2\u05c4\u05c5\u05c7\u0610-\u061a\u064b-\u065f\u0670]/g;
+const rightToLeft = (s) => { const m = /\p{L}/u.exec(s); return !!m && RTL.test(m[0]); };
+const MIRROR = { "(": ")", ")": "(", "[": "]", "]": "[", "«": "»", "»": "«", "‹": "›", "›": "‹", "<": ">", ">": "<" };
+const SHAPES = new Map();         // letter -> [alone, end, start, middle]
+for (let cp = 0xfe80; cp <= 0xfef4; cp++) { const c = String.fromCodePoint(cp), l = c.normalize("NFKC"); if (!SHAPES.has(l)) SHAPES.set(l, []); SHAPES.get(l).push(c); }
+function shaped(cs) {
+  const joins = (c) => (SHAPES.get(c) || []).length === 4;     // (reaches out to the letter after it; those with two shapes only take the one before)
+  return cs.map((c, i) => { const f = SHAPES.get(c); if (!f || f.length < 2) return c; const before = joins(cs[i - 1]), after = joins(c) && (SHAPES.get(cs[i + 1]) || []).length > 1; return f[(before ? 1 : 0) + (after ? 2 : 0)] || c; });
+}
+// The letters of `s` in the order they are drawn, and where each one went: { text, to: [new place of each] }.
+function turned(s) {
+  const cs = shaped([...s]), n = cs.length, order = [];
+  for (let i = n - 1; i >= 0; i--) {
+    if (/[\p{L}\p{N}]/u.test(cs[i]) && !RTL.test(cs[i])) {     // a run that reads left to right: from its first letter to its last
+      let from = i;
+      for (let j = i - 1; j >= 0 && !RTL.test(cs[j]); j--) if (/[\p{L}\p{N}]/u.test(cs[j])) from = j;
+      for (let j = from; j <= i; j++) order.push(j);
+      i = from;
+    } else { cs[i] = MIRROR[cs[i]] || cs[i]; order.push(i); }
+  }
+  const to = [];
+  order.forEach((from, x) => { to[from] = x; });
+  return { text: order.map((i) => cs[i]).join(""), to };
+}
+const face = (s) => (rightToLeft(s) ? turned(s).text : s);
+// A wrapped line of such a paragraph, against the right edge, its names with it.
+function turnLine(l, W) {
+  const cs = [...l.text], lead = cs.findIndex((c) => c !== " "), t = turned(cs.slice(Math.max(0, lead)).join("")), x0 = Math.max(0, W - Math.max(0, lead) - t.to.length);
+  return { ...l, text: " ".repeat(x0) + t.text, marks: l.marks.map((m) => { const at = t.to.slice(m.x - lead, m.x - lead + m.len); return { ...m, x: x0 + Math.min(...at) }; }) };
+}
+
 // ---- opening a book ----
 function chapterByLabel(book, label) {
   const re = new RegExp("^(Chapter\\s+)?" + label + "\\b");
   const i = book.chapters.findIndex((c) => re.test(c.title));
   return i < 0 ? 0 : i;
 }
+// (A note on what a paragraph says waits until the paragraph has been read to its end.)
+const whenRead = (book, c, p) => [c, p, Math.max(0, ((book.chapters[c].paragraphs || [])[p] || "").length - 1)];
+async function bytesOf(file) {
+  let res;
+  try { res = await fetch(file); } catch { throw new Error("it could not be fetched. Is there a connection?"); }
+  if (!res.ok) throw new Error("it could not be fetched (" + res.status + ").");
+  return res;
+}
+// What isn't the story: no names are looked for there, nor counted.
+const AFTERWORDS = /\b(backmatter|endnotes|footnotes|loi|index|bibliography|colophon|copyright-page|imprint)\b/;
+const PUBLISHER = /\b(project gutenberg|standard ebooks|gutenberg)\b/i;
+let justAdded = null;            // a book read to put it on the shelf, kept for when it is opened next: { id, book }
 async function openBook(desc) {
   app.loading = "Opening " + desc.title + " …";
   app.modal = null;
+  app.removing = null;
   draw();
   try {
+    await ready;                             // (your place in it is read first, or it would open at the start and forget the place)
     // (A sample may come already read, as JSON: where .epub files cannot be served, preview.mjs writes them that way.)
-    const book = desc.bytes ? await readEpub(desc.bytes)
-      : desc.file.endsWith(".json") ? await (await fetch(desc.file)).json()
-      : await readEpub(await (await fetch(desc.file)).arrayBuffer());
+    const book = justAdded && justAdded.id === desc.id ? justAdded.book
+      : desc.bytes ? await readEpub(desc.bytes)
+      : desc.file.endsWith(".json") ? await (await bytesOf(desc.file)).json()
+      : await readEpub(await (await bytesOf(desc.file)).arrayBuffer());
+    justAdded = null;
     if (!book.chapters.length) throw new Error("it has no words to read, only pictures.");
+    for (const c of book.chapters) c.paragraphs = c.paragraphs.map((p) => (RTL.test(p) ? p.replace(POINTS, "") : p));
     const lex = createLexicon();
     for (const e of desc.entries || []) lex.add({ ...e, source: "sample", notes: [] });
     // Where a name is first met, and how often, count from where the story starts (not the introduction).
     const start = firstStoryChapter(book);
-    const story = book.chapters.map((c, i) => (i < start || !c.linear ? { paragraphs: [] } : c));
+    const story = book.chapters.map((c, i) => (i < start || !c.linear || AFTERWORDS.test(c.kind) || PUBLISHER.test(c.title) ? { paragraphs: [] } : c));
     const first = scanMentions(lex, story);
     for (const e of desc.entries || []) {
-      lex.get(e.id).notes = e.notes.map((n) => ({ text: n.text, at: n.at === "first" ? first.first(e.id) || [0, 0] : [chapterByLabel(book, n.at[0]), n.at[1]] }));
+      lex.get(e.id).notes = e.notes.map((n) => ({ text: n.text, at: n.at === "first" ? first.places(e.id)[0] || [0, 0] : whenRead(book, chapterByLabel(book, n.at[0]), n.at[1]) }));
     }
     // The names the book keeps using with no note: lit quietly, where an AI would write the next note.
     for (const c of findCandidates(story, { lexicon: lex, min: desc.sample ? 6 : 3, max: desc.sample ? 12 : 40 })) {
+      if (PUBLISHER.test(c.name)) continue;
       lex.add({ id: "new:" + c.name, name: c.name, kind: "unknown", source: "none", notes: [] });
     }
     const seen = scanMentions(lex, story);
@@ -131,9 +188,10 @@ async function openBook(desc) {
       if (e.kind === "unknown" && r.kind) e.kind = r.kind;
       e.checkedAt = r.checkedAt || null;
     }
-    const left = places.value.find((p) => p.id === desc.id);
+    let left = places.value.find((p) => p.id === desc.id);
+    if (left && left.of === undefined) left = { ...left, ...fromBefore(book, left) };
     const chapter = left ? Math.min(left.chapter, book.chapters.length - 1) : start;
-    app.open = { desc, book, lex, seen, layouts: new Map(), chapter, page: 0, at: null };
+    app.open = { desc, book, lex, seen, layouts: new Map(), chapter, page: 0, at: null, writing: new Map() };
     if (!desc.sample && (desc.title !== book.title || desc.author !== book.author)) myBooks.update(desc.id, { title: book.title, author: book.author });
     app.view = "read";
     app.loading = null;
@@ -143,6 +201,16 @@ async function openBook(desc) {
     app.modal = { kind: "message", text: "That book could not be opened: " + whyNot(err) };
   }
   draw();
+}
+
+// A place kept before chapters that share a file were told apart (0.30): the
+// chapter was the file, and the paragraph was counted from the file's start.
+function fromBefore(book, left) {
+  let file = -1, c = 0, para = left.para || 0;
+  const fileOf = (i) => book.chapters[i] && book.chapters[i].href.split("#")[0];
+  for (; c < book.chapters.length; c++) { if (c === 0 || fileOf(c) !== fileOf(c - 1)) file++; if (file === left.chapter) break; }
+  while (c + 1 < book.chapters.length && fileOf(c + 1) === fileOf(c) && para >= book.chapters[c].paragraphs.length) { para -= book.chapters[c].paragraphs.length; c++; }
+  return { chapter: c, para };
 }
 
 // What went wrong, in words for a reader and not for a programmer.
@@ -155,13 +223,17 @@ async function addBookFromFile(file) {
   app.loading = "Reading " + file.name + " …";
   draw();
   try {
+    await ready;
     const bytes = await file.arrayBuffer();
     const book = await readEpub(bytes);
     if (!book.chapters.length) throw new Error("it has no words to read, only pictures.");
+    const same = myBooks.value.find((b) => b.title === book.title && b.author === book.author && b.bytes.byteLength === bytes.byteLength);
+    if (same) { app.selected = same.id; app.loading = null; draw(); return; }      // it is on the shelf already
     const id = "mine-" + Date.now().toString(36);
     const spine = (book.title || file.name).replace(/^(the|a|an)\s+/i, "").split(/[\s:,]+/)[0].toUpperCase().slice(0, 9);
     myBooks.insert({ id, title: book.title, author: book.author, spine, bytes, height: 8 + (spine.length % 4), colour: ADD_COLOURS[myBooks.value.length % ADD_COLOURS.length] });
     app.selected = id;
+    justAdded = { id, book };
     gui.scrollTo("shelf-scroll", 1e6);           // (a full shelf scrolls to show it: new books go at the end)
   } catch (err) {
     app.modal = { kind: "message", text: "That file could not be read as an EPUB: " + whyNot(err) };
@@ -185,14 +257,20 @@ function layout(chIndex) {
   const centre = (t) => " ".repeat(Math.max(0, Math.floor((W - [...t].length) / 2))) + t;
   const m = /^([IVXLC]+|\d+|Chapter [^:]+|Part [^:]+):\s*(.+)$/.exec(ch.title);
   if (m) lines.push({ text: centre("~ " + m[1] + " ~"), para: -1, heading: true, faint: true, marks: [] });
-  for (const t of wrapText(m ? m[2] : ch.title, W - 4)) lines.push({ text: centre(t), para: -1, heading: true, marks: [] });
+  for (const t of wrapText(m ? m[2] : ch.title, W - 4)) lines.push({ text: centre(face(t)), para: -1, heading: true, marks: [] });
   lines.push({ text: "", para: -1, heading: true, marks: [] });
   if (!ch.paragraphs.length) {                          // a part's title page: the title in the middle
     const pad = Math.max(0, Math.floor((P - lines.length) / 2) - 1);
     for (let i = 0; i < pad; i++) lines.unshift({ text: "", para: -1, heading: true, marks: [] });
   }
   const find = app.names ? (t) => o.lex.find(t) : () => [];
-  for (const l of wrapMarked(ch.paragraphs, W, find, { indent: 2 })) lines.push(l);
+  ch.paragraphs.forEach((para, i) => {
+    const push = (l) => lines.push({ ...(RTL.test(para) && rightToLeft(para) ? turnLine(l, W) : l), para: i });
+    if (/^[*\s]+$/.test(para)) push({ text: centre(para.trim()), end: para.length, marks: [] });       // a scene break
+    // Verse stands in from the edge, every line of it.
+    else if (para.includes("\n")) for (const l of wrapMarked([para], W - 2, find, { indent: 0 })) push({ ...l, text: "  " + l.text, marks: l.marks.map((m) => ({ ...m, x: m.x + 2 })) });
+    else for (const l of wrapMarked([para], W, find, { indent: 2 })) push(l);
+  });
   const pages = [];
   for (let i = 0; i < lines.length; i += P) pages.push(lines.slice(i, i + P));
   if (!pages.length) pages.push([]);
@@ -200,7 +278,6 @@ function layout(chIndex) {
   o.layouts.set(key, L);
   return L;
 }
-const lastPara = (page) => { for (let i = page.length - 1; i >= 0; i--) if (page[i].para >= 0) return page[i].para; return 0; };
 // Where you are, said so that it holds when the screen turns and every line
 // breaks somewhere else: the chapter, the paragraph, and how far into it
 // (0..1) the top line of the page is.
@@ -227,7 +304,7 @@ function remember() {
   const o = app.open;
   if (!o) return;
   const at = place();
-  places.put({ id: o.desc.id, chapter: at.chapter, para: at.para, part: at.part, at: Date.now() });
+  places.put({ id: o.desc.id, chapter: at.chapter, para: at.para, part: at.part, of: o.book.chapters.length, at: Date.now() });
 }
 function turn(dir) {
   const o = app.open;
@@ -249,8 +326,12 @@ function progress(o) {
   const L = layout(o.chapter), n = Math.max(1, o.book.chapters[o.chapter].paragraphs.length);
   return Math.min(1, (before + n * (o.page + 1) / L.pages.length) / total);
 }
-// What has been read: up to the end of this page.
-function readTo() { const o = app.open, L = layout(o.chapter); return [o.chapter, lastPara(L.pages[o.page] || [])]; }
+// What has been read: up to the last letter of this page (the rest of a long paragraph is on the next).
+function readTo() {
+  const o = app.open, page = layout(o.chapter).pages[o.page] || [];
+  for (let i = page.length - 1; i >= 0; i--) if (page[i].para >= 0) return [o.chapter, page[i].para, page[i].end];
+  return [o.chapter, -1];
+}
 
 // ---- small pictures for the note cards, drawn as glyphs in the look ----
 const ICON_ROWS = {
@@ -440,7 +521,7 @@ function drawShelf() {
   if (!b) { gui.wrap(side ? x : m + 1, by, side ? w : cols - 2 * m - 2, "Three public-domain books to try, and ADD for an EPUB of your own (it stays in this browser).", { fg: T.dim }); return; }
   const title = wrapText(b.title || b.spine, w - 4).slice(0, 2);
   const place = places.value.find((p) => p.id === b.id);
-  const lines = [{ t: title[0], fg: inkOf(b.colour, 0.35) }, ...title.slice(1).map((t) => ({ t, fg: inkOf(b.colour, 0.35) })), { t: b.author || "", fg: T.dim }, { t: place ? "You left off here before." : "Not started.", fg: T.dim }];
+  const lines = [...title.map((t) => ({ t: face(t), fg: inkOf(b.colour, 0.35) })), { t: face(b.author || ""), fg: T.dim }, { t: place ? "You left off here before." : "Not started.", fg: T.dim }];
   const y = by, h = Math.min(rows - y, lines.length + 3);
   if (h < 4) return;
   gui.box(x, y, w, h, { title: b.sample ? "sample" : "yours" });
@@ -449,9 +530,17 @@ function drawShelf() {
   if (!b.sample) {
     const sure = app.removing === b.id;
     if (gui.button("remove", x + w - 12, y + h - 2, sure ? "[ sure?  ]" : "[ remove ]", { fg: sure ? T.accent : T.dim })) {
-      if (sure) { myBooks.remove(b.id); places.remove(b.id); app.selected = null; app.removing = null; } else app.removing = b.id;
+      if (sure) { forget(b.id); app.selected = null; app.removing = null; } else app.removing = b.id;
     }
   }
+}
+
+// A book taken off the shelf takes its place and the notes written for it along.
+function forget(id) {
+  myBooks.remove(id);
+  places.remove(id);
+  for (const r of [...aiNotes.value]) if (r.id.startsWith(id + "|")) aiNotes.remove(r.id);
+  if (app.open && app.open.desc.id === id) app.open = null;
 }
 
 // ---- the reading view ----
@@ -463,14 +552,14 @@ function drawRead() {
   if (gui.button("names", x0 + W - nm.length, 0, nm, { fg: app.names ? T.accent : T.dim })) { app.names = !app.names; const at = place(); saveSetting("names", app.names); goToPlace(at); return; }
   const title = o.book.chapters[o.chapter].title;
   const tt = [...title].length > W - 4 ? [...title].slice(0, W - 5).join("") + "…" : title;
-  if (gui.button("contents", x0 + Math.floor((W - [...tt].length - 2) / 2), 1 + airRow(), tt + " ▾", { fg: T.dim })) app.modal = { kind: "contents" };
+  if (gui.button("contents", x0 + Math.floor((W - [...tt].length - 2) / 2), 1 + airRow(), face(tt) + " ▾", { fg: T.dim })) app.modal = { kind: "contents" };
   for (let i = 0; i < W; i++) grid.set(x0 + i, 2 + airRow(), "─", T.faint);
 
   pageMarks = [];
   page.forEach((line, k) => {
     const y = 3 + airRow() + k;
     if (line.heading) { gui.text(x0, y, line.text, line.faint ? T.dim : T.accent); return; }
-    const pic = o.book.chapters[o.chapter].paragraphs[line.para]?.startsWith("[picture:");
+    const pic = o.book.chapters[o.chapter].paragraphs[line.para]?.startsWith("[picture");
     if (!line.marks.length) { grid.put(x0, y, line.text, pic ? T.dim : T.ink); return; }
     if (!app.modal) for (const mk of line.marks) pageMarks.push({ x: x0 + mk.x, y, len: mk.len, id: mk.id });
     const kindOf = (mk) => (o.lex.get(mk.id) || {}).kind;
@@ -507,11 +596,11 @@ function modalBox(id, w, h, title) {
 // what a note may be written from, so it cannot give away what comes later.
 function excerptsFor(id, upTo, after = null) {
   const o = app.open, out = [], seen = new Set();
-  const lim = [upTo[0], upTo[1], Infinity], from = after ? [after[0], after[1], Infinity] : null;
+  const to = (p) => [p[0], p[1], p[2] === undefined ? Infinity : p[2]], lim = to(upTo), from = after ? to(after) : null;
   for (const [c, p, at] of o.seen.places(id)) {
     if (comparePos([c, p, at], lim) > 0) break;
     if (from && comparePos([c, p, at], from) <= 0) continue;
-    const text = sentenceAt(o.book.chapters[c].paragraphs[p], at);
+    const para = o.book.chapters[c].paragraphs[p], text = sentenceAt(c === lim[0] && p === lim[1] ? para.slice(0, lim[2]) : para, at);
     const key = c + ":" + p + ":" + text;
     if (seen.has(key)) continue;
     seen.add(key);
@@ -531,7 +620,7 @@ async function writeNote(e, more) {
   const known = more ? o.lex.notesUpTo(e.id, upTo).map((n) => n.text) : [];
   const excerpts = excerptsFor(e.id, upTo, after);
   if (!excerpts.length) return;
-  app.writing.set(e.id, true);
+  o.writing.set(e.id, true);
   draw();
   try {
     const res = await fetch("/api/note", {
@@ -545,9 +634,9 @@ async function writeNote(e, more) {
     e.checkedAt = upTo;
     aiNotes.put({ id: o.desc.id + "|" + e.id, kind: e.kind === "unknown" ? null : e.kind, notes: e.notes.filter((n) => n.source === "ai"), checkedAt: upTo });
     o.layouts = new Map();
-    app.writing.delete(e.id);
+    o.writing.delete(e.id);
   } catch (err) {
-    app.writing.set(e.id, err && err.message ? err.message : "The note could not be written.");
+    o.writing.set(e.id, err && err.message ? err.message : "The note could not be written.");
   }
   draw();
 }
@@ -557,22 +646,24 @@ function drawEntry() {
   if (!e) { app.modal = null; return; }
   const at = readTo(), kind = e.kind in KIND ? e.kind : "thing";
   const notes = o.lex.notesUpTo(e.id, at), hidden = (e.notes || []).length - notes.length;
-  const first = o.seen.first(e.id), count = o.seen.count(e.id, at);
-  const w = Math.min(cols - 2, 48), inner = w - 4;
+  // (Tapped on a page before the story begins: it has not been met, and what is known of it is not said.)
+  const met = o.seen.places(e.id)[0], first = met && comparePos(met, at) <= 0 ? met : null, count = o.seen.count(e.id, at);
+  const w = Math.min(cols - 2, 48), inner = w - 5;
   const body = [];
   const push = (text, fg = T.ink) => { for (const l of wrapText(text, inner)) body.push({ text: l, fg }); };
-  const writing = app.writing.get(e.id), busy = writing === true, failed = typeof writing === "string" ? writing : null;
+  const writing = o.writing.get(e.id), busy = writing === true, failed = typeof writing === "string" ? writing : null;
   // With the AI on: a name with nothing to show yet gets its note written now, once, from what has been read.
   if (app.ai && !notes.length && writing === undefined && !(e.checkedAt && comparePos(e.checkedAt, at) >= 0) && excerptsFor(e.id, at).length) writeNote(e, false);
   if (notes.length) for (const n of notes) { push(n.text); body.push({ text: "" }); }
   if (busy) { push("Writing a note from what you have read so far…", T.dim); body.push({ text: "" }); }
   if (failed) { push(failed, T.accent); body.push({ text: "" }); }
-  if (!notes.length && !busy && !failed) {
+  if (!notes.length && !busy && !failed && !first) { push("The story hasn't come to this one yet. Its note will be here when it has."); body.push({ text: "" }); }
+  else if (!notes.length && !busy && !failed) {
     push(app.ai ? "Nothing to say about this one yet: the pages so far tell too little." : "No note yet. This name keeps coming up in the book, so it is one an AI would write a note for, from what you have read so far.", T.ink);
     body.push({ text: "" });
   }
   if (!notes.length && first) { push("First met:", T.dim); push("“" + sentenceWith(o.book.chapters[first[0]].paragraphs[first[1]], e.name) + "”", T.dim); body.push({ text: "" }); }
-  if (hidden > 0) { push("More is written as you read on.", T.dim); body.push({ text: "" }); }
+  if (hidden > 0 && first) { push("More is written as you read on.", T.dim); body.push({ text: "" }); }
   if ((e.aliases || []).length) push("Also called: " + e.aliases.join(", "), T.dim);
   if (notes.some((n) => n.source === "ai")) push("Written by Claude Haiku 5.5 from the pages you have read.", T.faint);
   if (e.source === "sample" && notes.some((n) => n.source !== "ai")) push("A sample note, written ahead of time.", T.faint);
@@ -587,22 +678,33 @@ function drawEntry() {
   // (Beside the picture there are 14 letters on the narrowest phone, so each line has a short way to say it.)
   const beside = b.w - 13, say = (y, long, short) => gui.text(b.x + 12, b.y + y, [...([...long].length <= beside ? long : short)].slice(0, beside).join(""), T.dim);
   if (first) { const t = o.book.chapters[first[0]].title.split(":")[0], ch = /^[IVXLC]+$/.test(t) ? "chapter " + t : t; say(2, "first met: " + ch, ch); }
-  say(3, count === 1 ? "named once so far" : `named ${count} times so far`, count === 1 ? "named once" : `named ${count} times`);
+  if (!first) say(2, "not met yet", "not met yet");
+  else say(3, count === 1 ? "named once so far" : `named ${count} times so far`, count === 1 ? "named once" : `named ${count} times`);
   const viewH = h - head - 3, top = gui.scroll("entry-scroll", b.x + 2, b.y + head, w - 3, viewH, body.length, { drag: true });
   for (let i = 0; i < viewH && top + i < body.length; i++) { const l = body[top + i]; if (l.text) gui.text(b.x + 2, b.y + head + i, l.text, l.fg); }
   if (fresh >= 4 && gui.button("more", b.x + 2, b.y + h - 2, "[ ✦ what's new ]", { fg: T.accent })) writeNote(e, true);
-  if (failed && gui.button("retry", b.x + 2, b.y + h - 2, "[ try again ]", { fg: T.accent })) { app.writing.delete(e.id); writeNote(e, !!notes.length); }
+  if (failed && gui.button("retry", b.x + 2, b.y + h - 2, "[ try again ]", { fg: T.accent })) { o.writing.delete(e.id); writeNote(e, !!notes.length); }
   if (gui.button("close", b.x + w - 11, b.y + h - 2, "[ close ]", { fg: T.accent })) app.modal = null;
 }
+// (For a finger each chapter takes two rows, and a long title both of them.)
+const finger = () => typeof matchMedia === "function" && matchMedia("(pointer: coarse)").matches;
 function drawContents() {
-  const o = app.open, list = o.book.chapters, w = Math.min(cols - 2, 52), h = Math.min(rows - 2, list.length + 4);
-  const b = modalBox("contents", w, h, "Contents");
-  const viewH = h - 4;
-  if (!app.modal.scrolled) { gui.scrollTo("contents-scroll", Math.max(0, o.chapter - Math.floor(viewH / 2))); app.modal.scrolled = true; }
-  const top = gui.scroll("contents-scroll", b.x + 1, b.y + 1, w - 2, viewH, list.length, { drag: true });
-  for (let i = 0; i < viewH && top + i < list.length; i++) {
-    const c = list[top + i], t = [...c.title].length > w - 8 ? [...c.title].slice(0, w - 9).join("") + "…" : c.title;
-    if (gui.row("ch:" + (top + i), b.x + 1, b.y + 1 + i, w - 3, t, "", { on: top + i === o.chapter })) { app.modal = null; goToPlace({ chapter: top + i, para: 0, part: 0 }); return; }
+  const o = app.open, list = o.book.chapters, each = finger() ? 2 : 1, total = list.length * each;
+  const w = Math.min(cols - 2, 52), h = Math.min(rows - 2, total + 4), b = modalBox("contents", w, h, "Contents"), viewH = h - 4, inner = w - 7;
+  if (!app.modal.scrolled) { gui.scrollTo("contents-scroll", Math.max(0, o.chapter * each - Math.floor(viewH / 2))); app.modal.scrolled = true; }
+  const top = gui.scroll("contents-scroll", b.x + 1, b.y + 1, w - 2, viewH, total, { drag: true });
+  for (let i = Math.floor(top / each); i < list.length && i * each < top + viewH; i++) {
+    const y0 = Math.max(0, i * each - top), y1 = Math.min(viewH, (i + 1) * each - top), here = i === o.chapter;
+    const r = gui.region("ch:" + i, b.x + 1, b.y + 1 + y0, w - 3, y1 - y0), on = here || r.hot, bg = on ? T.select : T.ground;
+    const words = wrapText(list[i].title, inner), lines = words.slice(0, each);
+    if (words.length > each) { const l = [...lines[each - 1]]; lines[each - 1] = l.slice(0, inner - 1).join("") + "…"; }
+    gui.fill(b.x + 1, b.y + 1 + y0, w - 3, y1 - y0, bg);
+    for (let y = y0; y < y1; y++) {
+      const k = y + top - i * each;
+      if (k === 0 && on) gui.text(b.x + 2, b.y + 1 + y, "▸", T.accent, bg);
+      if (lines[k]) gui.text(b.x + 4, b.y + 1 + y, face(lines[k]), on ? T.accent : T.ink, bg);
+    }
+    if (r.clicked) { app.modal = null; goToPlace({ chapter: i, para: 0, part: 0 }); return; }
   }
   if (gui.button("close", b.x + w - 11, b.y + h - 2, "[ close ]", { fg: T.accent })) app.modal = null;
 }
@@ -612,10 +714,10 @@ const ABOUT = [
   "A note shows only what is known by the page you are on, so nothing is spoiled. It grows as you read.",
   "Quieter, purple names have no note yet: the book keeps using them, so they are the ones an AI would write next.",
   "The notes in the three sample books are written ahead of time. Run the reader from its own server with an API key (see server.mjs) and Claude Haiku 5.5 writes notes for every other name, from the pages you have read, and adds to them as you read on.",
-  "Turn the highlights off with “names” at the top of a page. Swipe, or use ◂ ▸, to turn pages.",
+  "Turn the highlights off with “names” at the top of a page. Swipe, tap the left or right edge, or use ◂ ▸, to turn pages.",
 ];
 function drawText(id, title, paras) {
-  const w = Math.min(cols - 2, 52), inner = w - 4, lines = [];
+  const w = Math.min(cols - 2, 52), inner = w - 5, lines = [];
   paras.forEach((p, i) => { if (i) lines.push(""); lines.push(...wrapText(p, inner)); });
   const h = Math.min(rows - 2, lines.length + 4), b = modalBox(id, w, h, title), viewH = h - 4;
   const top = gui.scroll(id + "-scroll", b.x + 2, b.y + 1, w - 3, viewH, lines.length, { drag: true });
@@ -672,14 +774,21 @@ const pointer = createPointer({
   onMove(p) { ptr = { x: Math.floor(p.x), y: Math.floor(p.y), down: ptr.down }; draw(); },
   onUp(p, press) { ptr = press && press.pointerType === "touch" ? { x: -1, y: -1, down: false } : { ...ptr, down: false }; draw(); },
   onLeave() { ptr = { x: -1, y: -1, down: false }; draw(); },
-  onTap(p) {
+  onTap(p, press) {
     let x = Math.floor(p.x), y = Math.floor(p.y);
+    const on = (q) => pageMarks.some((m) => m.y === q.y && q.x >= m.x && q.x < m.x + m.len);
     // a finger is wider than a letter: a tap just beside a name opens it
-    if (app.view === "read" && !app.modal && !pageMarks.some((m) => m.y === y && x >= m.x && x < m.x + m.len)) {
+    if (app.view === "read" && !app.modal && !on({ x, y })) {
       const m = nearestMark(x, y);
       if (m) { x = m.x; y = m.y; }
     }
-    ({ x, y } = gui.nearest(x, y));      // and a tap just beside a button presses it
+    const near = gui.nearest(x, y);      // and a tap just beside a button presses it
+    // A finger at the left or right edge of the page turns it, unless it is on a name or a button (or as good as).
+    if (app.view === "read" && !app.modal && !app.loading && press.pointerType === "touch" && (x < cols / 4 || x >= cols * 3 / 4) && !gui.over(x, y) && (on(near) || !gui.over(near.x, near.y))) {
+      ptr = { x: -1, y: -1, down: false };
+      return turn(x < cols / 4 ? -1 : 1);
+    }
+    ({ x, y } = near);
     ptr = { x, y, down: false };
     gui.tap(x, y);
     tapped = true;
@@ -712,11 +821,18 @@ const pointer = createPointer({
 });
 window.addEventListener("keydown", (e) => {
   if (e.key === "Escape") { if (app.modal) app.modal = null; else if (app.view === "read") { app.view = "shelf"; } draw(); return; }
-  if (app.view !== "read" || app.modal) return;
+  if (app.modal || app.loading || e.ctrlKey || e.metaKey || e.altKey) return;
+  if (app.view !== "read") {                          // on the shelf: ← → choose a book, Enter opens it
+    const list = shelf(), i = list.findIndex((b) => b.id === app.selected), to = { ArrowLeft: Math.max(0, i - 1), ArrowRight: Math.min(list.length - 1, i + 1) }[e.key];
+    if (to !== undefined) { app.selected = list[to].id; app.removing = null; draw(); } else if (e.key === "Enter" && i >= 0) openBook(list[i]);
+    return;
+  }
   if (e.key === "ArrowRight" || e.key === "PageDown" || e.key === " ") { e.preventDefault(); turn(1); }
   if (e.key === "ArrowLeft" || e.key === "PageUp") { e.preventDefault(); turn(-1); }
 });
 window.addEventListener("resize", () => fit());
+// The font comes after the first drawing: draw again in it (a moment later, when the renderer has heard of it too).
+if (document.fonts && document.fonts.addEventListener) document.fonts.addEventListener("loadingdone", () => setTimeout(draw));
 
 // ---- start ----
 const root = document.getElementById("app");
@@ -725,26 +841,28 @@ mount(() => ui("main", { key: "reader", class: "reader" }, [
   ui("input", { key: "file", type: "file", accept: ".epub,application/epub+zip", class: "file", ref: (el) => { fileEl = el; }, onchange: (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; addBookFromFile(f); } }, []),
 ]), root);
 
+// Is there a server that can write notes? (Not on a page served on its own: then the sample notes only.)
 (async () => {
-  try { await db.init(); } catch { /* no IndexedDB here: the shelf works, nothing is kept */ }
-  try { await notesDb.init(); } catch { /* the same */ }
-  // Is there a server that can write notes? (Not on a page served on its own: then the sample notes only.)
   try {
     const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), 3000);
     const res = await fetch("/api/status", { signal: ctl.signal });
     clearTimeout(t);
     if (res.ok) app.ai = !!(await res.json()).ai;
   } catch { app.ai = false; }
+  draw();
+})();
+ready.then(() => {
   app.names = setting("names", true);
   app.hinted = setting("hinted", false);
   const hot = window.claude?.hot;
   if (hot) hot.snapshot(() => ({ view: app.view, book: app.open ? app.open.desc.id : app.selected, selected: app.selected }));
   const was = hot?.data;
   if (was && was.selected) app.selected = was.selected;
-  if (!app.selected) app.selected = SAMPLE_BOOKS[0].id;
+  // The book you read last is the one chosen, ready to go on with.
+  if (!app.selected) { const last = [...places.value].sort((a, b) => b.at - a.at).find((p) => shelf().some((b) => b.id === p.id)); app.selected = last ? last.id : SAMPLE_BOOKS[0].id; }
   if (was && was.view === "read" && was.book) { const b = shelf().find((x) => x.id === was.book); if (b) openBook(b); }
   draw();
-})();
+});
 
 // For tests and the browser's console: the grid as it is now (read only).
 window.friedReader = { get grid() { return grid; }, get app() { return app; } };

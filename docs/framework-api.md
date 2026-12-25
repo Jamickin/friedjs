@@ -1001,20 +1001,34 @@ to wrap at whatever width the grid has. No dependencies: the zip is read
 here, deflate goes through the platform's `DecompressionStream` (every
 current browser, Node 18 and later), and the XHTML through a small tag
 reader, not a DOM, so it runs in Node. No CSS, no pictures (a picture's alt
-text is kept as `[picture: ...]`), and nothing in the book is run.
+text is kept as `[picture: ...]`, or `[picture]` when it only says
+"Illustration"), and nothing in the book is run. What the look would have said
+is said in characters: a scene break (`<hr>` between two paragraphs) is a
+paragraph `* * *`, a list item starts with `• ` or its number, a table's row
+is one paragraph with ` · ` between its cells, and a footnote's number is
+raised (`the king¹`) so it doesn't run into the word.
 
 - `readEpub(bytes)` -> a promise of `{ title, author, language, chapters:
   [{ id, href, title, kind, linear, paragraphs }] }` (an `ArrayBuffer` or
   `Uint8Array`, EPUB 2 or 3): one chapter per spine item with any words, in
-  reading order. A chapter's `title` comes from the table of contents (the
-  EPUB 3 nav or EPUB 2 `toc.ncx`), else its first heading, else "Section n";
+  reading order, or several where the contents name several places in one
+  file, as Project Gutenberg's and many converted books do (the `href` and
+  `id` of those after the first end in `#` and the place). A section inside
+  a chapter doesn't cut it. A chapter's `title` comes from the table of
+  contents (the EPUB 3 nav or EPUB 2 `toc.ncx`), else its first heading, else
+  "Section n", or "... (continued)" for the rest of a chapter that a
+  converter cut in two;
   the heading is not repeated in `paragraphs`. A `<br>` stays as `"\n"` in
-  a paragraph (verse), zero-width joiners and soft hyphens are dropped.
+  a paragraph (verse; also the lines of a `<pre>`); zero-width joiners, soft
+  hyphens and direction marks are dropped, and an accent written apart from
+  its letter is joined to it, so that a character is a cell.
   `kind` is the `epub:type` of its section or body (`"chapter"`,
-  `"titlepage"`, ...), or `""`.
+  `"titlepage"`, ...), `"bodymatter"` where the book's landmarks or guide say
+  the story starts, or `""`.
 - `firstStoryChapter(book)` -> the index of the first chapter whose `kind`
-  says it is the story (`bodymatter` or `chapter`), else 0: where to open a
-  book that starts with a title page, an imprint and a dedication.
+  says it is the story (`bodymatter` or `chapter`), else the first titled as
+  a first chapter ("Chapter I", "Part One", "Prologue"), else 0: where to open
+  a book that starts with a title page, an imprint and a dedication.
 - `unzip(bytes)` -> `{ names, has(name), bytes(name), text(name) }` (the
   last two promises; an entry is unpacked only when asked for). Stored and
   deflated entries; an encrypted one, or another method, throws.
@@ -1040,6 +1054,7 @@ data, runs in Node.
   from the name when there is none and replaces an entry with the same id.
   `find(text)` -> every place a name stands as a whole word, longest name
   first, never overlapping: `[{ start, end, id, term }]` (UTF-16 offsets).
+  A footnote's raised number after a name ("Queen²") doesn't hide it.
   Case matters unless the entry is `caseless`; straight and curly
   apostrophes match each other. `idFor(term)` -> the id a name finds, or
   null. `notes` are `[{ at, text }]`: `notesUpTo(id, pos)` gives the ones
@@ -1053,12 +1068,18 @@ data, runs in Node.
   count, first }]`: the names a book keeps using that have no entry (in
   `lexicon`): runs of up to three capitalised words, with "of", "of the"
   and the like inside ("Witch of the West"), found at least `min` times
-  away from the start of a sentence, leaving out words only capitalised for
-  that reason and a single word the book uses more often in lower case.
+  away from the start of a sentence (a line of verse starts one, "Mr." doesn't
+  end one), leaving out words only capitalised for that reason, words in
+  capitals throughout, days, months and nationalities, a single word the book
+  uses more often in lower case, and German nouns (ones that keep following
+  an article).
 - `wrapMarked(paragraphs, width, find?, { indent = 2, gap = 0 })` -> lines
-  `[{ text, para, first, marks: [{ x, len, id }] }]`: paragraphs wrapped to
+  `[{ text, para, first, end, marks: [{ x, len, id }] }]`: paragraphs wrapped to
   `width` cells with what `find(text)` marks (as `find` above) still marked
-  on each line, a name broken over two lines on both. A `"\n"` in a
+  on each line, a name broken over two lines on both. `end` is how far into
+  the paragraph the line goes (a UTF-16 offset): what has been read when the
+  page ends there, the third number of a position for `notesUpTo` and
+  `count`. A `"\n"` in a
   paragraph starts a new line; a word longer than the width is cut. Hand a
   line to `fried-grid-ui`'s `marks` to draw it with its names tappable.
 - `comparePos(a, b)` -> negative, 0 or positive.
