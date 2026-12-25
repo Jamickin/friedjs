@@ -31,8 +31,37 @@
 // height of one cell), so a height of 2 is as tall as two rows are deep.
 // `aspect` is cell height / cell width. Plain data, runs in Node.
 
+// A mistake in what is given leaves one light or one field out (a NaN added up
+// would put the whole picture out), and is said once, not sixty times a second.
+const said = new Set();
+function warn(kind, what) { if (said.has(kind)) return; said.add(kind); console.warn("fried-light: " + what); }
+
+const WHITE = [1, 1, 1];
+// A light's colour: [r, g, b] with 1 for full, or 0xRRGGBB as colours are everywhere else in fried.
+function tint(c) {
+  if (c === undefined || c === null) return WHITE;
+  if (typeof c === "number") return [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255];
+  if (c.length >= 3 && Number.isFinite(c[0] + c[1] + c[2])) return c;
+  warn("color", `a light's color is [r, g, b] (1 is full) or 0xRRGGBB, not ${JSON.stringify(c)}: taken as white`);
+  return WHITE;
+}
+function placed(x, y, h, power) {
+  if (Number.isFinite(x + y + h + power)) return true;
+  warn("place", `a light needs numbers for x, y (cells), h (rows) and power; got x ${x}, y ${y}, h ${h}, power ${power}: that light is left out`);
+  return false;
+}
+
 export function createLighting(cols, rows, { aspect = 2 } = {}) {
+  if (!(cols >= 0 && rows >= 0 && aspect > 0)) warn("size", `createLighting(cols, rows, { aspect }) needs numbers, aspect above 0; got ${cols}, ${rows}, ${aspect}`);
+  cols = Math.max(0, Math.floor(cols) || 0); rows = Math.max(0, Math.floor(rows) || 0);      // (part of a column would shear every row after the first)
   const n = cols * rows;
+
+  // A field of light laid over this one has to be the same size: one kept from before a resize is not.
+  function fits(field) {
+    if (field && field.r && field.r.length >= n && (field.cols === undefined || field.cols === cols)) return true;
+    warn("field", field && field.r ? `a light field of ${field.cols === undefined ? field.r.length + " cells" : field.cols + " x " + field.rows} does not fit this ${cols} x ${rows} lighting (make it again after a resize): left out` : "a light field is { r, g, b } (as createLight or createLighting makes): left out");
+    return false;
+  }
 
   // Normals from the height field, for the cells of a box.
   function normalsIn(x0, y0, x1, y1) {
@@ -45,7 +74,8 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
         const sx = (h[o + (x < cols - 1 ? x + 1 : x)] - h[o + (x > 0 ? x - 1 : x)]) * aspect * 0.5;
         const sy = (h[dn + x] - h[up + x]) * 0.5;
         const inv = 1 / Math.sqrt(sx * sx + sy * sy + 1);
-        nx[i] = -sx * inv; ny[i] = -sy * inv; nz[i] = inv;
+        if (inv > 0) { nx[i] = -sx * inv; ny[i] = -sy * inv; nz[i] = inv; }
+        else { nx[i] = 0; ny[i] = 0; nz[i] = 1; }       // beside something endlessly tall, or a NaN: flat, not a hole in the light
       }
     }
   }
@@ -54,13 +84,27 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
   // the middle of cell (tx, ty). Along it, the smallest slope (from the light
   // down to a cell's top) met so far is the horizon; a cell whose own slope
   // is steeper lies below it, and `vis` there is lowered (never raised).
+  // A step that goes across a corner passes through one of the two cells
+  // beside it: that cell is part of the horizon too, or the light would shine
+  // through a wall one cell thick that runs diagonally.
   function ray(vis, x, y, h, tx, ty, xa, xb, ya, yb) {
     const H = L.height, ddx = tx + 0.5 - x, ddy = ty + 0.5 - y, steps = Math.ceil(Math.max(Math.abs(ddx), Math.abs(ddy)));
     if (steps < 1) return;
     const sx = ddx / steps, sy = ddy / steps, dStep = Math.sqrt((sx / aspect) * (sx / aspect) + sy * sy);
-    let sMin = Infinity, rMin = 0;
+    const ix = 1 / sx, iy = 1 / sy;
+    let sMin = Infinity, rMin = 0, qx = Math.floor(x), qy = Math.floor(y);
     for (let s = 1; s <= steps; s++) {
       const px = Math.floor(x + sx * s), py = Math.floor(y + sy * s);
+      if (px !== qx && py !== qy) {
+        // When the ray crosses from column to column, and from row to row, in steps.
+        const tc = ((sx > 0 ? px : qx) - x) * ix, tr = ((sy > 0 ? py : qy) - y) * iy;
+        const kx = tc < tr ? px : qx, ky = tc < tr ? qy : py, d = (tc + tr) * 0.5 * dStep;
+        if (d >= 0.55 && kx >= xa && kx <= xb && ky >= ya && ky <= yb) {
+          const m = (h - H[ky * cols + kx]) / d;
+          if (m <= sMin) { sMin = m; rMin = d; }
+        }
+      }
+      qx = px; qy = py;
       if (px < xa || px > xb || py < ya || py > yb) continue;
       const d = s * dStep;
       if (d < 0.55) continue;                     // the light's own cell is not in its way
@@ -68,7 +112,7 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
       if (m > sMin) {
         const over = rMin * (m - sMin);           // how far the horizon's thing stands above the ray to here
         if (over > 0.08) { const v = over > 0.45 ? 0 : 1 - over / 0.45; if (v < vis[i]) vis[i] = v; }
-      } else { sMin = m; rMin = d; }
+      } else if (m <= sMin) { sMin = m; rMin = d; }
     }
   }
   // The whole sweep: a ray to every cell on the rim of the light's box.
@@ -142,19 +186,23 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
 
     // Add a light worked out some other way (moonlight through a window).
     addField(field, k = 1) {
+      if (!fits(field)) return L;
       for (let i = 0; i < n; i++) { L.r[i] += field.r[i] * k; L.g[i] += field.g[i] * k; L.b[i] += field.b[i] * k; }
       return L;
     },
 
     // A point light at (x, y) cells, `h` rows above the ground, reaching
-    // `radius` rows. color is [r, g, b]. shadows: false casts none; "walk" is
+    // `radius` rows. color is [r, g, b] or 0xRRGGBB. shadows: false casts none; "walk" is
     // the older way (from each cell a walk toward the light: dearer, and it
     // can step over a thing narrower than its stride).
-    point({ x, y, h = 6, radius = 20, color = [1, 1, 1], power = 1, shadows = true, y0 = 0, y1 = rows }) {
-      if (!(radius > 0)) return L;
+    // (y0 to y1: only these rows.)
+    point({ x, y, h = 6, radius = 20, color = WHITE, power = 1, shadows = true, y0 = 0, y1 = rows }) {
+      if (!(radius > 0) || !placed(x, y, h, power)) return L;
+      if (L.nz[0] === 0) warn("normals", "point() before normals(): without them the light is flat and dim and casts no shadow. Each frame: write height, then normals(), ambient(), point(), finish()");
+      color = tint(color);
       const H = L.height, { nx, ny, nz } = L, top = L.maxHeight;
       const rx = radius * aspect, xa = Math.max(0, Math.floor(x - rx)), xb = Math.min(cols - 1, Math.ceil(x + rx));
-      const ya = Math.max(y0, 0, Math.floor(y - radius)), yb = Math.min(y1 - 1, rows - 1, Math.ceil(y + radius));
+      const ya = Math.max(Math.floor(y0), 0, Math.floor(y - radius)), yb = Math.min(Math.ceil(y1) - 1, rows - 1, Math.ceil(y + radius));
       if (xa > xb || ya > yb) return L;
       const inv = 1 / (radius * radius), cr = color[0] * power, cg = color[1] * power, cb = color[2] * power, dark = L.shade;
       const walk = String(shadows) === "walk", swept = !!shadows && !walk && top > 0.05;
@@ -166,7 +214,7 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
           const dx = (cx + 0.5 - x) / aspect, d2 = dx * dx + dy * dy, q = d2 * inv;
           if (q >= 1) continue;
           const i = cy * cols + cx, h0 = H[i], dz = h - h0;
-          if (dz <= 0.05) continue;                     // the light is below this cell's top
+          if (!(dz > 0.05)) continue;                     // the light is below this cell's top
           const dist = Math.sqrt(d2 + dz * dz);
           // How squarely the light strikes the surface here.
           let facing = (-dx * nx[i] - dy * ny[i] + dz * nz[i]) / dist;
@@ -227,7 +275,7 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
       const first = !K;
       if (!K) {
         K = L._keep = {
-          H: new Float32Array(n), slots: new Map(), order: [], pool: [], amb: [NaN, NaN, NaN], fields: [], swept: false, shade: NaN,
+          H: new Float32Array(n), slots: new Map(), order: [], pool: [], amb: [NaN, NaN, NaN], fields: [], used: [], swept: false, shade: NaN,
           lo: new Int32Array(rows), hi: new Int32Array(rows), rim: new Int32Array((cols + rows) * 4 + 8),
           mark: new Uint8Array(n), mlo: new Int32Array(rows).fill(cols), mhi: new Int32Array(rows).fill(-1),
           dlo: new Int32Array(rows), dhi: new Int32Array(rows),
@@ -247,7 +295,8 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
         for (let x = 0; x < cols; x++, i++) {
           const v = H[i];
           if (v > top) top = v;
-          if (v !== P[i]) { P[i] = v; if (x < a) a = x; z = x; }
+          if (v !== P[i] && (v === v || P[i] === P[i])) {        // (a NaN that was a NaN has not changed)
+             P[i] = v; if (x < a) a = x; z = x; }
         }
         dlo[y] = a; dhi[y] = z;
         if (z >= 0) { if (a < dx0) dx0 = a; if (z > dx1) dx1 = z; if (y < dy0) dy0 = y; dy1 = y; }
@@ -264,12 +313,13 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
       const grow = (xa, ya, xb, yb) => { if (xa < cx0) cx0 = xa; if (ya < cy0) cy0 = ya; if (xb > cx1) cx1 = xb; if (yb > cy1) cy1 = yb; };
 
       // The light that is everywhere: ambient, and the steady fields.
-      const amb = Array.isArray(ambient) ? ambient : [ambient, ambient, ambient];
+      const amb = Array.isArray(ambient) ? [ambient[0], ambient[1] ?? ambient[0], ambient[2] ?? ambient[0]] : [ambient, ambient, ambient];
       let baseSame = !all && amb[0] === K.amb[0] && amb[1] === K.amb[1] && amb[2] === K.amb[2] && fields.length === K.fields.length;
-      for (let k = 0; baseSame && k < fields.length; k++) if (fields[k][0] !== K.fields[k][0] || (fields[k][1] === undefined ? 1 : fields[k][1]) !== K.fields[k][1]) baseSame = false;
+      for (let k = 0; baseSame && k < fields.length; k++) if ((fields[k][0] || fields[k]) !== K.fields[k][0] || (fields[k][1] === undefined ? 1 : fields[k][1]) !== K.fields[k][1]) baseSame = false;
       if (!baseSame) {
         K.amb = [amb[0], amb[1], amb[2]];
-        K.fields = fields.map((f) => [f[0], f[1] === undefined ? 1 : f[1]]);
+        K.fields = fields.map((f) => [f[0] || f, f[1] === undefined ? 1 : f[1]]);       // ([field, k], or a field by itself)
+        K.used = K.fields.filter((f) => fits(f[0]));
         grow(0, 0, cols - 1, rows - 1);
       }
 
@@ -278,15 +328,16 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
       order.length = 0;
       for (let li = 0; li < lights.length; li++) {
         const q = lights[li], x = q.x, y = q.y, h = q.h === undefined ? 6 : q.h, radius = q.radius === undefined ? 20 : q.radius;
-        if (!(radius > 0)) continue;
-        const sh = q.shadows !== false, y0 = q.y0 === undefined ? 0 : q.y0, y1 = q.y1 === undefined ? rows : q.y1;
+        const color = tint(q.color), power = q.power === undefined ? 1 : q.power;
+        if (!(radius > 0) || !placed(x, y, h, power)) continue;
+        const sh = q.shadows !== false, y0 = q.y0 === undefined ? 0 : Math.floor(q.y0), y1 = q.y1 === undefined ? rows : Math.ceil(q.y1);
         const rx = radius * aspect, xa = Math.max(0, Math.floor(x - rx)), xb = Math.min(cols - 1, Math.ceil(x + rx));
         const ya = Math.max(y0, 0, Math.floor(y - radius)), yb = Math.min(y1 - 1, rows - 1, Math.ceil(y + radius));
         if (xa > xb || ya > yb) continue;
-        const color = q.color || [1, 1, 1], power = q.power === undefined ? 1 : q.power, cr = color[0] * power, cg = color[1] * power, cb = color[2] * power;
-        const id = q.id === undefined ? li : q.id;
+        const cr = color[0] * power, cg = color[1] * power, cb = color[2] * power;
+        const id = q.id === undefined ? -1 - li : q.id;      // (so a light with no id is never taken for the one whose id is 2)
         let s = slots.get(id), whole = all;
-        if (s && s.seen) continue;                           // (the same id twice: the first one stands)
+        if (s && s.seen) { warn("id", `relight: two lights have the id ${JSON.stringify(id)}; the second is left out`); continue; }
         if (!s) {
           const spare = K.pool.pop();
           s = { x, y, h, radius, sh, xa, xb, ya, yb, cr, cg, cb, f: spare ? spare.f : new Float32Array(n), vis: spare ? spare.vis : new Float32Array(n), seen: false };
@@ -363,9 +414,13 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
                 // (It cannot be in the box before the line itself is: start there, a step early.)
                 const t0 = enters(x, y, rim[k] + 0.5, rim[k + 1] + 0.5, dx0, dy0, dx1 + 1, dy1 + 1);
                 if (t0 < 0) continue;
-                let inside = false;
-                for (let st = Math.max(1, Math.floor(t0 * steps) - 1); st <= steps; st++) {
+                let inside = false, st = Math.max(1, Math.floor(t0 * steps) - 1);
+                let qx = Math.floor(x + sx * (st - 1)), qy = Math.floor(y + sy * (st - 1));
+                for (; st <= steps; st++) {
                   const px = Math.floor(x + sx * st), py = Math.floor(y + sy * st);
+                  // (Either cell beside a corner may be the one the ray goes through.)
+                  if (!inside && px !== qx && py !== qy) inside = (py >= 0 && py < rows && qx >= dlo[py] && qx <= dhi[py]) || (qy >= 0 && qy < rows && px >= dlo[qy] && px <= dhi[qy]);
+                  qx = px; qy = py;
                   if (px < xa || px > xb || py < ya || py > yb) continue;
                   if (!inside) { if (px >= dlo[py] && px <= dhi[py]) inside = true; else continue; }
                   vis[py * cols + px] = 1;
@@ -427,7 +482,7 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
           if (!mark[i]) continue;
           mark[i] = 0;
           let sr = Math.fround(ar), sg = Math.fround(ag), sb = Math.fround(ab);        // (rounded at every step, as the rows below are: the same light to the last bit)
-          for (let k = 0; k < K.fields.length; k++) { const fk = K.fields[k], field = fk[0], w = fk[1]; sr = Math.fround(sr + field.r[i] * w); sg = Math.fround(sg + field.g[i] * w); sb = Math.fround(sb + field.b[i] * w); }
+          for (let k = 0; k < K.used.length; k++) { const fk = K.used[k], field = fk[0], w = fk[1]; sr = Math.fround(sr + field.r[i] * w); sg = Math.fround(sg + field.g[i] * w); sb = Math.fround(sb + field.b[i] * w); }
           for (let k = 0; k < order.length; k++) { const s = order[k], v = s.f[i]; if (v !== 0) { sr = Math.fround(sr + s.cr * v); sg = Math.fround(sg + s.cg * v); sb = Math.fround(sb + s.cb * v); } }
           r[i] = sr; g[i] = sg; b[i] = sb;
         }
@@ -441,7 +496,7 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
       done.x0 = cx0; done.y0 = cy0; done.x1 = cx1; done.y1 = cy1;
       {
         for (let cy = cy0; cy <= cy1; cy++) { const a = cy * cols + cx0, z = cy * cols + cx1 + 1; r.fill(ar, a, z); g.fill(ag, a, z); b.fill(ab, a, z); }
-        for (const [field, k] of K.fields) {
+        for (const [field, k] of K.used) {
           for (let cy = cy0; cy <= cy1; cy++) for (let i = cy * cols + cx0, z = cy * cols + cx1; i <= z; i++) { r[i] += field.r[i] * k; g[i] += field.g[i] * k; b[i] += field.b[i] * k; }
         }
         for (const s of order) {
@@ -465,6 +520,7 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
     // Only the cells that shine cost anything.
     spill(em, k = 1, radius = 2) {
       if (!(radius > 0)) return L;
+      if (em.length !== n) warn("spill", `spill's colours are one per cell: ${n} for ${cols} x ${rows}, not ${em.length}`);
       let K = L._kernel;
       if (!K || K.radius !== radius) {
         const ry = Math.ceil(radius), rxc = Math.ceil(radius * aspect), w = [];
@@ -510,6 +566,6 @@ export function toneGlyph(chars, t, jitter = 0, bands = 0) {
   const m = chars.length;
   if (bands > 0) t = Math.round(t * bands) / bands;
   let k = Math.floor(t * (m - 1) + 0.5 + jitter * 0.9);
-  if (k < 0) k = 0; else if (k >= m) k = m - 1;
+  if (!(k >= 0)) k = 0; else if (k >= m) k = m - 1;       // (a tone that is not a number is the dark, not undefined)
   return chars[k];
 }
