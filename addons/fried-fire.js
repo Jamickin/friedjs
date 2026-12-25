@@ -117,7 +117,7 @@ export function createFire(cols, rows, opts = {}) {
   let next = new Float32Array(cols * rows);
   let fuel = new Uint8Array(rows);            // rows that hold fuel this step
   // The cooling pattern: smooth bumps, twice as tall as the grid, that rise with the flames.
-  const coolRows = rows * 2 + 8;
+  let coolRows = rows * 2 + 8;
   let cool = new Float32Array(cols * coolRows);
   let scroll = 0, ticks = 0, last = null;
 
@@ -146,7 +146,7 @@ export function createFire(cols, rows, opts = {}) {
   function setSources(list = []) {
     sources = list.map((s, k) => {
       if (!(Number.isFinite(s.x) && Number.isFinite(s.y) && s.width > 0)) throw new Error(`fried-fire: source ${k} needs x, y and a width above 0 (got ${JSON.stringify(s)})`);
-      return { x: Math.round(s.x), y: Math.round(s.y), width: Math.max(1, Math.round(s.width)), power: clamp(s.power ?? 1, 0, 1.5) };
+      return { x: Math.round(s.x), y: Math.round(s.y), width: Math.max(1, Math.round(s.width)), power: Number.isFinite(s.power ?? 1) ? clamp(s.power ?? 1, 0, 1.5) : 1 };
     });
     fuel = new Uint8Array(rows);
     for (const s of sources) if (s.y >= 0 && s.y < rows) fuel[s.y] = 1;
@@ -203,7 +203,10 @@ export function createFire(cols, rows, opts = {}) {
     cols = c; rows = r;
     heat = new Float32Array(cols * rows);
     next = new Float32Array(cols * rows);
-    cool = new Float32Array(cols * (rows * 2 + 8));
+    // (Kept in step with the grid: a fire made taller and then shortened read
+    // past the end of its cooling and went out every few seconds.)
+    coolRows = rows * 2 + 8;
+    cool = new Float32Array(cols * coolRows);
     makeCooling();
     setSources(sources);
     return fire;
@@ -233,6 +236,7 @@ export function createFire(cols, rows, opts = {}) {
      * fast-forward. Returns how many steps it took.
      */
     update(time) {
+      if (!Number.isFinite(time)) return 0;
       if (last === null || time < last) { last = time; return 0; }
       const due = Math.floor((time - last) * rate + 1e-6);
       if (due <= 0) return 0;
@@ -348,6 +352,7 @@ export function createSparks({ max = 240, seed = 7 } = {}) {
     },
     /** Moves every particle on to `time` seconds; those past their life are gone. */
     update(time) {
+      if (!Number.isFinite(time)) return sparks;
       if (now === null || time < now) { now = time; return sparks; }
       let dt = time - now;
       now = time;

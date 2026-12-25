@@ -150,7 +150,7 @@ const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 export function createCamera(camera, size) {
   const { cols, rows, aspect = 2.1 } = size;
   const pos = camera.pos;
-  const fw = norm3([camera.look[0] - pos[0], camera.look[1] - pos[1], camera.look[2] - pos[2]]), rt = norm3(cross(fw, [0, 1, 0])), up = cross(rt, fw);
+  const fw = norm3([camera.look[0] - pos[0], camera.look[1] - pos[1], camera.look[2] - pos[2]]), rt = across(fw), up = cross(rt, fw);
   const focal = (rows * aspect / 2) / Math.tan((camera.fov || 40) * Math.PI / 360);
   const ray = (x, y) => { const sx = x - cols / 2, sy = (rows / 2 - y) * aspect; return norm3([fw[0] * focal + rt[0] * sx + up[0] * sy, fw[1] * focal + rt[1] * sx + up[1] * sy, fw[2] * focal + rt[2] * sx + up[2] * sy]); };
   return {
@@ -169,6 +169,10 @@ export function createCamera(camera, size) {
     scaleAt(p) { const z = dot3([p[0] - pos[0], p[1] - pos[1], p[2] - pos[2]], fw); return z > 1e-9 ? focal / z : 0; },
   };
 }
+// A camera's right and up for the way it looks. The world's up is +y, except
+// for one looking straight down (or up), which has no "right" from that: then
+// the top of the picture is -z, as on a map.
+const across = (fw) => norm3(cross(fw, Math.abs(fw[1]) > 0.99999 ? [0, 0, -1] : [0, 1, 0]));
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const grainOf = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 const BLANK = 32;
@@ -269,11 +273,13 @@ export function createMarcher(defaults = {}) {
     const idOf = new Map();
     const thing = (q) => { if (!q) return 0; if (q.id !== undefined) return q.id; let v = idOf.get(q); if (v === undefined) { v = nextId++; idOf.set(q, v); } return v; };
     cam = scene.camera;
-    fw = norm3([cam.look[0] - cam.pos[0], cam.look[1] - cam.pos[1], cam.look[2] - cam.pos[2]]); rt = norm3(cross(fw, [0, 1, 0])); up = cross(rt, fw);
+    fw = norm3([cam.look[0] - cam.pos[0], cam.look[1] - cam.pos[1], cam.look[2] - cam.pos[2]]); rt = across(fw); up = cross(rt, fw);
     focal = (H * aspect / 2) / Math.tan((cam.fov || 40) * Math.PI / 360);
     const pos = cam.pos, lights = scene.lights || [], sun = scene.sun, amb = scene.ambient || [0.04, 0.04, 0.05];
     const fog = scene.fog || { from: Infinity, k: 0 }, vig = scene.vignette || 0, outline = scene.outline !== false;
-    let lastShadow = -1, lastShadowKey = null, hits = 0;
+    // (One shadow remembered for each light: sharing one between them gave every other column another light's.)
+    const shadowAt = new Int32Array(lights.length).fill(-2), shadowWas = new Float32Array(lights.length);
+    let hits = 0;
     for (let cy = 0; cy < H; cy++) {
       for (let cx = 0; cx < W; cx++) {
         const di = cy * W + cx, sx = cx + 0.5 - W / 2, sy = (H / 2 - cy - 0.5) * aspect;
@@ -287,7 +293,7 @@ export function createMarcher(defaults = {}) {
         for (let k = 0; k < steps; k++) {
           const h = near(pos[0] + d[0] * t, pos[1] + d[1] * t, pos[2] + d[2] * t);
           if (h < 0.0003 + t * 0.0011) { hit = true; break; }
-          if (t + h >= tTop) { t = tTop; hit = true; hitShape = topSurf.shape; hitPlane = null; break; }
+          if (tTop < Infinity && t + h >= tTop) { t = tTop; hit = true; hitShape = topSurf.shape; hitPlane = null; break; }
           t += h * 0.95;
           if (t > maxT) break;
         }
@@ -300,11 +306,12 @@ export function createMarcher(defaults = {}) {
         // (A plane and the flat top have a normal that is known.)
         const nrm = pl ? pl.n : topSurf && shape === topSurf.shape && p[1] > topSurf.y - 0.0008 ? [0, 1, 0] : normalAt(p);
         const look = scene.surface({ p, n: nrm, shape: pl ? null : shape, plane: pl, t, x: cx, y: cy }) || {};
-        const albedo = look.color || 0x808080;
+        const albedo = look.color ?? 0x808080;
         let lr = amb[0], lg = amb[1], lb = amb[2];
         if (!look.emit) {
           if (sun) { const s = Math.max(0, -(nrm[0] * sun.dir[0] + nrm[1] * sun.dir[1] + nrm[2] * sun.dir[2])) * (sun.power === undefined ? 1 : sun.power); lr += sun.col[0] * s; lg += sun.col[1] * s; lb += sun.col[2] * s; }
-          for (const L of lights) {
+          for (let li = 0; li < lights.length; li++) {
+            const L = lights[li];
             const vx = L.p[0] - p[0], vy = L.p[1] - p[1], vz = L.p[2] - p[2], dist = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1e-6, Ld = [vx / dist, vy / dist, vz / dist];
             const w = L.wrap || 0, nd = Math.max(0, (nrm[0] * Ld[0] + nrm[1] * Ld[1] + nrm[2] * Ld[2] + w) / (1 + w));     // (wrapped: light reaches a little round the side)
             if (nd <= 0) continue;
@@ -314,9 +321,9 @@ export function createMarcher(defaults = {}) {
               // A shadow is soft: a character on the same thing as the one before it, at nearly the same depth, shares its shadow.
               const key = ids[di];
               let sv;
-              if (cx % 2 === 1 && lastShadow >= 0 && lastShadowKey === key && Math.abs(depth[di - 1] - t) < 0.01) sv = lastShadow;
+              if (cx % 2 === 1 && shadowAt[li] === di - 1 && ids[di - 1] === key && Math.abs(depth[di - 1] - t) < 0.01) sv = shadowWas[li];
               else sv = softShadow([p[0] + nrm[0] * 0.0015, p[1] + nrm[1] * 0.0015, p[2] + nrm[2] * 0.0015], Ld, dist - 0.012, shadowSteps);
-              lastShadow = sv; lastShadowKey = key;
+              shadowAt[li] = di; shadowWas[li] = sv;
               k *= 0.08 + 0.92 * sv;
             }
             lr += L.col[0] * k; lg += L.col[1] * k; lb += L.col[2] * k;
@@ -338,7 +345,7 @@ export function createMarcher(defaults = {}) {
       const farther = (a, b) => b < 0 || !isFinite(depth[b]) || (ids[b] !== ids[a] && depth[b] - depth[a] > Math.max(0.006, depth[a] * 0.025));
       for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) {
         const di = cy * W + cx;
-        if (!isFinite(depth[di]) || shine[di] || !alb[di]) continue;
+        if (!isFinite(depth[di]) || shine[di]) continue;
         const fl = cx > 0 && farther(di, di - 1), fr = cx < W - 1 && farther(di, di + 1), fu = cy > 0 && farther(di, di - W), fd = cy < H - 1 && farther(di, di + W);
         if (!(fl || fr || fu || fd)) continue;
         const ex = (fr ? 1 : 0) - (fl ? 1 : 0), ey = (fd ? 1 : 0) - (fu ? 1 : 0);

@@ -50,6 +50,7 @@ export function createVirtualList(opts) {
   const viewportH = state(opts.viewportHeight || 0);
   let el = null;
   let ticking = false;
+  let sized = null;
 
   function onScroll() {
     if (ticking) return;
@@ -73,10 +74,20 @@ export function createVirtualList(opts) {
   function attach(scrollEl) {
     if (el === scrollEl) return;
     if (el) el.removeEventListener("scroll", onScroll);
+    if (sized) { sized.disconnect(); sized = null; }
     el = scrollEl || null;
     if (!el) return;
     el.addEventListener("scroll", onScroll, { passive: true });
-    if (!opts.viewportHeight) viewportH.value = el.clientHeight;
+    // (A new element starts where it is scrolled to, not where the last was.)
+    scrollTop.value = el.scrollTop || 0;
+    if (!opts.viewportHeight) {
+      viewportH.value = el.clientHeight;
+      // Its height changes: a phone turned, a keyboard opened, a tab shown.
+      if (typeof ResizeObserver !== "undefined") {
+        sized = new ResizeObserver(() => { if (el) viewportH.value = el.clientHeight; });
+        sized.observe(el);
+      }
+    }
   }
 
   /**
@@ -88,12 +99,15 @@ export function createVirtualList(opts) {
    */
   function slice(items) {
     const total = items.length;
-    const vh = viewportH.value || opts.viewportHeight || 0;
+    // (Not measured yet, or hidden: a screenful, never the whole list. With no
+    // screen either, as in Node, all of it.)
+    const vh = viewportH.value || opts.viewportHeight || globalThis.innerHeight || 0;
     const visibleCount = vh ? Math.ceil(vh / itemHeight) : total;
-    let start = Math.floor(scrollTop.value / itemHeight) - overscan;
-    let end = start + visibleCount + overscan * 2;
-    start = Math.max(0, start);
-    end = Math.min(total, end);
+    // The window never starts past the end: a list filtered down to a few rows
+    // while scrolled far down shows its last ones, not nothing.
+    const span = visibleCount + overscan * 2;
+    const start = Math.max(0, Math.min(Math.floor(scrollTop.value / itemHeight) - overscan, total - span));
+    const end = Math.min(total, start + span);
     return {
       start,
       end,
