@@ -92,7 +92,8 @@ what came from where and why, and it's short.
   The drawing stays still and the colours flow through it, like old
   pixel-art waterfalls, fire and stars: palette ranges that step a given
   number of times a second, never blended, and a glyph per palette entry
-  so the shapes cycle too. Only the cells that changed are redrawn. A
+  so the shapes cycle too (`examples/colour-cycling/`). Only the cells
+  that changed are redrawn. A
   `null` entry is see-through (rain, a sweeping beam), and a whole
   picture can cycle: `readIndexedPng` reads a palette PNG,
   `ditherToPalette` stipples any other picture into a palette, and
