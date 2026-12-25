@@ -16,7 +16,10 @@
 // DecompressionStream (every current browser, Node 18 and later), and the
 // XHTML is read by a small tag reader, not a DOM, so it runs in Node too.
 // It reads the words, not the look: no CSS, no pictures (a picture's alt
-// text is kept as "[picture: ...]" when it has one), no tables laid out.
+// text is kept as "[picture: ...]" when it has one). What the look would
+// have said is said in characters instead: a scene break is "* * *", a list
+// item starts with its bullet or number, a table's row is one line with " · "
+// between its cells, a footnote's mark is a small raised number.
 // It does not run anything in the book: scripts are dropped unread.
 
 const td = new TextDecoder("utf-8");
@@ -154,47 +157,101 @@ const SKIP = new Set(["head", "script", "style", "svg", "math", "template", "nos
 const HEAD = /^h[1-6]$/;
 
 // Whitespace in the source is one space; a <br> is kept as a line break.
-// (Zero-width joiners and soft hyphens are dropped: in a grid each would take a cell.)
-const BR = "\ue000";
-const tidy = (s) => s.replace(/[\u00ad\u200b-\u200d\u2060\ufeff]/g, "").replace(/[\s\u00a0]+/g, " ").replace(/ ?\ue000 ?/g, "\n").trim();
+// (Joiners, soft hyphens and marks of writing direction have no width: in a
+// grid each would take a cell. An accent that came apart from its letter is
+// put back on it, or it would take one too.)
+const BR = "\ue000", UP = "\ue001", DOWN = "\ue002";        // (UP ... DOWN: raised text)
+const RAISED = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+const tidy = (s) => s.replace(/[\u00ad\u200b-\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g, "").replace(/\s{2,}|[^\S ]/g, " ").replace(/ ?\ue000 ?/g, "\n")
+  // A footnote's number would run into the word before it ("the king1"): it is raised. Any other raised text ("4th") stays as it is.
+  .replace(/( ?)\ue001([^\ue002]*)\ue002/g, (m, space, t) => { const n = /^\s*[[(]?(\d{1,4})[\])]?\s*$/.exec(t); return n ? n[1].replace(/\d/g, (d) => RAISED[d]) : space + t; })
+  .replace(/[\ue001\ue002]/g, "").trim().normalize("NFC");
+const isNoteRef = (a) => /\bnoteref\b/.test(`${a["epub:type"] || ""} ${a.role || ""} ${a.class || ""}`);
 
 /**
  * One XHTML page to plain blocks of text, in order: [{ text, heading, kind }].
  * `heading` is true for an h1-h6 (or its hgroup), `kind` the epub:type of
  * the section or body it is in ("chapter", "titlepage", ...). Line breaks
- * (<br>) stay as "\n" inside a block.
+ * (<br>, and the lines of a <pre>) stay as "\n" inside a block. A scene break
+ * (<hr> between two paragraphs) is a block "* * *"; a list item starts with
+ * "• " or its number; a table's row is one block, " · " between its cells.
  */
-export function xhtmlBlocks(source) {
-  const out = [];
-  let buf = "", skip = 0, heading = 0, hgroup = 0;
-  const kinds = [];
+export function xhtmlBlocks(source) { return blocksOf(source, null); }
+
+// (marks: ids to look out for. The block an id is on, in or just before has it in its `at`.)
+function blocksOf(source, marks) {
+  const out = [], kinds = [], lists = [];
+  let buf = "", skip = 0, heading = 0, hgroup = 0, pre = 0, up = 0;
+  let lead = "", scene = false, at = [];
   const flush = () => {
-    const t = tidy(buf);
+    let t = tidy(buf);
     buf = "";
-    if (t) out.push({ text: t, heading: heading > 0 || hgroup > 0, kind: kinds.length ? kinds[kinds.length - 1] : "" });
+    up = 0;
+    if (!t) return;
+    const isHead = heading > 0 || hgroup > 0, last = out[out.length - 1];
+    if (scene && last && !last.heading && !isHead && !/^[*\s]+$/.test(last.text) && !/^[*\s]+$/.test(t)) out.push({ text: "* * *", heading: false, kind: last.kind });
+    scene = false;
+    // (an item numbered in its own words, "I. The Boat", isn't numbered again)
+    if (lead && !/^([ivxlc]+|\d+)[.):]/i.test(t)) t = lead + t;
+    lead = "";
+    const b = { text: t, heading: isHead, kind: kinds.length ? kinds[kinds.length - 1] : "" };
+    if (at.length) { b.at = at; at = []; }
+    out.push(b);
   };
+  const mark = (tk) => { if (marks && !tk.close) for (const id of [tk.attrs.id, tk.attrs.name]) if (id && marks.has(id)) at.push(id); };
   for (const tk of tokens(source)) {
-    if (tk.text !== undefined) { if (!skip) buf += tk.raw ? tk.text : decodeEntities(tk.text); continue; }
+    if (tk.text !== undefined) {
+      if (skip) continue;
+      const t = tk.raw ? tk.text : decodeEntities(tk.text);
+      buf += pre > 0 ? t.replace(/\r\n?|\n/g, BR) : t;
+      continue;
+    }
     const t = tk.local;
     if (SKIP.has(t)) { if (!tk.self) skip += tk.close ? -1 : 1; if (skip < 0) skip = 0; continue; }
     if (skip) continue;
     if (t === "br") { buf += BR; continue; }
-    if (t === "img" && !tk.close) { if (tk.attrs.alt) buf += ` [picture: ${tk.attrs.alt}] `; continue; }
+    if (t === "img" && !tk.close) {
+      // ("[Illustration]" and the like only says that there is one)
+      const alt = (tk.attrs.alt || "").replace(/^\s*\[(.*)\]\s*$/s, "$1").replace(/^\s*illustration\s*:\s*/i, "").trim();
+      if (alt) buf += /^(illustration|image|picture)\.?$/i.test(alt) ? " [picture] " : ` [picture: ${alt}] `;
+      mark(tk);
+      continue;
+    }
+    if (t === "sup" || (t === "a" && !tk.close && isNoteRef(tk.attrs))) {
+      mark(tk);
+      if (tk.close) { if (up === 1) { buf += DOWN; up = 0; } } else if (!tk.self && !up) { buf += UP; up = t === "a" ? 2 : 1; }
+      continue;
+    }
+    if (t === "a" && tk.close && up === 2) { buf += DOWN; up = 0; continue; }
     if (t === "hgroup") {
-      if (tk.close) { flush(); hgroup--; } else { flush(); hgroup++; }
+      flush();
+      hgroup = Math.max(0, hgroup + (tk.close ? -1 : 1));
+      mark(tk);
       continue;
     }
     if (BLOCK.has(t) || HEAD.test(t)) {
       // Inside an hgroup its parts are one heading: "Chapter I" + "Down the Rabbit-Hole".
-      if (hgroup > 0) { if (!tk.close && buf.trim()) buf += ": "; continue; }
+      if (hgroup > 0) { if (!tk.close && buf.trim()) buf += ": "; mark(tk); continue; }
+      // A row's cells are one line (unless a cell has paragraphs of its own).
+      if (t === "td" || t === "th") { if (!tk.close && buf.trim()) buf += " · "; mark(tk); continue; }
       flush();
-      if (HEAD.test(t)) heading += tk.close ? -1 : tk.self ? 0 : 1;
+      if (HEAD.test(t)) heading = Math.max(0, heading + (tk.close ? -1 : tk.self ? 0 : 1));
+      if (t === "pre" && !tk.self) pre = Math.max(0, pre + (tk.close ? -1 : 1));
+      if (t === "hr" && !tk.close) scene = true;
+      if (t === "ol" || t === "ul") { if (tk.close) lists.pop(); else if (!tk.self) lists.push(t === "ol" ? { n: Number(tk.attrs.start) || 1 } : null); lead = ""; }
+      if (t === "li") {
+        const list = lists[lists.length - 1];
+        lead = tk.close ? "" : list ? `${list.n = Number(tk.attrs.value) || list.n}. ` : "• ";
+        if (list && !tk.close) list.n++;
+      }
       if (t === "section" || t === "article" || t === "body") {
         if (tk.close) kinds.pop();
         else if (!tk.self) kinds.push(tk.attrs["epub:type"] || (kinds.length ? kinds[kinds.length - 1] : ""));
       }
+      mark(tk);
       continue;
     }
+    mark(tk);
   }
   flush();
   // A heading made of "label" + "title" parts can come out as "Chapter I: Down ..."; keep it on one line.
@@ -225,34 +282,80 @@ export function joinPath(base, href) {
   return parts.join("/");
 }
 
-const tocText = (html) => tidy(decodeEntities(html.replace(/<br\s*\/?>/gi, BR).replace(/<[^>]+>/g, ""))).replace(/\s*\n\s*/g, ": ").replace(/\s+([:;,.])/g, "$1");
+const tocText = (s) => tidy(s).replace(/\s*\n\s*/g, ": ").replace(/\s+([:;,.])/g, "$1");
+const splitHref = (base, href) => ({ path: joinPath(base, href), frag: (() => { const f = href.split("#")[1] || ""; try { return decodeURIComponent(f); } catch { return f; } })() });
 
-// Section titles from the table of contents: an EPUB 3 nav (xhtml) or an EPUB 2 toc.ncx.
-function tocTitles(src, base, isNcx) {
-  const titles = new Map();
-  if (isNcx) {
-    const re = /<navPoint\b[\s\S]*?<text>([\s\S]*?)<\/text>[\s\S]*?<content[^>]*src="([^"]+)"/gi;
-    let m;
-    while ((m = re.exec(src))) { const p = joinPath(base, m[2]); if (!titles.has(p)) titles.set(p, tocText(m[1])); }
-    return titles;
+// The table of contents, from an EPUB 3 nav (xhtml) or an EPUB 2 toc.ncx, in
+// order: [{ path, frag, title, depth }]. `start` (nav only): where its
+// landmarks say the story begins.
+function readToc(src, base, isNcx) {
+  const list = [], open = [];
+  let start = null, words = null, depth = 0, nav = "", link = null;
+  const hasToc = isNcx || [...tokens(src)].some((tk) => tk.local === "nav" && !tk.close && /\btoc\b/.test(tk.attrs["epub:type"] || ""));
+  for (const tk of tokens(src)) {
+    if (tk.text !== undefined) { if (words !== null) words += tk.raw ? tk.text : decodeEntities(tk.text); continue; }
+    const t = tk.local;
+    if (isNcx) {
+      if (t === "navpoint") { if (tk.close) open.pop(); else { const e = { path: "", frag: "", title: "", depth: open.length + 1 }; open.push(e); list.push(e); } continue; }
+      const e = open[open.length - 1];
+      if (!e) continue;
+      if (t === "text") { if (!tk.close) words = ""; else { if (!e.title) e.title = tocText(words || ""); words = null; } }
+      if (t === "content" && !tk.close && tk.attrs.src) Object.assign(e, splitHref(base, tk.attrs.src));
+      continue;
+    }
+    if (t === "nav") nav = tk.close ? "" : tk.attrs["epub:type"] || "";
+    else if (t === "ol" || t === "ul") depth += tk.close ? -1 : 1;
+    else if (t === "br" && words !== null) words += BR;
+    else if (t === "a" && !tk.close && tk.attrs.href) {
+      link = splitHref(base, tk.attrs.href);
+      words = "";
+      if (/\blandmarks\b/.test(nav) && /\bbodymatter\b/.test(tk.attrs["epub:type"] || "")) start = link;
+    } else if (t === "a" && link) {
+      if (!hasToc || /\btoc\b/.test(nav)) list.push({ ...link, title: tocText(words || ""), depth });
+      words = link = null;
+    }
   }
-  const nav = /<nav\b[^>]*epub:type="[^"]*\btoc\b[^"]*"[^>]*>([\s\S]*?)<\/nav>/i.exec(src);
-  const body = nav ? nav[1] : src;
-  const re = /<a\b[^>]*href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/gi;
-  let m;
-  while ((m = re.exec(body))) {
-    const p = joinPath(base, m[1]);
-    if (!titles.has(p)) titles.set(p, tocText(m[2]));
-  }
-  return titles;
+  return { list: list.filter((e) => e.path && e.title), start };
 }
+
+// Where a page is cut into chapters: many books keep several in one file, and
+// their contents say where each starts. Returns [{ i (the block it starts
+// at), title, frag }]. An entry for a part of a chapter (one level deeper)
+// doesn't cut it, unless nothing but a heading stands before it ("Part One",
+// then its first chapter).
+function cutsOf(blocks, entries) {
+  if (!entries.length) return [{ i: 0, title: "", frag: "" }];
+  const where = (e) => (e.frag ? blocks.findIndex((b) => b.at && b.at.includes(e.frag)) : 0);
+  const cuts = [{ i: Math.max(0, where(entries[0])), title: entries[0].title, frag: "" }];
+  let base = entries[0].depth, last = entries[0];
+  for (const e of entries.slice(1)) {
+    const i = where(e), from = cuts[cuts.length - 1].i;
+    if (i <= from) continue;
+    const bare = e.depth === last.depth + 1 && blocks.slice(from, i).every((b) => b.heading);
+    if (e.depth > base && !bare) continue;
+    cuts.push({ i, title: e.title, frag: e.frag });
+    if (e.depth > base) base = e.depth;
+    last = e;
+  }
+  // Words before the first of them are the end of the chapter before; a line or two is only its ornament.
+  if (cuts[0].i > 0) {
+    if (blocks.slice(0, cuts[0].i).reduce((n, b) => n + (b.heading ? 0 : b.text.length), 0) < 400) cuts[0].i = 0;
+    else { cuts[0].frag = entries[0].frag; cuts.unshift({ i: 0, title: "", frag: "" }); }
+  }
+  return cuts;
+}
+// Files that a converter cut from one long one have its name and a number: "part0003_split_001.html", "123-h-4.htm.xhtml".
+const cutFrom = (path) => (/^(.*(?:_split_|-h-))\d+/.exec(path) || [])[1];
 
 /**
  * Read an EPUB (EPUB 2 or 3) from its bytes. Returns a promise of
  * { title, author, language, chapters: [{ id, href, title, kind, paragraphs }] }
- * with one chapter per spine item that has any words in it, in reading order.
+ * with one chapter per spine item that has any words in it, in reading order,
+ * or several where the table of contents names several places in one file
+ * (their `href` then ends in "#" and the place).
  * A section's title comes from the table of contents, else its first heading,
- * else "Section n". The heading itself is not repeated in `paragraphs`.
+ * else "Section n" (or "... (continued)" for the rest of a chapter that a
+ * converter cut in two). The heading itself is not repeated in `paragraphs`.
  */
 export async function readEpub(data) {
   const zip = unzip(data);
@@ -288,34 +391,50 @@ export async function readEpub(data) {
     }
   }
 
-  let titles = new Map();
+  // (A book's contents can be damaged and the book still read.)
+  let toc = [], start = null;
   try {
-    if (navHref && zip.has(navHref)) titles = tocTitles(await zip.text(navHref), navHref, false);
-    else if (ncxHref && zip.has(ncxHref)) titles = tocTitles(await zip.text(ncxHref), ncxHref, true);
-  } catch { titles = new Map(); }
+    if (navHref && zip.has(navHref)) ({ list: toc, start } = readToc(await zip.text(navHref), navHref, false));
+    if (!toc.length && ncxHref && zip.has(ncxHref)) toc = readToc(await zip.text(ncxHref), ncxHref, true).list;
+  } catch { toc = []; }
+  // An EPUB 2 says where the story starts in its guide.
+  if (!start) for (const tk of tokens(opf)) if (!tk.close && tk.local === "reference" && /^(text|start)$/i.test(tk.attrs.type || "") && tk.attrs.href) { start = splitHref(opfPath, tk.attrs.href); break; }
+  const entriesOf = new Map();
+  for (const e of toc) { const l = entriesOf.get(e.path); if (l) l.push(e); else entriesOf.set(e.path, [e]); }
 
-  const chapters = [];
+  const chapters = [], plain = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  let before = null;                                      // the path of the page before this one
   for (const ref of spine) {
     const item = manifest.get(ref.idref);
     if (!item || !zip.has(item.path) || !/html|xml/.test(item.type || "html")) continue;
     if (item.path === navHref) continue;
-    const blocks = xhtmlBlocks(await zip.text(item.path));
-    if (!blocks.length) continue;
-    let title = titles.get(item.path) || "";
-    let i = 0;
-    // The headings it opens with that the title already says are not said
-    // again; any other ("The Boy Who Lived" under "Chapter One") is kept.
-    const plain = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-    const kept = [];
-    for (; i < blocks.length && blocks[i].heading; i++) {
-      const text = blocks[i].text;
-      if (!title) title = text;
-      else if (!` ${plain(title)} `.includes(` ${plain(text)} `) && !` ${plain(text)} `.includes(` ${plain(title)} `)) kept.push(text);
-    }
-    const paragraphs = [...kept, ...blocks.slice(i).map((b) => b.text)];
-    if (!paragraphs.length && !title) continue;
-    const kind = (blocks.find((b) => b.kind) || {}).kind || "";
-    chapters.push({ id: ref.idref, href: item.path, title: title || `Section ${chapters.length + 1}`, kind, linear: ref.linear !== "no", paragraphs });
+    const entries = entriesOf.get(item.path) || [];
+    const marks = new Set(entries.map((e) => e.frag).filter(Boolean));
+    if (start && start.path === item.path && start.frag) marks.add(start.frag);
+    const page = blocksOf(await zip.text(item.path), marks.size ? marks : null);
+    if (!page.length) continue;
+    const cuts = cutsOf(page, entries);
+    cuts.forEach((cut, c) => {
+      const blocks = page.slice(cut.i, c + 1 < cuts.length ? cuts[c + 1].i : undefined);
+      let { title } = cut, i = 0;
+      // The headings it opens with that the title already says are not said
+      // again; any other ("The Boy Who Lived" under "Chapter One") is kept.
+      const kept = [];
+      for (; i < blocks.length && blocks[i].heading; i++) {
+        const text = blocks[i].text;
+        if (!title) title = text;
+        else if (!` ${plain(title)} `.includes(` ${plain(text)} `) && !` ${plain(text)} `.includes(` ${plain(title)} `)) kept.push(text);
+      }
+      const paragraphs = [...kept, ...blocks.slice(i).map((b) => b.text)];
+      if (!paragraphs.length && !title) return;
+      const last = chapters[chapters.length - 1];
+      if (!title && last && (cuts.length > 1 || (before && cutFrom(before) && cutFrom(before) === cutFrom(item.path)))) title = last.title.replace(/ \(continued\)$/, "") + " (continued)";
+      let kind = (blocks.find((b) => b.kind) || {}).kind || "";
+      if (!kind && start && start.path === item.path && (start.frag ? blocks.some((b) => b.at && b.at.includes(start.frag)) : c === 0)) kind = "bodymatter";
+      const place = cut.frag ? "#" + cut.frag : "";
+      chapters.push({ id: ref.idref + place, href: item.path + place, title: title || `Section ${chapters.length + 1}`, kind, linear: ref.linear !== "no", paragraphs });
+    });
+    before = item.path;
   }
   return {
     title: textOf(opf, "title") || "Untitled",
@@ -325,8 +444,14 @@ export async function readEpub(data) {
   };
 }
 
-/** Index of the first chapter that is the story itself (epub:type "bodymatter" or "chapter"), else 0. */
+/**
+ * Index of the first chapter that is the story itself: the first whose `kind`
+ * says so (epub:type "bodymatter" or "chapter"; a book's own "start here"
+ * counts), else the first titled as a first chapter ("Chapter I", "Part One",
+ * "Prologue"), else 0.
+ */
 export function firstStoryChapter(book) {
-  const i = book.chapters.findIndex((c) => /\b(bodymatter|chapter)\b/.test(c.kind));
-  return i < 0 ? 0 : i;
+  const by = (test) => book.chapters.findIndex(test);
+  const i = by((c) => /\b(bodymatter|chapter)\b/.test(c.kind));
+  return i >= 0 ? i : Math.max(0, by((c) => /^\s*(prologue|((chapter|part|book|volume|letter|act|canto|stave)\s+(the\s+)?(i|1|one|first)|i|1|one)(?![\p{L}\p{N}]))/iu.test(c.title)));
 }
