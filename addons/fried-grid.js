@@ -418,6 +418,8 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
   // small canvas a glyph is drawn on to get its mask, and the cells changed
   // in each row this frame.)
   let img = null, px = null, masks = new Map(), mctx = null, rowLo = null, rowHi = null;
+  // (pixels: cells already worked out, by glyph and colours.)
+  let tiles = null, tileCh = null, tileFg = null, tileBg = null, tileDone = null, tileShift = 0;
   const stats = { drawn: 0, cells: 0, atlas: 0 };
 
   function buildAtlas() {
@@ -427,6 +429,13 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
       const m = newCanvas(); m.width = cw; m.height = chh;
       mctx = m.getContext("2d", { willReadFrequently: true });
       masks = new Map(); rowLo = new Int32Array(rows); rowHi = new Int32Array(rows);
+      // Room for about as many finished cells as the grid has, 4,096 at most and
+      // four megabytes at most: a small picture takes little.
+      let bits = 4;
+      while (bits < 12 && 1 << bits < cols * rows && cw * chh << bits + 1 <= 1048576) bits++;
+      tileShift = 32 - bits;
+      tiles = new Uint32Array(cw * chh << bits);
+      tileCh = new Int32Array(1 << bits).fill(-1); tileFg = new Uint32Array(1 << bits); tileBg = new Uint32Array(1 << bits); tileDone = new Uint8Array(1 << bits);
       return;
     }
     atlas = newCanvas();
@@ -540,10 +549,31 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     return m;
   }
 
+  // (pixels) One cell worked out, into `out` from `o` on, `skip` pixels between its rows.
+  function inkCell(out, o, skip, c, f, b) {
+    const clear = b === TRANSPARENT, paper = clear ? 0 : BYTES_RGBA ? ((b & 0xffffff) << 8 | 255) >>> 0 : (0xff000000 | (b & 255) << 16 | (b & 0xff00) | (b >> 16) & 255) >>> 0;
+    const mask = c === 32 || c === 0x2800 || f === b ? null : maskOf(c, f);
+    if (!mask) { for (let yy = 0; yy < chh; yy++, o += cw + skip) out.fill(paper, o, o + cw); return; }
+    const fr = (f >> 16) & 255, fgn = (f >> 8) & 255, fb = f & 255, br = (b >> 16) & 255, bgn = (b >> 8) & 255, bb = b & 255;
+    const rgbInk = BYTES_RGBA ? ((f & 0xffffff) << 8) >>> 0 : (fb << 16 | fgn << 8 | fr) >>> 0, ink = BYTES_RGBA ? (rgbInk | 255) >>> 0 : (0xff000000 | rgbInk) >>> 0;
+    for (let yy = 0, mo = 0; yy < chh; yy++, o += skip) {
+      for (let xx = 0; xx < cw; xx++, o++, mo++) {
+        const a = mask[mo];
+        if (a === 0) out[o] = paper;
+        else if (clear) out[o] = BYTES_RGBA ? (rgbInk | a) >>> 0 : (a << 24 | rgbInk) >>> 0;       // (ink over nothing: its own alpha)
+        else if (a === 255) out[o] = ink;
+        else {
+          const r = br + (((fr - br) * a + 127) / 255 | 0), g = bgn + (((fgn - bgn) * a + 127) / 255 | 0), bl = bb + (((fb - bb) * a + 127) / 255 | 0);
+          out[o] = BYTES_RGBA ? (r << 24 | g << 16 | bl << 8 | 255) >>> 0 : (0xff000000 | bl << 16 | g << 8 | r) >>> 0;
+        }
+      }
+    }
+  }
+
   // (pixels) Changed cells are written into the picture; then each band of
   // rows that changed goes to the canvas at once.
   function drawPixels(grid) {
-    const { ch, fg, bg } = grid, W = cols * cw;
+    const { ch, fg, bg } = grid, W = cols * cw, size = cw * chh;
     let drawn = 0, y0 = rows, y1 = -1;
     for (let cy = 0, i = 0; cy < rows; cy++) {
       let lo = cols, hi = -1;
@@ -553,24 +583,18 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
         pCh[i] = c; pFg[i] = f; pBg[i] = b;
         if (cx < lo) lo = cx;
         hi = cx; drawn++;
-        const clear = b === TRANSPARENT, paper = clear ? 0 : BYTES_RGBA ? ((b & 0xffffff) << 8 | 255) >>> 0 : (0xff000000 | (b & 255) << 16 | (b & 0xff00) | (b >> 16) & 255) >>> 0;
-        const mask = c === 32 || c === 0x2800 || f === b ? null : maskOf(c, f);
-        let o = cy * chh * W + cx * cw;
-        if (!mask) { for (let yy = 0; yy < chh; yy++, o += W) px.fill(paper, o, o + cw); continue; }
-        const fr = (f >> 16) & 255, fgn = (f >> 8) & 255, fb = f & 255, br = (b >> 16) & 255, bgn = (b >> 8) & 255, bb = b & 255;
-        const rgbInk = BYTES_RGBA ? ((f & 0xffffff) << 8) >>> 0 : (fb << 16 | fgn << 8 | fr) >>> 0, ink = BYTES_RGBA ? (rgbInk | 255) >>> 0 : (0xff000000 | rgbInk) >>> 0;
-        for (let yy = 0, mo = 0; yy < chh; yy++, o += W - cw) {
-          for (let xx = 0; xx < cw; xx++, o++, mo++) {
-            const a = mask[mo];
-            if (a === 0) px[o] = paper;
-            else if (clear) px[o] = BYTES_RGBA ? (rgbInk | a) >>> 0 : (a << 24 | rgbInk) >>> 0;       // (ink over nothing: its own alpha)
-            else if (a === 255) px[o] = ink;
-            else {
-              const r = br + (((fr - br) * a + 127) / 255 | 0), g = bgn + (((fgn - bgn) * a + 127) / 255 | 0), bl = bb + (((fb - bb) * a + 127) / 255 | 0);
-              px[o] = BYTES_RGBA ? (r << 24 | g << 16 | bl << 8 | 255) >>> 0 : (0xff000000 | bl << 16 | g << 8 | r) >>> 0;
-            }
-          }
+        // The same glyph in the same colours was most likely worked out already, a
+        // cell ago or a frame ago: copied, it takes a fraction of the time. (One
+        // seen for the first time is only noted: in a picture where every cell
+        // has a colour of its own, none would ever be used again.)
+        const s = (Math.imul(c, 0x9e3779b1) ^ Math.imul(f, 0x85ebca6b) ^ Math.imul(b, 0xc2b2ae35)) >>> tileShift, o = cy * chh * W + cx * cw;
+        if (tileCh[s] !== c || tileFg[s] !== f || tileBg[s] !== b) {
+          tileCh[s] = c; tileFg[s] = f; tileBg[s] = b; tileDone[s] = 0;
+          inkCell(px, o, W - cw, c, f, b);
+          continue;
         }
+        if (!tileDone[s]) { inkCell(tiles, s * size, 0, c, f, b); tileDone[s] = 1; }
+        for (let yy = 0, from = s * size, to = o; yy < chh; yy++, to += W - cw) for (let xx = 0; xx < cw; xx++) px[to++] = tiles[from++];
       }
       rowLo[cy] = lo; rowHi[cy] = hi;
       if (hi >= 0) { if (cy < y0) y0 = cy; y1 = cy; }
@@ -697,7 +721,7 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
   function destroy() {
     if (fontSet && typeof fontSet.removeEventListener === "function") fontSet.removeEventListener("loadingdone", again);
     if (listens) canvas.removeEventListener("contextrestored", again);
-    atlas = actx = mctx = img = px = null; slots = new Map(); masks = new Map();
+    atlas = actx = mctx = img = px = tiles = null; slots = new Map(); masks = new Map();
     cols = rows = cw = chh = 0; shown = false;
   }
 

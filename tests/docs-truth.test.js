@@ -294,7 +294,7 @@ const LEFT_OUT = `
 const { ui, mount, state, createRoot, island } = await import("${pathToFileURL(ROOT).href}/fried.js");
 const addon = (f) => import("${pathToFileURL(ROOT).href}/addons/" + f);
 const { createGrid, createGridRenderer } = await addon("fried-grid.js"), { createGridUi } = await addon("fried-grid-ui.js"), { createPointer } = await addon("fried-pointer.js"), { createCycle } = await addon("fried-cycle.js"), { router, matchRoute, parseRoute } = await addon("fried-router.js");
-const { createDatabase } = await addon("fried-db.js"), { createFire, createSparks, FIRE_GLYPHS_THIN } = await addon("fried-fire.js");
+const { createDatabase } = await addon("fried-db.js"), { createFire, createSparks, FIRE_GLYPHS_THIN } = await addon("fried-fire.js"), { createFluid } = await addon("fried-fluid.js");
 const { createMarcher, box, cylinder, ellipsoid } = await addon("fried-march.js"), { RAMPS } = await addon("fried-look.js");
 const canvas = document.querySelector("canvas"), redraw = () => {};
 const renderNote = (n) => ui("li", { key: n }, [n]), problem = state(""), trouble = problem, item = { id: "1" }, loop = { time: 1 };

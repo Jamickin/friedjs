@@ -27,6 +27,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-light.js` | lamps, lit sides and shadows |
 | `fried-cycle.js` | water, rain, a glow: colours that flow through a still drawing |
 | `fried-fire.js` | fire, sparks, embers, smoke |
+| `fried-fluid.js` | water you can stir: currents, waves, ink, a sea |
 | `fried-march.js` | a 3D scene made of simple shapes, seen from any angle |
 | `fried-mesh.js` | a 3D model from an STL file |
 | `fried-reel.js` | a cut scene or title sequence: timed shots, skippable |
@@ -1152,6 +1153,72 @@ first: a wide dim one with `FIRE_GLYPHS_THIN` and `edges: false`, the
 body, and a small hot heart with a high `min`. Draw the still scene (logs,
 stones) first and the fire over it. Types for TypeScript consumers are in
 `addons/fried-fire.d.ts`.
+
+## fried-fluid.js — optional water engine, in character cells
+
+```js
+import { createFluid, BORDERS, FOLLOWS, INK_GLYPHS } from "./addons/fried-fluid.js";
+```
+
+A real fluid on a grid of characters, with a surface (the shallow water
+equations). A push piles the water up ahead of it; the heap runs out as a
+wave and takes the water it passes along; the water beside the push is
+dragged with it, and eddies curl in its wake. Waves bounce off walls and
+rocks. Ink is carried along, and so is the sea itself, character by
+character. One square of water is two characters across and one down.
+Nothing in the picture is random or blended: an ink's colour steps down its
+ramp as the ink thins, a wave lights its near side a shade or two, and where
+the water runs, glints step downstream. Plain data, runs in Node; ASCII only
+by default; the same pushes give the same water.
+
+```js
+const cyan = [0x06283a, 0x0f7a96, 0x8be4ea], coral = [0x3a1206, 0xc25a14, 0xffd27a];
+const water = createFluid(grid.cols, grid.rows, { inks: 2, viscosity: 0.1, halfLife: 6 });
+water.stir(20, 10, 40, 16, { dt: 0.1, ink: 0 });     // a finger went from here to there
+water.splash(50, 12, { ink: 1 });                    // a drop
+// each step, a few times a second:
+water.step(1 / 8);
+const sea = { colors: [0x07131c, 0x0a1a26, 0x0e2433, 0x143447, 0x1f5a70, 0x7cc4d6], rolled: 1 };
+water.draw(grid, { inks: [cyan, coral], sea, glow: 0.5, pixel: 2 });
+renderer.draw(grid);
+```
+
+- `createFluid(cols, rows, opts?)` -> water. `inks` is how many inks it
+  can hold (1 to 8, default 3); the rest can change later with `set({ ... })`:
+  `viscosity` 0 (water) .. 1 (honey), `speed` (how fast time runs in it),
+  `halfLife` (seconds until half the ink has gone; `Infinity` keeps it),
+  `stirLife` (the same for the movement), `swirl` 0..1 (how lively the
+  eddies stay after a push), `waves` (how fast a wave runs, in rows a second,
+  default 28), `waveLife` (seconds until half its height has gone),
+  `borders` (one of `BORDERS`: `"walls"`, `"open"` or `"wrap"`) and
+  `maxSpeed` (rows a second).
+- Moving it: `step(dt)` moves it on; steps are stable however long, so a slow phone
+  takes fewer. `stir(x0, y0, x1, y1, { dt, ink, amount, radius, force })`
+  drags it along a stroke and pours ink, `splash(x, y, { ink, amount,
+  radius, power, jets, turn })` drops a blob that spreads. `calm` is true
+  once it has settled, when it needn't be stepped.
+- Rocks and readings: `setRocks([{ x, y, r }])` puts solid rocks in it, `rockAt(x, y, slack?)`
+  finds the one there (-1 for none) and `moveRock(k, x, y, dt)` pushes one
+  through the water. `ink(x, y, k?)`, `flow(x, y)`, `height(x, y)`, `top`, `ticks`,
+  `rocks` and `settings` say how it is; `resize(cols, rows)` keeps what's in
+  it, `clear()` empties it.
+- Drawing it: `draw(grid, { inks, sea, ... })` returns how many characters it
+  drew. `sea` (`{ colors, rolled }`) draws the open water as well: `colors` is
+  four dark shades for the swell and then more for its waves, up to foam, and
+  `rolled` counts the steps the swell has rolled on. Without a `sea` it draws
+  over what the grid holds and leaves still clear water alone. `relief` 0..1
+  is how strongly the waves are lit. `inks` is a
+  ramp of colours for each ink, deep to bright; `follow` (one of `FOLLOWS`)
+  is what a colour goes by: how thick the ink is, how fast the water runs or
+  which way it spins; `glow` 0..1 tints the characters round bright ink;
+  `pixel` is how many rows (and twice as many columns) take one shade and
+  change together, like a game's big pixels, each character in them staying
+  its own (0, the default: none do); `stream` colours clear water while it
+  moves, when there is no `sea`; `rock`, `glyphs` (bands as in `INK_GLYPHS`), `glint` and `min` are
+  the rest.
+
+For an 8-bit look, step it 5 to 10 times a second and hold each picture.
+Types for TypeScript consumers are in `addons/fried-fluid.d.ts`.
 
 ## fried-grid-ui.js — optional user interface drawn in character cells
 
@@ -2500,7 +2567,7 @@ the first time and whenever fried has a newer version:
 are optional. It runs the test afterwards and puts everything back when that
 fails, and records the version, the commit and each file's hash in
 the consumer's lock file (fried.lock.json). It warns when a copied file imports one that isn't in the
-list (`fried-grid-ui`, `fried-look`, `fried-cycle`, `fried-fire` and
+list (`fried-grid-ui`, `fried-look`, `fried-cycle`, `fried-fire`, `fried-fluid` and
 `fried-march` need `fried-grid`; `fried-mesh` needs grid, look, raster and
 march; `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
 stops, names the file and the command that shows the change, and writes
