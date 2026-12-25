@@ -145,6 +145,13 @@ async function bytesOf(file) {
   if (!res.ok) throw new Error("it could not be fetched (" + res.status + ").");
   return res;
 }
+// "Marsh" is "Doctor Marsh" when that is the only longer name it is part of: one note serves both. ("Bennet", with a
+// Jane and an Elizabeth about, stays a name of its own.)
+function whole(c, found) {
+  if (c.name.includes(" ")) return null;
+  const longer = found.filter((o) => o.name.startsWith(c.name + " ") || o.name.endsWith(" " + c.name));
+  return longer.length === 1 ? longer[0] : null;
+}
 // What isn't the story: no names are looked for there, nor counted.
 const AFTERWORDS = /\b(backmatter|endnotes|footnotes|loi|index|bibliography|colophon|copyright-page|imprint)\b/;
 const PUBLISHER = /\b(project gutenberg|standard ebooks|gutenberg)\b/i;
@@ -174,9 +181,11 @@ async function openBook(desc) {
       lex.get(e.id).notes = e.notes.map((n) => ({ text: n.text, at: n.at === "first" ? first.places(e.id)[0] || [0, 0] : whenRead(book, chapterByLabel(book, n.at[0]), n.at[1]) }));
     }
     // The names the book keeps using with no note: lit quietly, where an AI would write the next note.
-    for (const c of findCandidates(story, { lexicon: lex, min: desc.sample ? 6 : 3, max: desc.sample ? 12 : 40 })) {
-      if (PUBLISHER.test(c.name)) continue;
-      lex.add({ id: "new:" + c.name, name: c.name, kind: "unknown", source: "none", notes: [] });
+    const found = findCandidates(story, { lexicon: lex, min: desc.sample ? 6 : 3, max: desc.sample ? 12 : 40 }).filter((c) => !PUBLISHER.test(c.name));
+    for (const c of found) {
+      if (whole(c, found)) continue;
+      const aliases = found.filter((o) => whole(o, found) === c).map((o) => o.name);
+      lex.add({ id: "new:" + c.name, name: c.name, aliases, kind: "unknown", source: "none", notes: [] });
     }
     const seen = scanMentions(lex, story);
     // Notes written by the AI before, for this book: back on their entries.
@@ -267,8 +276,15 @@ function layout(chIndex) {
   ch.paragraphs.forEach((para, i) => {
     const push = (l) => lines.push({ ...(RTL.test(para) && rightToLeft(para) ? turnLine(l, W) : l), para: i });
     if (/^[*\s]+$/.test(para)) push({ text: centre(para.trim()), end: para.length, marks: [] });       // a scene break
-    // Verse stands in from the edge, every line of it.
-    else if (para.includes("\n")) for (const l of wrapMarked([para], W - 2, find, { indent: 0 })) push({ ...l, text: "  " + l.text, marks: l.marks.map((m) => ({ ...m, x: m.x + 2 })) });
+    // Verse stands in from the edge, every line of it, and the rest of a line too long for the page further in; a row of air between stanzas.
+    else if (para.includes("\n")) {
+      if (i > 0 && ch.paragraphs[i - 1].includes("\n")) push({ text: "", end: 0, marks: [] });
+      let at = 2;
+      for (const l of wrapMarked([para], W - 4, find, { indent: 0 })) {
+        push({ ...l, text: " ".repeat(at) + l.text, marks: l.marks.map((m) => ({ ...m, x: m.x + at })) });
+        at = para[l.end - 1] === "\n" ? 2 : 4;
+      }
+    }
     else for (const l of wrapMarked([para], W, find, { indent: 2 })) push(l);
   });
   const pages = [];
@@ -578,12 +594,6 @@ function drawRead() {
 }
 
 // ---- the modals ----
-function sentenceWith(text, name) {
-  // a sentence ends at . ! or ? (and a closing quote) before a capital or an opening quote: "“Serpent!” screamed the Pigeon." stays whole
-  const parts = text.split(/(?<=[.!?][”’]?)\s+(?=[“‘"\p{Lu}])/u);
-  const s = parts.find((x) => x.includes(name)) || text;
-  return [...s].length > 160 ? [...s].slice(0, 157).join("") + "…" : s;
-}
 function modalBox(id, w, h, title) {
   w = Math.min(w, cols - 2); h = Math.min(h, rows - 2);
   const x = Math.floor((cols - w) / 2), y = Math.max(1, Math.floor((rows - h) / 2));
@@ -608,6 +618,7 @@ function excerptsFor(id, upTo, after = null) {
   }
   return out.length > 54 ? [...out.slice(0, 4), ...out.slice(-50)] : out;     // the first meetings and the latest
 }
+// The sentence `at` is in. It ends at . ! or ? (and a closing quote) before a capital or an opening quote: "“Serpent!” screamed the Pigeon." stays whole.
 function sentenceAt(text, at) {
   const re = /(?<=[.!?][”’]?)\s+(?=[“‘"\p{Lu}])/gu;
   let start = 0, m;
@@ -662,7 +673,7 @@ function drawEntry() {
     push(app.ai ? "Nothing to say about this one yet: the pages so far tell too little." : "No note yet. This name keeps coming up in the book, so it is one an AI would write a note for, from what you have read so far.", T.ink);
     body.push({ text: "" });
   }
-  if (!notes.length && first) { push("First met:", T.dim); push("“" + sentenceWith(o.book.chapters[first[0]].paragraphs[first[1]], e.name) + "”", T.dim); body.push({ text: "" }); }
+  if (!notes.length && first) { push("First met:", T.dim); const said = [...sentenceAt(o.book.chapters[first[0]].paragraphs[first[1]], first[2])]; push("“" + (said.length > 160 ? said.slice(0, 157).join("") + "…" : said.join("")) + "”", T.dim); body.push({ text: "" }); }
   if (hidden > 0 && first) { push("More is written as you read on.", T.dim); body.push({ text: "" }); }
   if ((e.aliases || []).length) push("Also called: " + e.aliases.join(", "), T.dim);
   if (notes.some((n) => n.source === "ai")) push("Written by Claude Haiku 5.5 from the pages you have read.", T.faint);
