@@ -75,12 +75,17 @@ import { mount, state, action, ui, uid, css, cssVar, onRender } from "./fried.js
   dedupes identical declaration strings by content, so calling `css(...)`
   with the same rules twice never grows the stylesheet. Two more kinds of
   key (0.6.0), neither of which adds a name to the returned map:
-  `"btn:hover"`, `"row::after"`, `"item:not(:last-child)"` are a state or
-  pseudo-element of the class named before the first colon (which must be
+  `"btn:hover"`, `"row::after"`, `"item:not(:last-child)"` (and, since
+  0.27.0, `"tab[aria-current=page]"`) are a state or pseudo-element of the
+  class named before the first colon or bracket (which must be
   a plain key of the same call, and then gets a class of its own instead
   of a shared, deduped one, so the state cannot leak onto another name
   with the same declarations); `"@keyframes blink"` or `"@media (...)"` is
   an at-rule, inserted once, verbatim, its value being the rule's body.
+  Since 0.27.0, `"bar@(min-width: 640px)"` changes the class named before
+  the `@` at that width (any media query in the brackets), the way a
+  utility framework's `sm:` prefix does; like a state, it gives the class a
+  name of its own.
 - `cssVar(name, value?)` -> gets (no `value`) or sets a CSS custom property
   on `documentElement` directly. Setting one costs **zero re-renders** --
   it's a plain style write, not framework state.
@@ -107,6 +112,74 @@ convenience and tooling.
   benchmarks.
 - `VERSION` -> the fried.js version string (e.g. `"0.2.0"`), kept equal to
   `package.json`'s `version` and the top `CHANGELOG.md` entry.
+
+## Scoped roots -- createRoot, island, effect (0.27.0)
+
+`mount()` keeps one root that redraws the whole tree on every state change
+and every action (see `docs/known-limitations.md`'s whole-tree entry). A
+large app (Pivot: a header, a composer, a day of notes, a sidebar) draws
+each area as its own scoped root instead. While a scoped root runs, every
+`state` it reads is recorded, and it runs again only when one of those is
+set -- not on every action, and not when a sibling area changes.
+
+```js
+import { createRoot, island, effect } from "./fried.js";
+```
+
+- `createRoot(fn, el)` -> `{ render, destroy, element }`. Draws `fn()` into
+  `el` now and again whenever a state it read is set (several changes in
+  one tick draw once). It follows what it reads on each run, so a branch
+  it stopped taking no longer redraws it. `render()` runs it now;
+  `destroy()` stops it and empties `el`. An in-place mutation that never
+  sets a `state` does not redraw a scoped root: reassign `.value` (as
+  fried-db's collections do), or call `render()`.
+- `island(key, fn, props?, tag?)` -> a node for a parent's tree. The parent
+  draws the element (`tag`, default `"div"`, with `props`) and never touches
+  its children; the island's own root draws `fn()` inside it, starting when
+  the element is made and stopping once it has left the page. `key` names
+  the island and must be unique on the page. The island redraws on the
+  states it reads, not when its parent redraws, so read data from `state`s,
+  not from variables the parent passes in.
+- `effect(fn)` -> `stop`. Runs `fn` now and again whenever a state it read
+  is set, after the screen has been drawn. If `fn` returns a function, that
+  is called before the next run and when `stop()` is called. For side
+  effects (saving, a document title, a timer), not for drawing.
+- `own: true` on a `ui(...)` node (what `island` sets) tells the renderer
+  the element's children belong to another root.
+
+```js
+const draft = state(""), notes = state([]);
+createRoot(() => ui("main", { key: "page" }, [
+  ui("ul", { key: "list" }, notes.value.map(renderNote)),
+  island("composer", () => ui("input", { key: "box", value: draft.value,
+    oninput: (e) => { draft.value = e.target.value; } })),
+]), document.getElementById("app"));
+// typing redraws only the composer; adding a note redraws only the page
+```
+
+**Fields** (0.27.0, every root, `mount()`'s too): a field's `value` is
+written when the app changes it, and held back in two cases: while a phone
+keyboard (or any IME) is mid-word, and while the field has focus and the
+app's value is a non-empty start of what is typed (the app is behind the
+typing). A focused field that the app clears, or into which it puts a
+suggestion, takes the change; when the text after the cursor is unchanged
+the cursor stays before it.
+
+**TypeScript** (0.27.0): `types/fried.d.ts` and `types/fried-router.d.ts`
+describe `fried.js` and the router for a consumer written in TypeScript.
+They sit in `types/` rather than beside the code, so fried's own
+JavaScript check keeps reading the code itself. A consumer gives its
+bundler and its type checker the same name for each, for example in
+Vite `resolve.alias` `{ fried: ".../fried.js" }` and in tsconfig `paths`
+`{ "fried": [".../types/fried.d.ts"] }`. fried itself stays plain
+JavaScript, and `tests/types.test.js` keeps the types in step with it.
+
+**Testing screens without a browser** (0.27.0): `tests/helpers/mini-dom.js`
+is a small DOM for Node: `installMiniDom()`, `installMiniWindow(url)` (an
+address and history for fried-router), `findAll(node, test)` and
+`settle()` (lets fried's batched redraws run). It is enough to draw a
+screen, dispatch `input` and `submit` events and read what changed; types
+are in `types/mini-dom.d.ts`.
 
 ## fried-db.js — optional persisted, reactive collections
 
@@ -203,14 +276,36 @@ state change elsewhere in the tree drops from ~580-800ms per render and
 being rebuilt each time stays viewport-sized regardless of the array's
 real length.
 
-## fried-router.js — optional hash router
+## fried-router.js — optional router (hash routes, or real addresses)
 
 ```js
-import { currentRoute, navigate, router, matchRoute, parseRoute } from "./addons/fried-router.js";
+import { currentRoute, navigate, router, matchRoute, parseRoute, routeByPath, href, linkRoute } from "./addons/fried-router.js";
 ```
 
-Browser only: it reads `window.location` and listens for `hashchange` as
-soon as it's imported. Uses `#/path` hash routes, so it works on any
+Real addresses (0.27.0): call `routeByPath({ base })` once, before the
+first render, and the route is the page's own path under `base` (an empty
+string for the site's root, "/f" for an app served from the f folder)
+instead of the hash. The server has to answer every path under `base` with
+the app's page (a rewrite of every path to the app's HTML file). Back and forward follow the
+address, and a plain click on a link to a path under `base` changes the
+route without a reload; a click with a modifier key, a middle click, a
+`target`, `download`, `rel="external"`, another site or a path outside
+`base` is left to the browser.
+
+- `routeByPath({ base })` -> switches to real addresses.
+- `href(path)` -> the address for an `<a href>`: `"#/about"` with hash
+  routes, `base + "/about"` with real addresses.
+- `navigate(path, { replace, keepScroll })` -> `replace: true` swaps the
+  current history entry (real addresses only); a push scrolls to the top
+  unless `keepScroll`.
+- `linkRoute(event, anchor, origin)` -> the route a click on `anchor`
+  would take, or `null` when the browser should have it. Pure; the click
+  handler uses it, and tests can too.
+
+Hash routes (the default, unchanged):
+
+Browser only: it reads `window.location` and listens for `hashchange` and
+`popstate` as soon as it's imported. Uses `#/path` hash routes, so it works on any
 static file server. (In Node, e.g. a test, define a small
 `globalThis.window = { location: { hash: "" }, addEventListener() {} }`
 before importing it; `tests/router-params.test.js` does.)

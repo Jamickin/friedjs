@@ -226,8 +226,9 @@ say so rather than force-fitting the patch API.
 **Don't invent new framework functions.** `state`, `action`, `ui`, `uid`,
 `mount`, `css`, `cssVar`, `onRender`, `nextTick`, and (if persisting data)
 `createDatabase` are the entire API an app needs. (`fried.js` also exports
-the conveniences `store`, `derived`, `render` and `VERSION`; see
-`docs/framework-api.md`.) Everything else -- lists,
+the conveniences `store`, `derived`, `render` and `VERSION`, and, for an
+app too large to redraw whole on every change, the scoped roots
+`createRoot`, `island` and `effect`; see `docs/framework-api.md`.) Everything else -- lists,
 conditionals, event handling, timers -- is just plain JavaScript, exactly
 as you'd already write it.
 

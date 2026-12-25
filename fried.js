@@ -1,6 +1,7 @@
 // fried.js — fast, small, AI-first reactive UI runtime.
 // Real JS, ES modules, no build step, no special syntax.
 // API: mount state action ui uid css cssVar onRender nextTick render
+//      createRoot island effect (0.27.0: independent roots)
 //
 // This file is a merge of two independently-evolved iterations of
 // fried.js: the vnode-based rewrite (real virtual-node objects from
@@ -22,7 +23,7 @@
 
 // Kept equal to package.json "version" and the top CHANGELOG.md entry
 // (asserted by tests/version.test.js).
-export const VERSION = "0.26.0";
+export const VERSION = "0.27.0";
 
 const perf = typeof performance !== "undefined" ? performance : null;
 const t = () => perf?.now() ?? 0;
@@ -36,22 +37,135 @@ export function onRender(fn)   { renderHooks.push(fn); return () => { renderHook
 export function nextTick(fn)   { return fn ? queueMicrotask(fn) : new Promise(r => queueMicrotask(() => r(undefined))); }
 export function uid()          { return Math.random().toString(36).slice(2, 10); }
 
-function scheduleRender(undefined) {
+// -- Roots ----------------------------------------------------------------
+// mount() keeps one root that redraws on every state change and every
+// action, exactly as before 0.27.0. createRoot(), island() and effect()
+// make scoped roots instead: while one runs, every state it reads is
+// recorded, and it runs again only when one of those states is set (or
+// when its own render() is called). A large app draws each area as its own
+// root, so typing in one field no longer rebuilds every list on the page.
+
+let current = null;              // the scoped root running right now, if any
+const dirty = new Set();         // scoped roots waiting to run again
+let mountDirty = false;          // the mount() root waits to redraw
+
+function scheduleRender(all) {
+  if (all) mountDirty = true;
   if (pendingRender) return;
   pendingRender = true;
-  queueMicrotask(() => { pendingRender = false; render(undefined); });
+  queueMicrotask(flush);
+}
+
+// Runs everything that is waiting: the mount() root, then the scoped roots.
+// pendingRender stays true throughout, so a state set while this runs is
+// picked up by this loop, not by a new microtask: that is what makes the
+// 100-pass limit hold (a cycle that queued microtasks would never let the
+// page draw or take a tap again). One root that throws doesn't stop the
+// others; its error is thrown once they have all run.
+function flush() {
+  const errors = [];
+  const run = (fn, r) => { try { fn(r); } catch (err) { errors.push(err); } };
+  for (let pass = 0; (mountDirty || dirty.size > 0) && pass < 100; pass++) {
+    if (mountDirty) { mountDirty = false; run(render, undefined); }
+    const batch = [...dirty];
+    dirty.clear();
+    for (const r of batch) {
+      if (r.el && r.seen && r.el.isConnected === false) { stopRoot(r); continue; }
+      run(runRoot, r);
+    }
+  }
+  pendingRender = false;
+  if (mountDirty || dirty.size > 0) {
+    mountDirty = false;
+    dirty.clear();
+    console.error("fried: stopped after 100 redraws in a row. Something that runs on every draw (a view, an effect, an onRender hook) sets a state that draws it again.");
+  }
+  if (errors.length > 0) throw errors[0];
+}
+
+function forget(r) {
+  for (const subs of r.deps) subs.delete(r);
+  r.deps.clear();
+}
+
+function stopRoot(r) {
+  if (!r.alive) return;
+  r.alive = false;
+  forget(r);
+  dirty.delete(r);
+  if (typeof r.cleanup === "function") { try { r.cleanup(); } catch (_) {} }
+  r.cleanup = null;
+}
+
+function runRoot(r) {
+  if (!r.alive) return;
+  dirty.delete(r);
+  forget(r);
+  if (typeof r.cleanup === "function") { try { r.cleanup(); } catch (_) {} r.cleanup = null; }
+  const prev = current;
+  current = r;
+  let out;
+  try { out = r.fn(); } finally { current = prev; }
+  if (!r.el) { r.cleanup = typeof out === "function" ? out : null; return; }
+  paint(r.el, out);
+  if (r.el.isConnected) r.seen = true;
+}
+
+// Draws a virtual tree into `el`, reusing whatever fried drew there last.
+function paint(el, vnode) {
+  if (!vnode) { el.textContent = ""; return; }
+  if (el.firstElementChild) hydrate(el.firstElementChild, vnode);
+  else el.appendChild(createDom(vnode));
+}
+
+// createRoot(fn, el) -> { render, destroy, element }: draws fn() into el
+// now, then again whenever a state fn() read is set. destroy() stops it and
+// empties el.
+export function createRoot(fn, el) {
+  const r = { fn, el, deps: new Set(), alive: true, seen: false, cleanup: null };
+  runRoot(r);
+  return {
+    render: () => runRoot(r),
+    destroy: () => { stopRoot(r); if (el) el.textContent = ""; },
+    get element() { return el; },
+  };
+}
+
+// effect(fn) -> stop: runs fn now and again whenever a state it read is
+// set, after the screen has been drawn. If fn returns a function, that is
+// called before the next run and when it stops.
+export function effect(fn) {
+  const r = { fn, el: null, deps: new Set(), alive: true, seen: false, cleanup: null };
+  runRoot(r);
+  return () => stopRoot(r);
+}
+
+// island(key, fn, props?, tag?) -> a node for a parent's tree that fried
+// leaves alone; its own root draws fn() inside it. The root starts when the
+// element is made and stops when it leaves the page. `key` names the
+// island and must be unique on the page. The island redraws when a state
+// it read is set, not when its parent redraws.
+const islands = new Map();
+export function island(key, fn, props = {}, tag = "div") {
+  let entry = islands.get(key);
+  if (!entry) {
+    entry = { fn, root: null, ref: null };
+    entry.ref = (el) => {
+      if (entry.root) { entry.root.destroy(); entry.root = null; }
+      if (el) entry.root = createRoot(() => entry.fn(), el);
+    };
+    islands.set(key, entry);
+  }
+  entry.fn = fn;
+  return ui(tag, { ...props, key, ref: entry.ref, own: true }, []);
 }
 
 export function render(undefined) {
   if (!root || !renderFn) return;
   const t0 = t(), nextVnode = renderFn(), tTree = t() - t0;
-  if (!nextVnode) { root.textContent = ""; return; }
   const t1 = t();
-  if (root.firstElementChild) {
-    hydrate(root.firstElementChild, nextVnode);
-  } else {
-    root.appendChild(createDom(nextVnode));
-  }
+  paint(root, nextVnode);
+  if (!nextVnode) return;
   const tHydrate = t() - t1;
   for (const h of renderHooks) { try { h({ tTree, tHydrate, tTotal: tTree + tHydrate, timestamp: Date.now() }); } catch (_) {} }
 }
@@ -80,15 +194,36 @@ function ensureSheet() {
 //       can't leak onto another name that happens to share its declarations.
 //   "@keyframes blink", "@media (max-width: 700px)"
 //       an at-rule, inserted once, verbatim; its value is the rule's body.
-// Neither kind adds a key to the returned map.
+//   "bar@(min-width: 640px)"  (0.27.0)
+//       the class named before the "@", changed at that width (any media
+//       query in the brackets). Like a state, the class then gets a name of
+//       its own. This is what a utility framework's "sm:" prefix gives: the
+//       generated class names can't be written into a plain @media body.
+// None of these kinds adds a key to the returned map.
+const atWidth = (name) => {
+  const at = name.indexOf("@");
+  if (at <= 0) return -1;
+  const colon = name.indexOf(":");
+  return colon < 0 || at < colon ? at : -1;
+};
+// Where a state key's selector starts: the first ":" or "[" ("btn:hover",
+// "tab[aria-current=page]"), or -1 for a plain name.
+function stateCut(name) {
+  const colon = name.indexOf(":"), bracket = name.indexOf("[");
+  if (colon <= 0) return bracket;
+  return bracket > 0 && bracket < colon ? bracket : colon;
+}
+
 export function css(rules) {
   ensureSheet();
   const out = {};
   const insert = (text) => _sheet.insertRule(text, _sheet.cssRules.length);
   let withStates = null;
   for (const name in rules) {
-    const colon = name.indexOf(":");
-    if (colon > 0 && name.charAt(0) !== "@") (withStates || (withStates = new Set())).add(name.slice(0, colon));
+    const at = atWidth(name);
+    const colon = stateCut(name);
+    const cut = at > 0 ? at : colon > 0 && name.charAt(0) !== "@" ? colon : -1;
+    if (cut > 0) (withStates || (withStates = new Set())).add(name.slice(0, cut));
   }
   for (const name in rules) {
     const decl = rules[name];
@@ -97,7 +232,7 @@ export function css(rules) {
       if (!_cssCache.has(key)) { _cssCache.set(key, ""); insert(`${name}{${decl}}`); }
       continue;
     }
-    if (name.indexOf(":") > 0) continue;
+    if (atWidth(name) > 0 || stateCut(name) > 0) continue;
     const own = withStates !== null && withStates.has(name);
     const key = own ? name + "{" + decl : decl;
     let cls = _cssCache.get(key);
@@ -110,7 +245,16 @@ export function css(rules) {
   }
   if (withStates !== null) {
     for (const name in rules) {
-      const colon = name.indexOf(":");
+      const at = atWidth(name);
+      if (at > 0) {
+        const base = out[name.slice(0, at)];
+        if (!base) continue;
+        const query = name.slice(at + 1).trim();
+        const key = base + "@" + query + "{" + rules[name];
+        if (!_cssCache.has(key)) { _cssCache.set(key, ""); insert(`@media ${query}{.${base}{${rules[name]}}}`); }
+        continue;
+      }
+      const colon = stateCut(name);
       if (colon <= 0 || name.charAt(0) === "@") continue;
       const base = out[name.slice(0, colon)];
       if (!base) continue;
@@ -156,10 +300,17 @@ function createDom(v) {
       el.addEventListener(evt, e => el._friedHandlers?.[evt]?.(e));
     }
   }
+  // A phone keyboard (and any IME) builds a word before it commits it;
+  // writing the field's value in the middle of that breaks the word, so
+  // hydrateAttrs leaves a field alone while it is composing.
+  if (v.tag === "input" || v.tag === "textarea") {
+    el.addEventListener("compositionstart", () => { el._friedComposing = true; });
+    el.addEventListener("compositionend", () => { el._friedComposing = false; });
+  }
 
   for (const k in v.props) {
     const val = v.props[k];
-    if (k === "key") continue;
+    if (k === "key" || k === "own") continue;
     if (k === "class") {
       if (isSvg) el.setAttribute("class", val); else el.className = val;
     } else if (k === "checked") el.checked = !!val;
@@ -178,8 +329,12 @@ function createDom(v) {
     else if (val !== false && val != null) el.setAttribute(k, val);
   }
 
-  for (let i = 0; i < v.children.length; i++) {
-    el.appendChild(createDom(v.children[i]));
+  // An element marked `own` belongs to another root (an island): its
+  // children are that root's to draw.
+  if (!v.props?.own) {
+    for (let i = 0; i < v.children.length; i++) {
+      el.appendChild(createDom(v.children[i]));
+    }
   }
   return el;
 }
@@ -203,7 +358,7 @@ function hydrate(o, n) {
   }
 
   hydrateAttrs(o, n);
-  hydrateChildren(o, n);
+  if (!n.props?.own) hydrateChildren(o, n);
   return o;
 }
 
@@ -225,7 +380,8 @@ function hydrateAttrs(o, n) {
     // (see the valueSkipped handling at the end of this function), or a
     // future render with the same nv would wrongly believe the DOM already
     // reflects it and never retry the write once the field blurs.
-    else if (k === "value")   { const vStr = nv == null ? "" : String(nv); if (o === document.activeElement) valueSkipped = true; else if (o.value !== vStr) o.value = vStr; }
+    else if (k === "value")   { if (!writeValue(o, op.value, nv)) valueSkipped = true; }
+    else if (k === "own")     {}
     else if (k === "ref")     { if (op.ref !== nv) { if (op.ref) op.ref(null); if (nv) nv(o); } }
     // Fixed: this used to be lumped in with the "skip, key is set only at
     // creation" branch below, so a node's key could go stale forever once
@@ -250,6 +406,7 @@ function hydrateAttrs(o, n) {
     } else if (k === "checked") o.checked = false;
     else if (k === "key")     { o._friedKey = undefined; o.removeAttribute("data-fried-key"); }
     else if (k === "ref")     { if (op.ref) op.ref(null); }
+    else if (k === "own")     {}
     else if (!k.startsWith("on")) o.removeAttribute(k);
   }
 
@@ -259,6 +416,39 @@ function hydrateAttrs(o, n) {
   // next render, if `nv` is still different from the real DOM value, tries
   // the write again instead of believing it already happened.
   o._friedProps = valueSkipped ? { ...np, value: op.value } : np;
+}
+
+// Writes a field's value after the app changed it (0.27.0). Returns false
+// when the write was held back, so the caller keeps tracking the old value
+// and tries again on a later render.
+//   - Not focused: write.
+//   - Composing (a phone keyboard mid-word): hold back.
+//   - Focused, typed into, and the app's new value is a non-empty start of
+//     what is in the field: the app is behind the typing (a debounced state), hold back.
+//   - Focused otherwise: the app means it (cleared on send, a suggestion
+//     put in), so write, and keep the cursor where it was relative to the
+//     text after it when that text is unchanged.
+const PICKED = new Set(["range", "color", "date", "month", "week", "time", "datetime-local", "checkbox", "radio", "button", "submit", "reset"]);
+// Is this a field someone types into? A menu or a slider is picked from, so
+// "1" for a slider at "10" is the app's own choice, not the app lagging.
+const isTyped = (o) => o._friedTag === "textarea" || (o._friedTag === "input" && !PICKED.has(o._friedProps?.type));
+
+function writeValue(o, prev, next) {
+  const vStr = next == null ? "" : String(next);
+  const shown = o.value;
+  if (shown === vStr) return true;
+  const focused = typeof document !== "undefined" && o === document.activeElement;
+  if (!focused) { o.value = vStr; return true; }
+  if (o._friedComposing) return false;
+  if (vStr !== "" && shown.startsWith(vStr) && isTyped(o)) return false;
+  let tail = null;
+  try { tail = shown.slice(o.selectionEnd ?? shown.length); } catch (_) {}
+  o.value = vStr;
+  if (tail !== null && tail.length > 0 && vStr.endsWith(tail)) {
+    const at = vStr.length - tail.length;
+    try { o.setSelectionRange(at, at); } catch (_) {}
+  }
+  return true;
 }
 
 function hydrateChildren(op, np) {
@@ -348,7 +538,11 @@ function hydrateChildren(op, np) {
       seenKeys.add(k);
     }
 
-    const match = k ? km.get(k) : cur;
+    // An unkeyed child takes the node in its place only when that node has no
+    // key either: a keyed node belongs to its key, and taking it here left it
+    // in `km`, which removed it again below (a keyed button vanished when an
+    // unkeyed one appeared in front of it).
+    const match = k ? km.get(k) : (cur && cur._friedKey == null ? cur : null);
 
     if (match?.parentNode === op) {
       if (k) km.delete(k);
@@ -374,9 +568,18 @@ function hydrateChildren(op, np) {
 
 export function state(initial) {
   let v = initial;
+  const subs = new Set();
   return {
-    get value() { return v; },
-    set value(next) { if (v === next) return; v = next; scheduleRender(undefined); },
+    get value() {
+      if (current) { subs.add(current); current.deps.add(subs); }
+      return v;
+    },
+    set value(next) {
+      if (v === next) return;
+      v = next;
+      for (const r of subs) dirty.add(r);
+      scheduleRender(true);
+    },
   };
 }
 
@@ -405,7 +608,7 @@ export function derived(deps, fn) {
 }
 
 export function action(name, fn) {
-  const w = (...args) => { const r = fn(...args); scheduleRender(undefined); return r; };
+  const w = (...args) => { const r = fn(...args); scheduleRender(true); return r; };
   w.friedActionName = name;
   return w;
 }
