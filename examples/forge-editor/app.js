@@ -170,7 +170,7 @@ const addPage = action("addPage", () => {
 });
 
 // Removing asks first, in the editor's own box.
-const ask = action("ask", (text, yes, label) => { modal.value = { kind: "confirm", text, yes, label }; });
+const ask = action("ask", (text, yes, label) => { note.value = ""; modal.value = { kind: "confirm", text, yes, label }; });
 const closeModal = action("closeModal", () => {
   if (modal.value?.kind === "publish" && publishing.value) say("Still publishing: closing the box doesn't stop it. The result shows here.", 60000);
   modal.value = null;
@@ -202,6 +202,7 @@ async function commit(change) {
 const openPublish = action("openPublish", () => {
   if (publishing.value) return say("Still publishing. The result shows here.", 60000);
   const diff = forge.diffSites(live.value, site.value), { files, problems } = forge.exportSite(site.value);
+  note.value = ""; // or it would cover the buttons
   modal.value = { kind: "publish", diff, problems, message: forge.describeChanges(diff), files: Object.keys(files).sort() };
 });
 const setMessage = action("setMessage", (v) => { modal.value = { ...modal.value, message: v }; });
@@ -263,7 +264,8 @@ const PREVIEW_HEAD = `<style>[data-forge-section]{cursor:pointer}
 [data-forge-section]:hover{outline:1px dashed #e0a458;outline-offset:-1px}
 .forge-picked{position:relative}
 .forge-picked::after{content:"";position:absolute;inset:0;border:2px solid #e0a458;pointer-events:none;z-index:50}
-.forge-picked::before{content:attr(data-forge-name);position:absolute;top:0;left:0;z-index:51;background:#e0a458;color:#0b0908;font:600 11px/1.6 ui-monospace,Consolas,monospace;padding:0 6px;pointer-events:none}</style>`;
+.forge-picked::before{content:attr(data-forge-name);position:absolute;top:0;left:0;z-index:51;background:#e0a458;color:#0b0908;font:600 11px/1.6 ui-monospace,Consolas,monospace;padding:0 6px;pointer-events:none}
+nav .forge-picked::before{top:auto;bottom:100%;white-space:nowrap}</style>`;
 
 function onPreviewClick(e) {
   const t = e.target;
@@ -581,7 +583,7 @@ function modalBox() {
       errors.length ? ui("div", { class: "warn" }, [ui("strong", {}, ["Fix these first:"]), ...errors.map((e) => ui("div", {}, ["! " + e.message]))]) : null,
       !errors.length && !d.changed ? ui("p", {}, ["Nothing to publish: the live site already matches your draft."]) : null,
       d.changed ? ui("pre", { class: "diff" }, [lines.join("\n")]) : null,
-      warns.length ? ui("div", { class: "dim" }, warns.map((w) => ui("div", {}, ["· " + w.message]))) : null,
+      warns.length ? ui("div", { class: "dim warns" }, warns.map((w) => ui("div", {}, ["· " + w.message]))) : null,
       d.changed && !errors.length ? ui("label", { class: "fl", for: "msg" }, ["Note for the change history"]) : null,
       d.changed && !errors.length ? ui("input", { id: "msg", class: "in", type: "text", value: m.message, disabled: publishing.value, oninput: (e) => setMessage(e.target.value) }) : null,
       d.changed && !errors.length ? ui("p", { class: "dim small" }, [`${m.files.length} files go into one commit: ${m.files.join(", ")}. ${dirty() ? "Publishing saves your draft too." : ""}`]) : null,
@@ -653,7 +655,7 @@ function App() {
       ui("div", { class: "panel", key: `panel-${view.value.kind}` }, panel()),
       ui("p", { class: "foot", key: "foot" }, [`fried-forge · ${{ big: "drafts stay in this browser", small: "drafts stay in this browser, which has little room for photos", none: "this browser keeps no drafts" }[store.kind]} · publishing is pretend here`]),
     ]),
-    note.value ? ui("div", { class: "note", key: "note", role: "status" }, [note.value]) : null,
+    note.value ? ui("div", { class: "note", key: "note", role: "status", tabIndex: -1, title: "Tap to close", onclick: () => { note.value = ""; } }, [note.value]) : null,
     modalBox(),
   ]);
 }

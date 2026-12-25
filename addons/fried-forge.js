@@ -514,7 +514,10 @@ export function createForge(opts = {}) {
       look(td.settings, s.settings);
       for (const b of s.blocks ?? []) if (td.blocks?.types?.[b.type]) look(td.blocks.types[b.type].settings, b.settings);
     }
-    for (const [wrong, { page, section, where }] of broken) out.push({ level: "warn", page, section, message: `${wrong.replace(/\.$/, "")} (linked from ${[...where].join(", ")}).` });
+    for (const [wrong, { page, section, where }] of broken) {
+      const at = [...where], more = at.length - 3;
+      out.push({ level: "warn", page, section, message: `${wrong} (linked from ${at.slice(0, 3).join(", ")}${more > 0 ? ` and ${more} more` : ""}).` });
+    }
     return out;
   }
 

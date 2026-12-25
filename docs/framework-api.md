@@ -992,29 +992,43 @@ link. Plain data: runs in Node and the browser.
   `removeSection`, `moveSection(page, id, by)`, `duplicateSection`,
   `setHidden`, `setSetting(page, sectionId, key, value)`, `addBlock`
   (refused past the type's `max`), `removeBlock`, `moveBlock`,
-  `setBlockSetting`, `putPage(site, page)`, `removePage`, `setPageInfo`,
-  `setTheme`; `check(site)` (`{ level, message }` for no home page, two
-  pages at one address, a page in the site's own forge folder, no sections);
+  `setBlockSetting`, `putPage(site, page)`, `removePage`, `setPageInfo`
+  (an address that comes out empty isn't taken: only the home page has an
+  empty one, and a title such as "О нас" gives a new page an address made
+  from its id), `setTheme`; `check(site)` (`{ level, message }`: errors for
+  no home page, two pages at one address, a page in the site's own forge
+  folder; warnings for no sections and for links to pages that don't
+  exist); `checkLink(site, page, url)` (what is wrong with one link, or "");
   `renderSection(site, page, section, { preview })`;
   `renderPage(site, pageId, { preview, extraHead })` (a whole document;
   `preview` keeps hidden sections, hidden, and marks sections and blocks
   with `data-forge-section` / `data-forge-block` and their names with
   `data-forge-name`); `pageHref`;
   `exportSite(site)` (`{ files, problems }`: `index.html`,
-  `<slug>/index.html`, and the site's data as forge/site.json); `diffSites(before, after)`
-  (pages added, removed or changed, sections added, removed, edited,
-  hidden or shown, moved, the theme); `describeChanges(diff)` (a commit
-  message); `publish(site, published, { commit, message, force })`
-  (async: refuses with `{ ok: false, reason }` on a check error or no
-  change, else calls `commit({ files, message, deleted })` and returns `{
-  ok: true, commit, diff, files, message, deleted }`).
+  `<slug>/index.html`, and the site's data as forge/site.json; all of it
+  is public, so a hidden section isn't in any of it, only its id);
+  `openPublished(data, ...copies)` (forge/site.json opened again, with the
+  hidden sections put back from sites this editor has, such as its draft:
+  `{ site, missing }`, `missing` counting hidden sections none of them has);
+  `diffSites(before, after)` (what a visitor could notice: pages added,
+  removed or changed, sections added, removed, edited, hidden or shown,
+  moved, the theme); `describeChanges(diff)` (a commit
+  message); `publish(site, published, { commit, message, force, base })`
+  (async: refuses with `{ ok: false, reason }` on a check error, no change
+  or, with reason `"stale"` and a `message`, when someone else published
+  since; else calls `commit({ files, message, deleted, base })` and returns
+  `{ ok: true, commit, diff, files, message, deleted, base }`). Keep the
+  `base` it returns beside your copy of the published site and pass it to
+  the next publish; left out, it is worked out from `published`.
 - `html` -> a tagged template that escapes every value put into it;
   arrays are joined, `null`, `undefined` and booleans put in nothing, and
   `html` or `raw` goes in as it is.
 - `raw(text)` -> HTML to put in unescaped. Only for HTML you wrote.
 - `esc(value)` -> text escaped for an element or a quoted attribute.
 - `safeUrl(value, fallback)` -> http(s), mailto, tel or a path on the
-  site; anything else (`javascript:`, `data:`, `//host`) gives `fallback`.
+  site; `www.example.com` gets `https://` and `me@example.com` gets
+  `mailto:`; anything else (`javascript:`, `data:`, `//host`) gives
+  `fallback`.
 - `safeImage(value, fallback)` -> what `safeUrl` allows (not mailto or
   tel) plus `data:image/...`.
 - `safeColour(value, fallback)` -> `#rrggbb`, from `#rgb` too.
@@ -1023,12 +1037,17 @@ link. Plain data: runs in Node and the browser.
   cleaned to their settings (a missing or bad one takes the default).
 - `SETTING_TYPES`, `THEME_SETTINGS` -> the setting types, and the theme a
   forge has when given none.
-- `memoryCommit({ now })` -> a commit function that keeps commits in
-  memory (`.log`, `.files`) and sends nothing: for tests and a pretend
-  Publish.
+- `publishedMark(text)` -> the short mark of a published forge/site.json
+  that `base` holds, for an editor that opens the live one.
+- `memoryCommit({ now, files })` -> a commit function that keeps commits in
+  memory (`.log`, `.files`; `files` is what it starts with) and sends
+  nothing: for tests and a pretend Publish.
 - `gitHubCommit({ owner, repo, branch, token, fetch, api, author })` -> a
   commit function that makes one commit on `branch` through GitHub's REST
-  API (ref, tree with the files and deletions, commit, ref moved). The
+  API (ref, tree with the files and deletions, commit, ref moved). Given a
+  `base`, it first compares the branch's own forge/site.json with it and
+  throws an error whose `code` is `"stale"` when another version is there
+  (a server in the middle must pass that on, for `publish` to report). The
   token must never reach a page: run it on a small server (or a Netlify
   function) the editor calls. Netlify, watching the repo, then builds the
   site.
@@ -1040,9 +1059,14 @@ updated a section at a time as you type; a tap on a section in the
 preview opens it and frames it there with its name. On a phone the
 preview stays at the top while the settings scroll under it. Sections are
 added below the one you are on or above the footer, moved in a Move mode,
-copied, hidden and removed; Undo and Redo cover every edit. Save draft keeps the draft in the browser's storage;
-Publish lists what changed and asks before it commits (with
-`memoryCommit`: it only pretends). `node examples/forge-editor/build.mjs`
+copied, hidden and removed; Undo and Redo cover every edit, one action at
+a time. A photo is made smaller in the browser (1600 px on the long side).
+Save draft keeps the draft, pictures and all, in the browser's IndexedDB
+(or localStorage, with less room, where there is none) and says so when it
+can't. Publish lists what changed and asks before it commits (with
+`memoryCommit`: it only pretends). Hidden sections stay in that browser:
+they come back when the site is opened there, and nobody else gets them.
+`node examples/forge-editor/build.mjs`
 makes it one HTML file, in its own `dist` folder (or at a path you give
 it).
 

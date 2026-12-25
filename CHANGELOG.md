@@ -42,6 +42,21 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
   copied, hidden and removed, with Undo and Redo. Save draft keeps the draft in the browser; Publish shows what
   changed and asks before it commits; here the commit only pretends.
   `build.mjs` makes it one HTML file.
+- Fixed before release, after a review of the Forge. Publishing: `publish`
+  passes a `base` and `gitHubCommit` / `memoryCommit` refuse (reason
+  `"stale"`) when someone else published in between, instead of undoing
+  it; hidden sections are no longer in the public `forge/site.json`, and
+  `openPublished` puts them back for the one who hid them; what is edited
+  while a publish runs isn't called live. Cleaning: no second home page
+  from an emptied or non-Latin address; `www.` and e-mail addresses get
+  `https://` and `mailto:`; `check` and `checkLink` warn about links to
+  pages that don't exist; a range stops at its last step below `max`; a
+  theme picture keeps the `;` of a `data:` address. Editor: drafts and
+  photos are kept in IndexedDB and called saved only when they are; the
+  published site opens before the demo; phone photos are made smaller
+  instead of refused; the preview isn't rewritten at every letter; each
+  tap is its own Undo step and Start over clears Redo; notes show at the
+  bottom of the screen, and every button is at least 40 px.
 
 ## [0.26.0] - 2026-12-22
 
