@@ -10,11 +10,11 @@
 // a real repo (gitHubCommit, run on a small server that holds the token),
 // the commit lands in Git and Netlify builds the site from it.
 import { mount, state, action, ui, onRender } from "../../fried.js";
-import { createForge, memoryCommit, safeImage, slugify } from "../../addons/fried-forge.js";
+import { contrast, createForge, memoryCommit, safeColour, safeImage, slugify } from "../../addons/fried-forge.js";
 import { openStore, localStore } from "./store.js";
 import { createHistory } from "./history.js";
 import { preparePicture } from "./picture.js";
-import { SECTIONS, SNIPPETS, THEME, SITE_CSS, SAMPLE_PICTURES, demoSite } from "./sections.js";
+import { SECTIONS, SNIPPETS, THEME, SITE_CSS, SAMPLE_PICTURES, demoSite, emptySite } from "./sections.js";
 
 const forge = createForge({ sections: SECTIONS, snippets: SNIPPETS, themeSettings: THEME, css: SITE_CSS });
 
@@ -33,8 +33,8 @@ let liveKept = true;                             // the browser stored `live` to
 const commits = state([]);
 const publishing = state(false);
 const pageId = state("");
-const view = state({ kind: "page" });            // page | section | block | add | theme | pages
-const modal = state(null);                       // { kind: "publish" | "published" | "confirm", ... }
+const view = state({ kind: "page" });            // page | section | block | add | site | pages
+const modal = state(null);                       // { kind: "publish" | "published" | "confirm" | "clash", ... }
 const note = state("");
 const look = state(local?.getItem(KEY.look)?.includes("paper") ? "paper" : "ink");
 const previewOpen = state(true);
@@ -43,6 +43,7 @@ const device = state("fit");                     // fit | 390 | 360 | 280
 const history = createHistory();
 const reorder = state(false);                    // the section list shows move buttons
 const slugTyped = state(null);                   // what is typed as an address when it can't be one
+let renaming = null;                             // { from, gave, follows }: the site before an address was typed, and what came of it
 
 const page = () => site.value.pages.find((p) => p.id === pageId.value) ?? site.value.pages[0];
 // Equal data, quickly: edits share what they don't touch, so most of it is the same object.
@@ -67,7 +68,7 @@ const say = (text, ms = 4000) => { note.value = text; clearTimeout(say.t); say.t
 function edit(typing, fn) {
   try {
     const next = fn(site.value);
-    if (next === site.value) return true;
+    if (next === site.value) return true;       // the very same: nothing changed, nothing to undo
     history.record(site.value, typing);
     site.value = next;
     return true;
@@ -100,12 +101,31 @@ function step(back) {
 }
 const undo = action("undo", () => step(true));
 const redo = action("redo", () => step(false));
-const saveDraft = action("saveDraft", async () => {
-  const s = site.value;
+// The draft as the browser holds it now, from whichever tab; null when there is none.
+async function storedDraft() {
+  const d = await store.get(KEY.draft);
+  return readSite(d === "live" ? await store.get(KEY.live) : d);
+}
+// Another tab's draft, when it saved one since this tab last read or wrote it.
+async function otherDraft() {
+  const there = await storedDraft();
+  return there && !same(there, saved.value) && !same(there, site.value) ? there : null;
+}
+const saveDraft = action("saveDraft", async (anyway) => {
+  const s = site.value, other = anyway === true ? null : await otherDraft();
+  if (other) { note.value = ""; modal.value = { kind: "clash", other }; return; }
   const ok = await store.set(KEY.draft, s);
   if (ok) saved.value = s;
   if (ok) say("Draft saved in this browser. The live site hasn't changed.");
   else say(store.kind === "none" ? "NOT saved: this browser doesn't let the page keep anything. Your changes are lost when you close it." : "NOT saved: there is no room left in this browser. Photos take the most: remove one and save again. Until then your changes are lost when you close this page.", LONG);
+});
+const openOther = action("openOther", () => {
+  const { other } = modal.value;
+  modal.value = null;
+  edit(null, () => other);
+  saved.value = other;
+  settle();
+  say("This is the other tab's draft. Undo brings yours back.", LONG);
 });
 const go = action("go", (v) => { view.value = v; if (v.sid) scrollPreviewTo(v.bid ?? v.sid); toEditorTop(); });
 // After the panel changes, show its top: on a phone the page may be scrolled far down the last one.
@@ -113,7 +133,7 @@ function toEditorTop() {
   setTimeout(() => {
     const ed = document.querySelector(".editor"), top = document.querySelector(".top");
     if (!ed) return;
-    if (window.matchMedia?.("(min-width: 860px)")?.matches) { ed.scrollTop = 0; return; }
+    if (window.matchMedia?.("(min-width: 860px), (min-width: 600px) and (max-height: 500px)")?.matches) { ed.scrollTop = 0; return; }
     const y = ed.getBoundingClientRect().top + scrollY - (top ? top.getBoundingClientRect().height : 0);
     if (scrollY > y) scrollTo(0, Math.max(0, y));
   }, 0);
@@ -143,30 +163,77 @@ const setSetting = action("setSetting", (sid, id, value, typing) => editSection(
 const setBlockSetting = action("setBlockSetting", (sid, bid, id, value, typing) => editSection(typing ? `b:${bid}:${id}` : null, sid, (pg) => forge.setBlockSetting(pg, sid, bid, id, value)));
 const toggleHidden = action("toggleHidden", (sid) => editSection(null, sid, (pg) => forge.setHidden(pg, sid, !pg.sections.find((x) => x.id === sid).hidden)));
 const moveSection = action("moveSection", (sid, by) => { editSection(null, sid, (pg) => forge.moveSection(pg, sid, by)); scrollPreviewTo(sid); });
-const copySection = action("copySection", (sid) => editSection(null, sid, (pg) => forge.duplicateSection(pg, sid)));
+// A copy opens at once: it looks the same as the first one, so staying there would show nothing.
+const copySection = action("copySection", (sid) => {
+  if (!editSection(null, sid, (pg) => forge.duplicateSection(pg, sid))) return;
+  const list = page().sections, copy = list[list.findIndex((x) => x.id === sid) + 1];
+  go({ kind: "section", sid: copy.id });
+  say(`Copied. This is the copy, below the first ${typeName(copy.type)}.`);
+});
+const copyBlock = action("copyBlock", (sid, bid) => {
+  if (!editSection(null, sid, (pg) => forge.duplicateBlock(pg, sid, bid))) return;
+  const list = page().sections.find((x) => x.id === sid).blocks;
+  go({ kind: "block", sid, bid: list[list.findIndex((b) => b.id === bid) + 1].id });
+  say("Copied. This is the copy.");
+});
 const addBlock = action("addBlock", (sid, kind) => {
   editSection(null, sid, (pg) => forge.addBlock(pg, sid, kind));
   const s = page().sections.find((x) => x.id === sid);
   const b = s.blocks[s.blocks.length - 1];
-  if (b) { view.value = { kind: "block", sid, bid: b.id }; scrollPreviewTo(b.id); }
+  if (b) go({ kind: "block", sid, bid: b.id });
 });
 const moveBlock = action("moveBlock", (sid, bid, by) => editSection(null, sid, (pg) => forge.moveBlock(pg, sid, bid, by)));
 const setTheme = action("setTheme", (id, value, typing) => edit(typing ? `t:${id}` : null, (s) => forge.setTheme(s, id, value)));
-const setSiteName = action("setSiteName", (name, typing) => edit(typing ? "name" : null, (s) => ({ ...s, name: String(name).slice(0, 120) })));
-const setTitle = action("setTitle", (title, typing) => editPage(typing ? `p:${pageId.value}:title` : null, (pg) => forge.setPageInfo(pg, { title })));
+const setSite = action("setSite", (key, value, typing) => edit(typing ? `site:${key}` : null, (s) => forge.setSiteInfo(s, { [key]: value })));
+const setDescription = action("setDescription", (description, typing) => editPage(typing ? `p:${pageId.value}:about` : null, (pg) => forge.setPageInfo(pg, { description })));
+// Changing an address changes the links to it. Each letter starts again from
+// the site as it was before the first one: on its way to /faq-more/ an
+// address is /faq/ for a moment, and that page's own links must not come along.
+function readdress(s, slug, title, follows) {
+  if (renaming?.gave !== s) renaming = { from: s, follows };
+  const moved = forge.setPageAddress(renaming.from, page().id, slug);
+  const p = moved.pages.find((o) => o.id === page().id);
+  const next = forge.putPage(moved, forge.setPageInfo(p, { title: title ?? page().title }));
+  return renaming.gave = same(next, s) ? s : next;
+}
+// A page that isn't live yet has an address made from its title, until it is given one of its own.
+const setTitle = action("setTitle", (title, typing) => edit(typing ? `p:${pageId.value}:title` : null, (s) => {
+  const p = page(), going = renaming?.gave === s;
+  const follows = p.slug && !live.value?.pages.some((o) => o.id === p.id) && (going ? renaming.follows : p.slug === slugify(p.title));
+  if (!follows) return forge.putPage(s, forge.setPageInfo(p, { title }));
+  const slug = slugify(title);
+  let n = 1, want = slug;
+  while (want && s.pages.some((o) => o.id !== p.id && o.slug === want)) want = `${slug}-${++n}`;
+  return readdress(s, want, title, true);
+}));
 // An address that comes out empty isn't taken (the page keeps the one it has); say so while it is typed.
 const setSlug = action("setSlug", (slug, typing) => {
   slugTyped.value = slugify(slug) ? null : { text: slug };
-  return editPage(typing ? `p:${pageId.value}:slug` : null, (pg) => forge.setPageInfo(pg, { slug }));
+  return edit(typing ? `p:${pageId.value}:slug` : null, (s) => readdress(s, slug, undefined, false));
 });
 const addPage = action("addPage", () => {
   const taken = new Set(site.value.pages.map((p) => p.slug));
   let n = 1, slug = "new-page";
   while (taken.has(slug)) slug = `new-page-${++n}`;
-  const p = forge.newPage({ title: n > 1 ? `New page ${n}` : "New page", slug, sections: ["header", "text", "footer"] });
+  // The header and footer (and an announcement) the home page has, with a text between them.
+  const home = site.value.pages.find((p) => p.slug === "") ?? page();
+  const shared = home.sections.filter((x) => !x.hidden && forge.sectionType(x.type).shared).map((x) => x.type);
+  const p = forge.newPage({ title: n > 1 ? `New page ${n}` : "New page", slug, sections: [...shared.filter((t) => t !== "footer"), "text", ...shared.filter((t) => t === "footer")] });
   edit(null, (s) => forge.putPage(s, p));
   pageId.value = p.id;
-  view.value = { kind: "pages" };
+  go({ kind: "pages" });
+  // Past the list of pages, to the title it needs first.
+  setTimeout(() => document.querySelector(".this-page")?.scrollIntoView?.({ block: "end" }), 0);
+});
+// The header whose menu every page shows, when this page isn't in it and there is room.
+function menuWithout(p) {
+  const h = site.value.pages.flatMap((x) => x.sections).find((x) => x.type === "header");
+  const max = h && forge.sectionType("header").blocks.max;
+  return h && h.blocks.length < max && !h.blocks.some((b) => b.settings.url.replace(/^\/+|\/+$/g, "") === p.slug) ? h : null;
+}
+const addToMenu = action("addToMenu", () => {
+  const p = page(), h = menuWithout(p);
+  if (h && editSection(null, h.id, (pg) => forge.addBlock(pg, h.id, "link", undefined, { label: p.title, url: `/${p.slug}/` }))) say(`"${p.title}" is in the menu now, on every page.`);
 });
 
 // Removing asks first, in the editor's own box.
@@ -182,9 +249,32 @@ const removePage = () => {
   if (p.slug === "") return say("The home page can't be removed.");
   ask(`Remove the page "${p.title}" (/${p.slug}/)? Undo brings it back.`, () => { edit(null, (s) => forge.removePage(s, p.id)); pageId.value = site.value.pages[0].id; view.value = { kind: "pages" }; }, "Remove page");
 };
-const startOver = () => ask("Throw away your draft and start again from the demo shop? The published version stays as it is, and Undo brings the draft back.", () => {
-  edit(null, () => demoSite(forge)); pageId.value = site.value.pages[0].id; view.value = { kind: "page" };
+const startWith = (fresh, what, then) => ask(`Put your draft aside and start with ${what}? The published version stays as it is, and Undo brings the draft back.`, () => {
+  edit(null, () => fresh(forge)); pageId.value = site.value.pages[0].id; go({ kind: then });
 }, "Start over");
+
+// A site as a file: to keep, or to open on another phone or computer.
+const keepCopy = action("keepCopy", () => {
+  const a = document.createElement("a"), url = URL.createObjectURL(new Blob([JSON.stringify(site.value)], { type: "application/json" }));
+  a.href = url;
+  a.download = `${slugify(site.value.name) || "site"}.forge.json`;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+  say(apart ? "If nothing was saved, the page this editor is shown in doesn't allow it: open the editor in a tab of its own." : `Your browser is saving ${a.download}. Open it from this page on any phone or computer.`, LONG);
+});
+async function openCopy(input) {
+  const f = input.files?.[0];
+  input.value = "";
+  if (!f) return;
+  try {
+    const data = JSON.parse(await f.text()), opened = forge.loadSite(data);
+    if (!opened.pages.length) throw new Error("no pages");
+    const count = (s) => s.pages.reduce((n, p) => n + (p?.sections?.length ?? 0), 0), lost = count(data) - count(opened);
+    ask(`Open "${opened.name}" from ${f.name} (${opened.pages.length} page${opened.pages.length > 1 ? "s" : ""})? It takes the place of your draft; Undo brings the draft back.${lost ? ` ${lost} section${lost > 1 ? "s are" : " is"} of a kind this editor doesn't have and will be missing.` : ""}`, () => {
+      edit(null, () => opened); pageId.value = opened.pages[0].id; go({ kind: "page" });
+    }, "Open it");
+  } catch { say(`${f.name} isn't a site saved from this editor.`, LONG); }
+}
 const confirmYes = action("confirmYes", () => { const m = modal.value; modal.value = null; m?.yes?.(); });
 
 // Publishing: a confirm box that shows what changes, then the commit. The
@@ -201,7 +291,9 @@ async function commit(change) {
 }
 const openPublish = action("openPublish", () => {
   if (publishing.value) return say("Still publishing. The result shows here.", 60000);
-  const diff = forge.diffSites(live.value, site.value), { files, problems } = forge.exportSite(site.value);
+  const diff = forge.diffSites(live.value, site.value);
+  let files, problems;
+  try { ({ files, problems } = forge.exportSite(site.value)); } catch (e) { return say(`This can't be published yet: ${String(e.message).replace(/^fried-forge: /, "")}`, LONG); }
   note.value = ""; // or it would cover the buttons
   modal.value = { kind: "publish", diff, problems, message: forge.describeChanges(diff), files: Object.keys(files).sort() };
 });
@@ -220,8 +312,8 @@ const doPublish = action("doPublish", async () => {
   if (r?.ok) {
     live.value = s;
     liveKept = kept = await store.set(KEY.live, s);
-    // The draft is now the same as the live version, so a word is enough. A draft saved in the meantime is newer: leave it.
-    if (saved.value === savedBefore) {
+    // The draft is now the same as the live version, so a word is enough. A draft saved in the meantime, here or in another tab, is newer: leave it.
+    if (saved.value === savedBefore && !(await otherDraft())) {
       if (await store.set(KEY.draft, kept ? "live" : s)) saved.value = s; else kept = false;
     }
   }
@@ -250,13 +342,13 @@ const render = action("render", () => {});
 
 // ------------------------------------------------------------ preview
 
-let frame = null, written = null, shape = "", shown = new Map(), picked = "", pickedDoc = null;
+let frame = null, shape = "", shown = new Map(), picked = "";
 let liveSeen = null, liveCount = 0;              // counts live versions, so a new one is noticed
 // One function for good: a new one at each render would make fried call it
 // again, and the whole preview would be written anew at every letter typed.
 function frameRef(el) { frame = el; written = null; shape = ""; if (el) setTimeout(updatePreview, 0); }
 // Some browsers swap an empty frame's document after it is first written to.
-function frameLoaded() { if (frame && frame.contentDocument !== written) { shape = ""; updatePreview(); } }
+function frameLoaded() { if (!apart && frame?.contentDocument && frame.contentDocument !== written) { shape = ""; updatePreview(); } }
 // The editor's marks in the preview: a dashed edge on hover, and on the
 // section or block being edited a frame with its name on a tab, drawn over
 // the section (an outline would sit under the section's own backgrounds).
@@ -267,67 +359,100 @@ const PREVIEW_HEAD = `<style>[data-forge-section]{cursor:pointer}
 .forge-picked::before{content:attr(data-forge-name);position:absolute;top:0;left:0;z-index:51;background:#e0a458;color:#0b0908;font:600 11px/1.6 ui-monospace,Consolas,monospace;padding:0 6px;pointer-events:none}
 nav .forge-picked::before{top:auto;bottom:100%;white-space:nowrap}</style>`;
 
-function onPreviewClick(e) {
-  const t = e.target;
-  if (!(t instanceof t.ownerDocument.defaultView.Element)) return;
-  if (!t.closest("summary")) e.preventDefault();
+// What the editor does to the preview's page. It is run on the page itself,
+// or, where the browser keeps the two apart, sent there as text: so it uses
+// nothing from outside itself. `tell(sid, bid)` gets the section tapped.
+function previewTools(doc, tell) {
+  const find = (id) => doc.querySelector(`[data-forge-block="${id}"],[data-forge-section="${id}"]`);
+  doc.addEventListener("click", (e) => {
+    if (!e.target.closest) return;
+    if (!e.target.closest("summary")) e.preventDefault();
+    const b = e.target.closest("[data-forge-block]"), s = e.target.closest("[data-forge-section]");
+    if (s) tell(s.getAttribute("data-forge-section"), b ? b.getAttribute("data-forge-block") : "");
+  }, true);
+  return {
+    swap(sid, html) { const el = find(sid); if (el) el.outerHTML = html; },
+    pick(id) { doc.querySelectorAll(".forge-picked").forEach((el) => el.classList.remove("forge-picked")); if (id) find(id)?.classList.add("forge-picked"); },
+    show(id) { find(id)?.scrollIntoView?.({ block: "nearest", behavior: "auto" }); },
+    scroll(y) { doc.defaultView.scrollTo(0, y); },
+  };
+}
+function tapped(sid, bid) {
   if (previewMode.value !== "draft") return;
-  const b = t.closest("[data-forge-block]"), s = t.closest("[data-forge-section]");
-  if (!s) return;
-  const sid = s.getAttribute("data-forge-section");
-  view.value = b ? { kind: "block", sid, bid: b.getAttribute("data-forge-block") } : { kind: "section", sid };
+  view.value = bid ? { kind: "block", sid, bid } : { kind: "section", sid };
   render();
+  toEditorTop();
+}
+
+let written = null, tools = null;                // the document the editor wrote, and its tools
+// Inside a sandboxed frame (a page that shows this editor within itself) the
+// browser won't let the editor touch the preview's document. Then the page
+// goes in as text with the tools in it, and the two talk by message.
+let apart = false;                               // the browser refused
+let far = null;                                  // { n, ready, queue, y }
+let pages = 0;
+function farPage(out, y) {
+  const me = far = { n: ++pages, ready: false, queue: y ? [["scroll", y]] : [], y };
+  tools = Object.fromEntries(["swap", "pick", "show", "scroll"].map((k) => [k, (...a) => {
+    if (me.ready) frame.contentWindow.postMessage({ forge: me.n, do: [k, ...a] }, "*"); else me.queue.push([k, ...a]);
+  }]));
+  frame.srcdoc = out.replace(/<\/body>\s*<\/html>\s*$/, () => `<script>(() => {
+const up = (m) => parent.postMessage({ forge: ${me.n}, ...m }, "*");
+const tools = (${previewTools})(document, (sid, bid) => up({ tap: [sid, bid] }));
+addEventListener("message", (e) => { if (e.source === parent && e.data?.forge === ${me.n}) { const [k, ...a] = e.data.do; tools[k](...a); } });
+addEventListener("scroll", () => up({ y: scrollY }), { passive: true });
+up({ ready: true });
+})()</script></body></html>`);
+}
+function onFarMessage(e) {
+  if (!far || !frame || e.source !== frame.contentWindow || e.data?.forge !== far.n) return;
+  if (e.data.ready) { far.ready = true; for (const [k, ...a] of far.queue.splice(0)) tools[k](...a); }
+  if (typeof e.data.y === "number") far.y = e.data.y;
+  if (e.data.tap) tapped(String(e.data.tap[0]), String(e.data.tap[1]));
 }
 
 function updatePreview() {
   if (!frame) return;
-  const doc = frame.contentDocument;
+  let doc = apart ? null : frame.contentDocument;
   const s = site.value, p = page();
   const showLive = previewMode.value === "live";
   const src = showLive ? live.value : s;
-  if (!doc) return;
   if (live.value !== liveSeen) { liveSeen = live.value; liveCount++; }
   const lp = src && (src.pages.find((x) => x.id === p.id) ?? src.pages.find((x) => x.slug === p.slug));
   const now = showLive
     ? `live|${lp?.id}|${liveCount}`
     : JSON.stringify([p.id, p.sections.map((x) => [x.id, x.hidden]), s.theme, s.name, p.title]);
-  if (now !== shape || !doc.body || doc.body.childElementCount === 0 && p.sections.length) {
+  if (now !== shape || (doc && (!doc.body || doc.body.childElementCount === 0 && p.sections.length))) {
     const samePage = shape.includes(p.id) && shape.startsWith(showLive ? "live" : "[");
-    const y = samePage ? doc.defaultView?.scrollY ?? 0 : 0;
+    const y = !samePage ? 0 : doc ? doc.defaultView?.scrollY ?? 0 : far?.y ?? 0;
+    const words = (t) => `<!doctype html><html lang="en"><body style="font:16px system-ui;padding:24px;color:#555"><p>${t}</p></body></html>`;
     const out = showLive
-      ? (lp ? forge.renderPage(src, lp.id) : `<!doctype html><body style="font:16px system-ui;padding:24px;color:#555"><p>${src ? "This page isn't live yet. Publish to put it on the site." : "Nothing is published yet."}</p></body>`)
-      : forge.renderPage(s, p.id, { preview: true, extraHead: PREVIEW_HEAD });
-    doc.open(); doc.write(out); doc.close();
-    written = doc;
-    doc.addEventListener("click", onPreviewClick, true);
-    if (y) doc.defaultView.scrollTo(0, y);
+      ? (lp ? forge.renderPage(src, lp.id) : words(src ? "This page isn't live yet. Publish to put it on the site." : "Nothing is published yet."))
+      : p.sections.length ? forge.renderPage(s, p.id, { preview: true, extraHead: PREVIEW_HEAD }) : words("This page is empty. Add a section to it.");
+    if (doc) try { doc.open(); } catch { doc = null; }
+    if (doc) {
+      doc.write(out); doc.close();
+      written = doc;
+      tools = previewTools(doc, tapped);
+      tools.scroll(y);
+    } else { apart = true; farPage(out, y); }
     shape = now;
     shown = new Map(p.sections.map((x) => [x.id, x]));
-    picked = ""; pickedDoc = null;
+    picked = "";
   } else if (!showLive) {
     for (const sec of p.sections) {
       if (shown.get(sec.id) === sec) continue;
-      const el = doc.querySelector(`[data-forge-section="${sec.id}"]`);
-      if (el) el.outerHTML = forge.renderSection(s, p, sec, { preview: true });
+      tools.swap(sec.id, forge.renderSection(s, p, sec, { preview: true }));
       shown.set(sec.id, sec);
       picked = "";
     }
   }
   // Mark what is being edited.
   const want = showLive ? "" : (view.value.bid ?? view.value.sid ?? "");
-  if (want !== picked || pickedDoc !== doc) {
-    doc.querySelectorAll(".forge-picked").forEach((el) => el.classList.remove("forge-picked"));
-    if (want) doc.querySelector(`[data-forge-block="${want}"],[data-forge-section="${want}"]`)?.classList.add("forge-picked");
-    picked = want; pickedDoc = doc;
-  }
+  if (want !== picked) { tools.pick(want); picked = want; }
 }
 
-function scrollPreviewTo(id) {
-  queueMicrotask(() => setTimeout(() => {
-    const el = frame?.contentDocument?.querySelector(`[data-forge-block="${id}"],[data-forge-section="${id}"]`);
-    el?.scrollIntoView?.({ block: "nearest", behavior: "auto" });
-  }, 0));
-}
+function scrollPreviewTo(id) { queueMicrotask(() => setTimeout(() => tools?.show(id), 0)); }
 
 onRender(() => updatePreview());
 
@@ -343,18 +468,21 @@ const pad2 = (n) => String(n).padStart(2, "0");
 
 // One setting as a field. `set(value, typing)` stores it: `typing` is true
 // for each letter or slider move, so that Undo takes them together.
-function field(def, value, set, key) {
+// `values` holds the settings beside it, for a colour that is read on another one.
+function field(def, value, set, key, values, defs) {
   if (def.type === "header") return ui("div", { class: "sub", key }, [def.label]);
   const f = control(def, value, set, key);
-  const wrong = def.type === "url" ? forge.checkLink(site.value, page(), value) : def.wrong;
+  const wrong = def.type === "url" ? forge.checkLink(site.value, page(), value) : def.on ? hardToRead(def, value, values, defs) : def.wrong;
   // A field that may get a warning is always wrapped: wrapping it only then would replace the box being typed in.
-  if (!f || !(def.info || def.type === "url" || "wrong" in def)) return f;
+  if (!f || !(def.info || def.type === "url" || def.on || "wrong" in def)) return f;
   return ui("div", { class: "fwrap", key: key + "-w" }, [
     f,
     wrong ? ui("p", { class: "info wrong", key: key + "-e" }, ["! " + wrong]) : null,
     def.info ? ui("p", { class: "info", key: key + "-i" }, [def.info]) : null,
   ]);
 }
+const hardToRead = (def, value, values, defs) => [def.on].flat().filter((on) => contrast(value, values[on]) < 4.5)
+  .map((on) => `Hard to read on ${defs.find((d) => d.id === on).label} (${values[on]}). Make one of them darker or lighter.`).join(" ");
 // Leaving a text field shows what was stored: www.example.com as https://www.example.com.
 const showStored = (value) => (e) => { if (e.target.value !== String(value)) e.target.value = value; slugTyped.value = null; };
 
@@ -362,9 +490,9 @@ function control(def, value, set, key) {
   const label = ui("label", { class: "fl", for: key }, [def.label]);
   switch (def.type) {
     case "text": case "url": case "number":
-      return ui("div", { class: "f", key }, [label, ui("input", {
+      return ui("div", { class: "f", key }, [label, def.type === "url" ? pagePicker(def, value, set, key) : null, ui("input", {
         id: key, class: "in", type: def.type === "number" ? "number" : "text", value, inputmode: def.type === "url" ? "url" : undefined,
-        placeholder: def.type === "url" ? "/page/ or https://…" : "", autocomplete: "off", spellcheck: def.type === "text" ? "true" : "false",
+        placeholder: def.type === "url" ? "/page/, https://… or an e-mail address" : "", autocomplete: "off", autocapitalize: def.type === "text" && !("wrong" in def) ? "sentences" : "off", spellcheck: def.type === "text" ? "true" : "false",
         oninput: (e) => set(e.target.value, true), onblur: showStored(value),
       })]);
     case "textarea":
@@ -386,7 +514,7 @@ function control(def, value, set, key) {
     case "colour":
       return ui("div", { class: "f", key }, [label, ui("div", { class: "colour" }, [
         ui("label", { class: "swatch", style: `color:${value}`, title: "Pick a colour" }, ["███", ui("input", { type: "color", value, "aria-label": `${def.label} colour`, oninput: (e) => set(e.target.value, true) })]),
-        ui("input", { id: key, class: "in hex", type: "text", value, maxlength: 7, autocomplete: "off", spellcheck: "false", oninput: (e) => { if (/^#[0-9a-f]{6}$/i.test(e.target.value)) set(e.target.value, true); }, onblur: showStored(value) }),
+        ui("input", { id: key, class: "in hex", type: "text", value, maxlength: 7, autocomplete: "off", spellcheck: "false", oninput: (e) => { if (/^#[0-9a-f]{6}$/i.test(e.target.value)) set(e.target.value, true); }, onblur: (e) => { const v = safeColour(e.target.value, value); if (v !== value) set(v); e.target.value = v; } }),
       ])]);
     case "image":
       return ui("div", { class: "f", key }, [label, ui("div", { class: "img" }, [
@@ -396,10 +524,22 @@ function control(def, value, set, key) {
           ui("label", { class: "b sm file" }, ["Your own…", ui("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/gif", onchange: (e) => pickPicture(e.target, set) })]),
           value ? btn(`${key}-x`, "Remove", () => set(""), "sm") : null,
         ].filter(Boolean)),
-      ]), ui("input", { class: "in", type: "text", value: value.startsWith("data:") ? "" : value, placeholder: "or a picture's address (https://…)", inputmode: "url", autocomplete: "off", "aria-label": `${def.label} address`, oninput: (e) => set(e.target.value, true), onblur: showStored(value.startsWith("data:") ? "" : value) })]);
+      ]), ui("input", { class: "in", type: "text", value: value.startsWith("data:") ? "" : value, placeholder: "or a picture's address (https://…)", inputmode: "url", autocomplete: "off", autocapitalize: "off", "aria-label": `${def.label} address`, oninput: (e) => set(e.target.value, true), onblur: showStored(value.startsWith("data:") ? "" : value) })]);
     default:
       return null;
   }
+}
+
+// The site's own pages to link to, so nobody has to type an address.
+function pagePicker(def, value, set, key) {
+  const at = site.value.pages.find((p) => `/${p.slug}` === (value.replace(/\/$/, "") || "/") && value);
+  return ui("select", { key: `${key}-pages`, class: "in pick", "aria-label": `${def.label}: a page of this site`, value: at ? at.id : "", onchange: (e) => {
+    const p = site.value.pages.find((x) => x.id === e.target.value);
+    if (p) set(p.slug ? `/${p.slug}/` : "/");
+  } }, [
+    ui("option", { key: "none", value: "", selected: !at }, [value ? "Not a page of this site" : "Pick a page…"]),
+    ...site.value.pages.map((p) => ui("option", { key: p.id, value: p.id, selected: p === at }, [p.title || `/${p.slug}/`])),
+  ]);
 }
 
 async function pickPicture(input, set) {
@@ -433,7 +573,7 @@ function pagePanel() {
     rule(`PAGE · ${p.title.toUpperCase()}`, "r-page"),
     ui("p", { class: "hint", key: "h-page" }, [reorder.value ? "Move sections with [^] and [v]. Done puts the show and hide buttons back." : "Tap a section to change it, here or in the preview. (o) shows it, ( ) hides it."]),
     ui("div", { class: "list", key: "secs" }, p.sections.map(sectionRow)),
-    p.sections.length ? null : ui("p", { class: "hint", key: "h-empty" }, ["This page has no sections yet."]),
+    p.sections.length ? null : ui("p", { class: "hint", key: "h-empty" }, ["This page has no sections yet. Add the first one."]),
     ui("div", { class: "acts two", key: "pacts" }, [
       btn("add", "[+] Add section", () => go({ kind: "add" }), "center"),
       p.sections.length > 1 ? btn("reorder", reorder.value ? "Done moving" : "[^v] Move", toggleReorder, `center ${reorder.value ? "on" : ""}`) : null,
@@ -463,7 +603,8 @@ function sectionPanel(sid) {
   return [
     btn("back", "< Sections", () => go({ kind: "page" }), "back"),
     rule(t.name.toUpperCase(), "r-sec"),
-    ...t.settings.map((d) => field(d, s.settings[d.id], (v, typing) => setSetting(sid, d.id, v, typing), `f-${sid}-${d.id}`)),
+    t.shared && site.value.pages.length > 1 ? ui("p", { class: "hint", key: "h-shared" }, ["The same on every page: what you change here changes there too."]) : null,
+    ...t.settings.map((d) => field(d, s.settings[d.id], (v, typing) => setSetting(sid, d.id, v, typing), `f-${sid}-${d.id}`, s.settings, t.settings)),
     kinds.length ? rule(`BLOCKS · ${s.blocks.length}${t.blocks.max !== Infinity && t.blocks.max ? "/" + t.blocks.max : ""}`, "r-blocks") : null,
     kinds.length ? ui("div", { class: "list", key: "blocks" }, s.blocks.map((b, j) => {
       const bd = t.blocks.types[b.type];
@@ -480,7 +621,7 @@ function sectionPanel(sid) {
       btn("up", "[^] Up", () => moveSection(sid, -1), "", { disabled: i === 0 }),
       btn("dn", "[v] Down", () => moveSection(sid, 1), "", { disabled: i === p.sections.length - 1 }),
       btn("hide", s.hidden ? "( ) Show" : "(o) Hide", () => toggleHidden(sid)),
-      btn("copy", "[=] Copy", () => copySection(sid)),
+      t.shared ? null : btn("copy", "[=] Copy", () => copySection(sid)),
       btn("below", "[+] Add below", () => go({ kind: "add", after: sid })),
       btn("rm", "[x] Remove", () => removeSection(sid), "danger"),
     ]),
@@ -495,27 +636,55 @@ function blockPanel(sid, bid) {
   return [
     btn("back", `< ${typeName(s.type)}`, () => go({ kind: "section", sid }), "back"),
     rule(`${bd.name.toUpperCase()} ${j + 1} OF ${s.blocks.length}`, "r-block"),
-    ...bd.settings.map((d) => field(d, b.settings[d.id], (v, typing) => setBlockSetting(sid, bid, d.id, v, typing), `f-${bid}-${d.id}`)),
+    ...bd.settings.map((d) => field(d, b.settings[d.id], (v, typing) => setBlockSetting(sid, bid, d.id, v, typing), `f-${bid}-${d.id}`, b.settings, bd.settings)),
     ui("div", { class: "acts", key: "bacts" }, [
       btn("bup", "[^] Up", () => moveBlock(sid, bid, -1), "", { disabled: j === 0 }),
       btn("bdn", "[v] Down", () => moveBlock(sid, bid, 1), "", { disabled: j === s.blocks.length - 1 }),
+      btn("bcopy", "[=] Copy", () => copyBlock(sid, bid), "", { disabled: s.blocks.length >= (forge.sectionType(s.type).blocks.max ?? Infinity) }),
       btn("brm", "[x] Remove", () => removeBlock(sid, bid), "danger"),
     ]),
   ];
 }
 
-function themePanel() {
+function sitePanel() {
+  const { name, url, icon, picture, theme } = site.value;
+  const f = (id, type, label, value, info) => field({ id, type, label, info }, value, (v, typing) => setSite(id, v, typing), `f-site-${id}`);
   return [
-    rule("SITE", "r-site"),
-    field({ id: "name", type: "text", label: "Site name" }, site.value.name, setSiteName, "f-site-name"),
-    rule("THEME · EVERY PAGE", "r-theme"),
-    ...THEME.map((d) => field(d, site.value.theme[d.id], (v, typing) => setTheme(d.id, v, typing), `f-theme-${d.id}`)),
-    rule("EDITOR", "r-editor"),
-    ui("div", { class: "acts", key: "eacts" }, [
-      btn("look", look.value === "ink" ? "Editor on paper" : "Editor on ink", toggleLook),
-      btn("over", "Start over", startOver, "danger"),
+    rule("NAME", "r-name"),
+    f("name", "text", "Site name", name, "Shown in the header, the browser's tab, search results and shared links."),
+    rule("COLOURS AND TYPE", "r-theme"),
+    ...forge.themeSettings.map((d) => field(d, theme[d.id], (v, typing) => setTheme(d.id, v, typing), `f-theme-${d.id}`, theme, forge.themeSettings)),
+    rule("IN SEARCH AND SHARED LINKS", "r-site"),
+    siteAddress(url),
+    f("icon", "image", "Icon in the browser's tab", icon, "A square picture. Without one it is the first letter of the site's name."),
+    f("picture", "image", "Picture for shared links", picture, "What WhatsApp and Facebook show beside a link. Without one it is the first photo on the page."),
+    rule("YOUR SITE AS A FILE", "r-file"),
+    ui("p", { class: "hint", key: "h-file" }, ["Keep a copy, or open it on another phone or computer."]),
+    ui("div", { class: "acts", key: "facts" }, [
+      btn("keep", "Save a copy", keepCopy),
+      ui("label", { key: "open", class: "b file" }, ["Open a copy…", ui("input", { type: "file", accept: ".json,application/json", "aria-label": "Open a copy", onchange: (e) => openCopy(e.target) })]),
     ]),
+    rule("START OVER", "r-over"),
+    ui("div", { class: "acts", key: "oacts" }, [
+      btn("empty", "Empty site", () => startWith(emptySite, "an empty site", "site"), "danger"),
+      btn("over", "Demo shop", () => startWith(demoSite, "the demo shop", "page"), "danger"),
+    ]),
+    rule("EDITOR", "r-editor"),
+    ui("div", { class: "acts", key: "eacts" }, [btn("look", look.value === "ink" ? "Editor on paper" : "Editor on ink", toggleLook)]),
   ];
+}
+// Its value is kept only once it is a whole address, so it is stored on leaving the field, not at every letter.
+function siteAddress(url) {
+  const key = "f-site-url";
+  return ui("div", { class: "fwrap", key: key + "-w" }, [
+    ui("div", { class: "f", key }, [ui("label", { class: "fl", for: key }, ["Address of the site"]), ui("input", { id: key, class: "in", type: "text", value: url, inputmode: "url", placeholder: "https://…", autocomplete: "off", autocapitalize: "off", spellcheck: "false", onchange: (e) => {
+      const typed = e.target.value.trim();
+      setSite("url", typed);
+      if (typed && !site.value.url) say(`"${typed}" isn't an address. It looks like https://example.com`, LONG);
+      e.target.value = site.value.url;
+    } })]),
+    ui("p", { class: "info", key: key + "-i" }, ["Where it will be once it is live. Shared links need it to show a picture."]),
+  ]);
 }
 
 function slugWrong(p) {
@@ -530,14 +699,17 @@ function pagesPanel() {
   return [
     rule("PAGES", "r-pages"),
     ui("div", { class: "list", key: "pages" }, site.value.pages.map((x) => ui("div", { key: x.id, class: `row ${x.id === p.id ? "on" : ""}` }, [
-      ui("button", { type: "button", class: "b grow", onclick: () => { pageId.value = x.id; view.value = { kind: "pages" }; render(); } }, [`${x.id === p.id ? "▸" : " "} ${x.title}`, ui("span", { class: "dim" }, [`  /${x.slug}${x.slug ? "/" : ""}`])]),
+      ui("button", { type: "button", class: "b grow", onclick: () => { pageId.value = x.id; render(); } }, [`${x.id === p.id ? "▸" : " "} ${x.title}`, ui("span", { class: "dim" }, [`  /${x.slug}${x.slug ? "/" : ""}`])]),
     ]))),
     btn("addp", "[ + Add page ]", addPage, "wide"),
     rule(`THIS PAGE · ${p.title.toUpperCase()}`, "r-this"),
-    field({ id: "title", type: "text", label: "Title" }, p.title, setTitle, `f-${p.id}-title`),
+    ui("div", { class: "this-page", key: `tp-${p.id}` }, [field({ id: "title", type: "text", label: "Title" }, p.title, setTitle, `f-${p.id}-title`)]),
     p.slug === ""
       ? ui("p", { class: "hint", key: "h-home" }, ["This is the home page: its address is the site's own (/)."])
       : field({ id: "slug", type: "text", label: "Address (after the /)", wrong: slugWrong(p) }, p.slug, setSlug, `f-${p.id}-slug`),
+    // Below the title: the menu shows the title it has now.
+    menuWithout(p) ? btn("menu", "[+] Put it in the menu", addToMenu, "wide") : null,
+    field({ id: "about", type: "textarea", label: "Description", info: "One or two sentences. Search engines and shared links show them under the title." }, p.description, setDescription, `f-${p.id}-about`),
     p.slug === "" ? null : btn("rmp", "[x] Remove this page", removePage, "danger wide"),
   ];
 }
@@ -547,7 +719,7 @@ function panel() {
   if (v.kind === "section") return sectionPanel(v.sid);
   if (v.kind === "block") return blockPanel(v.sid, v.bid);
   if (v.kind === "add") return addPanel(v.after);
-  if (v.kind === "theme") return themePanel();
+  if (v.kind === "site") return sitePanel();
   if (v.kind === "pages") return pagesPanel();
   return pagePanel();
 }
@@ -559,23 +731,31 @@ const tab = (kind, label) => {
 
 // --------------------------------------------------------------- modals
 
+// The box takes the focus as it opens: the phone's keyboard goes away, and a keyboard's Tab starts in it.
+const boxRef = (el) => el?.focus?.();
 function modalBox() {
   const m = modal.value;
   if (!m) return null;
   let body;
   if (m.kind === "confirm") {
     body = [ui("h2", {}, ["Are you sure?"]), ui("p", {}, [m.text]), ui("div", { class: "acts end" }, [btn("no", "Cancel", closeModal), btn("yes", m.label ?? "Yes", confirmYes, "danger")])];
+  } else if (m.kind === "clash") {
+    body = [
+      ui("h2", {}, ["Two drafts"]),
+      ui("p", {}, ["Another tab or window of this browser has saved a different draft since this one was opened. Only one can be kept."]),
+      ui("div", { class: "acts end" }, [btn("no", "Cancel", closeModal), btn("theirs", "Open the other one", openOther), btn("mine", "Keep this one", () => { modal.value = null; saveDraft(true); }, "primary")]),
+    ];
   } else if (m.kind === "publish") {
     const errors = m.problems.filter((p) => p.level === "error"), warns = m.problems.filter((p) => p.level === "warn");
     const d = m.diff;
     const hiddenCount = site.value.pages.reduce((n, p) => n + p.sections.filter((s) => s.hidden).length, 0);
     const lines = [
-      ...(d.name ? ["~ site name"] : []),
+      ...(d.name || d.site.length ? [`~ site: ${[...(d.name ? ["name"] : []), ...d.site].join(", ")}`] : []),
       ...(d.theme.length ? [`~ theme: ${d.theme.join(", ")}`] : []),
       ...d.pages.flatMap((p) => {
         const where = p.slug ? `/${p.slug}/` : "home";
         if (p.change !== "changed") return [`${p.change === "added" ? "+" : "-"} ${p.title} (${where}) ${p.change === "added" ? "new page" : "removed"}`];
-        return [`~ ${p.title} (${where})${p.moved ? ", sections moved" : ""}${p.renamed ? ", renamed" : ""}`, ...p.sections.map((s) => `    ${s.change === "added" ? "+" : s.change === "removed" ? "-" : "~"} ${s.name} ${s.change}`)];
+        return [`~ ${p.title} (${where})${p.moved ? ", sections moved" : ""}${p.renamed ? ", title or address" : ""}${p.described ? ", description" : ""}`, ...p.sections.map((s) => `    ${s.change === "added" ? "+" : s.change === "removed" ? "-" : "~"} ${s.name} ${s.change}`)];
       }),
     ];
     body = [
@@ -584,15 +764,16 @@ function modalBox() {
       !errors.length && !d.changed ? ui("p", {}, ["Nothing to publish: the live site already matches your draft."]) : null,
       d.changed ? ui("pre", { class: "diff" }, [lines.join("\n")]) : null,
       warns.length ? ui("div", { class: "dim warns" }, warns.map((w) => ui("div", {}, ["· " + w.message]))) : null,
-      d.changed && !errors.length ? ui("label", { class: "fl", for: "msg" }, ["Note for the change history"]) : null,
+      d.changed && !errors.length ? ui("label", { class: "fl", for: "msg" }, ["What changed, for your own records"]) : null,
       d.changed && !errors.length ? ui("input", { id: "msg", class: "in", type: "text", value: m.message, disabled: publishing.value, oninput: (e) => setMessage(e.target.value) }) : null,
-      d.changed && !errors.length ? ui("p", { class: "dim small" }, [`${m.files.length} files go into one commit: ${m.files.join(", ")}. ${dirty() ? "Publishing saves your draft too." : ""}`]) : null,
+      d.changed && !errors.length && dirty() ? ui("p", { class: "dim small" }, ["Publishing saves your draft too."]) : null,
       hiddenCount ? ui("p", { class: "dim small" }, [`${hiddenCount} hidden section${hiddenCount > 1 ? "s stay" : " stays"} in this browser and ${hiddenCount > 1 ? "aren't" : "isn't"} published: nobody can read ${hiddenCount > 1 ? "them" : "it"} on the site.`]) : null,
-      ui("p", { class: "proto small" }, ["Prototype: this only pretends. Nothing leaves this page. The real Forge commits these files to the site's Git repo and Netlify builds the site from it."]),
+      ui("p", { class: "proto small" }, ["Prototype: this only pretends. Nothing leaves this page."]),
+      d.changed && !errors.length ? ui("details", { class: "src" }, [ui("summary", {}, [`Show the ${m.files.length} files`]), ui("pre", { class: "code" }, [m.files.join("\n")]), ui("p", { class: "dim small" }, ["The real Forge commits them to the site's Git repo, and Netlify builds the site from it."])]) : null,
       m.refused ? ui("div", { class: "warn", role: "alert" }, [m.refused]) : null,
       publishing.value ? ui("p", { class: "small" }, ["Publishing. It can't be called back now: closing this box doesn't stop it."]) : null,
       ui("div", { class: "acts end" }, [
-        btn("cancel", publishing.value || m.stale ? "Close" : "Cancel", closeModal),
+        btn("cancel", publishing.value || m.stale || !d.changed ? "Close" : "Cancel", closeModal),
         m.stale ? btn("theirs", "Open the live version", openLive, "primary")
           : d.changed && !errors.length ? btn("go", publishing.value ? "Publishing…" : "Publish now", doPublish, "primary", { disabled: publishing.value }) : null,
       ].filter(Boolean)),
@@ -602,14 +783,14 @@ function modalBox() {
     body = [
       ui("h2", {}, ["Published (pretend)"]),
       m.lost ? ui("div", { class: "warn" }, [m.lost.trim()]) : null,
-      ui("pre", { class: "diff" }, [`commit ${r.commit.id}\n${r.message}\n\n${r.commit.files.map((f) => "  " + f).join("\n")}${r.deleted.length ? "\n" + r.deleted.map((f) => "- " + f).join("\n") : ""}`]),
-      ui("p", {}, ["The real Forge would now have this commit in the site's repo, and Netlify would build it. Switch the preview to Live to see the published page, plain HTML with nothing of the editor in it."]),
+      ui("p", {}, ["This is where your site would go live. Nothing has left this page. Tap See it live for the published page, as a visitor gets it."]),
+      ui("details", { class: "src" }, [ui("summary", {}, ["Show the commit"]), ui("pre", { class: "code" }, [`commit ${r.commit.id}\n${r.message}\n\n${r.commit.files.map((f) => "  " + f).join("\n")}${r.deleted.length ? "\n" + r.deleted.map((f) => "- " + f).join("\n") : ""}`])]),
       ui("details", { class: "src" }, [ui("summary", {}, ["Show index.html"]), ui("pre", { class: "code" }, [r.files["index.html"].slice(0, 6000) + (r.files["index.html"].length > 6000 ? "\n…" : "")])]),
       ui("div", { class: "acts end" }, [btn("seeLive", "See it live", () => { modal.value = null; previewMode.value = "live"; previewOpen.value = true; }), btn("done", "Done", closeModal, "primary")]),
     ];
   }
   return ui("div", { key: "modal", class: "veil", role: "presentation", tabIndex: -1, onclick: (e) => { if (e.target === e.currentTarget) closeModal(); } }, [
-    ui("div", { class: "box", role: "dialog", "aria-modal": "true", "aria-label": m.kind === "publish" ? "Publish" : m.kind === "published" ? "Published" : "Confirm" }, body),
+    ui("div", { class: "box", role: "dialog", "aria-modal": "true", "aria-label": { publish: "Publish", published: "Published", clash: "Two drafts" }[m.kind] ?? "Confirm", tabIndex: -1, ref: boxRef }, body),
   ]);
 }
 
@@ -626,7 +807,7 @@ function App() {
     ui("div", { class: "top", key: "top" }, [
       ui("header", { class: "bar", key: "bar" }, [
         ui("div", { class: "brand", key: "brand" }, [ui("span", { class: "wide-only" }, ["╔ "]), "FORGE", ui("span", { class: "wide-only" }, [" ╗"])]),
-        ui("div", { class: `status ${isDirty ? "unsaved" : ""}`, key: "status", "aria-live": "polite", title: isDirty ? "Changes not saved" : differs ? "Saved, not published" : "Published" }, [isDirty ? "●" : differs ? "○" : "✓", ui("span", { class: "wide-only" }, [isDirty ? " unsaved" : differs ? " not live" : " live"])]),
+        ui("div", { class: `status ${isDirty ? "unsaved" : ""}`, key: "status", "aria-live": "polite", title: isDirty ? "Changes not saved" : differs ? "Saved, not published" : "Published" }, [isDirty ? "●" : differs ? "○" : "✓", ui("span", { class: "word" }, [isDirty ? " unsaved" : differs ? " not live" : " live"])]),
         ui("div", { class: "barbtns", key: "barbtns" }, [
           btn("undo", "Undo", undo, "sm", { disabled: !history.canUndo, title: "Undo (Ctrl+Z)" }),
           btn("redo", "Redo", redo, "sm wide-only", { disabled: !history.canRedo, title: "Redo (Ctrl+Shift+Z)" }),
@@ -651,7 +832,7 @@ function App() {
       ]),
     ]),
     ui("main", { class: "editor", key: "editor" }, [
-      ui("nav", { class: "tabs", key: "tabs", "aria-label": "Editor" }, [tab("page", "Sections"), tab("pages", "Pages"), tab("theme", "Theme")]),
+      ui("nav", { class: "tabs", key: "tabs", "aria-label": "Editor" }, [tab("page", "Sections"), tab("pages", "Pages"), tab("site", "Site")]),
       ui("div", { class: "panel", key: `panel-${view.value.kind}` }, panel()),
       ui("p", { class: "foot", key: "foot" }, [`fried-forge · ${{ big: "drafts stay in this browser", small: "drafts stay in this browser, which has little room for photos", none: "this browser keeps no drafts" }[store.kind]} · publishing is pretend here`]),
     ]),
@@ -687,6 +868,7 @@ async function start() {
   root.textContent = "";
   mount(App, root);
   addEventListener("keydown", onKey);
+  addEventListener("message", onFarMessage);
   addEventListener("beforeunload", (e) => { if (dirty() || publishing.value) { e.preventDefault(); e.returnValue = ""; } });
 }
 start();
