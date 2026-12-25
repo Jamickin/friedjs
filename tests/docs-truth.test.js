@@ -248,6 +248,13 @@ function freshPage() {
   document.querySelector = () => null;
   return app;
 }
+// An IndexedDB with nothing in it that takes everything.
+function emptyDisk() {
+  const later = (o, result) => { o.result = result; queueMicrotask(() => o.onsuccess?.({ target: o })); return o; };
+  const store = { getAll: () => later({}, []), get: () => later({}, undefined), put: () => later({}, undefined), delete: () => later({}, undefined), clear: () => later({}, undefined) };
+  const transaction = () => { const tx = { objectStore: () => store, abort() {}, commit() {} }; setTimeout(() => tx.oncomplete?.({ target: tx }), 0); return tx; };
+  return /** @type {any} */ ({ open: () => later({}, { objectStoreNames: { contains: () => true }, transaction, close() {} }) });
+}
 const byKey = (el, key) => findAll(el, (n) => n._friedKey === key)[0];
 const starter = (name) => {
   const all = [...fences("docs/starters.md", "js"), ...fences("docs/starters.md", "html")];
@@ -274,37 +281,37 @@ test("docs-truth: CLAUDE.md's first app works", async () => {
   assert.match(app.textContent, /\[x\] Try fried/);
 });
 
-// What an example in the reference leaves out: the reader's own names.
+// What an example in the reference leaves out: the reader's own names. Add
+// one here when a new example needs it.
 const LEFT_OUT = `
 const { ui, mount, state, createRoot, island } = await import("${pathToFileURL(ROOT).href}/fried.js");
 const addon = (f) => import("${pathToFileURL(ROOT).href}/addons/" + f);
 const { createGrid } = await addon("fried-grid.js"), { createCycle } = await addon("fried-cycle.js"), { router, matchRoute, parseRoute } = await addon("fried-router.js");
 const { createDatabase } = await addon("fried-db.js"), { createFire, createSparks, FIRE_GLYPHS_THIN } = await addon("fried-fire.js");
-const renderNote = (n) => ui("li", { key: n }, [n]), problem = state(""), loop = { time: 1 };
+const renderNote = (n) => ui("li", { key: n }, [n]), problem = state(""), trouble = problem, item = { id: "1" }, loop = { time: 1 };
 const cols = 80, rows = 30, grid = createGrid(cols, rows), still = createGrid(cols, rows), dim = [0x301008], bright = [0x802010, 0xffe0a0];
 const renderer = { draw() {}, sprites() {} };
 `;
 
 test("docs-truth: every js example in framework-api.md and README.md runs", async () => {
   const wrong = [];
-  // (An IndexedDB that never answers: the example's page is what is looked at.)
-  Object.assign(globalThis, { indexedDB: { open: () => ({}) }, bigArray: Array.from({ length: 5000 }, (_, i) => ({ key: "k" + i, text: "row " + i })) });
+  Object.assign(globalThis, { indexedDB: emptyDisk(), bigArray: Array.from({ length: 5000 }, (_, i) => ({ key: "k" + i, text: "row " + i })) });
   for (const { code, at } of [...fences("docs/framework-api.md", "js"), ...fences("README.md", "js")]) {
     freshPage();
+    // (A server would stay up: starter 3 runs one. Here its code has only to be code.)
+    if (code.includes("./addons/server/")) { try { parse(code, { ecmaVersion: "latest", sourceType: "module" }); } catch (e) { wrong.push(`${at}: ${e.message}`); } continue; }
     // (An example with imports of its own is whole; the others are given what they leave out.)
-    try { await run(/^import/m.test(code) ? code : LEFT_OUT + "{\n" + code + "\n}"); }
+    let timer;
+    try { await Promise.race([run(/^import/m.test(code) ? code : LEFT_OUT + "{\n" + code + "\n}"), new Promise((_, no) => { timer = setTimeout(() => no(new Error("still waiting after 5 seconds")), 5000); })]); }
     catch (e) { wrong.push(`${at}: ${e.message}`); }
+    clearTimeout(timer);
   }
   delete globalThis.indexedDB; delete globalThis.bigArray;
   assert.deepEqual(wrong, [], "examples that don't run:\n" + wrong.join("\n"));
 });
 
 test("docs-truth: starter 1, an app that keeps its data, adds, filters, edits and removes", async () => {
-  // An IndexedDB that has nothing in it and takes everything.
-  const later = (o, name, result) => { o.result = result; queueMicrotask(() => o[name]?.({ target: o })); return o; };
-  const store = { getAll: () => later({}, "onsuccess", []), put() {}, delete() {}, clear() {} };
-  const idb = { objectStoreNames: { contains: () => true }, transaction: () => ({ objectStore: () => store }), close() {} };
-  globalThis.indexedDB = /** @type {any} */ ({ open: () => later({}, "onsuccess", idb) });
+  globalThis.indexedDB = emptyDisk();
   const app = freshPage();
   await run(starter("list/app.js"));
   for (let i = 0; i < 5; i++) await settle();

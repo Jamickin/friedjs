@@ -91,9 +91,8 @@ import { mount, state, action, ui, uid, css, cssVar, onRender } from "./fried.js
   old one is called with `null` and the new one with the element, and
   removing the prop calls the old one with `null`. (An arrow written in
   the view is a different function on every render, so it is called on
-  every render.) The first call comes before the element has its attributes
-  or children and before it is in the page: keep the element there, and
-  measure it after `mount()` returns, in `nextTick` or in an `onRender` hook.
+  every render.) Keep the element there, and measure it once the page has
+  been drawn: after `mount()` returns, in `nextTick` or in an `onRender` hook.
   `children` is an array of strings, numbers and other `ui(...)` results;
   a list inside it is flattened, and `null`, `undefined`, `true` and
   `false` draw nothing, so `items.map(renderItem)` and `wrong && ui(...)`
@@ -142,7 +141,10 @@ arithmetic, `.filter()`, `.map()`, `.sort()`, ternaries, template literals --
 is just JavaScript the model already knows fluently, not something this
 framework has to define.
 
-## Traps -- what goes wrong without an error
+## Traps
+
+Mistakes that draw something wrong rather than stop. Look in the console
+too: some are said there.
 
 - **Props always come second.** `ui("p", ["Hello"])` draws an empty
   paragraph; write `ui("p", {}, ["Hello"])`.

@@ -110,7 +110,7 @@ and timers are plain JavaScript. Everything else is optional, in `addons/`:
 
 `npm run map -- path/to/app.js` lists what a file holds (states, actions,
 keys, templates, CSS rules, tools, routes) for far less than reading it, and
-flags a key used twice: an op on one lands on the **last**, silently. Then
+flags a key used twice: an op on one lands on the **last**. Then
 use `tooling/patcher.js` ("Patch API" in `docs/framework-api.md`):
 
 - by `key`: `setPropValue`, `setProp`, `setChildText`, `addChild`,

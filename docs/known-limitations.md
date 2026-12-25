@@ -26,7 +26,7 @@ and, mostly, fixed. Keep it up to date: write down what happened.
 - **The patcher finds a `ui(...)` call only by a `key` written as a plain
   string**, a `.map()` function only by its name, and that one only when its
   last statement is `return ui(...)`.
-- **The same key twice in a file: the patcher edits the last one**, silently.
+- **The same key twice in a file: the patcher edits the last one.**
   `npm run map` flags it; pass `within` when they are in two templates.
 - **`setProp` takes source text**, and a string without its quotes passes
   `validate()` and breaks at run time. Use `setPropValue`.
