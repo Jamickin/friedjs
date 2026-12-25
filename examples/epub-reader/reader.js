@@ -32,11 +32,20 @@ const inkOf = (c, t = 0.42) => look.drawn(c, t);
 const WOOD = 0x8b5a2b, GOLD = 0xc9a227, ADD_COLOURS = [0xc08a2e, 0x7a4fa0, 0x2e8c8c, 0x9c4a6e, 0x5a6e2e];
 
 // ---- where things are kept (IndexedDB through fried-db; memory only if the browser refuses) ----
-const db = createDatabase("fried-reader", ["books", "places", "settings"]);
+// A write the browser refused (its storage is full, most often): say so, once, instead of losing a book quietly.
+let warned = false;
+const onError = (err) => {
+  if (warned) return;
+  warned = true;
+  const full = err && err.name === "QuotaExceededError";
+  app.modal = { kind: "message", text: (full ? "This browser's storage is full" : "This browser would not save that") + ", so what you just added or changed may be gone the next time you open the reader." };
+  draw();
+};
+const db = createDatabase("fried-reader", ["books", "places", "settings"], { onError });
 const { books: myBooks, places, settings } = db.collections;
 // AI-written notes, one record per book and name: { id: "book|entry", kind, notes: [{ at, text, source }], checkedAt }.
 // (A database of its own: fried-db opens a database once, so a collection added to one already made would not be there.)
-const notesDb = createDatabase("fried-reader-notes", ["notes"]);
+const notesDb = createDatabase("fried-reader-notes", ["notes"], { onError });
 const aiNotes = notesDb.collections.notes;
 const setting = (id, fallback) => { const s = settings.value.find((x) => x.id === id); return s ? s.value : fallback; };
 const saveSetting = (id, value) => settings.put({ id, value });
@@ -70,15 +79,16 @@ const draw = () => { if (!queued) { queued = true; requestAnimationFrame(() => {
 
 function fit() {
   if (!renderer || !canvasEl) return;
+  const at = app.open ? place() : null;                  // the line being read, before the pages are laid out again
   const W = window.innerWidth, H = window.innerHeight, dpr = window.devicePixelRatio || 1;
   // About 9 CSS pixels a column on a phone, 10 on a big screen; cells about 2.15 times as tall as wide.
   const target = W < 520 ? 9 : 10;
   cols = Math.max(30, Math.floor(W / target));
   const cw = W / cols, ch = cw * 2.15;
-  rows = Math.max(20, Math.floor(H / ch));
+  rows = Math.max(12, Math.floor(H / ch));               // (a phone on its side has about 14)
   grid = createGrid(cols, rows);
   renderer.resize(cols, rows, cols * cw, rows * ch, dpr);
-  if (app.open) app.open.layouts = new Map();
+  if (at) { app.open.layouts = new Map(); goToPlace(at); }
   frame();
 }
 
@@ -97,6 +107,7 @@ async function openBook(desc) {
     const book = desc.bytes ? await readEpub(desc.bytes)
       : desc.file.endsWith(".json") ? await (await fetch(desc.file)).json()
       : await readEpub(await (await fetch(desc.file)).arrayBuffer());
+    if (!book.chapters.length) throw new Error("it has no words to read, only pictures.");
     const lex = createLexicon();
     for (const e of desc.entries || []) lex.add({ ...e, source: "sample", notes: [] });
     // Where a name is first met, and how often, count from where the story starts (not the introduction).
@@ -120,20 +131,25 @@ async function openBook(desc) {
       if (e.kind === "unknown" && r.kind) e.kind = r.kind;
       e.checkedAt = r.checkedAt || null;
     }
-    const place = places.value.find((p) => p.id === desc.id);
-    const chapter = place ? Math.min(place.chapter, book.chapters.length - 1) : start;
-    app.open = { desc, book, lex, seen, layouts: new Map(), chapter, page: 0, para: place ? place.para : 0 };
+    const left = places.value.find((p) => p.id === desc.id);
+    const chapter = left ? Math.min(left.chapter, book.chapters.length - 1) : start;
+    app.open = { desc, book, lex, seen, layouts: new Map(), chapter, page: 0, at: null };
     if (!desc.sample && (desc.title !== book.title || desc.author !== book.author)) myBooks.update(desc.id, { title: book.title, author: book.author });
     app.view = "read";
     app.loading = null;
-    goToPara(chapter, app.open.para);
+    goToPlace({ chapter, para: left ? left.para : 0, part: (left && left.part) || 0 });
   } catch (err) {
     app.loading = null;
-    app.modal = { kind: "message", text: "That book could not be opened: " + (err && err.message ? err.message : String(err)) };
+    app.modal = { kind: "message", text: "That book could not be opened: " + whyNot(err) };
   }
   draw();
 }
 
+// What went wrong, in words for a reader and not for a programmer.
+const whyNot = (err) => {
+  const m = String((err && err.message) || err).replace(/^fried-epub: /, "");
+  return /not a zip|central directory|container/i.test(m) ? "it isn't an EPUB, or the file is damaged." : m;
+};
 async function addBookFromFile(file) {
   if (!file) return;
   app.loading = "Reading " + file.name + " …";
@@ -141,12 +157,14 @@ async function addBookFromFile(file) {
   try {
     const bytes = await file.arrayBuffer();
     const book = await readEpub(bytes);
+    if (!book.chapters.length) throw new Error("it has no words to read, only pictures.");
     const id = "mine-" + Date.now().toString(36);
     const spine = (book.title || file.name).replace(/^(the|a|an)\s+/i, "").split(/[\s:,]+/)[0].toUpperCase().slice(0, 9);
     myBooks.insert({ id, title: book.title, author: book.author, spine, bytes, height: 8 + (spine.length % 4), colour: ADD_COLOURS[myBooks.value.length % ADD_COLOURS.length] });
     app.selected = id;
+    gui.scrollTo("shelf-scroll", 1e6);           // (a full shelf scrolls to show it: new books go at the end)
   } catch (err) {
-    app.modal = { kind: "message", text: "That file could not be read as an EPUB: " + (err && err.message ? err.message : String(err)) };
+    app.modal = { kind: "message", text: "That file could not be read as an EPUB: " + whyNot(err) };
   }
   app.loading = null;
   draw();
@@ -154,7 +172,9 @@ async function addBookFromFile(file) {
 
 // ---- the reading view's pages ----
 function textWidth() { return Math.min(cols - (cols < 48 ? 2 : 4), 64); }
-function textRows() { return Math.max(6, rows - 6); }
+// (A row of air under the top buttons where there is room, so a finger can tell them from the chapter's name.)
+const airRow = () => (rows >= 24 ? 1 : 0);
+function textRows() { return Math.max(6, rows - 6 - airRow()); }
 function layout(chIndex) {
   const o = app.open, W = textWidth(), P = textRows(), key = chIndex + ":" + W + ":" + P + ":" + app.names;
   let L = o.layouts.get(key);
@@ -180,26 +200,40 @@ function layout(chIndex) {
   o.layouts.set(key, L);
   return L;
 }
-const firstPara = (page) => { const l = page.find((x) => x.para >= 0); return l ? l.para : 0; };
 const lastPara = (page) => { for (let i = page.length - 1; i >= 0; i--) if (page[i].para >= 0) return page[i].para; return 0; };
-function goToPara(chIndex, para) {
-  const o = app.open, L = layout(chIndex);
-  o.chapter = chIndex;
-  o.page = Math.max(0, L.pages.findIndex((pg) => lastPara(pg) >= para && pg.some((l) => l.para >= 0)));
-  if (para <= 0) o.page = 0;
+// Where you are, said so that it holds when the screen turns and every line
+// breaks somewhere else: the chapter, the paragraph, and how far into it
+// (0..1) the top line of the page is.
+function place() {
+  const o = app.open;
+  if (o.at) return o.at;
+  const L = layout(o.chapter), top = o.page * L.P, i = L.lines.findIndex((l, k) => k >= top && l.para >= 0);
+  if (i < 0 || o.page === 0) return { chapter: o.chapter, para: 0, part: 0 };
+  const para = L.lines[i].para, mine = L.lines.filter((l) => l.para === para).length;
+  return { chapter: o.chapter, para, part: (i - L.lines.findIndex((l) => l.para === para)) / mine };
+}
+function goToPlace(at) {
+  const o = app.open, L = layout(at.chapter);
+  o.chapter = at.chapter;
+  o.page = 0;
+  if (at.para > 0 || at.part > 0) {
+    const from = L.lines.findIndex((l) => l.para === at.para), mine = L.lines.filter((l) => l.para === at.para).length;
+    if (from >= 0) o.page = Math.min(L.pages.length - 1, Math.floor((from + Math.round(at.part * mine)) / L.P));
+  }
+  o.at = at;                                    // (kept until a page is turned, so turning the phone back comes back)
   remember();
 }
 function remember() {
   const o = app.open;
   if (!o) return;
-  const L = layout(o.chapter);
-  o.para = firstPara(L.pages[o.page] || []);
-  places.put({ id: o.desc.id, chapter: o.chapter, para: o.para, at: Date.now() });
+  const at = place();
+  places.put({ id: o.desc.id, chapter: at.chapter, para: at.para, part: at.part, at: Date.now() });
 }
 function turn(dir) {
   const o = app.open;
   if (!o) return;
   const L = layout(o.chapter);
+  o.at = null;
   if (dir > 0) {
     if (o.page < L.pages.length - 1) o.page++;
     else if (o.chapter < o.book.chapters.length - 1) { o.chapter++; o.page = 0; }
@@ -339,13 +373,12 @@ function plant(x, yBottom) {
   grid.put(x, yBottom - 3, "\\ | /", leaf); grid.put(x, yBottom - 2, " \\|/ ", leaf);
   grid.put(x, yBottom - 1, " [_] ", pot); grid.put(x, yBottom, " '-' ", pot);
 }
+const CARD_H = 8;           // the most rows the chosen book's card takes
 function drawShelf() {
   const m = cols < 48 ? 1 : 3;
-  gui.text(m, 0, "fried reader", T.accent);
-  if (gui.button("about", cols - m - 7, 0, "? about", { fg: T.dim })) app.modal = { kind: "about" };
-  gui.text(m, 1, cols < 48 ? "Tap a book to choose it." : "Tap a book to choose it, and again (or Read) to open it.", T.dim);
-
-  const caseW = Math.min(cols - 2 * m, 72), cx = Math.floor((cols - caseW) / 2), inner = caseW - 2;
+  // On a screen too short for the case with the card under it (a phone on its side), the card goes beside the case.
+  const side = rows < 22 && cols >= 56, cardW = side ? Math.min(34, Math.floor(cols * 0.42)) : Math.min(cols - 2 * m, 56);
+  const caseW = side ? cols - 2 * m - cardW - 2 : Math.min(cols - 2 * m, 72), cx = side ? m : Math.floor((cols - caseW) / 2), inner = caseW - 2;
   const list = shelf(), slots = [...list, { add: true }];
   const spineW = (b) => (b.add ? 5 : cols < 48 ? 6 : 7);
   // books per shelf: as many as fit
@@ -354,10 +387,18 @@ function drawShelf() {
   for (const b of slots) { const w = spineW(b) + 1; if (used + w > inner - 2 && cur.length) { shelves.push(cur); cur = []; used = 0; } cur.push(b); used += w; }
   if (cur.length) shelves.push(cur);
   // Books grow to fill the room there is: the case and the card below it take the screen.
-  const room = rows - 3 - 10, rowsOfShelves = Math.max(1, shelves.length);
+  const room = rows - 3 - (side ? 2 : 10), rowsOfShelves = Math.max(1, shelves.length);
   const k = Math.max(0.7, Math.min(1.7, (room / rowsOfShelves - 3) / 13));
   const hOf = (b) => (b.add ? Math.max(8, Math.min(9, Math.round(9 * k))) : Math.max([...(b.spine || "")].length + 6, Math.round(b.height * k)));
-  const top = 3, wood = inkOf(WOOD, 0.45), woodDark = inkOf(WOOD, 0.25);
+  const inView = (id, x, y, w, h) => {                   // (what is scrolled out of sight feels no taps)
+    const y0 = Math.max(y, viewTop), y1 = Math.min(y + h, viewTop + viewH);
+    return y1 > y0 ? gui.region(id, x, y0, w, y1 - y0) : { hot: false, clicked: false };
+  };
+  // More shelves than fit: they scroll, between the title and the chosen book's card.
+  const chosen = list.find((x) => x.id === app.selected), viewTop = 2, viewH = rows - viewTop - (side ? 0 : chosen ? CARD_H : 4);
+  const need = shelves.reduce((n, row) => n + Math.max(...row.map(hOf)) + 2, 0) + 3;
+  const off = gui.scroll("shelf-scroll", 0, viewTop, cols, viewH, need, { drag: true });
+  const top = 3 - off, wood = inkOf(WOOD, 0.45), woodDark = inkOf(WOOD, 0.25);
   const heightOf = (row) => Math.max(...row.map(hOf)) + 2;   // the tallest, lifted, and a row of air
   let acc = top;
   const bases = shelves.map((row) => { acc += heightOf(row); return acc; });  // the row each shelf's books stand on
@@ -373,11 +414,11 @@ function drawShelf() {
     for (const b of row) {
       const w = spineW(b);
       if (b.add) {
-        const h = hOf(b), r = gui.region("add", x, base - h + 1, w, h);
+        const h = hOf(b), r = inView("add", x, base - h + 1, w, h);
         addSlot(x, base, w, h, r.hot);
         if (r.clicked) fileEl && fileEl.click();
       } else {
-        const sel = app.selected === b.id, bh = hOf(b), r = gui.region("book:" + b.id, x, base - bh, w, bh + 1);
+        const sel = app.selected === b.id, bh = hOf(b), r = inView("book:" + b.id, x, base - bh, w, bh + 1);
         spine({ ...b, height: bh }, x, base, w, sel, r.hot || sel);
         if (r.clicked) { app.removing = null; if (sel) openBook(b); else app.selected = b.id; }
       }
@@ -386,10 +427,17 @@ function drawShelf() {
     if (last && cx + caseW - 1 - x >= 6) plant(cx + caseW - 7, base);
   });
 
-  // the chosen book, below the case
-  const by = caseBottom + 2, b = list.find((x) => x.id === app.selected);
-  if (!b) { gui.wrap(m + 1, by, cols - 2 * m - 2, "Three public-domain books to try, and ADD for an EPUB of your own (it stays in this browser).", { fg: T.dim }); return; }
-  const w = Math.min(cols - 2 * m, 56), x = Math.floor((cols - w) / 2);
+  // the title, over whatever has scrolled under it
+  gui.fill(0, 0, cols, 2, look.ground);
+  gui.text(m, 0, "fried reader", T.accent);
+  if (gui.button("about", cols - m - 7, 0, "? about", { fg: T.dim })) app.modal = { kind: "about" };
+  gui.text(m, 1, cols < 48 ? "Tap a book to choose it." : "Tap a book to choose it, and again (or Read) to open it.", T.dim);
+
+  // the chosen book, below the case (or beside it), always in view
+  const by = side ? 3 : Math.min(caseBottom + 2, viewTop + viewH), b = chosen;
+  const w = cardW, x = side ? cols - m - w : Math.floor((cols - w) / 2);
+  if (!side && need > viewH) gui.fill(0, by, cols, rows - by, look.ground);
+  if (!b) { gui.wrap(side ? x : m + 1, by, side ? w : cols - 2 * m - 2, "Three public-domain books to try, and ADD for an EPUB of your own (it stays in this browser).", { fg: T.dim }); return; }
   const title = wrapText(b.title || b.spine, w - 4).slice(0, 2);
   const place = places.value.find((p) => p.id === b.id);
   const lines = [{ t: title[0], fg: inkOf(b.colour, 0.35) }, ...title.slice(1).map((t) => ({ t, fg: inkOf(b.colour, 0.35) })), { t: b.author || "", fg: T.dim }, { t: place ? "You left off here before." : "Not started.", fg: T.dim }];
@@ -412,15 +460,15 @@ function drawRead() {
   const L = layout(o.chapter), page = L.pages[o.page] || [];
   if (gui.button("back", x0, 0, "‹ shelf", { fg: T.dim })) { app.view = "shelf"; app.selected = o.desc.id; return; }
   const nm = app.names ? "✦ names" : "· names";
-  if (gui.button("names", x0 + W - nm.length, 0, nm, { fg: app.names ? T.accent : T.dim })) { app.names = !app.names; saveSetting("names", app.names); const p = o.para; goToPara(o.chapter, p); return; }
+  if (gui.button("names", x0 + W - nm.length, 0, nm, { fg: app.names ? T.accent : T.dim })) { app.names = !app.names; const at = place(); saveSetting("names", app.names); goToPlace(at); return; }
   const title = o.book.chapters[o.chapter].title;
   const tt = [...title].length > W - 4 ? [...title].slice(0, W - 5).join("") + "…" : title;
-  if (gui.button("contents", x0 + Math.floor((W - [...tt].length - 2) / 2), 1, tt + " ▾", { fg: T.dim })) app.modal = { kind: "contents" };
-  for (let i = 0; i < W; i++) grid.set(x0 + i, 2, "─", T.faint);
+  if (gui.button("contents", x0 + Math.floor((W - [...tt].length - 2) / 2), 1 + airRow(), tt + " ▾", { fg: T.dim })) app.modal = { kind: "contents" };
+  for (let i = 0; i < W; i++) grid.set(x0 + i, 2 + airRow(), "─", T.faint);
 
   pageMarks = [];
   page.forEach((line, k) => {
-    const y = 3 + k;
+    const y = 3 + airRow() + k;
     if (line.heading) { gui.text(x0, y, line.text, line.faint ? T.dim : T.accent); return; }
     const pic = o.book.chapters[o.chapter].paragraphs[line.para]?.startsWith("[picture:");
     if (!line.marks.length) { grid.put(x0, y, line.text, pic ? T.dim : T.ink); return; }
@@ -431,7 +479,7 @@ function drawRead() {
   });
 
   // the foot: a hint the first time, how far in, and the page turns
-  if (!app.hinted && app.names && pageMarks.length) gui.text(x0, rows - 3, "Tap a coloured name for its note.", T.dim);
+  if (!app.hinted && app.names && pageMarks.length) gui.text(x0, rows - 3, W < 33 ? "Tap a coloured name." : "Tap a coloured name for its note.", T.dim);
   const p = progress(o), filled = Math.round(p * W);
   for (let i = 0; i < W; i++) grid.set(x0 + i, rows - 2, i < filled ? "━" : "─", i < filled ? T.accent : T.faint);
   if (gui.button("prev", x0, rows - 1, "◂ back", { fg: T.accent })) turn(-1);
@@ -536,9 +584,11 @@ function drawEntry() {
   const b = modalBox("entry", w, h, e.name);
   drawIcon(kind, b.x + 2, b.y + 1);
   gui.text(b.x + 12, b.y + 1, KIND_WORD[e.kind] || e.kind, inkOf(KIND[kind], 0.4));
-  if (first) { const t = o.book.chapters[first[0]].title.split(":")[0]; gui.text(b.x + 12, b.y + 2, "first met: " + (/^[IVXLC]+$/.test(t) ? "chapter " + t : t).slice(0, w - 26), T.dim); }
-  gui.text(b.x + 12, b.y + 3, count === 1 ? "named once so far" : `named ${count} times so far`, T.dim);
-  const viewH = h - head - 3, top = gui.scroll("entry-scroll", b.x + 2, b.y + head, w - 3, viewH, body.length);
+  // (Beside the picture there are 14 letters on the narrowest phone, so each line has a short way to say it.)
+  const beside = b.w - 13, say = (y, long, short) => gui.text(b.x + 12, b.y + y, [...([...long].length <= beside ? long : short)].slice(0, beside).join(""), T.dim);
+  if (first) { const t = o.book.chapters[first[0]].title.split(":")[0], ch = /^[IVXLC]+$/.test(t) ? "chapter " + t : t; say(2, "first met: " + ch, ch); }
+  say(3, count === 1 ? "named once so far" : `named ${count} times so far`, count === 1 ? "named once" : `named ${count} times`);
+  const viewH = h - head - 3, top = gui.scroll("entry-scroll", b.x + 2, b.y + head, w - 3, viewH, body.length, { drag: true });
   for (let i = 0; i < viewH && top + i < body.length; i++) { const l = body[top + i]; if (l.text) gui.text(b.x + 2, b.y + head + i, l.text, l.fg); }
   if (fresh >= 4 && gui.button("more", b.x + 2, b.y + h - 2, "[ ✦ what's new ]", { fg: T.accent })) writeNote(e, true);
   if (failed && gui.button("retry", b.x + 2, b.y + h - 2, "[ try again ]", { fg: T.accent })) { app.writing.delete(e.id); writeNote(e, !!notes.length); }
@@ -549,10 +599,10 @@ function drawContents() {
   const b = modalBox("contents", w, h, "Contents");
   const viewH = h - 4;
   if (!app.modal.scrolled) { gui.scrollTo("contents-scroll", Math.max(0, o.chapter - Math.floor(viewH / 2))); app.modal.scrolled = true; }
-  const top = gui.scroll("contents-scroll", b.x + 1, b.y + 1, w - 2, viewH, list.length);
+  const top = gui.scroll("contents-scroll", b.x + 1, b.y + 1, w - 2, viewH, list.length, { drag: true });
   for (let i = 0; i < viewH && top + i < list.length; i++) {
     const c = list[top + i], t = [...c.title].length > w - 8 ? [...c.title].slice(0, w - 9).join("") + "…" : c.title;
-    if (gui.row("ch:" + (top + i), b.x + 1, b.y + 1 + i, w - 3, t, "", { on: top + i === o.chapter })) { app.modal = null; goToPara(top + i, 0); return; }
+    if (gui.row("ch:" + (top + i), b.x + 1, b.y + 1 + i, w - 3, t, "", { on: top + i === o.chapter })) { app.modal = null; goToPlace({ chapter: top + i, para: 0, part: 0 }); return; }
   }
   if (gui.button("close", b.x + w - 11, b.y + h - 2, "[ close ]", { fg: T.accent })) app.modal = null;
 }
@@ -568,7 +618,7 @@ function drawText(id, title, paras) {
   const w = Math.min(cols - 2, 52), inner = w - 4, lines = [];
   paras.forEach((p, i) => { if (i) lines.push(""); lines.push(...wrapText(p, inner)); });
   const h = Math.min(rows - 2, lines.length + 4), b = modalBox(id, w, h, title), viewH = h - 4;
-  const top = gui.scroll(id + "-scroll", b.x + 2, b.y + 1, w - 3, viewH, lines.length);
+  const top = gui.scroll(id + "-scroll", b.x + 2, b.y + 1, w - 3, viewH, lines.length, { drag: true });
   for (let i = 0; i < viewH && top + i < lines.length; i++) gui.text(b.x + 2, b.y + 1 + i, lines[top + i], T.ink);
   if (gui.button("close", b.x + w - 11, b.y + h - 2, "[ close ]", { fg: T.accent })) app.modal = null;
 }
@@ -613,10 +663,14 @@ function nearestMark(cx, cy) {
   }
   return best;
 }
+const wheel = { sum: 0, at: 0, quiet: 0, turned: false };
 const pointer = createPointer({
   toLocal: (x, y) => (renderer ? renderer.cellAt(x, y) : { x: -1, y: -1 }),
   dragPx: 14,
-  onMove(p) { ptr = { x: Math.floor(p.x), y: Math.floor(p.y), down: false }; draw(); },
+  // (down: a finger that begins on a list pulls it: see gui.scroll.)
+  onDown(p) { ptr = { x: Math.floor(p.x), y: Math.floor(p.y), down: true }; draw(); },
+  onMove(p) { ptr = { x: Math.floor(p.x), y: Math.floor(p.y), down: ptr.down }; draw(); },
+  onUp(p, press) { ptr = press && press.pointerType === "touch" ? { x: -1, y: -1, down: false } : { ...ptr, down: false }; draw(); },
   onLeave() { ptr = { x: -1, y: -1, down: false }; draw(); },
   onTap(p) {
     let x = Math.floor(p.x), y = Math.floor(p.y);
@@ -625,28 +679,35 @@ const pointer = createPointer({
       const m = nearestMark(x, y);
       if (m) { x = m.x; y = m.y; }
     }
+    ({ x, y } = gui.nearest(x, y));      // and a tap just beside a button presses it
     ptr = { x, y, down: false };
     gui.tap(x, y);
     tapped = true;
     draw();
   },
-  onHold(p) { const x = Math.floor(p.x), y = Math.floor(p.y); ptr = { x, y, down: false }; gui.tap(x, y); tapped = true; draw(); },
-  // In a note or the contents, a finger dragged up or down scrolls (as the wheel does).
-  onDrag(p, press) {
-    if (!app.modal) return;
-    const d = press.data || (press.data = { y: press.start.y });
-    const dy = p.y - d.y;
-    if (Math.abs(dy) >= 2) { gui.wheel(Math.floor(press.start.x), Math.floor(press.start.y), dy < 0 ? 1 : -1); d.y = p.y; draw(); }
-  },
+  onHold(p) { const { x, y } = gui.nearest(Math.floor(p.x), Math.floor(p.y)); ptr = { x, y, down: false }; gui.tap(x, y); tapped = true; draw(); },
   onDragEnd(p, press) {
     if (app.view !== "read" || app.modal) return;
     const dx = p.x - press.start.x, dy = p.y - press.start.y;
     if (Math.abs(dx) > 3 && Math.abs(dx) > Math.abs(dy) * 1.5) turn(dx < 0 ? 1 : -1);
   },
-  onWheel(p, dy) {
-    const x = Math.floor(p.x), y = Math.floor(p.y);
-    if (app.modal) { gui.wheel(x, y, dy); draw(); return; }
-    if (app.view === "read") turn(dy > 0 ? 1 : -1);
+  // A mouse wheel turns in clicks of 100 or so; a trackpad sends dozens of
+  // small moves for one swipe, and goes on sending them after the fingers
+  // lift. So the moves add up to a step, and after a page is turned the rest
+  // of that swipe turns no more.
+  onWheel(p, dy, e) {
+    const now = performance.now(), px = dy * (e && e.deltaMode === 1 ? 33 : e && e.deltaMode === 2 ? 400 : 1);
+    const page = app.view === "read" && !app.modal;
+    const swiping = now - wheel.at < 120 && Math.abs(px) < 50;     // still the same swipe on a trackpad
+    if (now - wheel.at > 200 || Math.sign(px) !== Math.sign(wheel.sum)) wheel.sum = 0;
+    wheel.at = now;
+    if (page && (now < wheel.quiet || (wheel.turned && swiping))) return;
+    wheel.turned = false;
+    wheel.sum += px;
+    if (Math.abs(wheel.sum) < (page ? 80 : 30)) return;
+    const dir = Math.sign(wheel.sum);
+    wheel.sum = 0;
+    if (page) { wheel.quiet = now + 250; wheel.turned = true; turn(dir); } else { gui.wheel(Math.floor(p.x), Math.floor(p.y), dir); draw(); }
   },
 });
 window.addEventListener("keydown", (e) => {

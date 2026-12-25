@@ -50,8 +50,8 @@ export function createReel(shots, options = {}) {
     step(dt) {
       if (t < 0) return;
       t += dt;
-      for (let i = 0; i < shots.length; i++) for (const [u, name] of shots[i].cues || []) {
-        const key = i + ":" + u + ":" + name;
+      for (let i = 0; i < shots.length; i++) for (const [j, [u, name]] of (shots[i].cues || []).entries()) {
+        const key = i + ":" + j;                    // (its place in the list: two cues may share a moment and a name)
         if (!fired.has(key) && t >= starts[i] + u * shots[i].dur) { fired.add(key); if (onCue) onCue(name, shots[i], i); }
       }
       if (t >= total + tail) reel.skip();

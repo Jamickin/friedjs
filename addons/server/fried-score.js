@@ -41,22 +41,38 @@ export function createScore(options) {
   // Reload the newest events; a truncated tail line never crashes startup.
   const ring = [];
   if (existsSync(eventsFile)) {
-    const lines = readFileSync(eventsFile, "utf8").trim().split("\n").slice(-ringSize);
+    const text = readFileSync(eventsFile, "utf8");
+    const lines = text.trim().split("\n").slice(-ringSize);
     for (const l of lines) {
       try { ring.push(JSON.parse(l)); } catch {}
     }
+    // Finish a line cut short by a crash, or the next event joins onto it and both are lost.
+    if (text && !text.endsWith("\n")) appendFileSync(eventsFile, "\n");
   }
+  // Events are written at once and the state a moment later, so after a crash
+  // the log can be ahead: never give a number out twice.
+  for (const e of ring) if (e.seq > (state.seq ?? 0)) state.seq = e.seq;
 
   const listeners = new Set();
   let timer = null;
 
+  // At most debounceMs after the first change, however many follow (waiting
+  // for a pause meant a busy agent's state was never saved). A save that
+  // fails (the file held open by something else) is said and tried again.
   function save() {
-    clearTimeout(timer);
-    timer = setTimeout(flush, debounceMs);
+    timer ??= setTimeout(() => {
+      timer = null;
+      try { flush(); } catch (e) {
+        console.error(`fried-score: ${scoreFile} was not saved, trying again: ${e.message}`);
+        timer ??= setTimeout(() => { timer = null; save(); }, 1000);
+        timer.unref?.();
+      }
+    }, debounceMs);
   }
 
   function flush() {
     clearTimeout(timer);
+    timer = null;
     const tmp = scoreFile + ".tmp";
     writeFileSync(tmp, JSON.stringify(state, null, 2));
     renameSync(tmp, scoreFile);
@@ -74,12 +90,15 @@ export function createScore(options) {
     return ev;
   }
 
+  // (A task's name is one file's name, never a path to another folder.)
+  const logName = (taskId) => join(logsDir, String(taskId).replace(/[\\/]/g, "_") + ".log");
+
   function taskLog(taskId, line) {
-    appendFileSync(join(logsDir, taskId + ".log"), line + "\n");
+    appendFileSync(logName(taskId), line + "\n");
   }
 
   function readTaskLog(taskId, tail = 200) {
-    const f = join(logsDir, taskId + ".log");
+    const f = logName(taskId);
     if (!existsSync(f)) return "";
     return readFileSync(f, "utf8").split("\n").slice(-tail).join("\n");
   }

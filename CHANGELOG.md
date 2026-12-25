@@ -58,6 +58,172 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
   tap is its own Undo step and Start over clears Redo; notes show at the
   bottom of the screen, and every button is at least 40 px.
 
+## [0.30.0] - 2026-12-25
+
+A review of all of fried: every bug below was made to happen first, and has
+a test.
+
+### Added
+- `fried-grid-ui.js`: `ui.nearest(x, y)` sends a finger's tap to the button
+  it just missed, and `ui.scroll(..., { drag: true })` lets a finger pull a
+  list.
+- `fried-db.js`: `createDatabase(name, collections, { onError })` hears of a
+  write the browser refused.
+- `fried-grid.js`: `renderer.destroy()`. `fried-pointer.js`:
+  `press.pointerType`.
+- `HOST=0.0.0.0 npm start` opens the tester to your phone. Without it the
+  server now answers this computer only.
+- The tester's Showcase tab, whose code was there and never shown.
+
+### Fixed
+- `fried.js`: children that mix keyed and unkeyed ones come out in the right
+  order (about one shuffle in six did not); a `key` of `0` or `""` counts; a
+  field keeps its text and focus when a message appears above it; a handler
+  taken off and put back runs once, not twice; a `select` shows its `value`
+  and a range takes it whatever order its attributes come in; everything
+  inside an `svg` is SVG; nested arrays, `true` and a bare string are fine
+  as children.
+- `fried-pointer.js`: a second finger no longer ends or pulls the first
+  one's drag, and a finger may wobble 12 px and still tap.
+- `fried-loop.js`: stopping inside a frame stops, and starting twice runs
+  one loop.
+- `fried-grid.js`, `fried-raster.js`, `fried-look.js`, `fried-cycle.js`:
+  see-through cells stay see-through when shaded, shapes that touch no
+  longer overlap by a cell, and a palette too short for its ranges is
+  refused.
+- `fried-db.js`: writes made before the database is open are kept, items
+  come back in the order they were added, and a second set of collections
+  opens.
+- `fried-virtual.js`: a list that gets shorter or changes size shows its
+  rows.
+- `fried-march.js`, `fried-mesh.js`, `fried-epub.js`, `fried-tape.js`,
+  `fried-fire.js`: scenes with no backdrop, black things, damaged STL files,
+  books in older encodings or locked with DRM, and a fire resized while it
+  burns.
+- `addons/server/`: letters with accents that arrive in two pieces are kept
+  whole, a score is saved when the program stops, and a program that has
+  gone is not waited for.
+- `tooling/patcher.js`, `tooling/fried-sync.mjs`, `addons/shopify/`: patches
+  keep comments and commas, `--dry-run` writes nothing, and the Shopify
+  injector leaves scripts, schemas and comments alone.
+- `create-fried-app.sh`: a file that can't be fetched stops it with a
+  message, and the app it makes starts.
+- The tester fits a 280 px phone, everything a finger presses is 44 px tall,
+  and its own browser tests pass (four tested what `ui()` returned before
+  0.2).
+- `examples/epub-reader/`: turning the phone keeps your place, a phone on
+  its side has room for the page, a full shelf scrolls, one trackpad swipe
+  turns one page, and a book of pictures is refused instead of freezing. Its
+  server gives out only the reader's own files and writes notes only for the
+  reader's own page.
+- `examples/palette-picture/` fits tall pictures, `examples/sprite-scaling/`
+  keeps still when the device asks for less motion, and tapping a turning
+  model in `examples/mesh-viewer/` stops it where it is.
+
+## [0.29.0] - 2026-12-25
+
+### Added
+- `addons/fried-grid.js`: `spriteView({ x, y, w, h, grow, min, max,
+  snap }, cols, rows)`: sprites given in units of their own (a game's
+  base cells) and a window on them that the whole grid shows. `place`
+  puts a sprite on the cell under it now and sizes its glyph with the
+  zoom (`grow` 1 as much as the view, 0 one cell, `min` and `max` hold
+  it); `back` turns a point in cells into the view's units, for a tap;
+  `snap` puts sprites on whole steps of a cell, for 8-bit motion.
+  `renderer.sprites(list, view)` takes the same object and does it
+  itself, skipping sprites wholly off the grid, and `sprites()` now
+  returns how many it drew.
+- `examples/sprite-scaling/`: a phone-first pond at dusk, in Colour on
+  paper, with fireflies, a frog, a dragonfly and a lantern as sprites in
+  the pond's units: zoom in on any spot, make the cells finer or coarser,
+  choose how the glyphs grow, 8-bit steps or smooth.
+
+### Fixed
+- `renderer.sprites`: a sprite with `scale: 0` isn't drawn. It popped back
+  to full size on the last frame of shrinking away.
+
+## [0.28.1] - 2026-12-25
+
+### Changed
+- `fried.js`: `ui()` lowers a tag only when it holds a capital (or a
+  character past ASCII). Lowering every tag made a new string for every
+  element on every render; it was most of what `ui()` itself left for the
+  garbage collector, and Node v26 collects young garbage about twice as
+  often as v24. Same result as before for every tag.
+
+### Added
+- `tooling/baseline.mjs` (`npm run baseline`): runs `stress.js` and
+  `benchmark.js` four times each (`--runs N`) and prints the medians as
+  the tables `evolution/baseline.md` holds, ready to paste, for when the
+  machine or the Node version changes. It writes nothing.
+
+## [0.28.0] - 2026-12-22
+
+### Added
+- `addons/fried-preload.js`: `preload(loaders, { concurrency, retries,
+  onProgress })` loads every part of an app that loads on first use, a few
+  at a time, with a reactive `progress` count (`loaded`, `failed`, `total`)
+  to draw as a loading screen, and `done` once every part has loaded or
+  failed. A part that fails is tried again, then counted and skipped, so one
+  missing part never stops the app. `preloadFraction(progress)` gives 0 to 1
+  for a bar. Types in `types/fried-preload.d.ts`. An error thrown by
+  `onProgress` is logged, not counted as a part that failed.
+- `addons/fried-fire.js`: a living fire drawn in stepped cells (`createFire`),
+  with sparks, embers and smoke (`createSparks`), fuel for a
+  fire that floats (`floatingSources`), and `createUpright`, which follows a
+  phone's motion sensors so the fire always burns up. Types beside it in
+  `addons/fried-fire.d.ts`.
+
+## [0.27.0] - 2026-12-22
+
+### Added
+- Scoped roots in `fried.js`: `createRoot(fn, el)` draws into an element
+  and redraws only when a `state` it read is set; `island(key, fn, props,
+  tag)` puts such a root inside a parent's tree, which leaves its children
+  alone (`own: true`); `effect(fn)` runs side effects on the states it
+  reads, with cleanup. `mount()` is unchanged and still redraws on every
+  state change and action.
+- `addons/fried-router.js`: real addresses with `routeByPath({ base })`
+  (back and forward, in-app link clicks taken over), `href(path)`,
+  `linkRoute(...)`, and `navigate(path, { replace, keepScroll })`.
+- TypeScript types in `types/`: `types/fried.d.ts` and
+  `types/fried-router.d.ts`. `tests/types.test.js` checks they declare
+  exactly what each module exports and that a small TypeScript app
+  compiles against them.
+- The test DOM in `tests/helpers/mini-dom.js` is now meant for apps on
+  fried too: style sheets for `css()`, `installMiniWindow(url)` (an address
+  and history for fried-router) and `findAll(node, test)`, with types in
+  `types/mini-dom.d.ts`. Focus moves with `focus` and `blur` events, as in
+  a browser, and a focused element taken off the page loses focus.
+
+- `css()`: a key like `"bar@(min-width: 640px)"` changes a class at a
+  width (any media query in the brackets), as a utility framework's `sm:`
+  prefix does. A plain `@media` body couldn't name the generated classes.
+
+### Changed
+- Fields: a focused field now takes a value the app changes (cleared on
+  send, a suggestion put in), keeping the cursor before unchanged text
+  after it. It is still held back while the app is behind the typing (its
+  value a non-empty start of what is typed), and now also while a phone
+  keyboard is mid-word. Before, a focused field ignored every change, so a
+  composer could not clear itself after sending.
+
+### Fixed
+- Children: an unkeyed node that appears in front of a keyed one no longer
+  takes the keyed node's place. It was matched by position and then
+  removed again as an unused key, so a keyed button vanished when an
+  unkeyed one was drawn before it (found by Pivot's composer).
+- css(): a key like `"tab[aria-current=page]"` is a state of `tab`, the
+  way `"tab:hover"` is. It used to make a class of its own that nothing
+  used, so the "on" look of a pressed button or current tab was never
+  drawn (found on Pivot's layout buttons).
+- From the review of 25 Dec: a view or effect that keeps setting a state it
+  reads stops after 100 passes with a message (it froze the page); one root
+  that throws no longer stops the others drawing; a focused menu, slider or
+  date field takes the app's value even when it is the start of the shown
+  one. `types/fried.d.ts` no longer accepts `className` or a `style` object,
+  which fried never drew.
+
 ## [0.26.0] - 2026-12-22
 
 ### Added

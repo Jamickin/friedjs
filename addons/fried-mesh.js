@@ -79,28 +79,38 @@ export function readStl(bytes, options = {}) {
   let name = "", out;
   // Binary: an 80-byte header, a count, 50 bytes a triangle. (Some binary files start "solid" too, so the size decides.)
   const count = u8.length >= 84 ? new DataView(u8.buffer, u8.byteOffset, u8.byteLength).getUint32(80, true) : -1;
-  if (count >= 0 && u8.length === 84 + count * 50) {
+  // Exactly that long: binary for certain. Longer (some programs add a few bytes) or shorter (cut off): binary
+  // too, unless it reads like the text kind.
+  const isText = /^\s*solid[\s\S]*?(facet|endsolid)/i.test(new TextDecoder().decode(u8.subarray(0, 4096)));
+  const room = Math.floor((u8.length - 84) / 50);
+  if (count > 0 && !isText && room < count && room > 0 && header(u8, true)) throw new Error(`readStl: the file is cut short (it says ${count} triangles and holds ${room})`);
+  if (count >= 0 && (u8.length === 84 + count * 50 || (count > 0 && !isText && room >= count))) {
     const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
     out = new Float32Array(count * 9);
     for (let t = 0; t < count; t++) { const b = 84 + t * 50 + 12; for (let k = 0; k < 9; k++) out[t * 9 + k] = dv.getFloat32(b + k * 4, true); }
     name = header(u8);
   } else {
     const text = new TextDecoder().decode(u8);
-    const head = /^\s*solid[ \t]*([^\r\n]*)/.exec(text);
+    const head = /^\s*solid[ \t]*([^\r\n]*)/i.exec(text);
     if (!head) throw new Error("readStl: not an STL file (no binary triangle count that fits, and no \"solid\" at the start)");
     name = head[1].trim();
     const nums = [];
-    const re = /vertex\s+([^\s]+)\s+([^\s]+)\s+([^\s]+)/g;
+    const re = /vertex\s+([^\s]+)\s+([^\s]+)\s+([^\s]+)/gi;
     let m;
     while ((m = re.exec(text))) nums.push(+m[1], +m[2], +m[3]);
     if (nums.length % 9 || nums.some((v) => !Number.isFinite(v))) throw new Error("readStl: a text STL whose vertices do not come in whole, numeric triangles");
+    if (!nums.length && !/endsolid/i.test(text)) throw new Error("readStl: no triangles in it (a damaged file, or not an STL)");
     out = Float32Array.from(nums);
   }
+  // One wild corner makes the whole model a dot in its own box, or its sizes NaN.
+  for (let i = 0; i < out.length; i++) if (!(Math.abs(out[i]) < 1e12)) throw new Error(`readStl: corner ${Math.floor(i / 3)} is nowhere sensible (${out[i]}): a damaged file`);
   if (zUp) for (let i = 0; i < out.length; i += 3) { const y = out[i + 1]; out[i + 1] = out[i + 2]; out[i + 2] = -y + 0; }     // (+ 0: no minus zeros)
   return createMesh(out, { name });
 }
 // The printable start of a binary STL's header, as its name.
-function header(u8) {
+/** @returns {any} its name, or with `any` whether it looks like a header at all (text, or empty) */
+function header(u8, any = false) {
+  if (any) return u8.subarray(0, 80).every((c) => c === 0 || (c >= 32 && c < 127));
   let s = "";
   for (let i = 0; i < 80; i++) { const c = u8[i]; if (c < 32 || c > 126) break; s += String.fromCharCode(c); }
   return s.replace(/^solid\b/, "").trim();

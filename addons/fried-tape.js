@@ -60,6 +60,8 @@ const quantizer = (bits) => { const m = (0xff << (8 - bits)) & 0xff, mask = (m <
  * @param {{ cols: number, rows: number, fps?: number, bits?: number, keyEvery?: number }} options
  */
 export function createTapeWriter({ cols, rows, fps = 30, bits = 5, keyEvery = 30 }) {
+  // (The tape holds it as a whole number: 12.5 played back as 12, and 0.5 as a tape that never ends.)
+  if (!(Number.isInteger(fps) && fps > 0)) throw new Error(`fried-tape: fps must be a whole number above 0 (got ${fps})`);
   const n = cols * rows, q = quantizer(Math.max(1, Math.min(8, bits)));
   const glyphs = [], glyphAt = new Map(), inks = [], inkAt = new Map();
   const idx = (map, list, v) => { let i = map.get(v); if (i === undefined) { i = list.length; list.push(v); map.set(v, i); } return i; };

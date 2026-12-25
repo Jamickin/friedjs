@@ -371,7 +371,10 @@ export function createMcpStdioServer(options) {
     let res;
     try {
       res = await fetchImpl(base + path, { ...init, headers: { "content-type": "application/json", authorization: `Bearer ${bearer || ""}` } });
-    } catch {
+    } catch (e) {
+      // Node's fetch gives up on an answer after five minutes. The tool is still at work: called "not reachable",
+      // an agent would run it a second time.
+      if (/TIMEOUT/i.test(String(/** @type {any} */ (e)?.cause?.code || ""))) throw new Error("No answer yet: the tool is still running, and its result won't come back here. Look at what it has done before running it again.");
       throw new Error(downMessage);
     }
     const j = await res.json().catch(() => ({}));

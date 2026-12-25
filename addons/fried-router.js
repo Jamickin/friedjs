@@ -1,29 +1,113 @@
 import { state, action } from "../fried.js";
 
 /**
- * A lightweight Hash Router for Fried.js.
- * We use Hash Routing (#/about) instead of History API (/about)
- * so it works perfectly on zero-config static file servers.
+ * A lightweight router for Fried.js.
+ *
+ * Two modes:
+ *   - Hash routes (the default): #/about. Works on any static file server
+ *     with no setup, as before 0.27.0.
+ *   - Real addresses: call routeByPath({ base }) once, before the first
+ *     render, and the route is the page's own path (/about, /day/2026-12-20).
+ *     The server has to answer every path with the app's page (a "200.html"
+ *     or "/* /index.html 200" rewrite). Links inside the app are taken over,
+ *     so a click on <a href="/about"> changes the route without a reload.
  */
 
+// "hash" or "path"
+let mode = "hash";
+let base = "";
+
+const fromHash = () => window.location.hash.slice(1) || "/";
+const fromPath = () => {
+  const loc = window.location;
+  let p = loc.pathname || "/";
+  if (base && (p === base || p.startsWith(base + "/"))) p = p.slice(base.length) || "/";
+  return p + (loc.search || "");
+};
+
 // The reactive state driving the router
-export const currentRoute = state(window.location.hash.slice(1) || "/");
+export const currentRoute = state(fromHash());
 
 // Listen for browser Back/Forward buttons
 window.addEventListener("hashchange", () => {
-  const newRoute = window.location.hash.slice(1) || "/";
+  if (mode !== "hash") return;
+  const newRoute = fromHash();
   if (currentRoute.value !== newRoute) {
     currentRoute.value = newRoute;
   }
 });
 
-// Programmatic navigation (call this from button clicks)
-export const navigate = action("navigate", (path) => {
-  if (currentRoute.value !== path) {
-    window.location.hash = path;
-    currentRoute.value = path;
-  }
+window.addEventListener("popstate", () => {
+  if (mode !== "path") return;
+  const newRoute = fromPath();
+  if (currentRoute.value !== newRoute) currentRoute.value = newRoute;
 });
+
+// The address to put in an <a href> for a route, in either mode:
+// href("/about") is "#/about" for hash routes and "/app/about" with base "/app".
+export function href(path) {
+  const p = path == null || path === "" ? "/" : String(path);
+  return mode === "hash" ? "#" + p : base + p;
+}
+
+// Programmatic navigation (call this from button clicks).
+// navigate(path, { replace: true }) swaps the current history entry instead
+// of adding one (real addresses only; a hash route always adds one).
+export const navigate = action("navigate", (path, opts) => {
+  if (currentRoute.value === path) return;
+  if (mode === "hash") {
+    window.location.hash = path;
+  } else {
+    const url = base + path;
+    if (opts && opts.replace) window.history.replaceState(null, "", url);
+    else window.history.pushState(null, "", url);
+    if (typeof window.scrollTo === "function" && !(opts && opts.keepScroll)) window.scrollTo(0, 0);
+  }
+  currentRoute.value = path;
+});
+
+// Which clicks on a link the router takes over: a plain left click, no
+// modifier keys, not already handled, no target or download, and an
+// address on this site under `base`. Returns the route, or null.
+export function linkRoute(event, anchor, origin) {
+  if (!anchor || event.defaultPrevented) return null;
+  if (event.button !== undefined && event.button !== 0) return null;
+  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null;
+  const target = anchor.getAttribute("target");
+  if (target && target !== "_self") return null;
+  if (anchor.hasAttribute("download") || anchor.getAttribute("rel") === "external") return null;
+  const raw = anchor.getAttribute("href");
+  if (raw == null || raw === "" || raw.startsWith("#") || /^[a-z][a-z0-9+.-]*:/i.test(raw) && !raw.startsWith(origin)) return null;
+  let url;
+  try { url = new URL(raw, origin + "/"); } catch (_) { return null; }
+  if (url.origin !== origin) return null;
+  let p = url.pathname;
+  if (base) {
+    if (p !== base && !p.startsWith(base + "/")) return null;
+    p = p.slice(base.length) || "/";
+  }
+  return p + url.search;
+}
+
+// Switches to real addresses. Call once, before the first render.
+// `base` is the folder the app is served from ("" for the site's root,
+// "/f" for chadz.co.za/f/...), with no trailing slash.
+export function routeByPath(opts) {
+  mode = "path";
+  base = (opts && opts.base ? String(opts.base) : "").replace(/\/+$/, "");
+  const now = fromPath();
+  if (currentRoute.value !== now) currentRoute.value = now;
+  if (typeof document !== "undefined" && document.addEventListener) {
+    document.addEventListener("click", (event) => {
+      const t = /** @type {any} */ (event.target);
+      const anchor = t && t.closest ? t.closest("a[href]") : null;
+      const route = linkRoute(event, anchor, window.location.origin);
+      if (route == null) return;
+      event.preventDefault();
+      navigate(route);
+    });
+  }
+}
 
 // decodeURIComponent that keeps the raw text on a bad escape ("%E0%A4%A").
 function decode(text) {

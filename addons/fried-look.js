@@ -220,7 +220,7 @@ export function pixelsToCells(picture, { look = createLook(), ramp = null, light
     const i = y * cols + x, colour = ((r / cnt) << 16) | ((g / cnt) << 8) | (b / cnt), t = Math.min(1, luma(colour) * light);
     filled[i] = 1;
     const edgeL = outline && !any(x - 1, y), edgeR = outline && !any(x + 1, y);
-    if (!lower) { ch[i] = cp(edgeL ? "`" : "'"); fg[i] = lk.drawn(colour, Math.max(t, 0.5)); continue; }
+    if (!lower && down > 1) { ch[i] = cp(edgeL ? "`" : "'"); fg[i] = lk.drawn(colour, Math.max(t, 0.5)); continue; }
     if (!upper) { ch[i] = cp("."); fg[i] = lk.drawn(colour, Math.max(t, 0.5)); continue; }
     if ((edgeL || edgeR) && full(x, y)) {
       ch[i] = cp(edgeL && edgeR ? "|" : edgeL ? "(" : ")");

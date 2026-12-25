@@ -75,12 +75,17 @@ import { mount, state, action, ui, uid, css, cssVar, onRender } from "./fried.js
   dedupes identical declaration strings by content, so calling `css(...)`
   with the same rules twice never grows the stylesheet. Two more kinds of
   key (0.6.0), neither of which adds a name to the returned map:
-  `"btn:hover"`, `"row::after"`, `"item:not(:last-child)"` are a state or
-  pseudo-element of the class named before the first colon (which must be
+  `"btn:hover"`, `"row::after"`, `"item:not(:last-child)"` (and, since
+  0.27.0, `"tab[aria-current=page]"`) are a state or pseudo-element of the
+  class named before the first colon or bracket (which must be
   a plain key of the same call, and then gets a class of its own instead
   of a shared, deduped one, so the state cannot leak onto another name
   with the same declarations); `"@keyframes blink"` or `"@media (...)"` is
   an at-rule, inserted once, verbatim, its value being the rule's body.
+  Since 0.27.0, `"bar@(min-width: 640px)"` changes the class named before
+  the `@` at that width (any media query in the brackets), the way a
+  utility framework's `sm:` prefix does; like a state, it gives the class a
+  name of its own.
 - `cssVar(name, value?)` -> gets (no `value`) or sets a CSS custom property
   on `documentElement` directly. Setting one costs **zero re-renders** --
   it's a plain style write, not framework state.
@@ -108,13 +113,81 @@ convenience and tooling.
 - `VERSION` -> the fried.js version string (e.g. `"0.2.0"`), kept equal to
   `package.json`'s `version` and the top `CHANGELOG.md` entry.
 
+## Scoped roots -- createRoot, island, effect (0.27.0)
+
+`mount()` keeps one root that redraws the whole tree on every state change
+and every action (see `docs/known-limitations.md`'s whole-tree entry). A
+large app (Pivot: a header, a composer, a day of notes, a sidebar) draws
+each area as its own scoped root instead. While a scoped root runs, every
+`state` it reads is recorded, and it runs again only when one of those is
+set -- not on every action, and not when a sibling area changes.
+
+```js
+import { createRoot, island, effect } from "./fried.js";
+```
+
+- `createRoot(fn, el)` -> `{ render, destroy, element }`. Draws `fn()` into
+  `el` now and again whenever a state it read is set (several changes in
+  one tick draw once). It follows what it reads on each run, so a branch
+  it stopped taking no longer redraws it. `render()` runs it now;
+  `destroy()` stops it and empties `el`. An in-place mutation that never
+  sets a `state` does not redraw a scoped root: reassign `.value` (as
+  fried-db's collections do), or call `render()`.
+- `island(key, fn, props?, tag?)` -> a node for a parent's tree. The parent
+  draws the element (`tag`, default `"div"`, with `props`) and never touches
+  its children; the island's own root draws `fn()` inside it, starting when
+  the element is made and stopping once it has left the page. `key` names
+  the island and must be unique on the page. The island redraws on the
+  states it reads, not when its parent redraws, so read data from `state`s,
+  not from variables the parent passes in.
+- `effect(fn)` -> `stop`. Runs `fn` now and again whenever a state it read
+  is set, after the screen has been drawn. If `fn` returns a function, that
+  is called before the next run and when `stop()` is called. For side
+  effects (saving, a document title, a timer), not for drawing.
+- `own: true` on a `ui(...)` node (what `island` sets) tells the renderer
+  the element's children belong to another root.
+
+```js
+const draft = state(""), notes = state([]);
+createRoot(() => ui("main", { key: "page" }, [
+  ui("ul", { key: "list" }, notes.value.map(renderNote)),
+  island("composer", () => ui("input", { key: "box", value: draft.value,
+    oninput: (e) => { draft.value = e.target.value; } })),
+]), document.getElementById("app"));
+// typing redraws only the composer; adding a note redraws only the page
+```
+
+**Fields** (0.27.0, every root, `mount()`'s too): a field's `value` is
+written when the app changes it, and held back in two cases: while a phone
+keyboard (or any IME) is mid-word, and while the field has focus and the
+app's value is a non-empty start of what is typed (the app is behind the
+typing). A focused field that the app clears, or into which it puts a
+suggestion, takes the change; when the text after the cursor is unchanged
+the cursor stays before it.
+
+**TypeScript** (0.27.0): `types/fried.d.ts` and `types/fried-router.d.ts`
+describe `fried.js` and the router for a consumer written in TypeScript.
+They sit in `types/` rather than beside the code, so fried's own
+JavaScript check keeps reading the code itself. A consumer gives its
+bundler and its type checker the same name for each, for example in
+Vite `resolve.alias` `{ fried: ".../fried.js" }` and in tsconfig `paths`
+`{ "fried": [".../types/fried.d.ts"] }`. fried itself stays plain
+JavaScript, and `tests/types.test.js` keeps the types in step with it.
+
+**Testing screens without a browser** (0.27.0): `tests/helpers/mini-dom.js`
+is a small DOM for Node: `installMiniDom()`, `installMiniWindow(url)` (an
+address and history for fried-router), `findAll(node, test)` and
+`settle()` (lets fried's batched redraws run). It is enough to draw a
+screen, dispatch `input` and `submit` events and read what changed; types
+are in `types/mini-dom.d.ts`.
+
 ## fried-db.js — optional persisted, reactive collections
 
 ```js
 import { createDatabase } from "./fried-db.js";
 ```
 
-- `createDatabase(name, collectionNames)` -> `{ init, collections }`.
+- `createDatabase(name, collectionNames, { onError }?)` -> `{ init, collections }`.
   `init()` opens IndexedDB (creating one object store per collection,
   keyed by `id`, on first use) and returns a promise that resolves once
   each collection's initial data has loaded into memory.
@@ -128,8 +201,14 @@ import { createDatabase } from "./fried-db.js";
   "is it there yet?" check. Every mutator is an
   `action` under the hood (auto-generated name like `db.notes.insert`) --
   it updates the in-memory `state` instantly (triggering a re-render) and
-  flushes to IndexedDB in the background, fire-and-forget.
-- IDs are generated client-side if not supplied on insert.
+  flushes to IndexedDB in the background. Nothing waits for that write, so
+  pass `onError(error, collectionName)` to hear of one the browser refused
+  (its storage full, `error.name === "QuotaExceededError"`, is the usual
+  one) and tell the person; without it the error goes to the console. A
+  write made before `init()` is kept and sent once the database is open.
+- IDs are generated client-side if not supplied on insert, in the order the
+  items were added, so they come back in that order. A collection added to
+  a database that already exists is made the next time it opens.
 
 Only reach for this when an app needs data to survive a page reload.
 Transient UI state (a form's current input, a toggle) should stay a plain
@@ -203,14 +282,36 @@ state change elsewhere in the tree drops from ~580-800ms per render and
 being rebuilt each time stays viewport-sized regardless of the array's
 real length.
 
-## fried-router.js — optional hash router
+## fried-router.js — optional router (hash routes, or real addresses)
 
 ```js
-import { currentRoute, navigate, router, matchRoute, parseRoute } from "./addons/fried-router.js";
+import { currentRoute, navigate, router, matchRoute, parseRoute, routeByPath, href, linkRoute } from "./addons/fried-router.js";
 ```
 
-Browser only: it reads `window.location` and listens for `hashchange` as
-soon as it's imported. Uses `#/path` hash routes, so it works on any
+Real addresses (0.27.0): call `routeByPath({ base })` once, before the
+first render, and the route is the page's own path under `base` (an empty
+string for the site's root, "/f" for an app served from the f folder)
+instead of the hash. The server has to answer every path under `base` with
+the app's page (a rewrite of every path to the app's HTML file). Back and forward follow the
+address, and a plain click on a link to a path under `base` changes the
+route without a reload; a click with a modifier key, a middle click, a
+`target`, `download`, `rel="external"`, another site or a path outside
+`base` is left to the browser.
+
+- `routeByPath({ base })` -> switches to real addresses.
+- `href(path)` -> the address for an `<a href>`: `"#/about"` with hash
+  routes, `base + "/about"` with real addresses.
+- `navigate(path, { replace, keepScroll })` -> `replace: true` swaps the
+  current history entry (real addresses only); a push scrolls to the top
+  unless `keepScroll`.
+- `linkRoute(event, anchor, origin)` -> the route a click on `anchor`
+  would take, or `null` when the browser should have it. Pure; the click
+  handler uses it, and tests can too.
+
+Hash routes (the default, unchanged):
+
+Browser only: it reads `window.location` and listens for `hashchange` and
+`popstate` as soon as it's imported. Uses `#/path` hash routes, so it works on any
 static file server. (In Node, e.g. a test, define a small
 `globalThis.window = { location: { hash: "" }, addEventListener() {} }`
 before importing it; `tests/router-params.test.js` does.)
@@ -255,6 +356,25 @@ parseRoute("/done?agent=codex&day=today");
 // -> { path: "/done", query: { agent: "codex", day: "today" } }
 ```
 
+## fried-preload.js — optional: load every part of an app up front
+
+```js
+import { preload, preloadFraction } from "./addons/fried-preload.js";
+```
+
+For an app whose parts load on first use (`import()` per screen): load
+them all now, so the first tap on each part doesn't wait (0.28.0).
+
+- `preload(loaders, { concurrency = 4, retries = 1, onProgress })` runs the
+  loaders a few at a time and returns `{ progress, done }`. `progress` is a
+  state holding `{ loaded, failed, total }`, so a loading screen that reads
+  it redraws as parts arrive; `done` resolves with each loader's result in
+  order (undefined for one that failed) once every part has loaded or
+  failed. A loader that throws is tried again `retries` times, then counted
+  in `failed` and skipped: one missing part never stops the app opening.
+- `preloadFraction(progress)` is how far it has got, 0 to 1, counting failed
+  parts as finished so a bar always reaches the end; an empty list is 1.
+
 ## fried-grid.js — optional character grid for real-time drawing
 
 ```js
@@ -294,13 +414,30 @@ integers.
   or that function itself). The layer remembers the bounds of what was
   set, so `clear` and `blit` cost only the marks, not the whole grid;
   after writing `v` directly, call `touch(x0, y0, x1, y1)`.
+- `spriteView({ x, y, w, h, grow?, min?, max?, snap? }, cols, rows)` ->
+  sprites in units of their own (a game's base cells, metres, sprite
+  pixels): `x, y, w, h` is the window on them that the whole grid shows.
+  `place(sprite, out?)` gives `{ x, y, scale }` in cells, the sprite's
+  middle on the cell under it now; `back(cellX, cellY)` turns a point in
+  cells (from `cellAt`) back into the view's units, for a tap. A glyph's
+  size follows the zoom: its `scale` times `(cols / w) ** grow` (`grow` 1
+  by default, as much as the view; 0 keeps a glyph one cell big), that
+  factor held between `min` and `max` (0 and no limit). `snap: n` puts a
+  sprite on a step of 1/n of a cell and its size on a quarter step, for
+  motion that jumps as 8-bit games move. `kx`, `ky` (cells per unit) and
+  `size` (the zoom's share) are on it too. `renderer.sprites(list, view)`
+  takes the same object and does this itself; `glow` stays in CSS pixels.
 - `createGridRenderer({ canvas, overlay?, font?, weight?, alpha?, pixels? })` -> draws
   grids on a canvas. `resize(cols, rows, cssWidth, cssHeight, dpr)` fits
   whole device pixels per cell; `draw(grid)` redraws changed cells and
-  returns how many; `sprites(list)` draws loose glyphs at fractional cell
+  returns how many; `sprites(list, view?)` draws loose glyphs at fractional cell
   positions on the `overlay` canvas (`{ x, y, ch, color, alpha?, scale?,
-  add?, glow? }`), so smooth motion never dirties the cell layer;
-  `cellAt(clientX, clientY)`, `invalidate()` (pass `{ atlas: true }` to
+  add?, glow? }`), so smooth motion never dirties the cell layer, and
+  returns how many it drew; with a `view` (see `spriteView`) the sprites
+  are given in the view's own units and placed, grown and, when wholly
+  off the grid, skipped for the grid as it is now;
+  `cellAt(clientX, clientY)`, `destroy()` (lets go of the font listener and
+  the kept glyphs, for a canvas that leaves the page), `invalidate()` (pass `{ atlas: true }` to
   draw every glyph afresh too), `stats`. Whenever a font finishes loading
   (`document.fonts`, or the `fonts` you pass; `null` for none) it draws
   every glyph afresh by itself: a web font arrives when it is first asked
@@ -366,10 +503,14 @@ import { createPointer } from "./fried-pointer.js";
 ```
 
 - `createPointer(options)` -> `{ props, at, inside, presses, cancel }`.
-  Spread `props` onto the element: `ui("canvas", { key: "view",
-  ...ptr.props })`. Per mouse button, a press becomes a tap (`onTap`), a
+  Spread `props` onto the element: `ui("canvas", { key: "view", style:
+  "touch-action: none", ...ptr.props })`. Without `touch-action` a phone
+  takes a finger's drag for scrolling and cancels the press (`pan-y` lets
+  the page still scroll up and down). One pointer at a time: a second
+  finger is ignored while the first is down. Per mouse button, a press becomes a tap (`onTap`), a
   hold (`onHold`, after `holdMs`, 450 by default, without moving) or a
-  drag (`onDragStart`, `onDrag`, `onDragEnd`, past `dragPx`, a number of
+  drag (`onDragStart`, `onDrag`, `onDragEnd`, past `dragPx`: 4 pixels for a
+  mouse and 12 for a finger unless you say, a number of
   pixels or a function of the button and the press (`dragPx(button,
   press)`, the press carrying the `data` your `onDown` set): return
   `Infinity` for a button that never drags, and no wobble of the mouse
@@ -378,7 +519,8 @@ import { createPointer } from "./fried-pointer.js";
   `onMove`, `onUp`, `onWheel` and `onLeave` are also called. `toLocal(
   clientX, clientY, element)` converts positions once for every callback
   (to grid cells, say). Each callback gets the position and the press
-  (`{ button, start, at, moved, held, dragging, data }`; `data` is yours).
+  (`{ button, pointerType, start, at, moved, held, dragging, data }`; `data`
+  is yours).
   The pointer is captured for the length of a press. A press that starts
   on a `button`, `a`, `input`, `textarea`, `select` or `[data-pointer-free]`
   inside the element is left to that control. The callbacks are plain
@@ -672,6 +814,117 @@ harbour at dusk in the rain (a dithered sky, the sea, a lighthouse lamp and
 its beam, the rain as a second, see-through cycle over the first), or a
 picture you open.
 
+## fried-fire.js — optional fire, sparks, embers and smoke in character cells
+
+```js
+import { createFire, createSparks, createUpright, floatingSources, FIRE_GLYPHS, FIRE_GLYPHS_THIN, PARTICLE_KINDS, seeded, stepAngle, upFrom, uprightAngle } from "./fried-fire.js";
+```
+
+A fire that is alive: a field of heat over the grid, stepped a fixed
+number of times a second. Fuel along a source row keeps it hot; each step
+the heat rises a row, spreads a little sideways and cools by a pattern
+that rises with it, so the fire breaks into tongues that lick up, part and
+join. Drawing turns heat into characters: thin ones where it is thin
+(dots, quotes and backticks), denser as it gets hotter (`^ * % #`), slanted ones along a
+tongue's steep side (`/ \`), and a colour from a ramp, deep at the tips to
+bright at the heart. Particles rise off it: sparks, embers and smoke that
+slow, flutter, change glyph as they age and fade. Plain data, runs in Node;
+ASCII only by default; the same seed gives the same fire.
+
+```js
+const back = createFire(cols, rows, { sources: [{ x: 26, y: 21, width: 28, power: 0.8 }], height: 18 });
+const body = createFire(cols, rows, { sources: [{ x: 30, y: 21, width: 20 }], height: 14, seed: 2 });
+const sparks = createSparks();
+// each frame:
+back.update(loop.time); body.update(loop.time);
+grid.copyFrom(still);
+back.draw(grid, { colors: dim, glyphs: FIRE_GLYPHS_THIN, edges: false });  // depth: behind
+body.draw(grid, { colors: bright });                                         // over it
+if (Math.random() < 0.3) sparks.emit(1, { x: 34, y: body.top(30, 49), w: 12, colors: [0xfff0a0, 0xffa020, 0x902010] });
+sparks.update(loop.time);
+renderer.draw(grid);
+renderer.sprites(sparks.sprites());                                          // smooth, on the overlay
+```
+
+- `createFire(cols, rows, { sources?, height?, rate?, turbulence?, wind?, flicker?, seed?, warm? })`
+  -> a fire. `sources` is a list of `{ x, y, width, power? }`: fuel along
+  row `y` from column `x`, `width` wide, at `power` (0..1, hottest in its
+  middle); the flames rise from that row and nothing burns below it.
+  `height` is about how many rows a full flame reaches (default three
+  quarters of `rows`), `rate` steps a second (default 24: more is
+  livelier), `turbulence` 0..1 how ragged the tongues are, `wind` -1..1
+  how far they lean a row, `flicker` 0..1 how much the whole fire breathes,
+  `warm` steps run at once so the first picture already burns (default
+  48). The fire has `update(time)` (steps on to a loop's clock at `rate`, at
+  most 6 at once so a page that slept wakes to a fire, not a fast-forward;
+  returns the steps taken), `tick(n)`, `draw(grid, { colors, glyphs?,
+  min?, max?, edges?, x?, y?, bg? })` (cells at least `min` hot take a
+  glyph from `glyphs`, a list of bands coolest first, a cell keeping its
+  pick while the flame rises through it, and a colour from `colors`, deep
+  to bright; colder cells are left as the grid has them, so fires drawn
+  one after another lie in layers; returns the cells drawn), `heat(x, y)`,
+  `top(x0?, x1?, min?)` (the highest row that hot between two columns, for
+  where sparks start; -1 for none), `setSources(list)`, `set({ height,
+  rate, turbulence, wind, flicker })`, `resize(cols, rows)`, `clear()`,
+  `cols`, `rows`, `ticks`, `sources`. Mistakes (no size, a source with no
+  width, no colours) throw and say which.
+- `FIRE_GLYPHS` -> the bands a fire is drawn in by default, coolest first;
+  `FIRE_GLYPHS_THIN` -> thin all the way up, for a dim fire behind another.
+- `createSparks({ max?, seed? })` -> particles. `emit(n, { kind?, x, y,
+  w?, h?, colors, ... })` throws `n` from cell `(x, y)` spread over `w` x
+  `h` (none past `max`, default 240): `kind` is `"spark"` (quick, bright),
+  `"ember"` (slow, drifting) or `"smoke"` (slow, thinning, not additive),
+  and any of its settings can be given: `vx`, `vy` (cells a second, up is
+  negative), `spread`, `life` (seconds, or `[least, most]`), `rise` (how
+  hard they are carried up), `drag`, `flutter` (sideways wobble),
+  `glyphs` and `colors` (by age, young first), `scale`, `add`. Then
+  `update(time)`, `sprites()` (`{ x, y, ch, color, alpha, scale, add }`
+  for fried-grid's `r.sprites`), `draw(grid)` (into the cells they are in),
+  `clear()`, `count`.
+- `PARTICLE_KINDS` -> the settings of `spark`, `ember` and `smoke`.
+- `seeded(seed)` -> a small seeded random number function (0..1), the
+  one the fire and the particles use.
+- `floatingSources({ x, y, width, depth?, power? })` -> the fuel for a
+  fire that floats, like magic: a lens of rows, widest at `y` (from column
+  `x`, `width` wide) and narrowing and weakening for `depth` rows under it
+  (default 3), so the fire's underside is rounded and it hangs in the air
+  with no flat bottom edge. Pass it as `sources`.
+- `createUpright({ step?, smooth?, flat?, target? })` -> which way to turn
+  a fire so it always burns up on a phone, however it's held. It follows
+  the motion sensors (`deviceorientation` and `deviceorientationabsolute`;
+  gravity alone, so no compass; where a phone sends no angles in them, and
+  the browser doesn't ask first, gravity off `devicemotion` instead),
+  allows for the screen having turned (`screen.orientation.angle`), smooths
+  shaky readings (`smooth`, 0..1, default 0.25) and moves in whole steps
+  (`step` radians, default a 24th of a turn, with a little hold so a shaky
+  hand doesn't flick it). `angle()` is the turn in radians, clockwise on
+  the screen, to give the fire's canvas (a CSS `rotate`). Lying flat there
+  is no up on the screen, so it holds where it was; with no sensor or no
+  permission it stays 0, the fire upright on the screen. `supported`,
+  `needsPermission` (Safari on iPhone, and newer Chrome on Android, ask, and
+  only from a tap), `start()` (listens at once, even where the browser asks
+  first, so readings come if the sensors were allowed before), `waiting()`
+  (the browser asks first and no reading has come: a tap should ask),
+  `ask()` (call it from a tap: asks, again on each tap until a reading
+  comes, then listens; resolves whether it is allowed), `onChange(fn)`
+  (each step; returns a stop), `stop()`, `status()` (whether it's
+  listening, how many readings have come, from `"orientation"` or
+  `"motion"`, the last up and the angle: for showing someone whether the
+  sensors work), `watch(fn)` (after every reading; returns a stop), and
+  `feed({ beta, gamma })` / `feedMotion({ accelerationIncludingGravity })`
+  for a reading by hand.
+- `upFrom(beta, gamma)` -> up in the device's frame, `{ x, y, z }` (x to its
+  right, y to its top, z out of its screen), from a reading's tilt in
+  degrees; `uprightAngle(up, screenDeg?, flat?)` -> the turn for a fire
+  (radians), or null when up is through the screen (lying flat);
+  `stepAngle(target, current, step?, hold?)` -> the next stepped angle.
+
+For depth, lay two or three fires over one another and draw the furthest
+first: a wide dim one with `FIRE_GLYPHS_THIN` and `edges: false`, the
+body, and a small hot heart with a high `min`. Draw the still scene (logs,
+stones) first and the fire over it. Types for TypeScript consumers are in
+`addons/fried-fire.d.ts`.
+
 ## fried-grid-ui.js — optional user interface drawn in character cells
 
 ```js
@@ -684,17 +937,21 @@ This is an immediate-mode UI: every frame you say what is on screen; each
 call both draws into a `fried-grid` buffer and answers what happened to it.
 Widgets are known by the id you pass.
 
-- `createGridUi(theme?)` -> `{ begin, end, tap, wheel, key, over, mute, modal,
+- `createGridUi(theme?)` -> `{ begin, end, tap, wheel, key, over, nearest, mute, modal,
   region, text, wrap, fill, box, button, row, slider, steps, tip, scroll,
   scrollTo, input, marks, theme, focus, hot }`. Per frame: `begin(grid, { x, y, down })`
   (the pointer, in this grid's cells), the widgets, `end()`. From your
   handlers: `tap(x, y, button)`, `wheel(x, y, dy)`, `key(event)` (true when a text
   field took it), and `over(x, y)` to ask whether the UI is under a press
-  before the game behind it uses it. `button(id, x, y, label)` returns
+  before the game behind it uses it. A button is one row tall and a
+  fingertip two or three: `nearest(x, y, { rows, cols })` gives the spot a
+  tap was meant for (the same one when something is under it, else the
+  nearest thing within 2 rows and 3 columns), to pass to `tap`. `button(id, x, y, label)` returns
   true when clicked; `row(id, x, y, w, label, value)` returns -1 / +1 for
   a click on the left / right of its value; `slider` returns the new
-  value; `scroll(id, x, y, w, h, total, { end, stick })` returns the first
-  line to show; `input(id, x, y, w, value, { h, placeholder, max })`
+  value; `scroll(id, x, y, w, h, total, { end, stick, drag })` returns the first
+  line to show (`drag: true` lets a finger pull the list, given a pointer
+  with `down` true in `begin` while one is on the screen); `input(id, x, y, w, value, { h, placeholder, max })`
   returns the edited text. `mute(true)` makes the widgets that follow
   feel nothing (drawn, but no hover, click or wheel): mute what a modal
   covers, un-mute, then draw the modal, and the click reaches the modal.

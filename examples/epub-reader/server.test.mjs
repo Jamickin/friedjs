@@ -3,6 +3,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
 import { createReaderServer, readAsk, MODEL } from "./server.mjs";
 
@@ -36,7 +39,7 @@ async function setup(reply, opts = {}) {
   const api = fakeApi(reply);
   const apiPort = await listen(api.server);
   const client = opts.noClient ? null : new Anthropic({ apiKey: "test-key", baseURL: `http://127.0.0.1:${apiPort}`, maxRetries: 0 });
-  const app = createReaderServer({ client, notesPerDay: opts.notesPerDay ?? 300 });
+  const app = createReaderServer({ client, notesPerDay: opts.notesPerDay ?? 300, cachePath: opts.cachePath ?? null });
   const port = await listen(app);
   const base = `http://127.0.0.1:${port}`;
   const post = (body) => fetch(base + "/api/note", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -111,10 +114,39 @@ test("server: serves the reader and the FriedJS files it imports, and nothing el
     assert.equal((await fetch(s.base + "/fried.js")).status, 200);
     assert.equal((await fetch(s.base + "/addons/fried-epub.js")).status, 200);
     assert.equal((await fetch(s.base + "/examples/epub-reader/books/alice.epub")).status, 200);
-    for (const p of ["/package.json", "/examples/epub-reader/server.mjs", "/examples/epub-reader/.env", "/examples/epub-reader/node_modules/@anthropic-ai/sdk/package.json", "/examples/epub-reader/../../package.json", "/tooling/patcher.js", "/%2e%2e/etc/passwd"]) {
+    for (const p of ["/package.json", "/examples/epub-reader/server.mjs", "/examples/epub-reader/.env", "/examples/epub-reader/node_modules/@anthropic-ai/sdk/package.json", "/examples/epub-reader/../../package.json", "/tooling/patcher.js", "/%2e%2e/etc/passwd", "/examples/epub-reader/.ENV", "/examples/epub-reader/%23.env%23", "/examples/epub-reader/.env.swp", "/examples/epub-reader/package.json", "/examples/epub-reader/README.md"]) {
       assert.equal((await fetch(s.base + p)).status, 404, p);
     }
   } finally { s.close(); }
+});
+
+test("server: another site can't have notes written, and the same note asked for twice at once is paid for once", async () => {
+  const s = await setup(() => ({ body: message(JSON.stringify({ kind: "person", note: "A Pigeon." })) }));
+  try {
+    const plain = await fetch(s.base + "/api/note", { method: "POST", headers: { "Content-Type": "text/plain" }, body: JSON.stringify(ask) });
+    assert.equal(plain.status, 403);
+    const other = await fetch(s.base + "/api/note", { method: "POST", headers: { "Content-Type": "application/json", Origin: "https://example.com" }, body: JSON.stringify(ask) });
+    assert.equal(other.status, 403);
+    assert.equal(s.api.seen.length, 0);
+    const both = await Promise.all([s.post(ask), s.post(ask)]);
+    assert.deepEqual(both.map((r) => r.status), [200, 200]);
+    assert.equal(s.api.seen.length, 1);
+  } finally { s.close(); }
+});
+
+test("server: the day's count and the notes are kept over a restart, and a cap of 0 writes none", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "reader-")), cachePath = path.join(dir, "notes.json");
+  const reply = () => ({ body: message(JSON.stringify({ kind: "person", note: "A Pigeon." })) });
+  const a = await setup(reply, { notesPerDay: 1, cachePath });
+  try { assert.equal((await a.post(ask)).status, 200); } finally { a.close(); }
+  const b = await setup(reply, { notesPerDay: 1, cachePath });
+  try {
+    assert.equal((await (await b.post(ask)).json()).cached, true);
+    assert.equal((await b.post({ ...ask, name: "Caterpillar" })).status, 429);
+    assert.equal(b.api.seen.length, 0);
+  } finally { b.close(); fs.rmSync(dir, { recursive: true, force: true }); }
+  const none = await setup(reply, { notesPerDay: 0 });
+  try { assert.equal((await none.post(ask)).status, 429); } finally { none.close(); }
 });
 
 test("server: readAsk trims what the page sends to its limits", () => {

@@ -16,6 +16,7 @@
 //   HOST               127.0.0.1 (this computer only; 0.0.0.0 to reach it
 //                      from your phone on the same Wi-Fi)
 //   NOTES_PER_DAY      300: the most notes written in a day, a cap on spend
+//                      (0 for none; the count is kept over a restart)
 //
 // A note is written from the sentences the reader has already read that
 // name the thing, so it cannot give away what comes later. The page asks
@@ -101,19 +102,38 @@ function prompt(ask) {
  * (or null for none: no AI notes). Returns a node:http server.
  */
 export function createReaderServer({ client = null, notesPerDay = 300, cachePath = null, log = () => {} } = {}) {
-  const cache = new Map();
-  if (cachePath) { try { for (const [k, v] of Object.entries(JSON.parse(fs.readFileSync(cachePath, "utf8")))) cache.set(k, v); } catch { /* no cache yet */ } }
-  const saveCache = () => { if (cachePath) { try { fs.writeFileSync(cachePath, JSON.stringify(Object.fromEntries(cache))); } catch (err) { log("could not save the note cache: " + err.message); } } };
+  const cache = new Map(), writing = new Map();             // notes kept, and notes being written now
   let day = "", written = 0;
+  if (cachePath) {
+    try {
+      const { _day, ...notes } = JSON.parse(fs.readFileSync(cachePath, "utf8"));
+      for (const [k, v] of Object.entries(notes)) cache.set(k, v);
+      if (_day) { day = String(_day.day); written = Number(_day.written) || 0; }
+    } catch { /* no cache yet */ }
+  }
+  // (Written beside it and renamed: a stop halfway leaves the old file whole.)
+  const saveCache = () => {
+    if (!cachePath) return;
+    try {
+      fs.writeFileSync(cachePath + ".tmp", JSON.stringify({ _day: { day, written }, ...Object.fromEntries(cache) }));
+      fs.renameSync(cachePath + ".tmp", cachePath);
+    } catch (err) { log("could not save the note cache: " + err.message); }
+  };
   const today = () => new Date().toISOString().slice(0, 10);
   const left = () => { if (day !== today()) { day = today(); written = 0; } return Math.max(0, notesPerDay - written); };
 
-  async function writeNote(ask) {
+  function writeNote(ask) {
     const key = crypto.createHash("sha256").update(JSON.stringify([MODEL, ask.book, ask.name, ask.known, ask.excerpts])).digest("hex");
     if (cache.has(key)) return { status: 200, body: { ...cache.get(key), cached: true } };
+    // The same note asked for twice at once (two taps, two tabs) is written, and paid for, once.
+    if (!writing.has(key)) writing.set(key, writeNew(ask, key).finally(() => writing.delete(key)));
+    return writing.get(key);
+  }
+  async function writeNew(ask, key) {
     if (!client) return { status: 503, body: { error: "no-key" } };
     if (left() <= 0) return { status: 429, body: { error: "daily-cap", message: `The ${notesPerDay} notes for today are written. More tomorrow.` } };
     written++;
+    saveCache();
     let res;
     try {
       res = await client.messages.create({
@@ -143,8 +163,17 @@ export function createReaderServer({ client = null, notesPerDay = 300, cachePath
   }
 
   const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".mjs": "text/javascript; charset=utf-8", ".json": "application/json", ".epub": "application/epub+zip", ".css": "text/css", ".md": "text/plain; charset=utf-8" };
-  // Only the reader and the FriedJS files it imports are served.
-  const servable = (rel) => rel === "fried.js" || /^addons\/[\w.-]+\.js$/.test(rel) || (rel.startsWith("examples/epub-reader/") && !/(^|\/)(node_modules|\.env|\.notes-cache)/.test(rel) && !rel.endsWith(".mjs"));
+  // Only the reader and the FriedJS files it imports are served: named one by one, so a file nobody
+  // thought of (an editor's copy of .env, say) is not.
+  const servable = (rel) => rel === "fried.js" || /^addons\/[\w-]+\.js$/.test(rel) || /^examples\/epub-reader\/(index\.html|reader\.js|samples\.js|books\/\w[\w.-]*\.epub)$/.test(rel);
+  // A note costs money, so only the reader's own page may ask for one: a page on another site can post
+  // here, but not as JSON without asking first, and it says where it comes from.
+  const fromHere = (req) => {
+    if (!/^application\/json\b/i.test(req.headers["content-type"] || "")) return false;
+    const origin = req.headers.origin;
+    if (!origin) return true;
+    try { return new URL(origin).host === req.headers.host; } catch { return false; }
+  };
 
   function send(res, status, body, type = "application/json") {
     res.writeHead(status, { "Content-Type": type, "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff" });
@@ -157,6 +186,7 @@ export function createReaderServer({ client = null, notesPerDay = 300, cachePath
       if (url.pathname === "/api/status" && req.method === "GET") return send(res, 200, { ai: !!client, model: client ? MODEL : null, left: client ? left() : 0 });
       if (url.pathname === "/api/note") {
         if (req.method !== "POST") return send(res, 405, { error: "POST only" });
+        if (!fromHere(req)) return send(res, 403, { error: "only the reader's own page can ask" });
         let size = 0;
         const chunks = [];
         for await (const c of req) { size += c.length; if (size > LIMIT.body) return send(res, 413, { error: "too big" }); chunks.push(c); }
@@ -188,14 +218,15 @@ export function createReaderServer({ client = null, notesPerDay = 300, cachePath
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const hasKey = !!(process.env.ANTHROPIC_API_KEY || process.env.ANTHROPIC_AUTH_TOKEN);
   const port = Number(process.env.PORT) || 8080, host = process.env.HOST || "127.0.0.1";
+  const cap = Number(process.env.NOTES_PER_DAY || 300), notesPerDay = Number.isFinite(cap) && cap >= 0 ? cap : 300;
   const server = createReaderServer({
     client: hasKey ? new Anthropic() : null,
-    notesPerDay: Number(process.env.NOTES_PER_DAY) || 300,
+    notesPerDay,
     cachePath: path.join(HERE, ".notes-cache.json"),
     log: (m) => console.log(new Date().toISOString().slice(11, 19), m),
   });
   server.listen(port, host, () => {
     console.log(`fried reader: http://${host === "0.0.0.0" ? "localhost" : host}:${port}${START}`);
-    console.log(hasKey ? `AI notes on (${MODEL}), at most ${Number(process.env.NOTES_PER_DAY) || 300} a day.` : "No ANTHROPIC_API_KEY set: the reader works with its sample notes only.");
+    console.log(hasKey ? `AI notes on (${MODEL}), at most ${notesPerDay} a day.` : "No ANTHROPIC_API_KEY set: the reader works with its sample notes only.");
   });
 }
