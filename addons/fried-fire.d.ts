@@ -96,7 +96,12 @@ export interface Upright {
   ask(): Promise<boolean>;
   onChange(fn: (angle: number) => void): () => void;
   stop(): void;
+  /** What the sensors have said so far, to show whether they work. */
+  status(): { listening: boolean; readings: number; source: "orientation" | "motion" | null; last: UpVector | null; angle: number };
+  /** Calls `fn()` after every reading (and when listening starts). Returns a stop. */
+  watch(fn: () => void): () => void;
   feed(e: { beta: number | null; gamma: number | null }): void;
+  feedMotion(e: { accelerationIncludingGravity: { x: number | null; y: number | null; z: number | null } | null }): void;
 }
 export function createUpright(opts?: UprightOptions): Upright;
 export function floatingSources(o: { x: number; y: number; width: number; depth?: number; power?: number }): FireSource[];

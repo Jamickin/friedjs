@@ -471,8 +471,12 @@ export function stepAngle(target, current, step = Math.PI / 12, hold = 0.2) {
 export function createUpright({ step = Math.PI / 12, smooth = 0.25, flat = 0.9, target } = {}) {
   const win = target ?? (typeof window !== "undefined" ? window : null);
   const Orientation = typeof DeviceOrientationEvent !== "undefined" ? DeviceOrientationEvent : null;
+  const Motion = typeof DeviceMotionEvent !== "undefined" ? DeviceMotionEvent : null;
   let angle = 0, sx = 0, sy = 1, sz = 0, on = false, seen = false;
+  // What the sensors have said so far: how many readings, from which event, and the last up.
+  let readings = 0, source = null, last = null, oriented = false;
   const listeners = new Set();
+  const watchers = new Set();
   const screenDeg = () => {
     try {
       const s = typeof screen !== "undefined" ? screen : null;
@@ -481,34 +485,59 @@ export function createUpright({ step = Math.PI / 12, smooth = 0.25, flat = 0.9, 
     } catch {}
     return 0;
   };
-  const read = (e) => {
-    if (e.beta == null || e.gamma == null) return;
-    const u = upFrom(e.beta, e.gamma);
+  const take = (u, from) => {
+    readings++;
+    source = from;
+    last = { x: u.x, y: u.y, z: u.z };
     // Smoothed as a direction, so it never swings the long way round.
     const k = seen ? smooth : 1;
     seen = true;
     sx += (u.x - sx) * k; sy += (u.y - sy) * k; sz += (u.z - sz) * k;
     const a = uprightAngle({ x: sx, y: sy, z: sz }, screenDeg(), flat);
-    if (a === null) return;
-    const next = stepAngle(a, angle, step);
-    if (next !== angle) {
-      angle = next;
-      for (const fn of listeners) fn(angle);
+    if (a !== null) {
+      const next = stepAngle(a, angle, step);
+      if (next !== angle) {
+        angle = next;
+        for (const fn of listeners) fn(angle);
+      }
     }
+    for (const fn of watchers) fn();
+  };
+  const read = (e) => {
+    if (e.beta == null || e.gamma == null) return;
+    oriented = true;
+    take(upFrom(e.beta, e.gamma), "orientation");
+  };
+  // Some phones send orientation events with no angles in them (or none at all) but do send
+  // motion: gravity, read straight off the accelerometer, says which way is up just as well.
+  // Only where the browser doesn't ask first (Safari's motion axes point the other way).
+  const readMotion = (e) => {
+    if (oriented) return;
+    const g = e.accelerationIncludingGravity;
+    if (!g || g.x == null || g.y == null || g.z == null) return;
+    const len = Math.hypot(g.x, g.y, g.z);
+    if (len < 1) return;
+    take({ x: g.x / len, y: g.y / len, z: g.z / len }, "motion");
+  };
+  const listen = (withMotion) => {
+    win.addEventListener("deviceorientation", read, { passive: true });
+    win.addEventListener("deviceorientationabsolute", read, { passive: true });
+    if (withMotion && Motion) win.addEventListener("devicemotion", readMotion, { passive: true });
+    on = true;
+    for (const fn of watchers) fn();
   };
   const upright = {
     /** How far to turn the fire (radians, clockwise on the screen). */
     angle: () => angle,
     /** Whether the device has motion sensors this page can use. */
-    supported: !!(win && Orientation && typeof win.addEventListener === "function"),
+    supported: !!(win && (Orientation || Motion) && typeof win.addEventListener === "function"),
     /** Whether the browser asks before sharing them (start them from a tap with `ask`). */
     needsPermission: !!(Orientation && typeof Orientation.requestPermission === "function"),
     /** Starts listening (where no permission is needed). Returns whether it is listening. */
     start() {
       if (on || !upright.supported) return on;
       if (upright.needsPermission) return false;
-      win.addEventListener("deviceorientation", read, { passive: true });
-      on = true;
+      listen(true);
       return on;
     },
     /** Asks for the sensors (call from a tap), then starts. Resolves whether it is listening. */
@@ -521,8 +550,7 @@ export function createUpright({ step = Math.PI / 12, smooth = 0.25, flat = 0.9, 
         } catch {
           return false;
         }
-        win.addEventListener("deviceorientation", read, { passive: true });
-        on = true;
+        listen(false);
         return true;
       }
       return upright.start();
@@ -532,16 +560,36 @@ export function createUpright({ step = Math.PI / 12, smooth = 0.25, flat = 0.9, 
       listeners.add(fn);
       return () => listeners.delete(fn);
     },
+    /**
+     * What the sensors have said, to show someone whether they work: whether it's listening,
+     * how many readings have come, from which event ("orientation" or "motion"), the last
+     * up it read ({ x, y, z }, or null) and the angle.
+     */
+    status() {
+      return { listening: on, readings, source, last, angle };
+    },
+    /** Calls `fn()` after every reading (and when listening starts). Returns a stop. */
+    watch(fn) {
+      watchers.add(fn);
+      return () => watchers.delete(fn);
+    },
     /** Stops listening; the angle goes back to 0. */
     stop() {
-      if (on) win.removeEventListener("deviceorientation", read);
+      if (on) {
+        win.removeEventListener("deviceorientation", read);
+        win.removeEventListener("deviceorientationabsolute", read);
+        if (Motion) win.removeEventListener("devicemotion", readMotion);
+      }
       on = false;
       seen = false;
+      oriented = false;
       angle = 0;
       sx = 0; sy = 1; sz = 0;
     },
     /** A reading by hand (tests, or another sensor): { beta, gamma }. */
     feed: read,
+    /** A motion reading by hand: { accelerationIncludingGravity: { x, y, z } }. */
+    feedMotion: readMotion,
   };
   return upright;
 }

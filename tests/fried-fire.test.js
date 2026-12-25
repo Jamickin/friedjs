@@ -224,6 +224,36 @@ test("fried-fire: createUpright follows readings, smooths them, holds when flat,
   assert.equal(deg(calm.angle()), 0, "one sideways reading barely moves a smoothed angle");
 });
 
+test("fried-fire: createUpright listens to every orientation event, falls back to motion, and says what it read", () => {
+  const types = [];
+  const target = { orientation: 0, addEventListener(t) { types.push(t); }, removeEventListener() {} };
+  globalThis.DeviceOrientationEvent ??= class {};
+  globalThis.DeviceMotionEvent ??= class {};
+  const up = createUpright({ target, smooth: 1 });
+  let woke = 0;
+  up.watch(() => woke++);
+  assert.deepEqual(up.status(), { listening: false, readings: 0, source: null, last: null, angle: 0 });
+  assert.equal(up.start(), true);
+  assert.deepEqual(types.sort(), ["devicemotion", "deviceorientation", "deviceorientationabsolute"]);
+  // Gravity alone: the phone on its left side, up along its +x, as the accelerometer reads it.
+  up.feedMotion({ accelerationIncludingGravity: { x: 9.8, y: 0, z: 0 } });
+  assert.equal(deg(up.angle()), 90);
+  assert.equal(up.status().source, "motion");
+  assert.equal(up.status().readings, 1);
+  // Nothing in it: nothing read.
+  up.feedMotion({ accelerationIncludingGravity: { x: null, y: null, z: null } });
+  assert.equal(up.status().readings, 1);
+  // Once orientation readings come, motion is left alone.
+  up.feed({ beta: 90, gamma: 0 });
+  assert.equal(up.angle(), 0);
+  assert.equal(up.status().source, "orientation");
+  up.feedMotion({ accelerationIncludingGravity: { x: 9.8, y: 0, z: 0 } });
+  assert.equal(up.angle(), 0, "motion ignored once orientation works");
+  assert.ok(woke >= 3, "watchers hear each reading");
+  up.stop();
+  assert.equal(up.status().listening, false);
+});
+
 test("fried-fire: a floating fire's fuel is a lens, widest on top, with no flat bottom row", () => {
   const src = floatingSources({ x: 20, y: 14, width: 20, depth: 3 });
   assert.equal(src.length, 4);

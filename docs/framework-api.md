@@ -863,7 +863,9 @@ renderer.sprites(sparks.sprites());                                          // 
   with no flat bottom edge. Pass it as `sources`.
 - `createUpright({ step?, smooth?, flat?, target? })` -> which way to turn
   a fire so it always burns up on a phone, however it's held. It follows
-  the motion sensors (`deviceorientation`; gravity alone, so no compass),
+  the motion sensors (`deviceorientation` and `deviceorientationabsolute`;
+  gravity alone, so no compass; where a phone sends no angles in them, and
+  the browser doesn't ask first, gravity off `devicemotion` instead),
   allows for the screen having turned (`screen.orientation.angle`), smooths
   shaky readings (`smooth`, 0..1, default 0.25) and moves in whole steps
   (`step` radians, default a 24th of a turn, with a little hold so a shaky
@@ -874,8 +876,12 @@ renderer.sprites(sparks.sprites());                                          // 
   `needsPermission` (Safari on iPhone asks, and only from a tap), `start()`
   (at once where no permission is needed), `ask()` (call it from a tap:
   asks, then starts; resolves whether it is listening), `onChange(fn)`
-  (each step; returns a stop), `stop()`, and `feed({ beta, gamma })` for a
-  reading by hand.
+  (each step; returns a stop), `stop()`, `status()` (whether it's
+  listening, how many readings have come, from `"orientation"` or
+  `"motion"`, the last up and the angle: for showing someone whether the
+  sensors work), `watch(fn)` (after every reading; returns a stop), and
+  `feed({ beta, gamma })` / `feedMotion({ accelerationIncludingGravity })`
+  for a reading by hand.
 - `upFrom(beta, gamma)` -> up in the device's frame, `{ x, y, z }` (x to its
   right, y to its top, z out of its screen), from a reading's tilt in
   degrees; `uprightAngle(up, screenDeg?, flat?)` -> the turn for a fire
