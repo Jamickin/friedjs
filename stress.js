@@ -21,6 +21,21 @@ if (process.env.FRIED_FRICTION_LOG) {
 class FakeNode {
   constructor(nodeType) { this.nodeType = nodeType; this.parentNode = null; }
   remove() { if (this.parentNode) this.parentNode.removeChild(this); }
+  // Without these two, fried.js's cursor was always undefined here and every
+  // reorder "worked" by moving each child to the end, so this file never saw
+  // the walk a browser does (until 0.30.0). `_at` remembers where this node
+  // was last found, so a walk isn't a search from the start each step.
+  get nextSibling() {
+    if (!this.parentNode) return null;
+    const list = this.parentNode.childNodes;
+    let i = this._at;
+    if (list[i] !== this) i = list[i + 1] === this ? i + 1 : list[i - 1] === this ? i - 1 : list.indexOf(this);
+    const next = list[i + 1] || null;
+    this._at = i;
+    if (next) next._at = i + 1;
+    return next;
+  }
+  get firstChild() { return this.childNodes?.[0] || null; }
   replaceWith(node) {
     const parent = this.parentNode;
     if (!parent) return;

@@ -30,7 +30,19 @@ const t = () => perf?.now() ?? 0;
 
 let root, renderFn, pendingRender = false, renderHooks = [];
 
+// Drawn as SVG wherever they stand; every other tag is SVG when it stands
+// inside an <svg> (createDom is told), so defs, ellipse, a gradient, use,
+// title and the rest need no list here.
+const SVG_NS = "http://www.w3.org/2000/svg";
 const SVG_TAGS = new Set(["svg", "path", "circle", "g", "rect", "line", "polygon", "polyline", "text"]);
+// ui() lowers every tag, but SVG's names are case-sensitive.
+const SVG_CASE = {};
+for (const name of ("linearGradient radialGradient clipPath foreignObject textPath animateMotion animateTransform " +
+  "feBlend feColorMatrix feComponentTransfer feComposite feConvolveMatrix feDiffuseLighting feDisplacementMap " +
+  "feDistantLight feDropShadow feFlood feFuncA feFuncB feFuncG feFuncR feGaussianBlur feImage feMerge feMergeNode " +
+  "feMorphology feOffset fePointLight feSpecularLighting feSpotLight feTile feTurbulence").split(" ")) SVG_CASE[name.toLowerCase()] = name;
+// Is a child of this element an SVG element?
+const svgInside = (el) => el != null && el.namespaceURI === SVG_NS && el._friedTag !== "foreignobject";
 
 export function mount(fn, el)  { renderFn = fn; root = el; render(undefined); }
 export function onRender(fn)   { renderHooks.push(fn); return () => { renderHooks = renderHooks.filter(h => h !== fn); }; }
@@ -112,10 +124,16 @@ function runRoot(r) {
 }
 
 // Draws a virtual tree into `el`, reusing whatever fried drew there last.
+// A view may be plain text; text drawn before (or a "Loading…" written in the
+// page) gives way to what is drawn now.
 function paint(el, vnode) {
+  if (typeof vnode === "string" || typeof vnode === "number") {
+    if (el.textContent !== String(vnode) || el.firstElementChild) el.textContent = String(vnode);
+    return;
+  }
   if (!vnode) { el.textContent = ""; return; }
   if (el.firstElementChild) hydrate(el.firstElementChild, vnode);
-  else el.appendChild(createDom(vnode));
+  else { el.textContent = ""; el.appendChild(createDom(vnode, svgInside(el))); }
 }
 
 // createRoot(fn, el) -> { render, destroy, element }: draws fn() into el
@@ -278,11 +296,32 @@ export function cssVar(name, value) {
 // node with the same key/tag is reused in place instead). This keeps a
 // render pass cheap even for subtrees that end up entirely reused.
 
-function createDom(v) {
+// One listener per event for the life of an element; it calls whatever
+// handler the element has now. `_friedOn` remembers which are in place: going
+// by the current handlers instead added a second one when a handler was
+// taken away and given back (a tap then ran it twice).
+function listen(el, evt) {
+  const on = el._friedOn || (el._friedOn = Object.create(null));
+  if (on[evt]) return;
+  on[evt] = true;
+  el.addEventListener(evt, e => el._friedHandlers?.[evt]?.(e));
+}
+
+// Picks the option a <select>'s value names, if it has one. Its options are
+// its children, so this only works once they are there.
+function pickOption(el, value) {
+  const want = value == null ? "" : String(value);
+  if (el.value === want) return;
+  const options = el.options || [];
+  if (options.length === 0) { el.value = want; return; }
+  for (const o of options) if (o.value === want) { el.value = want; return; }
+}
+
+function createDom(v, inSvg = false) {
   if (typeof v === "string" || typeof v === "number") return document.createTextNode(String(v));
 
-  const isSvg = SVG_TAGS.has(v.tag);
-  const el = isSvg ? document.createElementNS("http://www.w3.org/2000/svg", v.tag) : document.createElement(v.tag);
+  const isSvg = inSvg || SVG_TAGS.has(v.tag);
+  const el = isSvg ? document.createElementNS(SVG_NS, SVG_CASE[v.tag] || v.tag) : document.createElement(v.tag);
 
   el._friedKey = v._friedKey;
   el._friedHandlers = v._friedHandlers;
@@ -295,11 +334,7 @@ function createDom(v) {
   // debugging in devtools -- actually work.
   if (v._friedKey != null) el.setAttribute("data-fried-key", v._friedKey);
 
-  if (v._friedHandlers) {
-    for (const evt in v._friedHandlers) {
-      el.addEventListener(evt, e => el._friedHandlers?.[evt]?.(e));
-    }
-  }
+  for (const evt in v._friedHandlers) listen(el, evt);
   // A phone keyboard (and any IME) builds a word before it commits it;
   // writing the field's value in the middle of that breaks the word, so
   // hydrateAttrs leaves a field alone while it is composing.
@@ -310,21 +345,10 @@ function createDom(v) {
 
   for (const k in v.props) {
     const val = v.props[k];
-    if (k === "key" || k === "own") continue;
+    if (k === "key" || k === "own" || k === "ref" || k === "value") continue;
     if (k === "class") {
       if (isSvg) el.setAttribute("class", val); else el.className = val;
     } else if (k === "checked") el.checked = !!val;
-    // Write through the `.value` IDL property, not setAttribute: for
-    // <input> the two happen to agree on a fresh element, but <textarea>
-    // has no content-reflecting `value` attribute at all -- setAttribute
-    // silently does nothing, so a pre-filled ui("textarea", {value, ...})
-    // would render empty. `.value =` is correct for every value-holding
-    // element (input/textarea/select) and matches how hydrateAttrs already
-    // updates this same prop after the first render. <textarea> has no
-    // "value" attribute to mirror, but <input>/<select> do (defaultValue,
-    // form.reset()) -- set it too, on those, so a fresh element created
-    // with a value prop still resets to that value, not "".
-    else if (k === "value")   { const vStr = val == null ? "" : String(val); el.value = vStr; if (v.tag !== "textarea") el.setAttribute("value", vStr); }
     else if (k.startsWith("on")) {}
     else if (val !== false && val != null) el.setAttribute(k, val);
   }
@@ -332,8 +356,25 @@ function createDom(v) {
   // An element marked `own` belongs to another root (an island): its
   // children are that root's to draw.
   if (!v.props?.own) {
+    const inside = isSvg && v.tag !== "foreignobject";
     for (let i = 0; i < v.children.length; i++) {
-      el.appendChild(createDom(v.children[i]));
+      el.appendChild(createDom(v.children[i], inside));
+    }
+  }
+
+  // `value` goes on last: a <select> needs its options and a range its min,
+  // max and step first, or the browser clamps or drops the value (a slider
+  // from 0 to 200 at 150 came out at 100, a select always at its first
+  // option). Written through the `.value` property, not setAttribute:
+  // <textarea> has no "value" attribute to reflect, so a pre-filled one
+  // would render empty. <input> does (defaultValue, form.reset()), so it is
+  // set too, on everything else, and a fresh element resets to that value.
+  if (v.props && "value" in v.props) {
+    const val = v.props.value, vStr = val == null ? "" : String(val);
+    if (v.tag === "select") pickOption(el, val);
+    else {
+      el.value = vStr;
+      if (v.tag !== "textarea") el.setAttribute("value", vStr);
     }
   }
   return el;
@@ -352,13 +393,19 @@ function hydrate(o, n) {
   const tagN = isTextN ? null : n.tag; // n.tag is already lowercase from ui()
 
   if (o.nodeType !== (isTextN ? 3 : 1) || tagO !== tagN) {
-    const newEl = createDom(n);
+    const newEl = createDom(n, svgInside(o.parentNode));
     o.replaceWith(newEl);
     return newEl;
   }
 
+  // A <select> loses its choice when its options change, and can't take a
+  // value whose option isn't there yet: settle it once they are drawn.
+  const isSelect = tagN === "select" && n.props != null && n.props.value != null;
+  const wasValue = isSelect ? o._friedProps?.value : null, wasShown = isSelect ? o.value : null;
+
   hydrateAttrs(o, n);
   if (!n.props?.own) hydrateChildren(o, n);
+  if (isSelect && (wasValue !== n.props.value || o.value !== wasShown)) pickOption(o, n.props.value);
   return o;
 }
 
@@ -374,13 +421,7 @@ function hydrateAttrs(o, n) {
       if (isSvg) o.setAttribute("class", nv || "");
       else o.className = nv || "";
     } else if (k === "checked") o.checked = !!nv;
-    // Skip the real write while focused so we don't clobber in-progress
-    // typing -- but that means `nv` was never actually applied, so it must
-    // not be allowed to become the tracked _friedProps.value below either
-    // (see the valueSkipped handling at the end of this function), or a
-    // future render with the same nv would wrongly believe the DOM already
-    // reflects it and never retry the write once the field blurs.
-    else if (k === "value")   { if (!writeValue(o, op.value, nv)) valueSkipped = true; }
+    else if (k === "value")   {} // after the loop
     else if (k === "own")     {}
     else if (k === "ref")     { if (op.ref !== nv) { if (op.ref) op.ref(null); if (nv) nv(o); } }
     // Fixed: this used to be lumped in with the "skip, key is set only at
@@ -390,13 +431,17 @@ function hydrateAttrs(o, n) {
     // Now the key is treated like any other prop and kept in sync, both
     // the internal _friedKey and the DOM-visible data-fried-key attribute.
     else if (k === "key")     { o._friedKey = nv; if (nv == null) o.removeAttribute("data-fried-key"); else o.setAttribute("data-fried-key", nv); }
-    else if (k.startsWith("on")) {
-      const evt = k.slice(2).toLowerCase();
-      if (!o._friedHandlers?.[evt]) o.addEventListener(evt, e => o._friedHandlers?.[evt]?.(e));
-    }
+    else if (k.startsWith("on")) { if (typeof nv === "function") listen(o, k.slice(2).toLowerCase()); }
     else if (nv === false || nv == null)   o.removeAttribute(k);
     else                                   o.setAttribute(k, nv);
   }
+
+  // Last, so a range already has its new min, max and step. writeValue may
+  // hold the write back (someone is typing): then `nv` was never applied and
+  // must not become the tracked value below, or a later render with the same
+  // `nv` would believe the field already shows it.
+  // (A <select>'s is settled in hydrate, once its options are drawn.)
+  if ("value" in np && op.value !== np.value && n.tag !== "select") { if (!writeValue(o, op.value, np.value)) valueSkipped = true; }
 
   for (const k in op) {
     if (k in np) continue;
@@ -477,9 +522,16 @@ function hydrateChildren(op, np) {
   // insertBefore below targets a single fixed anchor node computed once,
   // not a live, shifting index). Only a genuine reorder (items remaining
   // on both trimmed sides) falls through to the keyed-Map algorithm
-  // below, which re-processes the full list rather than just this trim's
-  // [start,end] span -- see that block's comment for why.
-  const sameSlot = (oNode, nVal) => oNode._friedKey === (typeof nVal === "object" ? nVal._friedKey : undefined);
+  // below. Two unkeyed nodes only pair up when they are the same kind:
+  // otherwise a message drawn in front of an unkeyed field would take the
+  // field's element, and the field, its text and the phone's keyboard with
+  // it would be made again.
+  const kindOf = (oNode) => oNode.nodeType === 3 ? "#text" : oNode._friedTag ?? (oNode.tagName ? oNode.tagName.toLowerCase() : null);
+  const kindOfNew = (nVal) => typeof nVal === "object" ? nVal.tag : "#text";
+  const sameSlot = (oNode, nVal) => {
+    const k = typeof nVal === "object" ? nVal._friedKey : undefined;
+    return k != null ? oNode._friedKey === k : oNode._friedKey == null && kindOf(oNode) === kindOfNew(nVal);
+  };
   const minLen = Math.min(ol, nl);
   let start = 0;
   while (start < minLen && sameSlot(oc[start], nc[start])) { hydrate(oc[start], nc[start]); start++; }
@@ -488,9 +540,10 @@ function hydrateChildren(op, np) {
   while (oEnd >= start && nEnd >= start && sameSlot(oc[oEnd], nc[nEnd])) { hydrate(oc[oEnd], nc[nEnd]); oEnd--; nEnd--; }
 
   if (start > oEnd && start > nEnd) return;
+  const inSvg = svgInside(op);
   if (start > oEnd) {
     const ref = oc[oEnd + 1] || null;
-    for (let i = start; i <= nEnd; i++) op.insertBefore(createDom(nc[i]), ref);
+    for (let i = start; i <= nEnd; i++) op.insertBefore(createDom(nc[i], inSvg), ref);
     return;
   }
   if (start > nEnd) {
@@ -498,70 +551,65 @@ function hydrateChildren(op, np) {
     return;
   }
 
-  // Keyed fallback: Map reconciliation for insertions, deletions, and
-  // genuine reorders. Deliberately reconciles the FULL old/new lists
-  // (not just the untrimmed [start,end] middle the trim above found) --
-  // a scoped version would leave the trimmed suffix sitting untouched at
-  // the tail while stale leftover nodes end up just *before* it, which
-  // breaks the "extra nodes end up at the very end" invariant the final
-  // truncate below relies on. Reprocessing the already-matched prefix/
-  // suffix here is a little redundant work, not a correctness risk
-  // (hydrate() is idempotent on an already-matching pair), so it's the
-  // safe trade to make.
+  // Keyed fallback: insertions, deletions and genuine reorders between the
+  // trimmed ends. Every old node in that span is in one of two pools: by key,
+  // or, for the unkeyed, by kind (in order). A new child takes its node from
+  // the pools or is created; whatever is left in them at the end is removed
+  // by name. (Until 0.30.0 an unkeyed child took the node standing at the
+  // cursor and the leftovers were cut from the end, which left children in
+  // the wrong order whenever keyed and unkeyed ones moved past each other. A
+  // key of 0 or "" counted as no key at all, so a list keyed by index
+  // reversed wrongly.)
   //
-  // `cur` walks the still-unplaced suffix of op's children by object
-  // reference (cur.nextSibling), never by index. Indexing a live
-  // NodeList (op.childNodes[i]) while insertBefore is mutating that same
-  // list every iteration is O(distance-from-cursor) per access in real
-  // engines, which turns this whole loop into O(n^2) at list scale (a
-  // ~50k-row rebuild measured at 35+ seconds before this fix, vs. a few
-  // hundred ms after). `cur` only advances when the node at the current
-  // position is itself consumed as this iteration's match; every other
-  // node inserted via insertBefore(match, cur) leaves cur's identity (and
-  // thus O(1) access to "whatever's next") untouched. `nc` is a plain
-  // array here (np.children, built once by ui() -- not a live NodeList),
-  // so unlike a live-DOM keyed loop it never needs an Array.from()
-  // snapshot.
-  const km = new Map();
-  for (let i = 0; i < ol; i++) { const k = oc[i]._friedKey; if (k) km.set(k, oc[i]); }
+  // `cur` walks the still-unplaced nodes by reference (cur.nextSibling),
+  // never by index: indexing a live NodeList while insertBefore changes it
+  // is O(n) an access, O(n^2) in all (a ~50k-row rebuild took 35+ seconds).
+  // It only advances past a node that is placed, or one that is skipped: a
+  // skipped node is still in a pool, so it is moved or removed later.
+  const stop = oc[oEnd + 1] || null;
+  const byKey = new Map(), byKind = new Map();
+  for (let node = oc[start], i = start; i <= oEnd; i++) {
+    const next = node.nextSibling, k = node._friedKey;
+    if (k != null) {
+      if (byKey.has(k)) byKey.get(k).remove(); // two siblings had this key
+      byKey.set(k, node);
+    } else {
+      const kind = kindOf(node), pool = byKind.get(kind);
+      if (pool) pool.nodes.push(node); else byKind.set(kind, { nodes: [node], next: 0 });
+    }
+    node = next;
+  }
 
   const seenKeys = new Set();
-  let cur = op.firstChild;
   for (let i = 0; i < nl; i++) {
-    const nc_i = nc[i];
-    const k = typeof nc_i === "object" ? nc_i._friedKey : undefined;
-    
-    if (k) {
-      if (seenKeys.has(k)) {
-        console.error(`Duplicate key detected: "${k}". Keys must be unique among siblings.`);
-      }
-      seenKeys.add(k);
-    }
-
-    // An unkeyed child takes the node in its place only when that node has no
-    // key either: a keyed node belongs to its key, and taking it here left it
-    // in `km`, which removed it again below (a keyed button vanished when an
-    // unkeyed one appeared in front of it).
-    const match = k ? km.get(k) : (cur && cur._friedKey == null ? cur : null);
-
-    if (match?.parentNode === op) {
-      if (k) km.delete(k);
-      if (match === cur) {
-        cur = cur.nextSibling;
-      } else if (cur && cur.nextSibling === match) {
-        cur = match.nextSibling;
-      } else if (cur && cur.nextSibling && cur.nextSibling.nextSibling === match) {
-        cur = match.nextSibling;
-      } else {
-        op.insertBefore(match, cur);
-      }
-      hydrate(match, nc_i);
-    } else {
-      op.insertBefore(createDom(nc_i), cur);
-    }
+    const k = typeof nc[i] === "object" ? nc[i]._friedKey : undefined;
+    if (k == null) continue;
+    if (seenKeys.has(k)) console.error(`Duplicate key detected: "${k}". Keys must be unique among siblings.`);
+    seenKeys.add(k);
   }
-  km.forEach(node => node.remove());
-  while (op.childNodes.length > nl) op.removeChild(op.lastChild);
+  let cur = oc[start];
+  for (let i = start; i <= nEnd; i++) {
+    const child = nc[i];
+    const k = typeof child === "object" ? child._friedKey : undefined;
+    let match;
+    if (k != null) {
+      match = byKey.get(k);
+      if (match) byKey.delete(k);
+    } else {
+      const pool = byKind.get(kindOfNew(child));
+      match = pool && pool.nodes[pool.next];
+      if (match) pool.next++;
+    }
+
+    if (!match) { op.insertBefore(createDom(child, inSvg), cur); continue; }
+    if (match === cur) cur = cur.nextSibling;
+    else if (cur !== stop && cur.nextSibling === match) cur = match.nextSibling;
+    else if (cur !== stop && cur.nextSibling !== stop && cur.nextSibling.nextSibling === match) cur = match.nextSibling;
+    else op.insertBefore(match, cur);
+    hydrate(match, child);
+  }
+  byKey.forEach(node => node.remove());
+  byKind.forEach(pool => { for (let i = pool.next; i < pool.nodes.length; i++) pool.nodes[i].remove(); });
 }
 
 // -- Reactive Primitives -------------------------------------------------
@@ -593,14 +641,15 @@ export function store(initial) {
 }
 
 export function derived(deps, fn) {
-  let cached;
+  let cached, ran = false;
   let lastVals = [];
   return {
     get value() {
       const curVals = deps.map(d => d.value);
-      if (lastVals.length === 0 || curVals.some((v, i) => v !== lastVals[i])) {
+      if (!ran || curVals.some((v, i) => v !== lastVals[i])) {
         cached = fn();
         lastVals = curVals;
+        ran = true;
       }
       return cached;
     }
@@ -628,30 +677,34 @@ function lowerTag(tag) {
   return tag;
 }
 
+// Tags a browser already makes clickable and focusable.
+const PRESSABLE = new Set(["button", "a", "input", "select", "textarea", "label", "summary", "option"]);
+
+// Children may hold lists in lists; null, false and true (what `a && b`
+// leaves behind) draw nothing.
+function flatten(list, out) {
+  for (let i = 0; i < list.length; i++) {
+    const c = list[i];
+    if (Array.isArray(c)) flatten(c, out);
+    else if (c != null && c !== false && c !== true) out.push(c);
+  }
+  return out;
+}
+
 export function ui(tag, props = {}, children = []) {
+  if (props === null) props = {};
+  if (!Array.isArray(children)) children = [children];
   if (tag === "img") {
     props = { loading: "lazy", decoding: "async", ...props };
-  } else if (props.onclick && tag !== "button" && tag !== "a") {
+  } else if (props.onclick && !PRESSABLE.has(tag)) {
     props = { role: "button", tabIndex: 0, ...props };
   }
 
   let flatChildren = children;
   for (let i = 0; i < children.length; i++) {
     const c = children[i];
-    if (c == null || c === false || Array.isArray(c)) {
-      flatChildren = children.slice(0, i);
-      for (let j = i; j < children.length; j++) {
-        const cj = children[j];
-        if (cj == null || cj === false) continue;
-        if (Array.isArray(cj)) {
-          for (let k = 0; k < cj.length; k++) {
-            const ck = cj[k];
-            if (ck != null && ck !== false) flatChildren.push(ck);
-          }
-        } else {
-          flatChildren.push(cj);
-        }
-      }
+    if (c == null || c === false || c === true || Array.isArray(c)) {
+      flatChildren = flatten(children, []);
       break;
     }
   }
