@@ -18,8 +18,8 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
   missing part never stops the app. `preloadFraction(progress)` gives 0 to 1
   for a bar. Types in `types/fried-preload.d.ts`. An error thrown by
   `onProgress` is logged, not counted as a part that failed.
-- `addons/fried-fire.js`: a living fire drawn in stepped cells (`createFire`,
-  `drawFire`), with sparks, embers and smoke (`createSparks`), fuel for a
+- `addons/fried-fire.js`: a living fire drawn in stepped cells (`createFire`),
+  with sparks, embers and smoke (`createSparks`), fuel for a
   fire that floats (`floatingSources`), and `createUpright`, which follows a
   phone's motion sensors so the fire always burns up. Types beside it in
   `addons/fried-fire.d.ts`.
