@@ -7,6 +7,70 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.33.0] - 2026-12-25
+
+Every part of fried gone over by someone using it for the first time: what
+was slow, silent, or needed the source to understand.
+
+### Changed
+- Two differences to see on an existing screen: `fried-grid` draws borders
+  and blocks as shapes that join, and a glyph too wide for its cell is shrunk
+  to fit (a zero-width character takes no cell).
+- `fried-grid-ui.js` imports `fried-grid.js` now: copy both.
+- `fried.js` is larger, 9.6 KB minified and gzipped, from 4.7. Most of the growth is messages.
+
+### Added
+- `fried.js`: a mistake is said once in the console, with what to write
+  instead: `className`, `onChange`, directives, a style object, children as a
+  prop, state made inside a view. An error names the view or island it came
+  from. A clickable `div` answers Enter, Space and Tab.
+- `fried-grid-ui`: `ui.attach(canvas, changed)` gives a canvas interface a
+  phone's keyboard, paste, the Tab key and a screen reader. The epub reader
+  uses it.
+- `fried-grid`: `cellsOf`. `fried-pointer`: `onPinch`. `fried-light`:
+  `lightOf`, `tint`. `fried-march`: a `look` option. `fried-db`: `saved()`,
+  `onError` with the item.
+- `fried-brain`: `need`, and search that takes a whole question.
+- `fried-tools`: a tool's `asText` sends words over MCP as they are.
+- The Forge: sections shared by pages, copying a block, page addresses,
+  descriptions, a 404 page, the site's name, icon and shared picture, photos
+  as files, and a warning for colours that can't be read.
+- Patcher: `moveChild`, `setConst`, `addImport`, `addRoute`, `removeRoute`,
+  `removeTool`.
+- `docs/starters.md`: three whole programs to start from.
+
+### Fixed
+- `fried.js`: refs run after the whole draw; an island lets go when it is
+  removed, and one that throws leaves only its own place empty; a row that
+  moves keeps its focus and caret; `select multiple`.
+- `fried-db`: two tabs keep each other's fields; one bad item no longer takes
+  the rest with it; `init()` can be tried again.
+- `fried-serve`: the names every object has (`constructor`) are no longer
+  tokens; the server's own `host` is let in; a folder served at "/" no longer
+  hides routes; a reader that stalls is dropped.
+- `fried-score`: ids never repeat. `fried-proc`: `kill()` ends a program that
+  ignores it, after ten seconds.
+- `fried-grid`: the picture survives a wiped canvas, a late font and a new
+  size. `fried-pointer`: a palm, a lost release, the click after a tap.
+- `fried-light`: no light through diagonal walls. `fried-march`: floors reach
+  the horizon. `fried-mesh`: triangles that pass the eye are drawn.
+- The epub reader: real books as they are made, verse set as verse, places
+  and notes that hold.
+- The Forge: a site works from a folder, and an import can't do harm.
+- Patcher: an edit lands where it was meant and keeps comments and layout.
+  `fried-sync` stops at a copy that was changed. `create-fried-app.sh` never
+  writes over an app.
+
+### Faster
+- Drawing a character screen takes about half the time; fire steps 8 times,
+  a mesh is checked 7 times, and marching runs twice as fast.
+- 10,000 rows in Chromium: swapping, reversing and replacing are 12 to 20%
+  quicker than 0.26.0.
+- The brain searches 3,000 entries in 18 ms (62), imports 5,000 in 11 (186).
+- A 292 MB score file opens in 10 ms (899); long lines from a program are
+  read about 100 times faster.
+- The epub reader opens a book in about half the time.
+
 ## [0.32.0] - 2026-12-25
 
 ### Added
