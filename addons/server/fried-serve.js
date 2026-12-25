@@ -3,12 +3,15 @@ import { existsSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { extname, isAbsolute, relative, resolve, sep } from 'node:path';
 
 const json = (res, code, data, type = 'application/json', headers = {}) => {
+  // (Made before the head is sent: data that can't be JSON is then an error to answer, not a broken connection.)
+  const body = type === 'application/json' ? JSON.stringify(data) : data;
   res.writeHead(code, { 'content-type': type, 'cache-control': 'no-store', ...headers });
-  res.end(type === 'application/json' ? JSON.stringify(data) : data);
+  res.end(body);
 };
 
 export async function readJsonBody(req, maxBytes = 2_000_000) {
   let raw = '';
+  req.setEncoding('utf8'); // or a character split between two chunks (an accent, an emoji) comes out as three �
   for await (const chunk of req) {
     raw += chunk;
     if (raw.length > maxBytes) throw new Error('body too large');
@@ -42,8 +45,8 @@ export function createAppServer(options = {}) {
       }
       const file = staticFiles[path];
       if (req.method === 'GET' && file) {
-        let content = readFileSync(file.file, 'utf8');
-        if (file.transform) content = file.transform(content);
+        // As text only to be changed: a picture or a font read as utf8 is ruined.
+        const content = file.transform ? file.transform(readFileSync(file.file, 'utf8')) : readFileSync(file.file);
         return send(res, 200, content, file.type);
       }
       // options.notFound is a route spec used when nothing matched, e.g. { auth: true, handler } to 401 unknown paths.
@@ -69,7 +72,8 @@ export function createAppServer(options = {}) {
       const onListen = () => { server.off('error', onError); const actual = server.address().port; resolveListen({ port: actual, url: `http://${host}:${actual}` }); };
       server.once('error', onError); server.once('listening', onListen); server.listen(port, host);
     }),
-    close: () => new Promise((resolveClose, reject) => server.close((e) => e ? reject(e) : resolveClose())),
+    // (An open page keeps its event stream open for good, and close() waits for every connection.)
+    close: () => new Promise((resolveClose, reject) => { server.close((e) => e ? reject(e) : resolveClose()); server.closeAllConnections(); }),
     send,
     readJsonBody,
   };
@@ -107,11 +111,14 @@ export function serveStaticDir(options) {
 export function createSseHandler({ since, subscribe, pingMs = 20_000 }) {
   return ({ req, res, query }) => {
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
-    const from = Number(query.get('since') || 0);
-    for (const event of since(from)) res.write(`data: ${JSON.stringify(event)}\n\n`);
-    const off = subscribe((event) => res.write(`data: ${JSON.stringify(event)}\n\n`));
+    // A browser that lost the stream asks again at the same address, and says where it had got to in this header.
+    const from = Number(req.headers['last-event-id'] || query.get('since') || 0) || 0;
+    const write = (event) => res.write(`${Number.isFinite(event?.seq) ? `id: ${event.seq}\n` : ''}data: ${JSON.stringify(event)}\n\n`);
+    for (const event of since(from)) write(event);
+    const off = subscribe(write);
     const ping = setInterval(() => res.write(': ping\n\n'), pingMs);
-    req.on('close', () => { off(); clearInterval(ping); });
+    // (res, not req: a request whose body was read has closed already.)
+    res.on('close', () => { off(); clearInterval(ping); });
   };
 }
 

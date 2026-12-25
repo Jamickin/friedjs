@@ -264,14 +264,21 @@ function computeInsertion(source, containerNode, items, newText) {
   if (items.length === 0) {
     return { insertAt: closeAt, text: newText };
   }
-  const lastEnd = items[items.length - 1].end;
+  // The last item ends at its closing parenthesis, if it stands in one
+  // (acorn's node ends inside it), and only a comma that is code counts, not
+  // one in a comment. `code` is the rest with its comments blanked out.
+  let lastEnd = items[items.length - 1].end;
+  const code = source.slice(lastEnd, closeAt).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (c) => c.replace(/[^\n]/g, " "));
+  const paren = code.lastIndexOf(")") + 1;
+  lastEnd += paren;
   const between = source.slice(lastEnd, closeAt);
-  const commaMatch = between.match(/,/);
+  const commaMatch = code.slice(paren).match(/,/);
   const multiline = /\n/.test(between);
   let indent = "";
   if (multiline) {
     const lineStart = source.lastIndexOf("\n", items[items.length - 1].start) + 1;
-    indent = source.slice(lineStart, items[items.length - 1].start);
+    // (Its line's own white space: an earlier item on that line isn't indent.)
+    indent = /^\s*/.exec(source.slice(lineStart, items[items.length - 1].start))[0];
   }
   if (commaMatch) {
     // A trailing comma already separates the last item from the closing
@@ -283,6 +290,23 @@ function computeInsertion(source, containerNode, items, newText) {
   }
   const text = multiline ? `,\n${indent}${newText}` : `, ${newText}`;
   return { insertAt: lastEnd, text };
+}
+
+// A property's new value. `{ onclick }` is its name and its value at once, so
+// writing over the value alone would rename the prop.
+function setExisting(ms, property, propName, newValueSource) {
+  if (property.shorthand) ms.overwrite(property.start, property.end, `${propName}: ${newValueSource}`);
+  else ms.overwrite(property.value.start, property.value.end, newValueSource);
+}
+
+// Children given by reference, with one more after them. A list is spread; a
+// single text or ui(...) can't be (a string would come out a letter at a
+// time, a node isn't iterable), so it goes in as it is.
+function oneMoreChild(source, childrenArg, newChildSource) {
+  const text = source.slice(childrenArg.start, childrenArg.end);
+  const single = childrenArg.type === "Literal" || childrenArg.type === "TemplateLiteral" ||
+    (childrenArg.type === "CallExpression" && childrenArg.callee.type === "Identifier" && childrenArg.callee.name === "ui");
+  return single ? `[${text}, ${newChildSource}]` : `[...(${text}), ${newChildSource}]`;
 }
 
 /** Sets (or adds) a prop on the ui(...) call with the given key. `within`
@@ -299,7 +323,7 @@ function setProp(source, key, propName, newValueSource, within) {
   );
   const ms = new MagicString(source);
   if (existing) {
-    ms.overwrite(existing.value.start, existing.value.end, newValueSource);
+    setExisting(ms, existing, propName, newValueSource);
   } else {
     const keySource = IDENTIFIER_RE.test(propName) ? propName : JSON.stringify(propName);
     const { insertAt, text } = computeInsertion(source, propsArg, propsArg.properties, `${keySource}: ${newValueSource}`);
@@ -441,8 +465,7 @@ function addChild(source, key, newChildSource, within) {
   }
 
   if (childrenArg) {
-    const originalText = source.slice(childrenArg.start, childrenArg.end);
-    ms.overwrite(childrenArg.start, childrenArg.end, `[...(${originalText}), ${newChildSource}]`);
+    ms.overwrite(childrenArg.start, childrenArg.end, oneMoreChild(source, childrenArg, newChildSource));
     return ms.toString();
   }
 
@@ -483,10 +506,19 @@ function addStatementAfter(source, afterConstName, newStatementSource) {
 // correct formatting in all three positions -- verified by this file's
 // own test suite, not just reasoned about.
 function computeRemoval(source, containerEndPos, items, idx) {
+  // Where the item from `from` to `itemStart` really starts: at the "(" it
+  // stands in, if it does (acorn's node starts inside it).
+  const opening = (from, itemStart) => {
+    const code = source.slice(from, itemStart).replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, (c) => c.replace(/[^\n]/g, " "));
+    const at = code.indexOf("(", code.lastIndexOf(",") + 1);
+    return at < 0 ? itemStart : from + at;
+  };
   const target = items[idx];
   const isLast = idx + 1 === items.length;
-  const nextStart = isLast ? containerEndPos : items[idx + 1].start;
-  let start = target.start;
+  const nextStart = isLast ? containerEndPos : opening(target.end, items[idx + 1].start);
+  let start = idx > 0 && items[idx - 1] ? opening(items[idx - 1].end, target.start) : target.start;
+  // (The first item has no neighbour to look back to: only a "(" right before it.)
+  if (idx === 0) { const lead = /\(\s*$/.exec(source.slice(0, start)); if (lead && !/[\w$)\]]\s*$/.test(source.slice(0, lead.index))) start = lead.index; }
   if (isLast) {
     // Removing the last item leaves nothing after it to inherit the
     // indentation that used to lead into it (unlike the first/middle
@@ -596,10 +628,16 @@ function removeStatement(source, name) {
     throw new PatchError(`no top-level const or function named "${name}" found${suggestSuffix(name, topLevelNames(ast))}`);
   }
   const target = ast.body[idx];
+  if (target.type === "VariableDeclaration" && target.declarations.length > 1) {
+    throw new PatchError(`"${name}" is declared together with ${target.declarations.filter((d) => d.id.name !== name).map((d) => `"${d.id.name}"`).join(", ")} in one statement; give each its own, then remove it`);
+  }
   let start = target.start;
   let end;
   if (idx + 1 < ast.body.length) {
+    // (Up to the next statement, or to the comment that stands over it.)
     end = ast.body[idx + 1].start;
+    const between = source.slice(target.end, end), note = /\/[/*]/.exec(between.replace(/^[^\n]*/, (line) => " ".repeat(line.length)));
+    if (note) end = target.end + note.index;
   } else {
     // Last statement in the file: nothing after it to anchor on, so just
     // consume the statement itself plus one trailing newline (if any) so
@@ -681,8 +719,7 @@ function addTemplateChild(source, fnName, newChildSource) {
   }
 
   if (childrenArg) {
-    const originalText = source.slice(childrenArg.start, childrenArg.end);
-    ms.overwrite(childrenArg.start, childrenArg.end, `[...(${originalText}), ${newChildSource}]`);
+    ms.overwrite(childrenArg.start, childrenArg.end, oneMoreChild(source, childrenArg, newChildSource));
     return ms.toString();
   }
 
@@ -713,7 +750,7 @@ function setTemplateProp(source, fnName, propName, newValueSource) {
     ? propsArg.properties.find((p) => p.type === "Property" && propKeyMatches(p.key, propName))
     : null;
   if (existing) {
-    ms.overwrite(existing.value.start, existing.value.end, newValueSource);
+    setExisting(ms, existing, propName, newValueSource);
     return ms.toString();
   }
   if (!propsArg || propsArg.type !== "ObjectExpression") {
@@ -924,6 +961,21 @@ function renameSymbol(source, oldName, newName) {
     Identifier(node, _state, ancestors) { handle(node, ancestors); },
     VariablePattern(node, _state, ancestors) { handle(node, ancestors); },
   });
+
+  // The names in import { a } and export { a }, which acorn-walk passes over:
+  // the name on the other side of the module stays, so what was one name
+  // becomes two ("a as b").
+  for (const node of ast.body) {
+    const importing = node.type === "ImportDeclaration";
+    if (!importing && !(node.type === "ExportNamedDeclaration" && !node.source)) continue;
+    for (const s of node.specifiers) {
+      if (s.local.name !== oldName) continue;
+      const outside = importing ? s.imported : s.exported;
+      if (outside && outside.start === s.local.start) ms.overwrite(s.start, s.end, importing ? `${oldName} as ${newName}` : `${newName} as ${oldName}`);
+      else ms.overwrite(s.local.start, s.local.end, newName);
+      count++;
+    }
+  }
 
   if (count === 0) {
     throw new PatchError(`no reference to "${oldName}" found to rename${suggestSuffix(oldName, allIdentifierNames(ast))}`);

@@ -32,7 +32,7 @@ const todos = state([
 ]);
 const filter = state("all");
 const inspectKeysActive = state(false);
-const activeTab = state("showcase"); // "showcase" | "benchmark" | "tests"
+const activeTab = state("showcase"); // "showcase" | "benchmark" | "database" | "svg" | "krausest"
 const testSuiteResults = state(null);
 
 // --- Stress Test State & Telemetry ---
@@ -196,6 +196,7 @@ function buildAuditPayload() {
 
   return {
     timestamp: new Date().toISOString(),
+    label,
     environment: {
       userAgent: navigator.userAgent,
       cores: navigator.hardwareConcurrency || "unknown",
@@ -729,6 +730,13 @@ function renderHeader() {
       "Zero-build ES module runtime with in-place DOM hydration and AST-patchable keys."
     ]),
     ui("div", { key: "nav-controls", class: "button-row" }, [
+      ui("button", {
+          key: "tab-showcase-btn",
+          class: activeTab.value === "showcase" ? "btn btn-primary" : "btn",
+          onclick: () => setTab("showcase"),
+        },
+        ["🍟 Showcase"]
+      ),
       ui("button", {
           key: "tab-bench-btn",
           class: activeTab.value === "benchmark" ? "btn btn-primary" : "btn",
@@ -1352,7 +1360,11 @@ function renderApp() {
   totalRenderCycles++;
 
   let mainContent;
-  if (activeTab.value === "benchmark") {
+  if (activeTab.value === "showcase") {
+    mainContent = ui("div", { key: "showcase-view" }, [
+      renderCounterCard(), renderTodoCard(), renderTestSuiteCard(), renderArchitectureCard(), renderAuditPanel(),
+    ]);
+  } else if (activeTab.value === "benchmark") {
     mainContent = ui("div", { key: "bench-view" }, [renderBenchmarkCard()]);
   } else if (activeTab.value === "database") {
     mainContent = ui("div", { key: "db-view" }, [renderDatabaseCard()]);
