@@ -48,10 +48,15 @@ function fit() {
   const r = stageEl.getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
   if (!(r.width > 0 && r.height > 0)) return;      // (not laid out yet: the observer calls again once it is)
   const base = Math.max(32, Math.min(120, Math.round(r.width / 7.5)));
-  const cols = Math.max(20, Math.round(base * FINENESS[fineAt.value].k));
-  const cw = r.width / cols, rows = Math.max(8, Math.floor(r.height / (cw * 2)));
+  // A cell is a whole number of the screen's own pixels wide, and then as many
+  // of them as fit: asked for the other way round, a strip each side is lost.
+  const cw = Math.max(1, Math.floor(r.width * dpr / Math.max(20, base * FINENESS[fineAt.value].k))) / dpr;
+  const cols = Math.floor(r.width / cw + 1e-6), rows = Math.max(8, Math.floor(r.height / (cw * 2)));
   if (!grid || grid.cols !== cols || grid.rows !== rows) grid = createGrid(cols, rows);
-  renderer.resize(cols, rows, r.width, rows * cw * 2, dpr);
+  renderer.resize(cols, rows, cols * cw, rows * cw * 2, dpr);
+  // (In the middle, by whole pixels of the screen: half a one blurs every glyph.)
+  const left = Math.round((r.width - cols * cw) / 2 * dpr) / dpr + "px";
+  canvasEl.style.left = overlayEl.style.left = left;
   lastKey = "";
 }
 
@@ -108,10 +113,10 @@ const C = css({
   facts: "color:var(--look-dim);font-size:12px;min-height:16px;overflow-wrap:anywhere;",
   hint: "color:var(--look-dim);font-size:12px;",
   stage: "flex:1;min-height:0;position:relative;touch-action:none;cursor:pointer;overflow:hidden;",
-  layer: "position:absolute;left:50%;top:0;transform:translateX(-50%);image-rendering:pixelated;",
-  over: "position:absolute;left:50%;top:0;transform:translateX(-50%);pointer-events:none;",
+  layer: "position:absolute;top:0;image-rendering:pixelated;",
+  over: "position:absolute;top:0;pointer-events:none;",
   bar: "display:flex;flex-wrap:wrap;gap:6px;padding:8px 10px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--look-faint);",
-  row: "display:flex;gap:6px;flex:1 1 100%;",
+  row: "display:flex;gap:6px;flex:1 1 320px;",
   btn: "flex:1 1 0;min-width:44px;min-height:44px;padding:0 8px;border:1px solid var(--look-faint);border-radius:4px;background:var(--look-panel);color:var(--look-ink);font:inherit;font-size:13px;",
   small: "flex:0 0 52px;",
   label: "flex:1 1 0;display:flex;align-items:center;justify-content:center;min-height:44px;color:var(--look-dim);font-size:13px;",
@@ -129,7 +134,7 @@ function App() {
     ]),
     // (The canvases are fried's own nodes, so a re-render keeps them; the grid renderer owns their pixels.)
     ui("div", { key: "stage", class: C.stage, ref: (el) => { if (el) stageEl = el; }, onpointerdown: onDown }, [
-      ui("canvas", { key: "pond", class: C.layer, ref: (el) => { if (el) canvasEl = el; } }, []),
+      ui("canvas", { key: "pond", role: "img", "aria-label": "A pond at dusk drawn in characters, with fireflies, a frog, a dragonfly and a lantern moving over it", class: C.layer, ref: (el) => { if (el) canvasEl = el; } }, []),
       ui("canvas", { key: "sprites", class: C.over, ref: (el) => { if (el && el !== overlayEl) { overlayEl = el; attach(); } } }, []),
     ]),
     ui("div", { key: "controls", class: C.bar }, [
