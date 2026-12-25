@@ -59,6 +59,7 @@ was slow, silent, or needed the source to understand.
 - The epub reader: real books as they are made, verse set as verse, places
   and notes that hold.
 - The Forge: a site works from a folder, and an import can't do harm.
+- The Forge and the brain: saving a file works in a hosted preview too.
 - Patcher: an edit lands where it was meant and keeps comments and layout.
   `fried-sync` stops at a copy that was changed. `create-fried-app.sh` never
   writes over an app.

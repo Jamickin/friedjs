@@ -254,10 +254,17 @@ const startWith = (fresh, what, then) => ask(`Put your draft aside and start wit
 }, "Start over");
 
 // A site as a file: to keep, or to open on another phone or computer.
-const keepCopy = action("keepCopy", () => {
-  const a = document.createElement("a"), url = URL.createObjectURL(new Blob([JSON.stringify(site.value)], { type: "application/json" }));
+const keepCopy = action("keepCopy", async () => {
+  const name = `${slugify(site.value.name) || "site"}.forge.json`, text = JSON.stringify(site.value), host = /** @type {any} */ (globalThis).claude;
+  // (A hosted preview's frame refuses downloads, but may save a file itself.)
+  if (host?.use) {
+    try { await (await host.use("downloads")).save({ filename: name, data: text }); say(`Saved ${name}. Open it from this page on any phone or computer.`, LONG); }
+    catch { say("Nothing was saved: the page this editor is shown in doesn't allow it, or you said no."); }
+    return;
+  }
+  const a = document.createElement("a"), url = URL.createObjectURL(new Blob([text], { type: "application/json" }));
   a.href = url;
-  a.download = `${slugify(site.value.name) || "site"}.forge.json`;
+  a.download = name;
   a.click();
   setTimeout(() => URL.revokeObjectURL(url), 60000);
   say(apart ? "If nothing was saved, the page this editor is shown in doesn't allow it: open the editor in a tab of its own." : `Your browser is saving ${a.download}. Open it from this page on any phone or computer.`, LONG);

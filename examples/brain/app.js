@@ -81,8 +81,10 @@ async function start(kept = {}) {
     away: () => away.value,
     store: started.store,
     copy,
-    // A hosted preview's frame refuses downloads: there, Copy log alone.
-    download: hot ? undefined : (name, text) => {
+    download: async (name, text) => {
+      // (A hosted preview's frame refuses downloads, but may save a file itself.)
+      const host = /** @type {any} */ (globalThis).claude;
+      if (host?.use) return (await host.use("downloads")).save({ filename: name, data: text });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([text], { type: "application/x-ndjson" }));
       a.download = name;

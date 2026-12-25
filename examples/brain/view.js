@@ -129,7 +129,7 @@ export function createBrainApp(brain, env = {}) {
     copyBrief: async (text) => {
       try { await env.copy?.(text); say("Copied"); } catch { say("Couldn't copy here"); }
     },
-    exportLog: () => { try { env.download?.("brain.jsonl", brain.toJSONL()); say("Exported"); } catch { say("This page can't download; use Copy log"); } },
+    exportLog: async () => { try { await env.download?.("brain.jsonl", brain.toJSONL()); say("Exported"); } catch { say("Nothing was saved here; use Copy log"); } },
     copyLog: async () => {
       try { await env.copy?.(brain.toJSONL()); say("Log copied"); } catch { say("Couldn't copy here"); }
     },
