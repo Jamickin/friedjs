@@ -14,19 +14,26 @@ if (!fs.existsSync(target)) {
   process.exit(1);
 }
 const source = fs.readFileSync(target, "utf8");
-const ast = parse(source, { ecmaVersion: "latest", sourceType: "module" });
+let ast;
+try {
+  ast = parse(source, { ecmaVersion: "latest", sourceType: "module", allowHashBang: true });
+} catch (err) {
+  console.error(`${target} doesn't parse: ${err.message}`);
+  process.exit(1);
+}
 
 const staticKeys = [];
 const dynamicKeyed = [];
 const unkeyedContainers = [];
 const funcNames = new Set();
 
-for (const node of ast.body) {
-  const decl = node.type === "ExportNamedDeclaration" ? node.declaration : node;
-  if (decl && decl.type === "FunctionDeclaration" && decl.id) funcNames.add(decl.id.name);
-}
+const isFn = (n) => n?.type === "ArrowFunctionExpression" || n?.type === "FunctionExpression";
+walk.simple(ast, {
+  FunctionDeclaration(node) { if (node.id) funcNames.add(node.id.name); },
+  VariableDeclarator(node) { if (node.id.type === "Identifier" && isFn(node.init)) funcNames.add(node.id.name); },
+});
 
-// A named top-level function passed BY REFERENCE to .map(...) -- e.g.
+// A named function passed BY REFERENCE to .map(...) -- e.g.
 // `items.value.map(renderItem)` -- is a "template": not addressable by key
 // (its own wrapper's key is necessarily dynamic, for the runtime's
 // per-item identity tracking), but addressable by its function name via
@@ -66,6 +73,9 @@ walk.simple(ast, {
   }
 });
 
+// (walk visits an element after what is in it; a report reads top to bottom.)
+for (const list of [staticKeys, dynamicKeyed, unkeyedContainers]) list.sort((a, b) => a.line - b.line);
+
 console.log(`\n${target}: patcher-addressability report\n`);
 
 console.log(`Static keys (addressable by patcher.js) -- ${staticKeys.length}`);
@@ -75,7 +85,7 @@ console.log(`\nDynamic-template functions (addressable by name via addTemplateCh
 for (const name of templates.keys()) console.log(`  function ${name}(...) { return ui(...); }`);
 if (templates.size === 0) {
   console.log(`  (none -- an inline arrow passed to .map() has no name to address it by; ` +
-    `pull it out to a named top-level function to make its wrapper addressable)`);
+    `pull it out to a named function to make its wrapper addressable)`);
 }
 
 console.log(`\nDynamic keys (list items -- correct, but NOT individually addressable by key) -- ${dynamicKeyed.length}`);

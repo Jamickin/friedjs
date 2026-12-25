@@ -1646,8 +1646,9 @@ import { spawnLineProcess, killTree, lineReader, limitHit, resetTime, sanitizeOu
   `newValueSource` is raw JS **source text**, not a data value -- a string
   prop needs `JSON.stringify(value)` passed in (`'"task-toolbar"'`, not
   `"task-toolbar"`), or the plain string gets spliced in unquoted and
-  produces syntactically-valid-but-wrong JS that `validate()` won't catch
-  (see `docs/known-limitations.md`). Use `setProp` directly only when the
+  produces syntactically-valid-but-wrong JS (you get a warning, see
+  Diagnostics below, but the edit is made; see also
+  `docs/known-limitations.md`). Use `setProp` directly only when the
   value genuinely needs to be source (an arrow function, a `cssVar(...)`
   call, any other non-literal expression) -- for a plain data value, use
   `setPropValue` instead.
@@ -1660,70 +1661,96 @@ import { spawnLineProcess, killTree, lineReader, limitHit, resetTime, sanitizeOu
   data serialization, so this refuses rather than producing something
   misleading; pass their source text to `setProp` instead.
 - `setChildText(source, key, oldText, newText, within?)` -- replace a
-  literal string child of the `ui(...)` call with this `key`. Matches
-  either an inline array literal's string element (`ui(tag, props,
-  ["Add Task"])`) or a bare string children argument (`ui(tag, props,
-  "Add Task")`) -- either shape is fine as the target.
-- `addChild(source, key, newChildSource, within?)` -- append a new child
-  (given as JS source text) to the `ui(...)` call with this `key`. Works
+  text child of the `ui(...)` call with this `key`: in its children array
+  (`["Add Task"]`), on its own (`"Add Task"`), or on one side of a
+  condition (`[busy ? "Saving" : "Save"]`). The quotes stay as they were.
+- `addChild(source, key, newChildSource, place?)` -- add a child
+  (given as JS source text) to the `ui(...)` call with this `key`: last, or
+  where `place` says, `{ before: "save" }` or `{ after: "title" }` (a child
+  named as `removeChild` names one, below). `place` may also be a plain
+  `within` string, or `{ within, before }`. Works
   whether the children argument is an inline array literal (inserted into
-  directly) or a reference to a `.map()`/variable/expression (rewritten in
-  place as `[...(expr), newChild]` without touching wherever that
-  expression was originally built).
+  directly, `[...].filter(Boolean)` too) or a reference to a
+  `.map()`/variable/condition (rewritten in place as `[...(expr),
+  newChild]` without touching wherever that expression was originally
+  built).
 - `removeChild(source, key, matcher, within?)` -- remove one child from the
-  `ui(...)` call with this `key`. `matcher` is either the exact value of a
-  literal child (a string/number, same idea as `setChildText`'s `oldText`)
-  or the `key` of a nested `ui(...)` child. Only works when the children
-  argument is an inline array literal -- same constraint as
-  `setChildText`/the array-literal path of `addChild`.
+  `ui(...)` call with this `key`. `matcher` is, tried in this order: the
+  exact value of a text child; the `key` of a nested `ui(...)` child; a
+  string handed to a helper call (`"save"` finds `btn("save", "Save",
+  save)`); or the child's own source text (`"footer()"`). A child behind a
+  condition (`more ? ui("button", { key: "more" }) : null`) goes with its
+  condition; when the other side of the condition is another element, that
+  stays and this side becomes `null`.
 - `replaceChild(source, key, matcher, newChildSource, within?)` -- same
   lookup as `removeChild`, but overwrites the matched child with new
-  source text instead of deleting it. Unlike `setChildText`, the
-  replacement isn't limited to a literal string -- it can be any
-  expression, including a whole new nested `ui(...)` call.
+  source text, any expression. **To wrap a child**, pass a function: it is
+  given the child's source and returns the new one:
+  `replaceChild(src, "page", "list", (old) => \`ui("section", { key: "box" }, [${old}])\`)`.
+  A condition round the child stays.
+- `moveChild(source, key, matcher, { before | after, within? })` -- reorder:
+  `moveChild(src, "bar", "save", { before: "undo" })`. The child's own
+  comments move with it.
 
-  **`within` (all five ops above, optional, last argument):** a template
-  function's name (see `addTemplateChild` below), scoping the `key` lookup
-  to just that function's body. A key lookup is file-wide by default --
-  fine for a genuinely unique key, but once an app has more than one
-  `.map()` template, it's completely normal for two of them to each want
-  a readable per-slot key like `"label"`; an unscoped lookup then always
-  resolves to whichever one comes *last* in the file, silently. Pass
-  `within` to say which one you mean:
+  **`within` (all the ops above, optional):** where to look when a key is on
+  more than one element: the name of a function, or the key of an element
+  round the one you mean. Such a key is completely normal (two `.map()`
+  templates each with a `"label"`, a form whose fields each have an
+  `"input"`). Without `within`, `setChildText`, `removeChild`,
+  `replaceChild` and `moveChild` take the one that has the child you named;
+  otherwise the patch goes to the *last* one in the file, and says so with
+  a `console.warn` that gives the lines and what to pass:
   `setProp(source, "label", "class", '"bold"', "renderCategory")`. `npm
-  run map` flags this exact situation (see below).
-- `addStatementAfter(source, afterConstName, newStatementSource)` -- insert
-  a new top-level statement right after an existing `const <name> = ...`.
-- `removeStatement(source, name)` -- remove a top-level `const <name> =
-  ...` or `function <name>(...) {}` entirely. The delete-counterpart to
-  `addStatementAfter`.
-- `replaceFunction(source, fnName, newFunctionSource)` -- overwrite an
-  entire top-level `function <fnName>(...) {...}` declaration (bare or
-  `export`ed) with new source text, signature and body both. Coarser than
-  every other op here on purpose: for a function whose internals change
-  substantially -- more than a couple of statements' worth -- there's no
-  clean way to express that as a handful of small edits, so this fills the
-  gap with "just give me the whole new function" while everything else in
-  the file stays untouched. `newFunctionSource` always starts with
-  `function`, never `export function`, even when replacing an exported
-  one -- the `export` keyword itself sits outside the matched range and is
-  left alone. Doesn't match a `const fn = () => {...}` arrow; there's no
-  single AST node type that could target unambiguously the same way.
-- `addTemplateChild(source, fnName, newChildSource)` -- append a new child
-  to a `.map()` render template's own returned `ui(...)` call, found by
-  the template *function's* name rather than a `key` -- e.g. "add a
-  delete button to every row" -- since the template's own wrapper key is
+  run map` lists every such key (see below).
+- `addStatementAfter(source, afterName, newStatementSource)` -- insert
+  a new statement right after the one that declares `afterName`: a
+  `const`, a function, a class, or an imported name (then after the last
+  import).
+- `removeStatement(source, name)` -- remove a `const <name> = ...` or
+  `function <name>(...) {}`, `export`ed or not, with the comment right
+  above it. The delete-counterpart to `addStatementAfter`. Warns when the
+  file still uses the name.
+- `setConst(source, name, newValueSource)` -- give a `const` (or `let`) a
+  new value in place: `setConst(src, "BUDGETS", "[1000, 4000]")`. Source
+  text, like `setProp`'s value.
+- `addImport(source, names, from)` -- add names to the file's import from
+  `from`, or a new import after the last one:
+  `addImport(src, ["css", "uid"], "./fried.js")`. `"a as b"` works; a name
+  that is already imported from there is left alone.
+
+  These four (and the function ops below) look at the top of the file
+  first, then inside its functions: a name declared in one function only is
+  found there too, so an app built by one `createApp(...)` function can be
+  patched like any other. A name declared in several functions is refused,
+  with the lines.
+- `replaceFunction(source, name, newFunctionSource, within?)` -- overwrite a
+  whole function with new source text, signature and body both, whatever
+  shape the file has it in. `name` finds `function send() {}`, `const send =
+  () => {}`, `const send = action("send", () => {})` (by the const's name
+  or the action's), `{ setTab: action("appSetTab", ...) }` (by either), a
+  tool (its `run`) and a route (`"GET /api/state"`, its handler). Pass the
+  function alone: `function send(e) { ... }` for a declaration, `(e) => {
+  ... }` for the others; what stands round it (`export`, `const send =`,
+  `action("send", ...)`) stays. `within` names the function to look in when
+  the name is used more than once. Coarser than the other ops on purpose:
+  for a function whose internals change substantially, "just give me the
+  whole new function" is the clean way to say it.
+- `addTemplateChild(source, fnName, newChildSource, place?)` -- add a child
+  to the `ui(...)` call a render function returns, found by
+  the *function's* name rather than a `key` -- e.g. "add a
+  delete button to every row" -- since a `.map()` template's own wrapper key is
   necessarily dynamic (`key: "item-" + it.id`, needed by the runtime to
   track per-item identity) and therefore never reachable by `key`, the way
   every other op above addresses its target. Requires the template to be
-  written as a named top-level `function fnName(item) { return ui(...); }`
-  and passed to `.map()` by reference (`items.value.map(fnName)`, not an
-  inline arrow) -- see CLAUDE.md's "Named render templates" convention.
-  Same array-literal-vs-by-reference handling as `addChild`. Only
-  recognizes a function whose last top-level `return` is a bare `ui(...)`
+  a named function (`function fnName(item) { return ui(...); }` or `const
+  fnName = (item) => ui(...)`), not an inline arrow in the `.map()` -- see
+  CLAUDE.md's "Named render templates" convention.
+  `place` and the children's shapes are as in `addChild`. Only
+  recognizes a function whose last own `return` is a bare `ui(...)`
   call; anything built up across several statements first throws a
   specific error rather than guessing -- use `replaceFunction` or edit it
-  directly for those.
+  directly for those. A function that also returns another element early
+  (a closed row, say) gets a warning that names that line.
 - `setTemplateProp(source, fnName, propName, newValueSource)` -- same
   addressing as `addTemplateChild`, but sets a prop on the template's own
   wrapper instead of adding a child -- e.g. "give every card a `class`".
@@ -1743,26 +1770,28 @@ import { spawnLineProcess, killTree, lineReader, limitHit, resetTime, sanitizeOu
   the addressing scheme is flat, not tree-shaped. `tooling/fried-map.mjs`'s
   `T:` line reports nesting when it's present, purely for visibility.
 - `setCssRule(source, varName, ruleName, declText)` -- set or add one
-  rule's declaration on a top-level `const <varName> = css({...})` call.
+  rule's declaration on a `const <varName> = css({...})` call.
   `declText` is a plain CSS declaration **string** (`"padding: 8px
-  16px;"`), not source text -- a CSS declaration is always a string at
-  the call site already, so there's no raw-source ambiguity to have here;
+  16px;"`), what goes between the braces, not source text;
   passing a non-string throws immediately.
 - `removeCssRule(source, varName, ruleName)` -- remove one named rule from
-  a top-level `const <varName> = css({...})` call. Delete-counterpart to
+  a `const <varName> = css({...})` call. Delete-counterpart to
   `setCssRule`.
-- `renameSymbol(source, oldName, newName)` -- rename every real reference
-  to a declared variable/action/function (its declaration and every place
-  that reads it) throughout the file. Leaves identically-spelled property
+- `renameSymbol(source, oldName, newName, within?)` -- rename a
+  variable/action/function: its declaration and every place that reads it.
+  The one renamed is the file's own (top-level or imported) name; a
+  parameter or local that happens to be called the same is another variable
+  and stays. When only functions have the name, all of those are renamed
+  (with a warning when that is more than one variable); `within` keeps to
+  one function. Leaves identically-spelled property
   access (`obj.oldName`) and object-literal keys (`{ oldName: 1 }`) alone --
   those aren't the variable. A shorthand property or destructured binding
-  (`{ oldName }`) is expanded to `{ oldName: newName }` so the property
-  name it reads/writes doesn't change, only the local variable does.
-  Refuses to rename any of fried.js's own API names (`state`, `action`,
-  `ui`, ...), and refuses a shorthand destructured property that also has
-  a default value (`{ oldName = 0 }`) rather than guessing which of two
-  different edits was meant -- rewrite that one to the explicit form by
-  hand first.
+  (`{ oldName }`, `{ oldName = 0 }`) is expanded to `{ oldName: newName }`
+  so the property name it reads/writes doesn't change, only the local
+  variable does. Refuses a new name that already means something else where
+  the old one is used (the two would become one), and any of fried.js's own
+  API names (`state`, `action`, `ui`, ...). Warns when the name is
+  `export`ed: other files import it by the old one.
 - `addTool(source, group, toolName, toolDefSource)` -- add a tool to a
   tool group in a server file (see fried-tools.js above): `group` is the
   name the group object is known by (`const musician = {...}`, a
@@ -1772,6 +1801,8 @@ import { spawnLineProcess, killTree, lineReader, limitHit, resetTime, sanitizeOu
   `run` -- checked before anything is written. Refuses a name already in
   that group, and a group that doesn't exist (with a `-- nearest:`
   suggestion).
+- `removeTool(source, toolName, withinGroup?)` -- remove a tool. (Its `run`
+  is changed with `replaceFunction(source, toolName, ...)`.)
 - `setToolDescription(source, toolName, newDescription, withinGroup?)` --
   replace a tool's description. `newDescription` is a plain **string**,
   quoted for you (like `setCssRule`'s `declText`).
@@ -1780,11 +1811,17 @@ import { spawnLineProcess, killTree, lineReader, limitHit, resetTime, sanitizeOu
   expression (`'obj({ id: str("Task id") }, ["id"])'`); refuses text that
   doesn't parse as exactly one expression.
 
-  **`withinGroup` (both ops above):** a tool is found by name across every
+  **`withinGroup` (the three ops above):** a tool is found by name across every
   group in the file. When the name is in more than one group (Orchestra's
   `fried_friction` is in both `master` and `musician`) the op refuses and
   names the groups, instead of editing whichever comes last -- pass the
   group to say which one you mean. A tool name in one group needs none.
+- `addRoute(source, route, handlerSource)` -- add a route to fried-serve's
+  route table (`routes: { ... }` or `const routes = {...}`):
+  `addRoute(src, "POST /api/say", "async ({ body }) => ({ ok: true })")`.
+  Refuses one that is there: `replaceFunction(source, "POST /api/say", ...)`
+  changes its handler.
+- `removeRoute(source, route)` -- remove a route from that table.
 - `addRosterAgent(source, agent)` -- append an agent to a roster's
   `agents` array: a JSON roster (`{ "agents": [...] }`, kept valid JSON
   and indented like its items) or a JS module (`agents: [...]` or `const
@@ -1800,7 +1837,7 @@ import { spawnLineProcess, killTree, lineReader, limitHit, resetTime, sanitizeOu
   made in one pass. Each step is one of the functions above, called by
   name; fails on the first step that throws (the error names the step
   number and op), and always validates the final result before returning
-  it.
+  it. Warns when the result uses a name nothing declares.
 - `validate(source)` -- re-parses the result; never trust a patch without
   calling this first (`patch(...)` already does this for you). Returns
   `{ ok: true }` on success, or `{ ok: false, error, line, column, pos }`
@@ -1808,9 +1845,22 @@ import { spawnLineProcess, killTree, lineReader, limitHit, resetTime, sanitizeOu
   already bakes the position into it, e.g. `"Unexpected token (4:2)"`),
   `line`/`column`/`pos` are that same position as plain numbers, for
   anything that wants to act on where the problem is without parsing it
-  back out of an English sentence.
+  back out of an English sentence. For a file with imports, a name that is
+  used but neither imported, declared nor known to browsers or Node comes
+  back as `undeclared: ["toast"]` beside `ok: true`: a missing import, a
+  removed `const`, or text that lost its quotes.
+
+What is around an edit stays as it was: the comma style, one item a line or
+all on one, Windows line endings, a comment at the end of an item's line. A
+piece of several lines is moved over to line up with where it goes.
 
 ### Diagnostics -- every lookup failure suggests what you probably meant
+
+A piece of source text that isn't JavaScript on its own is refused before
+anything is written, with where it goes wrong. One that parses but names
+something the file doesn't have (`setProp(src, "card", "class",
+"app-card")`: a subtraction) is written, with a `console.warn` that says
+what to use instead.
 
 Every "not found" error above (a missing key, a missing child, a missing
 top-level name, a rename target with no references) is enriched with a
@@ -1840,7 +1890,7 @@ comments, formatting, unrelated code -- is left exactly as it was.
 
 Run `npm run check-keys -- path/to/app.js` to see which `ui(...)` call
 sites in a file currently have a static, patcher-addressable `key`, and
-which named top-level functions currently qualify as `addTemplateChild`/
+which named functions currently qualify as `addTemplateChild`/
 `setTemplateProp`-addressable templates.
 
 ## fried.map (tooling/fried-map.mjs) -- what to target before you patch
@@ -1850,6 +1900,7 @@ of everything in the file that a patch could address, instead of making
 an AI read the whole file to find out. One line per category:
 
 ```
+I: ./fried.js(mount state action ui css) ./addons/fried-db.js(createDatabase)
 S: cartItems showPromo
 A: removeItem insertItem(addItem)
 K: root promo cartList checkoutBtn
@@ -1860,7 +1911,7 @@ CSS: styles(button card)
 (+ 1 dynamic-keyed list item, not individually patchable -- see check-keys)
 ```
 
-`S` is top-level `state(...)` declarations, `A` is `action(...)`
+`I` is what the file imports, by file. `S` is top-level `state(...)` declarations, `A` is `action(...)`
 declarations (variable name, with `(label)` appended only when the
 action's string label differs from its variable name -- worth noticing,
 since CLAUDE.md's own convention is to keep them the same), `K` is every
@@ -1885,18 +1936,14 @@ either way (see the Patch API section above). `CSS:` lists each top-level
 `css({...})` call by variable name with the rule names it currently
 defines, addressable by `setCssRule`/`removeCssRule`. A trailing `(+ N
 dynamic-keyed ...)` line notes list-item keys that exist but aren't
-individually addressable (see `check-keys.mjs` for exactly where). A `!
-duplicate keys` line appears if the same static key is used twice -- a
-real hazard, not a style nit: `patcher.js`'s key lookup is a Map, so a
-duplicate key means only the *last* matching `ui(...)` call is actually
-reachable by the patcher, and this is the tool that would catch that
-before it causes a confusing patch-landed-on-the-wrong-element bug. A
-further `! same key used by different templates` line calls out the
-specific, fixable subset of that: a duplicate whose occurrences span more
-than one `.map()` template -- pass `within: "<fn>"` to the op to resolve
-it (see the Patch API section above); a duplicate confined to one scope
-isn't listed here, since `within` can't fix that one, a rename is the
-only real fix.
+individually addressable (see `check-keys.mjs` for exactly where). An
+`in createApp: S: ... | A: ... | F: ...` line lists what is inside a
+top-level function that builds an app (or part of one): its states, its
+actions by label, its declared functions and the ones that make elements,
+all of which the patcher finds by name. A `! duplicate keys` line gives
+each key that is on more than one element, with its lines: a patch goes to
+the last of them (the patcher warns when that happens) unless `within`
+names the function, or the key of the element, round the one you mean.
 
 A server file (see the server addons above) gets up to three more lines:
 
