@@ -1,7 +1,8 @@
 {
   "name": "friedjs-lib",
-  "version": "0.26.0",
+  "version": "0.29.0",
   "type": "module",
+  "types": "types/fried.d.ts",
   "scripts": {
     "start": "node server.js",
     "test": "node tests/run.mjs",
@@ -13,7 +14,8 @@
     "map": "node tooling/fried-map.mjs",
     "check-keys": "node tooling/check-keys.mjs",
     "friction": "node tooling/friction-log.mjs",
-    "digest": "node tooling/friction-digest.mjs"
+    "digest": "node tooling/friction-digest.mjs",
+    "baseline": "node tooling/baseline.mjs"
   },
   "dependencies": {
     "acorn": "^8.11.0",

@@ -7,6 +7,105 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.29.0] - 2026-12-25
+
+### Added
+- `addons/fried-grid.js`: `spriteView({ x, y, w, h, grow, min, max,
+  snap }, cols, rows)`: sprites given in units of their own (a game's
+  base cells) and a window on them that the whole grid shows. `place`
+  puts a sprite on the cell under it now and sizes its glyph with the
+  zoom (`grow` 1 as much as the view, 0 one cell, `min` and `max` hold
+  it); `back` turns a point in cells into the view's units, for a tap;
+  `snap` puts sprites on whole steps of a cell, for 8-bit motion.
+  `renderer.sprites(list, view)` takes the same object and does it
+  itself, skipping sprites wholly off the grid, and `sprites()` now
+  returns how many it drew.
+- `examples/sprite-scaling/`: a phone-first pond at dusk, in Colour on
+  paper, with fireflies, a frog, a dragonfly and a lantern as sprites in
+  the pond's units: zoom in on any spot, make the cells finer or coarser,
+  choose how the glyphs grow, 8-bit steps or smooth.
+
+### Fixed
+- `renderer.sprites`: a sprite with `scale: 0` isn't drawn. It popped back
+  to full size on the last frame of shrinking away.
+
+## [0.28.1] - 2026-12-25
+
+### Changed
+- `fried.js`: `ui()` lowers a tag only when it holds a capital (or a
+  character past ASCII). Lowering every tag made a new string for every
+  element on every render; it was most of what `ui()` itself left for the
+  garbage collector, and Node v26 collects young garbage about twice as
+  often as v24. Same result as before for every tag.
+
+### Added
+- `tooling/baseline.mjs` (`npm run baseline`): runs `stress.js` and
+  `benchmark.js` four times each (`--runs N`) and prints the medians as
+  the tables `evolution/baseline.md` holds, ready to paste, for when the
+  machine or the Node version changes. It writes nothing.
+
+## [0.28.0] - 2026-12-22
+
+### Added
+- `addons/fried-preload.js`: `preload(loaders, { concurrency, retries,
+  onProgress })` loads every part of an app that loads on first use, a few
+  at a time, with a reactive `progress` count (`loaded`, `failed`, `total`)
+  to draw as a loading screen, and `done` once every part has loaded or
+  failed. A part that fails is tried again, then counted and skipped, so one
+  missing part never stops the app. `preloadFraction(progress)` gives 0 to 1
+  for a bar. Types in `types/fried-preload.d.ts`. An error thrown by
+  `onProgress` is logged, not counted as a part that failed.
+
+## [0.27.0] - 2026-12-22
+
+### Added
+- Scoped roots in `fried.js`: `createRoot(fn, el)` draws into an element
+  and redraws only when a `state` it read is set; `island(key, fn, props,
+  tag)` puts such a root inside a parent's tree, which leaves its children
+  alone (`own: true`); `effect(fn)` runs side effects on the states it
+  reads, with cleanup. `mount()` is unchanged and still redraws on every
+  state change and action.
+- `addons/fried-router.js`: real addresses with `routeByPath({ base })`
+  (back and forward, in-app link clicks taken over), `href(path)`,
+  `linkRoute(...)`, and `navigate(path, { replace, keepScroll })`.
+- TypeScript types in `types/`: `types/fried.d.ts` and
+  `types/fried-router.d.ts`. `tests/types.test.js` checks they declare
+  exactly what each module exports and that a small TypeScript app
+  compiles against them.
+- The test DOM in `tests/helpers/mini-dom.js` is now meant for apps on
+  fried too: style sheets for `css()`, `installMiniWindow(url)` (an address
+  and history for fried-router) and `findAll(node, test)`, with types in
+  `types/mini-dom.d.ts`. Focus moves with `focus` and `blur` events, as in
+  a browser, and a focused element taken off the page loses focus.
+
+- `css()`: a key like `"bar@(min-width: 640px)"` changes a class at a
+  width (any media query in the brackets), as a utility framework's `sm:`
+  prefix does. A plain `@media` body couldn't name the generated classes.
+
+### Changed
+- Fields: a focused field now takes a value the app changes (cleared on
+  send, a suggestion put in), keeping the cursor before unchanged text
+  after it. It is still held back while the app is behind the typing (its
+  value a non-empty start of what is typed), and now also while a phone
+  keyboard is mid-word. Before, a focused field ignored every change, so a
+  composer could not clear itself after sending.
+
+### Fixed
+- Children: an unkeyed node that appears in front of a keyed one no longer
+  takes the keyed node's place. It was matched by position and then
+  removed again as an unused key, so a keyed button vanished when an
+  unkeyed one was drawn before it (found by Pivot's composer).
+- css(): a key like `"tab[aria-current=page]"` is a state of `tab`, the
+  way `"tab:hover"` is. It used to make a class of its own that nothing
+  used, so the "on" look of a pressed button or current tab was never
+  drawn (found on Pivot's layout buttons).
+- From the review of 25 Dec: a view or effect that keeps setting a state it
+  reads stops after 100 passes with a message (it froze the page); one root
+  that throws no longer stops the others drawing; a focused menu, slider or
+  date field takes the app's value even when it is the start of the shown
+  one. `types/fried.d.ts` no longer accepts `className` or a `style` object,
+  which fried never drew.
+
 ## [0.26.0] - 2026-12-22
 
 ### Added
