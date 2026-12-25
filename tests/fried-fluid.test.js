@@ -1,0 +1,218 @@
+// fried-fluid: water stirred in Node, checked by what it does, not how it looks.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { createGrid } from "../addons/fried-grid.js";
+import { BORDERS, FOLLOWS, INK_GLYPHS, createFluid } from "../addons/fried-fluid.js";
+
+const RAMPS = [[0x101010, 0x202020, 0x303030], [0x001000, 0x002000, 0x003000], [0x000010, 0x000020, 0x000030]];
+const run = (f, n, dt = 1 / 15) => { for (let i = 0; i < n; i++) f.step(dt); return f; };
+const total = (f, k = -1) => { let s = 0; for (let y = 0; y < f.rows; y++) for (let x = 0; x < f.cols; x++) s += f.ink(x, y, k); return s; };
+/** Where the ink is, on average. */
+const centre = (f) => {
+  let s = 0, sx = 0, sy = 0;
+  for (let y = 0; y < f.rows; y++) for (let x = 0; x < f.cols; x++) { const a = f.ink(x, y); s += a; sx += a * x; sy += a * y; }
+  return { x: sx / s, y: sy / s };
+};
+const finite = (f) => { for (let y = 0; y < f.rows; y++) for (let x = 0; x < f.cols; x++) { const v = f.flow(x, y); if (!Number.isFinite(f.ink(x, y)) || !Number.isFinite(v.x) || !Number.isFinite(v.y)) return false; } return true; };
+
+test("still water stays still, and says so", () => {
+  const f = createFluid(40, 30);
+  assert.equal(f.calm, true);
+  run(f, 10);
+  assert.equal(f.top, 0);
+  assert.equal(total(f), 0);
+  assert.equal(f.ticks, 10);
+});
+
+test("a stir takes the ink along with it, and makes eddies turning opposite ways either side", () => {
+  const f = createFluid(80, 40, { halfLife: Infinity });
+  f.stir(20, 20, 36, 20, { dt: 0.2 });
+  assert.equal(f.calm, false);
+  const before = centre(f).x;
+  run(f, 6);
+  assert.ok(centre(f).x > before + 2, "the ink went the way it was pushed");
+  // The water comes back round above and below the push.
+  assert.ok(f.flow(36, 20).x > 1);
+  assert.ok(f.flow(30, 8).x < 0 && f.flow(30, 32).x < 0);
+});
+
+test("the flow is close to incompressible: what goes into a cell comes out", () => {
+  const f = createFluid(60, 30, { iterations: 60, swirl: 0 });
+  f.stir(20, 15, 40, 15, { dt: 0.1 });
+  run(f, 1);
+  // Through a line across the whole tank, between two walls, as much goes one way as the other.
+  let across = 0, any = 0;
+  for (let y = 0; y < 30; y++) { across += f.flow(30, y).x; any += Math.abs(f.flow(30, y).x); }
+  assert.ok(any > 20);
+  assert.ok(Math.abs(across) < any * 0.2, `net ${across} of ${any}`);
+});
+
+test("half the ink is left after its half life, at any speed of step", () => {
+  for (const dt of [1 / 10, 1 / 30]) {
+    const f = createFluid(40, 40, { halfLife: 2 });
+    f.stir(20, 20, 20, 20, { amount: 1, radius: 6 });
+    const start = total(f);
+    run(f, Math.round(2 / dt), dt);
+    assert.ok(Math.abs(total(f) / start - 0.5) < 0.03, `${total(f) / start}`);
+  }
+  const keep = createFluid(40, 40, { halfLife: Infinity });
+  keep.stir(20, 20, 20, 20, { radius: 6 });
+  const start = total(keep);
+  run(keep, 60);
+  assert.ok(Math.abs(total(keep) / start - 1) < 0.01);
+});
+
+test("thick water stops sooner than thin", () => {
+  const top = (viscosity) => { const f = createFluid(60, 40, { viscosity }); f.stir(15, 20, 45, 20, { dt: 0.1 }); return run(f, 15).top; };
+  assert.ok(top(1) < top(0) * 0.5);
+});
+
+test("walls keep the ink in, open edges let it out, joined edges bring it round", () => {
+  const push = (borders) => {
+    const f = createFluid(60, 30, { borders, halfLife: Infinity, stirLife: 30 });
+    for (let i = 0; i < 25; i++) { f.stir(46, 15, 58, 15, { dt: 0.1, ink: i < 6 ? 0 : -1 }); f.step(1 / 15); }
+    return f;
+  };
+  const inWalls = push("walls"), open = push("open"), wrap = push("wrap");
+  assert.ok(total(open) < total(inWalls) * 0.7, `${total(open)} against ${total(inWalls)}`);
+  let far = 0;
+  for (let y = 0; y < 30; y++) for (let x = 0; x < 20; x++) far += wrap.ink(x, y) - 0;
+  assert.ok(far > 5, "some came in on the other side");
+  for (const f of [inWalls, open, wrap]) assert.ok(finite(f));
+});
+
+test("water goes round a rock, never through it, and a rock that moves shoves it", () => {
+  const f = createFluid(80, 40, { halfLife: Infinity, rocks: [{ x: 40, y: 20, r: 6 }] });
+  assert.equal(f.rockAt(40, 20), 0);
+  assert.equal(f.rockAt(60, 20), -1);
+  assert.equal(f.rockAt(53, 20), -1);
+  assert.equal(f.rockAt(53, 20, 2), 0);
+  for (let i = 0; i < 20; i++) { f.stir(12, 20, 26, 20, { dt: 0.15 }); f.step(1 / 15); }
+  assert.equal(f.ink(40, 20), 0);
+  assert.ok(Math.abs(f.flow(40, 20).x) < 1e-6);
+  assert.ok(f.ink(40, 12) + f.ink(40, 28) + f.ink(26, 12) + f.ink(26, 28) > 0, "it went round");
+
+  const g = createFluid(80, 40, { rocks: [{ x: 30, y: 20, r: 5 }] });
+  g.moveRock(0, 38, 20, 1 / 15);
+  g.step(1 / 15);
+  assert.ok(g.flow(52, 20).x > 1, "pushed ahead of it");
+  assert.equal(g.rocks[0].x, 38);
+  run(g, 60);
+  assert.ok(Math.abs(g.flow(38, 20).x) < 1e-6, "and it stands still again");
+});
+
+test("it never blows up, however hard it is pushed or late the step", () => {
+  for (const borders of BORDERS) {
+    const f = createFluid(50, 40, { borders, viscosity: borders === "open" ? 1 : 0, swirl: 1, speed: 8, rocks: [{ x: 25, y: 20, r: 5 }] });
+    for (let i = 0; i < 80; i++) {
+      f.stir((i * 37) % 50, (i * 23) % 40, (i * 53) % 50, (i * 41) % 40, { dt: 0.001, ink: i % 3 });
+      f.step(i % 7 ? 1 / 15 : 2);
+    }
+    assert.ok(finite(f));
+    assert.ok(f.top <= f.settings.maxSpeed * 3);
+  }
+});
+
+test("a splash spreads its ink out from where it fell", () => {
+  const f = createFluid(80, 40, { halfLife: Infinity });
+  f.splash(40, 20, { ink: 2, power: 60 });
+  const wide = () => { let n = 0; for (let y = 0; y < 40; y++) for (let x = 0; x < 80; x++) if (f.ink(x, y, 2) > 0.05) n++; return n; };
+  const before = wide();
+  run(f, 10);
+  assert.ok(wide() > before * 1.3);
+  assert.equal(total(f, 0), 0);
+});
+
+test("the same pushes give the same water", () => {
+  const go = () => { const f = createFluid(40, 30); f.stir(5, 5, 30, 20, { dt: 0.1 }); run(f, 20); const g = createGrid(40, 30); f.draw(g, { inks: RAMPS, glow: 0.5 }); return [...g.ch, ...g.fg].join(); };
+  assert.equal(go(), go());
+});
+
+test("draw: plain ASCII, colours only from the ramps, denser glyphs where the ink is thicker, the paper left alone", () => {
+  const f = createFluid(60, 30);
+  f.stir(30, 15, 30, 15, { radius: 8 });
+  f.step(1 / 60);
+  const g = createGrid(60, 30);
+  g.clear(".", 0x123456, 0x010203);
+  const n = f.draw(g, { inks: RAMPS });
+  assert.ok(n > 50);
+  const known = new Set([...RAMPS.flat(), 0x123456]);
+  for (let i = 0; i < g.n; i++) {
+    assert.ok(g.ch[i] >= 32 && g.ch[i] < 127);
+    assert.ok(known.has(g.fg[i]), g.fg[i].toString(16));
+    assert.equal(g.bg[i], 0x010203);
+  }
+  const mid = String.fromCharCode(g.ch[g.index(30, 15)]);
+  assert.ok(INK_GLYPHS[INK_GLYPHS.length - 1].includes(mid) || INK_GLYPHS[INK_GLYPHS.length - 2].includes(mid), mid);
+  assert.equal(g.fg[g.index(30, 15)], RAMPS[0][2]);
+  assert.equal(String.fromCharCode(g.ch[g.index(2, 2)]), ".");
+});
+
+test("draw: colour can follow speed or spin, one ramp for each way round", () => {
+  const f = createFluid(80, 40);
+  f.stir(20, 20, 50, 20, { dt: 0.1, radius: 5 });
+  run(f, 3);
+  const g = createGrid(80, 40), used = (follow) => { g.clear(); f.draw(g, { inks: RAMPS, follow }); return new Set(g.fg.filter((c) => c)); };
+  const spin = used("spin");
+  assert.ok(RAMPS[0].some((c) => spin.has(c)) && RAMPS[1].some((c) => spin.has(c)), "both ways");
+  const speed = used("speed");
+  assert.ok(!RAMPS[1].some((c) => speed.has(c)), "only the ink that was poured");
+  assert.deepEqual([...FOLLOWS], ["ink", "speed", "spin"]);
+});
+
+test("draw: glow lights characters near bright ink, in steps, and never fills a cell in", () => {
+  const f = createFluid(60, 30);
+  f.stir(30, 15, 30, 15, { radius: 4 });
+  f.step(1 / 60);
+  const lit = (glow) => { const g = createGrid(60, 30); g.clear(".", 0x000000, 0x020202); f.draw(g, { inks: RAMPS, glow }); let n = 0; for (let i = 0; i < g.n; i++) { if (g.fg[i]) n++; assert.equal(g.bg[i], 0x020202); } return n; };
+  assert.ok(lit(1) > lit(0.4) && lit(0.4) > lit(0));
+});
+
+test("draw: plain moving water shows only when it is given a colour", () => {
+  const f = createFluid(60, 30);
+  f.stir(10, 15, 50, 15, { dt: 0.1, ink: -1 });
+  f.step(1 / 60);
+  const g = createGrid(60, 30);
+  assert.equal(f.draw(g, { inks: RAMPS }), 0);
+  assert.ok(f.draw(g, { inks: RAMPS, stream: 0x334455 }) > 10);
+});
+
+test("resize and clear start the water again; the rocks keep their place", () => {
+  const f = createFluid(40, 20, { rocks: [{ x: 20, y: 10, r: 3 }] });
+  f.stir(5, 5, 12, 5);
+  f.clear();
+  assert.equal(f.calm, true);
+  f.stir(5, 5, 12, 5);
+  f.resize(80, 30);
+  assert.deepEqual([f.cols, f.rows, total(f)], [80, 30, 0]);
+  assert.deepEqual(f.rocks, [{ x: 40, y: 15, r: 3 }]);
+  assert.equal(f.rockAt(40, 15), 0);
+  run(f.stir(5, 5, 60, 25), 5);
+  assert.ok(finite(f));
+  const odd = createFluid(41, 21);
+  odd.stir(1, 1, 40, 20);
+  assert.ok(finite(run(odd, 5)));
+});
+
+test("an ink that has faded away costs nothing, and the water can rest", () => {
+  const f = createFluid(40, 30, { halfLife: 0.3, stirLife: 0.3 });
+  f.stir(10, 10, 30, 20, { dt: 0.2 });
+  run(f, 90);
+  assert.equal(f.calm, true);
+  assert.equal(total(f), 0);
+});
+
+test("mistakes say what is wrong", () => {
+  assert.throws(() => createFluid(2, 40), /above 3/);
+  assert.throws(() => createFluid(40, 40, { inks: 0 }), /1 to 8/);
+  assert.throws(() => createFluid(40, 40, { borders: "round" }), /walls, open, wrap/);
+  const f = createFluid(40, 40);
+  assert.throws(() => f.set({ viscosity: "thick" }), /viscosity is a number/);
+  assert.throws(() => f.stir(0, 0, 1, 1, { ink: 3 }), /0 to 2/);
+  assert.throws(() => f.stir(0, 0, NaN, 1), /needs numbers/);
+  assert.throws(() => f.setRocks([{ x: 1, y: 1 }]), /rock 0/);
+  assert.throws(() => f.moveRock(0, 1, 1), /no rock 0/);
+  assert.throws(() => f.draw(createGrid(40, 40), { inks: [[1]] }), /each of its 3 inks/);
+  assert.throws(() => f.draw(createGrid(39, 40), { inks: RAMPS }), /39 x 40/);
+  assert.throws(() => f.draw(createGrid(40, 40), { inks: RAMPS, follow: "mood" }), /ink, speed, spin/);
+});

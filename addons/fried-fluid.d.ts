@@ -1,0 +1,55 @@
+// Types for fried-fluid.js, for consumers written in TypeScript.
+export type FluidBorders = "walls" | "open" | "wrap";
+export type FluidFollow = "ink" | "speed" | "spin";
+export const BORDERS: readonly FluidBorders[];
+export const FOLLOWS: readonly FluidFollow[];
+export const INK_GLYPHS: readonly (readonly string[])[];
+export interface FluidGrid { cols: number; rows: number; ch: Uint32Array; fg: Uint32Array }
+export interface FluidSettings {
+  viscosity: number;
+  speed: number;
+  halfLife: number;
+  stirLife: number;
+  swirl: number;
+  borders: FluidBorders;
+  iterations: number;
+  maxSpeed: number;
+}
+export interface FluidRock { x: number; y: number; r: number }
+export interface FluidDrawOptions {
+  inks: readonly (readonly number[])[];
+  follow?: FluidFollow;
+  glow?: number;
+  glint?: boolean;
+  stream?: number | null;
+  rock?: readonly number[];
+  glyphs?: readonly (readonly string[])[];
+  min?: number;
+}
+export interface Fluid {
+  readonly cols: number;
+  readonly rows: number;
+  readonly inks: number;
+  readonly ticks: number;
+  readonly top: number;
+  readonly calm: boolean;
+  readonly settings: FluidSettings;
+  readonly rocks: FluidRock[];
+  set(next: Partial<FluidSettings>): Fluid;
+  step(dt: number): Fluid;
+  stir(x0: number, y0: number, x1: number, y1: number, opts?: { dt?: number; ink?: number; amount?: number; radius?: number; force?: number }): Fluid;
+  splash(x: number, y: number, opts?: { ink?: number; amount?: number; radius?: number; power?: number; jets?: number; turn?: number }): Fluid;
+  setRocks(rocks?: readonly FluidRock[]): Fluid;
+  rockAt(x: number, y: number, slack?: number): number;
+  moveRock(k: number, x: number, y: number, dt?: number): Fluid;
+  ink(x: number, y: number, k?: number): number;
+  flow(x: number, y: number): { x: number; y: number };
+  draw(grid: FluidGrid, opts: FluidDrawOptions): number;
+  resize(cols: number, rows: number): Fluid;
+  clear(): Fluid;
+}
+export function createFluid(
+  cols: number,
+  rows: number,
+  opts?: Partial<FluidSettings> & { inks?: number; rocks?: readonly FluidRock[] }
+): Fluid;
