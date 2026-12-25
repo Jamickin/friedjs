@@ -393,3 +393,20 @@ paths that resolve differently are ones that used to fall to `"*"` because
 of a query string or a trailing slash. Verified by
 `tests/router-params.test.js`; why and the gate numbers are in
 `evolution/EVOLUTION.md` entry 3.
+
+## Found by the review of 0.30.0 and left as they are
+
+- **A clickable `div` doesn't answer the keyboard.** A `ui("div", {
+  onclick })` is given `role="button"`, but Enter and Space don't press it.
+  Use a real `button`.
+- **A checkbox the app doesn't answer drifts.** If a tap ticks a `checked:
+  false` box and nothing in the state changes, the next render sees no
+  difference and leaves it ticked. Answer `onchange`, always.
+- **`ui.input` in `fried-grid-ui` has no keyboard on a phone.** The field is
+  drawn in the canvas, so no on-screen keyboard opens. Put a real `input`
+  over it on a touch screen. The arrows of `ui.steps` are one cell each:
+  pass a finger's tap through `ui.nearest`.
+- **Two tabs, one database.** `fried-db` keeps each tab's copy in memory: an
+  `update` in one tab writes the whole item over what the other tab wrote.
+- **`ref` isn't called when an element goes away.** Use an `island` or
+  `effect`'s cleanup for things that must be let go of.

@@ -5,7 +5,7 @@
 import { state, ui, css, createRoot, island, uid } from "../../fried.js";
 
 const s = css({
-  page: "display:flex;flex-direction:column;gap:12px;min-height:100dvh",
+  page: "display:flex;flex-direction:column;gap:12px;min-height:calc(100dvh - max(0.75rem, env(safe-area-inset-top)) - max(0.75rem, env(safe-area-inset-bottom)))",
   bar: "display:flex;justify-content:space-between;align-items:baseline;border:1px solid var(--dim);padding:8px 10px",
   title: "letter-spacing:0.08em;text-transform:uppercase",
   count: "color:var(--dim);font-size:12px",

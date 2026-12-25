@@ -7,6 +7,68 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.30.0] - 2026-12-25
+
+A review of all of fried: every bug below was made to happen first, and has
+a test.
+
+### Added
+- `fried-grid-ui.js`: `ui.nearest(x, y)` sends a finger's tap to the button
+  it just missed, and `ui.scroll(..., { drag: true })` lets a finger pull a
+  list.
+- `fried-db.js`: `createDatabase(name, collections, { onError })` hears of a
+  write the browser refused.
+- `fried-grid.js`: `renderer.destroy()`. `fried-pointer.js`:
+  `press.pointerType`.
+- `HOST=0.0.0.0 npm start` opens the tester to your phone. Without it the
+  server now answers this computer only.
+- The tester's Showcase tab, whose code was there and never shown.
+
+### Fixed
+- `fried.js`: children that mix keyed and unkeyed ones come out in the right
+  order (about one shuffle in six did not); a `key` of `0` or `""` counts; a
+  field keeps its text and focus when a message appears above it; a handler
+  taken off and put back runs once, not twice; a `select` shows its `value`
+  and a range takes it whatever order its attributes come in; everything
+  inside an `svg` is SVG; nested arrays, `true` and a bare string are fine
+  as children.
+- `fried-pointer.js`: a second finger no longer ends or pulls the first
+  one's drag, and a finger may wobble 12 px and still tap.
+- `fried-loop.js`: stopping inside a frame stops, and starting twice runs
+  one loop.
+- `fried-grid.js`, `fried-raster.js`, `fried-look.js`, `fried-cycle.js`:
+  see-through cells stay see-through when shaded, shapes that touch no
+  longer overlap by a cell, and a palette too short for its ranges is
+  refused.
+- `fried-db.js`: writes made before the database is open are kept, items
+  come back in the order they were added, and a second set of collections
+  opens.
+- `fried-virtual.js`: a list that gets shorter or changes size shows its
+  rows.
+- `fried-march.js`, `fried-mesh.js`, `fried-epub.js`, `fried-tape.js`,
+  `fried-fire.js`: scenes with no backdrop, black things, damaged STL files,
+  books in older encodings or locked with DRM, and a fire resized while it
+  burns.
+- `addons/server/`: letters with accents that arrive in two pieces are kept
+  whole, a score is saved when the program stops, and a program that has
+  gone is not waited for.
+- `tooling/patcher.js`, `tooling/fried-sync.mjs`, `addons/shopify/`: patches
+  keep comments and commas, `--dry-run` writes nothing, and the Shopify
+  injector leaves scripts, schemas and comments alone.
+- `create-fried-app.sh`: a file that can't be fetched stops it with a
+  message, and the app it makes starts.
+- The tester fits a 280 px phone, everything a finger presses is 44 px tall,
+  and its own browser tests pass (four tested what `ui()` returned before
+  0.2).
+- `examples/epub-reader/`: turning the phone keeps your place, a phone on
+  its side has room for the page, a full shelf scrolls, one trackpad swipe
+  turns one page, and a book of pictures is refused instead of freezing. Its
+  server gives out only the reader's own files and writes notes only for the
+  reader's own page.
+- `examples/palette-picture/` fits tall pictures, `examples/sprite-scaling/`
+  keeps still when the device asks for less motion, and tapping a turning
+  model in `examples/mesh-viewer/` stops it where it is.
+
 ## [0.29.0] - 2026-12-25
 
 ### Added

@@ -156,3 +156,30 @@ test("fried-look: art drawn a pixel a cell keeps its shading", () => {
   const middle = String.fromCodePoint(cells.ch[4]);
   assert.ok(!["'", "`", "."].includes(middle), "the middle of a white block came out as " + middle);
 });
+
+test("grid-ui: a finger that just misses a button still presses it", () => {
+  const ui = createGridUi(), grid = createGrid(30, 12);
+  const frame = () => {
+    ui.begin(grid, { x: -1, y: -1, down: false });
+    const got = { a: ui.button("a", 2, 2, "one"), b: ui.button("b", 2, 6, "two") };
+    ui.scroll("list", 10, 0, 20, 12, 50);          // (feels the wheel, takes no taps: never the nearest)
+    ui.end();
+    return got;
+  };
+  frame();
+  assert.deepEqual(ui.nearest(3, 2), { x: 3, y: 2 }, "on it: the same spot");
+  assert.deepEqual(ui.nearest(6, 3), { x: 4, y: 2 }, "beside it: its nearest cell");
+  assert.deepEqual(ui.nearest(3, 5), { x: 3, y: 6 }, "between two: the nearer");
+  assert.deepEqual(ui.nearest(3, 10), { x: 3, y: 10 }, "too far from anything");
+  const p = ui.nearest(5, 7);
+  ui.tap(p.x, p.y);
+  assert.deepEqual(frame(), { a: false, b: true });
+  // what a modal covers is never the nearest
+  ui.begin(grid, { x: -1, y: -1, down: false });
+  ui.modal("m", 10, 4, 10, 5);
+  ui.button("a", 2, 2, "one");
+  ui.button("ok", 12, 6, "ok");
+  ui.end();
+  assert.deepEqual(ui.nearest(3, 3), { x: 3, y: 3 });
+  assert.deepEqual(ui.nearest(12, 8), { x: 12, y: 6 });
+});

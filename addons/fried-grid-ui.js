@@ -109,6 +109,23 @@ export function createGridUi(theme = {}) {
   ui.wheel = (x, y, dy) => { wheels.push({ x, y, dy }); };
   // Is any part of the UI under these cells? (As of the last frame drawn.)
   ui.over = (x, y) => lastRegions.some((r) => inside(r, x, y));
+  // For a finger: where a tap at (x, y) was meant to go. A button is one row
+  // tall and a fingertip is two or three, so a tap that lands on nothing goes
+  // to the nearest thing within `rows` rows and `cols` columns of it (as of
+  // the last frame drawn). Returns { x, y }, the same spot when something is
+  // under it already or nothing is near:
+  //   const p = ui.nearest(x, y); ui.tap(p.x, p.y);
+  ui.nearest = (x, y, { rows = 2, cols = 3 } = {}) => {
+    let best = null, bestD = Infinity;
+    for (const r of lastRegions) {
+      if (!r.taps) continue;
+      if (inside(r, x, y)) return { x, y };
+      const nx = Math.max(r.x, Math.min(r.x + r.w - 1, x)), ny = Math.max(r.y, Math.min(r.y + r.h - 1, y));
+      const dx = Math.abs(nx - x), dy = Math.abs(ny - y), d = dx + dy * 2;
+      if (dx <= cols && dy <= rows && d < bestD) { best = { x: nx, y: ny }; bestD = d; }
+    }
+    return best || { x, y };
+  };
   // A key press. Returns true when a focused text field used it.
   ui.key = (e) => {
     if (ui.focus === null) return false;
@@ -126,7 +143,9 @@ export function createGridUi(theme = {}) {
   ui.region = (id, x, y, w, h, opts) => {
     const r = { id, x, y, w, h };
     regions.push(r);
-    if (muted || (modal && !(x >= modal.x && y >= modal.y && x + w <= modal.x + modal.w && y + h <= modal.y + modal.h))) return { hot: false, clicked: false, wheel: 0, turns: 0, tap: null };
+    r.live = !(muted || (modal && !(x >= modal.x && y >= modal.y && x + w <= modal.x + modal.w && y + h <= modal.y + modal.h)));
+    r.taps = r.live && id !== null && !(opts && opts.taps === false);
+    if (!r.live) return { hot: false, clicked: false, wheel: 0, turns: 0, tap: null };
     const hot = inside(r, ptr.x, ptr.y);
     if (hot && id !== null) ui.hot = id;
     let clicked = false, wheel = 0, turns = 0, tap = null;

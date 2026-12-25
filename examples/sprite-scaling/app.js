@@ -24,12 +24,15 @@ const fineAt = state(1);
 const growAt = state(0);
 const eightBit = state(true);
 const facts = state("");
+const asked = state(typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches);
 
 // (Plain variables for the drawing side: read every frame, never re-render the page.)
 const look = createLook("colour");
 const flies = makeFireflies();
 let grid = null, renderer = null, canvasEl = null, overlayEl = null, stageEl = null, lastKey = "", focus = { x: SCENE_W / 2, y: SCENE_H / 2 }, view = null, viewOpts = null, lastFacts = "";
 const t0 = performance.now();
+// A device that asks for less motion gets a still pond, until its first tap on it.
+let still = asked.value;
 
 // The window on the pond the grid shows: the whole pond at 1x, then narrower
 // round the place last tapped, kept inside the pond.
@@ -65,7 +68,7 @@ function frame() {
   }
   viewOpts = opts;
   // 8-bit: what moves moves eight times a second, a cell at a time.
-  const secs = (performance.now() - t0) / 1000, t = eightBit.value ? Math.floor(secs * 8) / 8 : secs;
+  const secs = still ? 0 : (performance.now() - t0) / 1000, t = eightBit.value ? Math.floor(secs * 8) / 8 : secs;
   const drawn = renderer.sprites(spritesAt(t, flies, look, true), opts);
   const v = spriteView(opts, grid.cols, grid.rows);
   const text = `${ZOOMS[zoomAt.value]}× · ${grid.cols} × ${grid.rows} cells · glyphs ${v.size.toFixed(2)}× · ${drawn} of ${flies.length + 3} sprites drawn`;
@@ -75,6 +78,7 @@ function frame() {
 // A tap: on a firefly, it darts off; anywhere else, that is where the zoom looks.
 function onDown(e) {
   if (!renderer || !grid || !viewOpts) return;
+  if (still) { still = false; asked.value = false; return; }
   const c = renderer.cellAt(e.clientX, e.clientY), v = spriteView(viewOpts, grid.cols, grid.rows), u = v.back(c.x, c.y);
   const secs = (performance.now() - t0) / 1000;
   let best = null, bestD = 1.6;
@@ -121,7 +125,7 @@ function App() {
     ui("div", { key: "head", class: C.head }, [
       ui("div", { key: "title", class: C.title }, ["fried sprites · the pond at dusk"]),
       ui("div", { key: "facts", class: C.facts }, [facts.value]),
-      ui("div", { key: "hint", class: C.hint }, ["Tap a firefly to scare it. Tap anywhere else to look there."]),
+      ui("div", { key: "hint", class: C.hint }, [asked.value ? "Your device asks for less motion, so the pond is still. Tap it to play." : "Tap a firefly to scare it. Tap anywhere else to look there."]),
     ]),
     // (The canvases are fried's own nodes, so a re-render keeps them; the grid renderer owns their pixels.)
     ui("div", { key: "stage", class: C.stage, ref: (el) => { if (el) stageEl = el; }, onpointerdown: onDown }, [
