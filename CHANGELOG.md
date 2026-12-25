@@ -7,7 +7,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
-## [0.28.0] - 2026-12-22
+## [0.31.0] - 2026-12-25
 
 ### Added
 - `addons/fried-forge.js` (new): the Forge, a site builder whose output is
