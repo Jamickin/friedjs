@@ -7,29 +7,31 @@ Instead, use the included `shopify-patcher.js` to make surgical edits.
 
 ## How it works
 
-1. This theme has been "unfolded". Every major HTML element has a static `data-ai-key` attribute injected into it.
-2. Run `node shopify-map.js` in the project root to get a tiny map of all files and their patchable keys.
+1. Every HTML element in the theme gets a static `data-ai-key` attribute. `node addons/shopify/ai-setup.js <theme folder>` puts them in, writes THEME-MAP.md, and starts the knowledge file below. Run it again after new markup was written by hand or copied: only what has no key of its own gets one.
+2. `node addons/shopify/shopify-map.js <theme folder>` lists all files and their keys. `node addons/shopify/shopify-map.js <theme folder>/sections/header.liquid` says what each key of one file is on (`header-3 nav.navigation "Home"`): read that before you patch.
 3. Target those keys using the patcher.
+
+The tools need Node 20 and nothing installed.
 
 ## Patcher API (`shopify-patcher.js`)
 
-- `setAttr(source, key, attrName, attrValue)`: Updates or adds an HTML attribute.
-- `setChildText(source, key, newText)`: Replaces the inner content of the target node with plain text.
-- `addChild(source, key, html)`: Appends an HTML string as a child inside the target node.
+- `setAttr(source, key, attrName, attrValue)`: sets an HTML attribute, or adds it. The value may hold Liquid; a `"` outside Liquid is written as `&quot;`.
+- `setChildText(source, key, html)`: replaces everything inside the element, with text, HTML or Liquid as given.
+- `addChild(source, key, html)`: puts HTML (or Liquid) at the end of the element.
+
+All three take the file's text and return the new text. They throw a `PatchError` that says what is wrong when a key isn't there, is on two elements, or its closing tag isn't in the same file.
 
 ### Example
 
 To add a new class to the header:
 ```javascript
 import fs from 'fs';
-import { setAttr } from './shopify-patcher.js';
+import { setAttr } from './addons/shopify/shopify-patcher.js';
 
 let code = fs.readFileSync('sections/header.liquid', 'utf8');
 code = setAttr(code, 'header-1', 'class', 'site-header active');
 fs.writeFileSync('sections/header.liquid', code);
 ```
-
-Always use `shopify-map.js` before making edits so you know exactly which keys exist!
 
 ## The Enrichment & Learning Phase
 

@@ -7,6 +7,8 @@ import { killTree } from '../addons/server/fried-proc.js';
 
 const defaultRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
+// The same text whatever line endings git gave it on this computer.
+const hashes = bytes => { const lf = bytes.toString('utf8').replaceAll('\r\n', '\n'); return [hash(bytes), hash(lf), hash(lf.replaceAll('\n', '\r\n'))]; };
 const inside = (root, target) => {
   const rel = path.relative(root, target);
   return rel === '' || (!rel.startsWith(`..${path.sep}`) && rel !== '..' && !path.isAbsolute(rel));
@@ -70,7 +72,28 @@ export async function sync(consumerDir, options = {}, deps = {}) {
   try { oldLock = previousLock ? JSON.parse(previousLock) : null; } catch { oldLock = null; }
   const matches = oldLock?.version === pkg.version && files.every(f => oldLock.files?.[f.rel] === f.digest);
   let identical = true;
-  for (const f of files) { try { if (!(await fs.readFile(f.target)).equals(f.bytes)) identical = false; } catch { identical = false; } }
+  const shown = f => path.relative(consumer, f.target).split(path.sep).join('/');
+  // A copy that is neither what the last sync wrote nor what this one would
+  // write was changed here: copying over it would throw that change away.
+  const edited = [];
+  for (const f of files) {
+    try {
+      const now = await fs.readFile(f.target);
+      if (now.equals(f.bytes)) continue;
+      identical = false;
+      const was = oldLock?.files?.[f.rel], is = hashes(now);
+      if (was && !is.includes(was) && !is.includes(f.digest)) edited.push(f);
+    } catch { identical = false; }
+  }
+  // A file that imports one that isn't copied leaves the app with a blank page.
+  for (const f of files) {
+    if (!/\.m?js$/.test(f.rel)) continue;
+    for (const [, from] of f.bytes.toString('utf8').matchAll(/^\s*(?:import|export)\b[^"';]*["'](\.{1,2}\/[^"']+)["']/gm)) {
+      const needs = path.resolve(path.dirname(f.target), from), rel = path.relative(root, path.resolve(path.dirname(f.src), from)).split(path.sep).join('/');
+      if (seen.has(needs) || await fs.access(needs).then(() => true, () => false)) continue;
+      say(`Warning: ${f.rel} imports ${from}, which isn't at ${path.relative(consumer, needs).split(path.sep).join('/')}: add "${rel}" to fried.json`);
+    }
+  }
   const lockBytes = () => JSON.stringify({ version: pkg.version, commit, syncedAt: (deps.now ?? (() => new Date().toISOString()))(), files: Object.fromEntries(files.map(f => [f.rel, f.digest])) }, null, 2) + '\n';
   const short = c => (typeof c === 'string' && c ? c.slice(0, 7) : 'none');
   if (matches && identical) {
@@ -97,9 +120,15 @@ export async function sync(consumerDir, options = {}, deps = {}) {
   if (options.dryRun) {
     for (const f of files) {
       let old = 'missing'; try { old = hash(await fs.readFile(f.target)); } catch {}
-      say(`${f.primary ? f.rel : `${f.rel} (${path.relative(consumer, f.target).split(path.sep).join('/')})`}: ${old} -> ${f.digest}`);
+      say(`${f.primary ? f.rel : `${f.rel} (${path.relative(consumer, f.target).split(path.sep).join('/')})`}: ${old} -> ${f.digest}${edited.includes(f) ? ' (changed here since the last sync: needs --overwrite)' : ''}`);
     }
     return { code: 0, dryRun: true };
+  }
+  if (edited.length && !options.overwrite) {
+    say(`Error: ${edited.map(shown).join(', ')} ${edited.length > 1 ? 'were' : 'was'} changed here since the last sync, and syncing would lose that. Nothing was written.`);
+    for (const f of edited) if (oldLock.commit) say(`  what changed: git -C "${root}" show ${short(oldLock.commit)}:${f.rel} | diff - "${f.target}"`);
+    say('  Make the change in FriedJS and sync again, or drop it with --overwrite.');
+    return { code: 1, edited: edited.map(shown), error: 'copies changed in the consumer' };
   }
   const backups = new Map();
   for (const f of files) { try { backups.set(f.target, await fs.readFile(f.target)); } catch (e) { if (e.code !== 'ENOENT') return fail(e.message); backups.set(f.target, null); } }
@@ -133,10 +162,12 @@ async function main() {
   const args = process.argv.slice(2);
   const flags = new Set(args.filter(a => a.startsWith('--')));
   const dirs = args.filter(a => !a.startsWith('--'));
-  if (dirs.length !== 1 || [...flags].some(f => !['--dry-run','--no-test','--force'].includes(f))) {
-    console.error('Usage: node tooling/fried-sync.mjs <consumerDir> [--dry-run] [--no-test] [--force]'); process.exitCode = 2; return;
+  if (dirs.length !== 1 || [...flags].some(f => !['--dry-run','--no-test','--force','--overwrite'].includes(f))) {
+    console.error('Usage: node tooling/fried-sync.mjs <consumerDir> [--dry-run] [--no-test] [--force] [--overwrite]\n'
+      + '  --dry-run    say what would change, write nothing\n  --no-test    don\'t run the consumer\'s test afterwards\n'
+      + '  --force      keep the new files even when that test fails\n  --overwrite  copy over files that were changed in the consumer'); process.exitCode = 2; return;
   }
-  const result = await sync(dirs[0], { dryRun: flags.has('--dry-run'), noTest: flags.has('--no-test'), force: flags.has('--force') });
+  const result = await sync(dirs[0], { dryRun: flags.has('--dry-run'), noTest: flags.has('--no-test'), force: flags.has('--force'), overwrite: flags.has('--overwrite') });
   process.exitCode = result.code;
 }
 if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) await main();
