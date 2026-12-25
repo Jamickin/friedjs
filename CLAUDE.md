@@ -25,7 +25,7 @@ const draft = state("");
 const s = css({
   page: "max-width: 480px; margin: 0 auto; padding: 12px; font: 16px system-ui;",
   field: "font-size: 16px; min-height: 44px; min-width: 0;",
-  btn: "min-height: 44px; min-width: 44px;",
+  btn: "min-height: 44px; min-width: 44px; max-width: 100%; overflow-wrap: anywhere;",
   "btn:disabled": "opacity: .4;",
 });
 

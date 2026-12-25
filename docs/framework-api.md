@@ -855,7 +855,7 @@ cyc.apply(grid, loop.time);                   // before shade() or r.draw(grid)
   `palette`, `ranges`.
 - `cycleRamp(stops, n, { back? })` -> `n` colours in even steps through
   `stops`, the colours of one range; with `back: true` they come back down
-  again without repeating either end, so the range glows and fades rather
+  again without repeating either end (`2n - 2` colours in all), so the range glows and fades rather
   than jumping from its last colour to its first.
 - A palette entry of `null` is see-through: a cell showing it is left as
   the grid has it, so the scene under it shows (and `palette` reads it back
@@ -1726,10 +1726,13 @@ import { spawnLineProcess, killTree, lineReader, limitHit, resetTime, sanitizeOu
 - `lineReader(stream, onLine)`: UTF-8 lines, keeping a partial line until
   its newline arrives.
 - `limitHit(adapter, line, obj, stream)` -> `true` when an output line
-  reports a usage limit (an adapter may supply its own test); `RATE_LIMIT`
+  reports a usage limit (`stream` is `"out"` or `"err"`; plain text counts
+  only from `"err"`, JSON only when it names an error; an adapter may
+  supply its own test); `RATE_LIMIT`
   is the default pattern.
 - `resetTime(line, now?, defaultMinutes = 30)` -> a `Date`: when that
-  limit resets, read from the error text ("try again in 3h 20m", "resets
+  limit resets (a wait gets half a minute more), read from the error text
+  ("try again in 3h 20m", "resets
   at 14:30"), else `defaultMinutes` from now.
 - `sanitizeOutput(text)` strips ANSI/OSC sequences, `\r` redraws and
   control characters; `tailOutput(text, { maxLines = 60, maxBytes = 4096
@@ -2056,7 +2059,8 @@ next sync writes over them.
 `npm test` runs `tests/test.js` and every `tests/*.test.js` file through
 `node --test` (via `tests/run.mjs`), including the runtime and patcher
 unit tests in `tests/test.js`, `tests/docs-truth.test.js` (every path,
-npm script, patcher op and API name these docs mention really exists)
+npm script and API name these docs mention is real, every export is
+documented, and every example runs)
 and `tests/version.test.js`. `node stress.js` is the runtime's
 correctness-at-scale suite and `node benchmark.js` the timing benchmark;
 compare their numbers against `evolution/baseline.md`. Keep all of them

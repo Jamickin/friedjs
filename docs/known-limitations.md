@@ -1,14 +1,42 @@
 # Known limitations
 
-This file records real limitations found by actually testing fried.js and
-patcher.js, not assumed ones. Keep it updated as new ones are found -- the
-point of an empirical project is to write down what actually happened
-rather than what should happen in theory.
+Limits found by running fried, not assumed ones. **What still holds** is the
+part to read before building; the rest is the record of how each was found
+and, mostly, fixed. Keep it up to date: write down what happened.
 
-`fried.js` in this project is a merge of two independently-evolved
-iterations -- see `docs/MERGE.md` for exactly what came from where. Every
-entry below still applies to the merged runtime/patcher unless its own
-text says otherwise.
+## What still holds
+
+- **A clickable `div` doesn't answer the keyboard.** A `ui("div", {
+  onclick })` is given `role="button"`, but Enter and Space don't press it.
+  Use a real `button`.
+- **A checkbox the app doesn't answer drifts.** If a tap ticks a `checked:
+  false` box and nothing in the state changes, the next render sees no
+  difference and leaves it ticked. Answer `onchange`, always.
+- **`ui.input` in `fried-grid-ui` has no keyboard on a phone.** The field is
+  drawn in the canvas, so no on-screen keyboard opens. Put a real `input`
+  over it on a touch screen. The arrows of `ui.steps` are one cell each:
+  pass a finger's tap through `ui.nearest`.
+- **Two tabs, one database.** `fried-db` keeps each tab's copy in memory: an
+  `update` in one tab writes the whole item over what the other tab wrote.
+- **`ref` isn't called when an element goes away.** Use an `island` or
+  `effect`'s cleanup for things that must be let go of.
+- **`mount()` redraws the whole page on every change.** Fine up to a few
+  hundred rows; past that use `fried-virtual`, or `createRoot` and `island`
+  so each area redraws alone ("Whole-tree re-render" below has the numbers).
+- **The patcher finds a `ui(...)` call only by a `key` written as a plain
+  string**, a `.map()` function only by its name, and that one only when its
+  last statement is `return ui(...)`.
+- **The same key twice in a file: the patcher edits the last one**, silently.
+  `npm run map` flags it; pass `within` when they are in two templates.
+- **`setProp` takes source text**, and a string without its quotes passes
+  `validate()` and breaks at run time. Use `setPropValue`.
+- **`renameSymbol` refuses `const { name = 0 } = obj`**: write it as
+  `{ name: name = 0 }` first.
+
+## The record
+
+`fried.js` is a merge of two iterations (`docs/MERGE.md`); the entries below
+apply to the merged one unless they say otherwise.
 
 **Historical verification files.** Some entries below cite the scripts
 that verified them in the pre-merge repos: `tests/browser-verify.mjs`,
@@ -115,7 +143,7 @@ Re-verified against the full add/churn/shuffle/drain correctness stress
 test (`verify.mjs`, 31 checkpoints, 0-20,000 items) after this change:
 still 100% passing, no correctness regression.
 
-## Known architectural tradeoff: whole-tree re-render, not component-scoped
+## Whole-tree re-render, not component-scoped
 
 This isn't a bug, and isn't something this fix (or any reconciler-level
 fix) can remove: fried.js has no component boundaries or memoization.
@@ -393,20 +421,3 @@ paths that resolve differently are ones that used to fall to `"*"` because
 of a query string or a trailing slash. Verified by
 `tests/router-params.test.js`; why and the gate numbers are in
 `evolution/EVOLUTION.md` entry 3.
-
-## Found by the review of 0.30.0 and left as they are
-
-- **A clickable `div` doesn't answer the keyboard.** A `ui("div", {
-  onclick })` is given `role="button"`, but Enter and Space don't press it.
-  Use a real `button`.
-- **A checkbox the app doesn't answer drifts.** If a tap ticks a `checked:
-  false` box and nothing in the state changes, the next render sees no
-  difference and leaves it ticked. Answer `onchange`, always.
-- **`ui.input` in `fried-grid-ui` has no keyboard on a phone.** The field is
-  drawn in the canvas, so no on-screen keyboard opens. Put a real `input`
-  over it on a touch screen. The arrows of `ui.steps` are one cell each:
-  pass a finger's tap through `ui.nearest`.
-- **Two tabs, one database.** `fried-db` keeps each tab's copy in memory: an
-  `update` in one tab writes the whole item over what the other tab wrote.
-- **`ref` isn't called when an element goes away.** Use an `island` or
-  `effect`'s cleanup for things that must be let go of.

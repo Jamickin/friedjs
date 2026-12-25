@@ -10,7 +10,7 @@
 //      and every name a section's bullets or import lines give is exported;
 //   5. every name in CLAUDE.md's lists is exported by the module it's from;
 //   6. the code runs: CLAUDE.md's first app, the examples in
-//      framework-api.md, and the three programs in starters.md.
+//      framework-api.md and README.md, and the three programs in starters.md.
 // Failure messages name the doc, the line and the offending text. When a
 // doc is wrong, fix the doc, not this test.
 import test from "node:test";
@@ -198,7 +198,7 @@ function fences(doc, lang) {
 
 test("docs-truth: every import line in the docs is one an app beside fried.js can write", () => {
   const wrong = [];
-  for (const doc of ["CLAUDE.md", "docs/framework-api.md", "docs/starters.md"]) for (const { code, at } of fences(doc, "js")) {
+  for (const doc of ["CLAUDE.md", "README.md", "docs/framework-api.md", "docs/starters.md"]) for (const { code, at } of fences(doc, "js")) {
     for (const m of code.matchAll(/^import \{([^}]*)\} from "(\.[^"]*)"/gm)) {
       const rel = m[2].slice(2);
       if (!fs.existsSync(path.join(ROOT, rel))) { wrong.push(`${at}: ${m[2]} doesn't exist (paths are from the app's own folder, "./addons/...")`); continue; }
@@ -285,11 +285,11 @@ const cols = 80, rows = 30, grid = createGrid(cols, rows), still = createGrid(co
 const renderer = { draw() {}, sprites() {} };
 `;
 
-test("docs-truth: every js example in framework-api.md runs", async () => {
+test("docs-truth: every js example in framework-api.md and README.md runs", async () => {
   const wrong = [];
   // (An IndexedDB that never answers: the example's page is what is looked at.)
   Object.assign(globalThis, { indexedDB: { open: () => ({}) }, bigArray: Array.from({ length: 5000 }, (_, i) => ({ key: "k" + i, text: "row " + i })) });
-  for (const { code, at } of fences("docs/framework-api.md", "js")) {
+  for (const { code, at } of [...fences("docs/framework-api.md", "js"), ...fences("README.md", "js")]) {
     freshPage();
     // (An example with imports of its own is whole; the others are given what they leave out.)
     try { await run(/^import/m.test(code) ? code : LEFT_OUT + "{\n" + code + "\n}"); }
