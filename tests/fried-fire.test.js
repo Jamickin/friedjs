@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createFire, createSparks, FIRE_GLYPHS, FIRE_GLYPHS_THIN, PARTICLE_KINDS, seeded } from "../addons/fried-fire.js";
+import { createFire, createSparks, createUpright, floatingSources, FIRE_GLYPHS, FIRE_GLYPHS_THIN, PARTICLE_KINDS, seeded, stepAngle, upFrom, uprightAngle } from "../addons/fried-fire.js";
 import { createGrid } from "../addons/fried-grid.js";
 
 const COLORS = [0x401008, 0x902010, 0xe05010, 0xffa020, 0xfff0a0];
@@ -165,4 +165,80 @@ test("fried-fire: embers and smoke rise slower than sparks; particles draw into 
   assert.throws(() => p.emit(1, {}), /colors/);
   const r = seeded(5);
   assert.equal(r(), seeded(5)());
+});
+
+const near = (a, b, eps = 1e-6) => Math.abs(a - b) < eps;
+const deg = (r) => Math.round((r * 180) / Math.PI) + 0;
+
+test("fried-fire: up, from a phone's tilt: upright, on its side, upside down, and flat", () => {
+  const upright = upFrom(90, 0);
+  assert.ok(near(upright.x, 0) && near(upright.y, 1) && near(upright.z, 0));
+  assert.equal(deg(uprightAngle(upright)), 0, "held upright, the fire burns to the screen's top");
+  // Lying face up: up is out of the screen, so there's no up on it.
+  assert.equal(uprightAngle(upFrom(0, 0)), null);
+  assert.equal(uprightAngle(upFrom(5, 3)), null, "nearly flat counts as flat");
+  // On its side, its right edge up: the fire turns a quarter, to the right.
+  assert.equal(deg(uprightAngle({ x: 1, y: 0, z: 0 })), 90);
+  assert.equal(deg(uprightAngle({ x: -1, y: 0, z: 0 })), -90);
+  // Upside down: half a turn.
+  assert.equal(Math.abs(deg(uprightAngle({ x: 0, y: -1, z: 0 }))), 180);
+  // Tilted back but still upright enough: up stays the screen's top.
+  assert.equal(deg(uprightAngle(upFrom(50, 0))), 0);
+  // The screen turned with it (a landscape screen): the fire is upright on that screen.
+  assert.equal(deg(uprightAngle({ x: 1, y: 0, z: 0 }, 90)), 0);
+});
+
+test("fried-fire: the angle moves in whole steps, and a shaky hand doesn't flick it", () => {
+  const step = Math.PI / 12; // 15 degrees
+  assert.equal(stepAngle(0.05, 0, step), 0, "a small wobble keeps it where it is");
+  assert.equal(stepAngle((9 * Math.PI) / 180, 0, step), 0, "past half a step, but not past the hold, still holds");
+  assert.equal(deg(stepAngle((40 * Math.PI) / 180, 0, step)), 45, "a real tilt lands on a whole step");
+  // From -150 to 179 degrees is 31 degrees the short way, across the bottom: it lands on 180.
+  assert.equal(Math.abs(deg(stepAngle((179 * Math.PI) / 180, (-150 * Math.PI) / 180, step))), 180, "never the long way round");
+  assert.equal(stepAngle(Math.PI - 0.01, -Math.PI + 0.01, step), -Math.PI + 0.01, "a hair either side of upside down holds");
+});
+
+test("fried-fire: createUpright follows readings, smooths them, holds when flat, and starts at 0", () => {
+  const target = { orientation: 0, addEventListener() {}, removeEventListener() {} };
+  const up = createUpright({ target, smooth: 1 });
+  assert.equal(up.angle(), 0, "no reading yet: upright on the screen");
+  const seen = [];
+  up.onChange((a) => seen.push(deg(a)));
+  up.feed({ beta: 90, gamma: 0 });
+  assert.equal(up.angle(), 0);
+  // Rolled onto its side (beta 0, gamma -90 gives up along the device's +x).
+  up.feed({ beta: 0, gamma: -90 });
+  assert.equal(deg(up.angle()), 90);
+  // Laid flat: it holds where it was.
+  up.feed({ beta: 0, gamma: 0 });
+  assert.equal(deg(up.angle()), 90);
+  assert.deepEqual(seen, [90]);
+  // A missing reading changes nothing; stop goes back to upright.
+  up.feed({ beta: null, gamma: null });
+  up.stop();
+  assert.equal(up.angle(), 0);
+  // Smoothing: one jolt moves only part of the way.
+  const calm = createUpright({ target, smooth: 0.1 });
+  calm.feed({ beta: 90, gamma: 0 });
+  calm.feed({ beta: 0, gamma: -90 });
+  assert.equal(deg(calm.angle()), 0, "one sideways reading barely moves a smoothed angle");
+});
+
+test("fried-fire: a floating fire's fuel is a lens, widest on top, with no flat bottom row", () => {
+  const src = floatingSources({ x: 20, y: 14, width: 20, depth: 3 });
+  assert.equal(src.length, 4);
+  assert.equal(src[0].y, 14);
+  for (let i = 1; i < src.length; i++) {
+    assert.equal(src[i].y, 14 + i);
+    assert.ok(src[i].width < src[i - 1].width, "each row under it is narrower");
+    assert.ok(src[i].power < src[i - 1].power, "and weaker");
+    // Centred under the widest row.
+    assert.ok(Math.abs(src[i].x + src[i].width / 2 - 30) <= 1);
+  }
+  const fire = createFire(60, 24, { sources: src, height: 10 });
+  for (let i = 0; i < 20; i++) fire.tick();
+  const top = fire.top(20, 39);
+  assert.ok(top < 14, "it still burns up from its fuel");
+  // Nothing under the lens: the rows below the last fuel row are cold.
+  for (let x = 0; x < 60; x++) for (const y of [18, 19, 20]) assert.equal(fire.heat(x, y), 0);
 });

@@ -789,7 +789,7 @@ picture you open.
 ## fried-fire.js — optional fire, sparks, embers and smoke in character cells
 
 ```js
-import { createFire, createSparks, FIRE_GLYPHS, FIRE_GLYPHS_THIN, PARTICLE_KINDS, seeded } from "./fried-fire.js";
+import { createFire, createSparks, createUpright, floatingSources, FIRE_GLYPHS, FIRE_GLYPHS_THIN, PARTICLE_KINDS, seeded, stepAngle, upFrom, uprightAngle } from "./fried-fire.js";
 ```
 
 A fire that is alive: a field of heat over the grid, stepped a fixed
@@ -856,6 +856,31 @@ renderer.sprites(sparks.sprites());                                          // 
 - `PARTICLE_KINDS` -> the settings of `spark`, `ember` and `smoke`.
 - `seeded(seed)` -> a small seeded random number function (0..1), the
   one the fire and the particles use.
+- `floatingSources({ x, y, width, depth?, power? })` -> the fuel for a
+  fire that floats, like magic: a lens of rows, widest at `y` (from column
+  `x`, `width` wide) and narrowing and weakening for `depth` rows under it
+  (default 3), so the fire's underside is rounded and it hangs in the air
+  with no flat bottom edge. Pass it as `sources`.
+- `createUpright({ step?, smooth?, flat?, target? })` -> which way to turn
+  a fire so it always burns up on a phone, however it's held. It follows
+  the motion sensors (`deviceorientation`; gravity alone, so no compass),
+  allows for the screen having turned (`screen.orientation.angle`), smooths
+  shaky readings (`smooth`, 0..1, default 0.25) and moves in whole steps
+  (`step` radians, default a 24th of a turn, with a little hold so a shaky
+  hand doesn't flick it). `angle()` is the turn in radians, clockwise on
+  the screen, to give the fire's canvas (a CSS `rotate`). Lying flat there
+  is no up on the screen, so it holds where it was; with no sensor or no
+  permission it stays 0, the fire upright on the screen. `supported`,
+  `needsPermission` (Safari on iPhone asks, and only from a tap), `start()`
+  (at once where no permission is needed), `ask()` (call it from a tap:
+  asks, then starts; resolves whether it is listening), `onChange(fn)`
+  (each step; returns a stop), `stop()`, and `feed({ beta, gamma })` for a
+  reading by hand.
+- `upFrom(beta, gamma)` -> up in the device's frame, `{ x, y, z }` (x to its
+  right, y to its top, z out of its screen), from a reading's tilt in
+  degrees; `uprightAngle(up, screenDeg?, flat?)` -> the turn for a fire
+  (radians), or null when up is through the screen (lying flat);
+  `stepAngle(target, current, step?, hold?)` -> the next stepped angle.
 
 For depth, lay two or three fires over one another and draw the furthest
 first: a wide dim one with `FIRE_GLYPHS_THIN` and `edges: false`, the
