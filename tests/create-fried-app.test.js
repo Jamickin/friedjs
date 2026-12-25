@@ -41,8 +41,9 @@ test("create-fried-app: every choice makes an app that names only what it has, w
   }
   assert.equal(run(["ai", "--ai", "--shopify"]).status, 0);
   const pkg = JSON.parse(read("ai/package.json"));
-  assert.deepEqual(Object.keys(pkg.dependencies), ["acorn", "acorn-walk", "magic-string", "glob"]);
+  assert.deepEqual(Object.keys(pkg.dependencies), ["acorn", "acorn-walk", "magic-string"]);
   for (const script of Object.values(pkg.scripts)) assert.ok(fs.existsSync(path.join(dir, "ai", script.split(" ")[1])));
+  assert.equal(spawnSync(process.execPath, [path.join(dir, "ai/addons/shopify/shopify-map.js"), dir]).status, 0, "nothing to install for the Shopify tools");
   assert.ok(fs.existsSync(path.join(dir, "ai/docs/framework-api.md")), "what CLAUDE.md says to read first");
 });
 

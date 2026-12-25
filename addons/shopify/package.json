@@ -1,16 +1,15 @@
 {
   "name": "shopify-ai-patcher",
   "version": "1.0.0",
-  "description": "",
-  "main": "index.js",
+  "description": "Small edits to Shopify theme files, by key. No dependencies.",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "map": "node shopify-map.js",
+    "setup": "node ai-setup.js"
   },
-  "keywords": [],
-  "author": "",
   "license": "ISC",
   "type": "module",
-  "dependencies": {
-    "glob": "^13.0.6"
-  }
+  "engines": {
+    "node": ">=20"
+  },
+  "private": true
 }

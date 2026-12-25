@@ -78,8 +78,7 @@ if yes "$INC_AI"; then
   PACKAGES="\"acorn\": \"^8.11.0\", \"acorn-walk\": \"^8.3.5\", \"magic-string\": \"^0.30.0\","
 fi
 if yes "$INC_SHOPIFY"; then
-  for f in shopify-injector.js shopify-patcher.js shopify-map.js ai-setup.js CLAUDE-SHOPIFY.md THEME-DB-TEMPLATE.md; do fetch "addons/shopify/$f"; done
-  PACKAGES="$PACKAGES \"glob\": \"^13.0.6\","
+  for f in shopify-injector.js shopify-patcher.js shopify-map.js ai-setup.js CLAUDE-SHOPIFY.md THEME-DB-TEMPLATE.md package.json; do fetch "addons/shopify/$f"; done
   cp addons/shopify/THEME-DB-TEMPLATE.md SHOPIFY-MASTER-KNOWLEDGE.md
   cat << 'KNOWLEDGE_EOF' >> SHOPIFY-MASTER-KNOWLEDGE.md
 
@@ -91,14 +90,12 @@ fi
 
 # What the AI tools need, for npm install (the app itself needs nothing).
 if [ -n "$PACKAGES" ]; then
-  SCRIPTS=""
-  yes "$INC_AI" && SCRIPTS="
-  \"scripts\": { \"map\": \"node tooling/fried-map.mjs\", \"check-keys\": \"node tooling/check-keys.mjs\" },"
   cat << PKG_EOF > package.json
 {
   "name": "$(basename "$PROJECT_NAME" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n-' '-' | sed 's/^-*//')",
   "private": true,
-  "type": "module",$SCRIPTS
+  "type": "module",
+  "scripts": { "map": "node tooling/fried-map.mjs", "check-keys": "node tooling/check-keys.mjs" },
   "dependencies": { ${PACKAGES%,} }
 }
 PKG_EOF
@@ -304,4 +301,5 @@ echo "   python3 -m http.server 8080    (or npx serve . -l 8080)"
 echo "   then open http://localhost:8080, or on a phone on the same Wi-Fi"
 echo "   this computer's address with :8080 after it."
 yes "$INC_AI" && echo "   For an AI session: CLAUDE.md first, then docs/framework-api.md; npm run map -- app.js lists what is in the app."
+yes "$INC_SHOPIFY" && echo "   Shopify: node addons/shopify/ai-setup.js <theme folder>, then addons/shopify/CLAUDE-SHOPIFY.md."
 exit 0

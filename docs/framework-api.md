@@ -1988,7 +1988,7 @@ that the app's own fried.json names:
 `targets` (more folders; `"flat": true` drops `addons/server/`) and `test`
 are optional. It runs the test afterwards and puts everything back when that
 fails, and records the version, the commit and each file's hash in
-`fried.lock.json`. It warns when a copied file imports one that isn't in the
+the consumer's lock file (fried.lock.json). It warns when a copied file imports one that isn't in the
 list. **A copy that was changed in the project is not written over**: it
 stops, names the file and the command that shows the change, and writes
 nothing. Make the change here and sync again, or pass `--overwrite` to drop
