@@ -105,7 +105,7 @@ test("fried-serve: a body too large ends its connection, so the next request doe
 
 test("fried-serve: a stream opens at once, and lets go of a page that left early or stopped reading", async (t) => {
   const subs = new Set();
-  const handler = createSseHandler({ subscribe: (fn) => (subs.add(fn), () => subs.delete(fn)), pingMs: 150 });
+  const handler = createSseHandler({ subscribe: (fn) => (subs.add(fn), () => subs.delete(fn)), pingMs: 40 });
   let slow = 0;
   const { url, port } = await serve(t, { auth: async () => { await wait(slow); return { role: "a" }; }, routes: { "/api/e": handler, "/api/long": createSseHandler({ subscribe: () => () => {}, pingMs: 60_000 }) } });
   const c = new AbortController();
@@ -120,7 +120,12 @@ test("fried-serve: a stream opens at once, and lets go of a page that left early
   const asleep = open(); asleep.pause();
   assert.ok(await until(() => subs.size === 1));
   for (let i = 0; i < 30; i++) for (const fn of subs) fn({ seq: i, text: "x".repeat(1_000_000) });
-  assert.ok(await until(() => subs.size === 0), "let go of");
+  t.mock.timers.enable({ apis: ["Date"], now: Date.now() });
+  await wait(200);
+  assert.equal(subs.size, 1, "not at once: it may only be slow");
+  t.mock.timers.tick(31_000);
+  for (let i = 0; i < 100 && subs.size; i++) await wait(10);
+  assert.equal(subs.size, 0, "let go of");
   asleep.destroy();
 });
 

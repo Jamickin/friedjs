@@ -173,6 +173,8 @@ export function serveStaticDir(options) {
   };
 }
 
+const STALLED_MS = 30_000;
+
 export function createSseHandler({ since = () => [], subscribe, pingMs = 20_000 }) {
   return ({ req, res, query }) => {
     // (They left while auth() was still at work: 'close' has been, and nothing would ever unsubscribe.)
@@ -183,16 +185,15 @@ export function createSseHandler({ since = () => [], subscribe, pingMs = 20_000 
     res.writeHead(200, { 'content-type': 'text/event-stream', 'cache-control': 'no-store', connection: 'keep-alive' });
     res.flushHeaders(); // or the page counts as not connected until the first event, or the first ping
     // A reader that has stopped reading (a phone asleep, a page frozen) leaves everything sent since in this
-    // process's memory. When nothing at all got through between two pings it is let go; it asks again when it wakes.
-    let waiting = 0, moved = true;
-    const put = (text) => { waiting++; res.write(text, () => { waiting--; moved = true; }); };
+    // process's memory. When nothing at all has got through for a while it is let go; it asks again when it wakes.
+    let waiting = 0, movedAt = 0;
+    const put = (text) => { if (!waiting++) movedAt = Date.now(); res.write(text, () => { waiting--; movedAt = Date.now(); }); };
     const write = (event) => put(`${Number.isFinite(event?.seq) ? `id: ${event.seq}\n` : ''}data: ${JSON.stringify(event)}\n\n`);
     for (const event of missed) write(event);
     const off = subscribe(write);
     if (typeof off !== 'function') warn("createSseHandler's subscribe(fn) must return a function that unsubscribes fn, or every page that leaves is still written to.");
     const ping = setInterval(() => {
-      if (waiting && !moved) return res.destroy();
-      moved = false;
+      if (waiting && Date.now() - movedAt > STALLED_MS) return res.destroy();
       put(': ping\n\n');
     }, pingMs);
     // (res, not req: a request whose body was read has closed already.)
