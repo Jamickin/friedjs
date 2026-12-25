@@ -25,7 +25,146 @@ test("fried-brain: projects by slug, name, alias and working folder", () => {
   brain.project("fried", { aliases: "engine" });
   assert.deepEqual(brain.findProject("fried-js").aliases, ["fried", "fried.js", "engine"], "aliases added, not replaced");
   assert.throws(() => brain.project("!!!"), /letter or digit/);
-  assert.equal(slugify("Ünïcode  Prøject!"), "unicode-pr-ject");
+  assert.equal(slugify("Ünïcode  Prøject!"), "unicode-prøject", "accents go, other letters stay");
+});
+
+test("fried-brain: slugs of any script, however an accent was typed", () => {
+  assert.equal(slugify("Cafe\u0301"), slugify("Caf\u00e9"));
+  assert.equal(slugify("Caf\u00e9"), "cafe");
+  assert.equal(slugify("हिन्दी पाठ"), "हिन्दी-पाठ", "a vowel sign is part of its word");
+  assert.equal(slugify("Shed ❤️ 2"), "shed-2");
+  const { brain } = brainAt();
+  assert.equal(brain.note("作業 記録", "x").project, "作業-記録");
+  const again = slugify("a long name ".repeat(20));
+  assert.equal(slugify(again), again, "a slug of a slug is itself");
+});
+
+const LONG = "C:\\Users\\James\\Documents\\GitHub\\client-projects\\";
+test("fried-brain: two long folder names that start the same stay two projects, titled by their last folder", () => {
+  const { brain } = brainAt();
+  brain.handoff(LONG + "barter", "Barter: launch plan");
+  brain.handoff(LONG + "bsforge", "BSForge: redesign");
+  assert.equal(brain.projectList.length, 2);
+  assert.deepEqual(brain.projectList.map((p) => p.name), ["barter", "bsforge"]);
+  assert.ok(brain.projectList.every((p) => p.id.length <= 48 && /-[0-9a-z]{6}$/.test(p.id)));
+  assert.match(brain.context(LONG + "barter").text, /^# Brain: barter \(.*\)\n\n## Latest handoff.*launch plan/);
+  assert.match(brain.context(LONG + "bsforge").text, /redesign/);
+  assert.match(brain.context("barter").text, /launch plan/, "by the folder's own name too");
+});
+
+test("fried-brain: a project saved under an old, cut slug keeps its id and is still found, but not by its neighbour", () => {
+  const { brain } = brainAt();
+  const id = "c-users-james-documents-github-client-projects-b"; // what 0.29's drafts made
+  const at = "2026-12-23T10:00:00.000Z";
+  brain.load({ projects: [{ id, name: LONG + "barter", aliases: [], paths: [], ts: at, updated: at }], entries: [{ id: "n-1", type: "note", project: id, title: "old", body: "", tags: [], ts: at, updated: at }] });
+  assert.equal(brain.findProject(id).id, id);
+  assert.equal(brain.findProject(LONG + "barter").id, id);
+  assert.equal(brain.note(LONG + "barter", "new").project, id);
+  assert.notEqual(brain.note(LONG + "bsforge", "other").project, id);
+  brain.project(id, { name: "Barter app" });
+  assert.equal(brain.findProject(LONG + "barter").id, id, "renamed since");
+  assert.notEqual(brain.findProject(LONG + "bsforge").id, id);
+  brain.load({ projects: [{ id: "pr-ject", name: "Renamed", aliases: [], paths: [], ts: at, updated: at }], entries: [] });
+  assert.equal(brain.findProject("Prøject").id, "pr-ject", "a letter the old slugs dropped");
+});
+
+test("fried-brain: a folder is under a registered one wherever that name stands in its path", () => {
+  const { brain } = brainAt();
+  brain.project("friedjs", { paths: ["friedjs"] });
+  assert.equal(brain.projectFor("/home/j/friedjs/examples/friedjs-demo")?.id, "friedjs");
+  assert.equal(brain.projectFor("/home/j/friedjs-old/examples"), null);
+  assert.equal(brain.projectFor("/home/j/old-friedjs"), null);
+});
+
+test("fried-brain: search finds a word however its accents were typed, and doesn't cut words at their marks", () => {
+  const { brain } = brainAt();
+  brain.note("p", "Cafe\u0301 menu", "", { id: "n-cafe" });
+  brain.note("p", "Reën in die Kaap", "", { id: "n-rain" });
+  brain.note("p", "हिन्दी पाठ", "", { id: "n-hindi" });
+  assert.deepEqual(brain.search("caf\u00e9").map((r) => r.id), ["n-cafe"]);
+  assert.deepEqual(brain.search("reen").map((r) => r.id), ["n-rain"]);
+  assert.deepEqual(brain.search("हिन्दी").map((r) => r.id), ["n-hindi"]);
+  assert.deepEqual(brain.search("पानी"), [], "another word that starts with the same letter");
+});
+
+test("fried-brain: a briefing never goes over its size, and every number in it is right", () => {
+  const { brain } = brainAt();
+  brain.project("x", { name: "N".repeat(3000) });
+  brain.note("x", "a");
+  assert.ok(brain.context("x", { maxChars: 1000 }).chars <= 1000, "a very long name");
+  for (let i = 0; i < 30; i++) brain.log("p", "work " + i, "b");
+  for (let i = 0; i < 9; i++) brain.note("p", "note " + i);
+  const c = brain.context("p");
+  assert.match(c.text, /## Recent work \(30\)/);
+  assert.match(c.text, /…22 more: brain\.list\(\{ project: "p", type: "session" \}\)/);
+  assert.match(c.text, /## Notes \(9\)[^#]*…4 more/);
+  assert.equal(c.truncated, true);
+  const f = brainAt().brain;
+  f.handoff("friedjs", "T".repeat(300), "state 😀 ".repeat(200));
+  for (let i = 0; i < 60; i++) f.task("friedjs", `Task number ${i} with words in it`);
+  for (let i = 0; i < 12; i++) f.decide("friedjs", `Decision ${i}`, "because ".repeat(i));
+  for (let maxChars = 400; maxChars < 9000; maxChars += 37) {
+    const { text, chars, truncated } = f.context("friedjs", { maxChars });
+    assert.ok(text.length <= maxChars && chars === text.length, `${text.length} in ${maxChars}`);
+    assert.match(text, /More: brain\.search/);
+    for (const [title, what, total] of /** @type {[string, string, number][]} */ ([["Open tasks", "open tasks", 60], ["Decisions and gotchas", "decisions", 12]])) {
+      const part = text.split(`## ${title} (${total})`)[1]?.split("\n## ")[0];
+      if (part === undefined) { assert.match(text, new RegExp(`No room for: .*${total} ${what}`), `${title} is missing at ${maxChars} and nothing says so`); assert.equal(truncated, true); continue; }
+      const shown = part.match(/^- (\[|\*\*)/gm)?.length || 0, more = Number(/…(\d+) more/.exec(part)?.[1] || 0);
+      assert.equal(shown + more, total, `${title} at ${maxChars}`);
+    }
+    assert.ok(/## Latest handoff/.test(text) || /No room for: the latest handoff \(brain\.get/.test(text));
+    assert.ok(!/[\ud800-\udbff](?![\udc00-\udfff])/.test(text), "no half emoji");
+  }
+  const big = brainAt().brain;
+  for (let i = 0; i < 200; i++) big.task("p", "t".repeat(150) + i);
+  assert.ok(big.context("p", { maxChars: /** @type {any} */ ("6k") }).chars <= 6000, "a size that is no number is the usual one");
+});
+
+test("fried-brain: imported records come up in changesSince, however old they are, and on every later read", () => {
+  const { brain } = brainAt("2026-12-20T00:00:00Z");
+  brain.note("p", "here");
+  const { cursor } = brain.changesSince();
+  const old = brainAt("2026-11-01T00:00:00Z").brain;
+  const o = old.note("p", "from elsewhere");
+  brain.merge(readBrainLog(old.toJSONL()));
+  assert.deepEqual(brain.changesSince(cursor).entries.map((e) => e.id), [o.id]);
+  assert.equal(brain.get(o.id).updated, o.updated, "its own time stays");
+  const copy = brainAt().brain;
+  copy.load(readBrainLog(brain.toJSONL()));
+  assert.deepEqual(copy.changesSince(cursor).entries.map((e) => e.id), [o.id], "after a restart too");
+  const next = brain.changesSince(cursor).cursor;
+  brain.update(o.id, { body: "changed here" });
+  assert.deepEqual(brain.changesSince(next).entries.map((e) => e.id), [o.id]);
+  // A record from a clock years ahead doesn't drag this brain's times along, and can still be changed here.
+  brain.merge({ entries: [{ id: "n-future", type: "note", project: "p", title: "x", ts: "2031-01-01T00:00:00.000Z", updated: "2031-01-01T00:00:00.000Z" }] });
+  assert.ok(brain.note("p", "after").updated < "2027");
+  assert.ok(brain.update("n-future", { title: "y" }).updated > "2031-01-01T00:00:00.000Z", "later than what it changes");
+  assert.ok(brain.changesSince().cursor < "2027");
+});
+
+test("fried-brain: an import with one bad record takes nothing and says which", () => {
+  const { brain } = brainAt();
+  const told = [];
+  brain.onWrite((c) => told.push(c));
+  const log = [{ id: "n-1", type: "note", project: "p", title: "a", ts: "2026-01-01" }, { id: "n-2", type: "note", title: "no project", ts: "2026-01-01" }].map(brainLine).join("\n");
+  assert.throws(() => brain.merge(readBrainLog(log)), /nothing was taken.*n-2.*no project/);
+  assert.equal(brain.entries.length, 0);
+  assert.equal(brain.projectList.length, 0);
+  assert.equal(told.length, 0);
+  assert.equal(brain.merge({ entries: [{ id: "n-9", type: "note", project: "Fried JS", title: "x", ts: "2026-01-01" }] }), 1);
+  assert.equal(brain.list({ project: "Fried JS" }).length, 1, "listed under the project it was put in");
+});
+
+test("fried-brain: a project's own record takes over from the one its first entry made", () => {
+  const { brain } = brainAt("2026-12-20T00:00:00Z");
+  const other = brainAt("2026-12-01T00:00:00Z").brain;
+  other.project("Oak & Iron", { aliases: ["oi"] });
+  other.note("Oak & Iron", "first");
+  brain.merge({ entries: other.entries });
+  brain.merge({ projects: other.projectList });
+  assert.equal(brain.findProject("oak-iron").name, "Oak & Iron");
+  assert.deepEqual(brain.findProject("oi")?.aliases, ["oi"]);
 });
 
 test("fried-brain: entries of each type, ids by type, tasks start open, unknown projects registered", () => {

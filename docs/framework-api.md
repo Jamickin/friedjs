@@ -953,7 +953,7 @@ in its own `dist` folder (or at a path you give it).
 ## fried-brain.js — optional work log across projects, read back by an AI
 
 ```js
-import { createBrain, brainTools, readBrainLog, brainLine, brainId, estimateTokens, slugify, BRAIN_TYPES } from "./fried-brain.js";
+import { createBrain, brainTools, readBrainLog, brainLine, brainProblem, brainId, projectTitle, estimateTokens, slugify, BRAIN_TYPES } from "./fried-brain.js";
 ```
 
 A record of what's happening across projects that a new AI session reads
@@ -967,14 +967,17 @@ needs: a session can read a file, not a browser's IndexedDB.
 `examples/brain/` keeps one in a JSONL file and serves it to a page, over
 HTTP and as an MCP server. Plain data: runs in the browser or Node.
 
-- `createBrain({ db, name, now, source })` -> a brain. `db` is a fried-db
+- `createBrain({ db, name, now, source, around })` -> a brain. `db` is a fried-db
   database with `projects` and `entries` collections (one named `name` is
   made when left out; call `brain.init()` in a browser to load and keep it
   in IndexedDB). `now` is the clock, for tests; `source` is written on
   entries that don't name one. Times only move forward within one brain.
+  Every write runs inside `around(write)`: a store that shares its file takes
+  a lock there and reads what others wrote first.
   - `project(ref, { name, aliases, paths })` registers or changes a
     project (its id is a slug); aliases and folder path suffixes are added
-    to those it has. `findProject(ref)` by slug, name or alias;
+    to those it has. A project first named by a whole folder path is called
+    by its last folder. `findProject(ref)` by slug, name or alias;
     `projectFor(cwd)` by the longest registered path a working folder ends
     in or sits under. `projects()` lists each with its entry count, open
     tasks, latest handoff and last activity, most recently active first.
@@ -1005,13 +1008,17 @@ HTTP and as an MCP server. Plain data: runs in the browser or Node.
     60% of the room), open tasks (doing first), decisions and gotchas,
     work since the handoff, notes. Each section gives way to the ones
     before it, and what is left out is counted with the call that reads
-    it; `text` is never longer than `maxChars` (400 at least). `ref` may
+    it, or in a "No room for" line when a whole section is; `text` is never
+    longer than `maxChars` (400 at least). `ref` may
     be a working folder.
-  - `changesSince(cursor)` -> `{ entries, projects, cursor }`: what changed
-    after the cursor, oldest first; pass the cursor back next time.
+  - `changesSince(cursor)` -> `{ entries, projects, cursor }`: what came
+    into this brain after the cursor, oldest first: changes made here, and
+    merged records, which carry the time they were `taken` beside their own
+    times. Pass the cursor back next time.
   - `load({ projects, entries })` replaces everything (no listeners told);
     `merge({ projects, entries })` takes each record that is new here or
-    later than ours and tells the listeners, returning how many;
+    later than ours and tells the listeners, returning how many; when one
+    has something wrong with it, it throws and takes none;
     `toJSONL()` is every record, one line each (a compacted log).
   - `onWrite(fn)` -> a function that stops it; `fn({ kind, record })` for
     every write, `kind` `"project"` or `"entry"`. A removal is `{ id,
@@ -1022,13 +1029,18 @@ HTTP and as an MCP server. Plain data: runs in the browser or Node.
   `brain_overview`, `brain_context` (a project or `cwd`, `max_chars`),
   `brain_search`, `brain_list`, `brain_show`, `brain_changes`, and unless
   `write` is false `brain_add`, `brain_update`, `brain_project`.
-- `readBrainLog(text)` -> `{ projects, entries, bad, lines }`: an
+- `readBrainLog(text)` -> `{ projects, entries, bad, badLines, lines }`: an
   append-only log read back; the last line for an id wins, a removal takes
   it away, and a line that is not a record (a write cut short) is counted
-  in `bad` and skipped. `brainLine(record)` is one record as a line.
+  in `bad`, kept in `badLines` and skipped. `brainLine(record)` is one record
+  as a line. `brainProblem(record)` is what is wrong with a record from
+  elsewhere (no id, no title, no project, an unknown type), or `""`.
 - `brainId(type, now)`: `"<s|h|t|d|n>-<base-36 time><4 random>"`.
   `estimateTokens(text)`: a quarter of its characters, rounded up.
-  `slugify(text)`: lower case letters and digits joined by hyphens.
+  `slugify(text)`: lower case letters (of any script, accents dropped) and
+  digits joined by hyphens; over 48 characters it is cut and ends in a short
+  hash of the whole. `projectTitle(project)`: its name, or the last folder of
+  a name that is a whole path.
   `BRAIN_TYPES`: `["session", "handoff", "task", "decision", "note"]`.
 
 ## fried-reel.js — optional runs of timed shots

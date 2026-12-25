@@ -36,46 +36,104 @@ export const brainLine = (record) => JSON.stringify(record);
 /**
  * Read an append-only log back: the last line for each id wins, a line
  * `{ id, removed: true }` takes the record away, and a line that is not JSON
- * (a write cut short) is counted in `bad` and skipped.
+ * (a write cut short) is counted in `bad`, kept as it stands in `badLines`,
+ * and skipped.
  * @param {string} text
- * @returns {{ projects: any[], entries: any[], bad: number, lines: number }}
+ * @returns {{ projects: any[], entries: any[], bad: number, badLines: string[], lines: number }}
  */
 export function readBrainLog(text) {
   const projects = new Map(), entries = new Map();
-  let bad = 0, lines = 0;
+  const badLines = [];
+  let lines = 0;
   for (const raw of String(text || "").split("\n")) {
     const line = raw.trim();
     if (!line) continue;
     lines++;
     let r;
-    try { r = JSON.parse(line); } catch { bad++; continue; }
-    if (!r || typeof r !== "object" || typeof r.id !== "string") { bad++; continue; }
+    try { r = JSON.parse(line); } catch { badLines.push(line); continue; }
+    if (!r || typeof r !== "object" || typeof r.id !== "string") { badLines.push(line); continue; }
     const into = r.kind === "project" ? projects : entries;
     if (r.removed) { into.delete(r.id); continue; }
-    if (r.kind !== "project" && !BRAIN_TYPES.includes(r.type)) { bad++; continue; }
+    if (r.kind !== "project" && !BRAIN_TYPES.includes(r.type)) { badLines.push(line); continue; }
     into.set(r.id, r);
   }
-  return { projects: [...projects.values()], entries: [...entries.values()], bad, lines };
+  return { projects: [...projects.values()], entries: [...entries.values()], bad: badLines.length, badLines, lines };
 }
 
-/** A project's slug: lower case letters and digits joined by single hyphens. */
+/**
+ * What is wrong with a record that came from elsewhere, in a few words, or
+ * "" when nothing is. `merge` refuses the whole lot when one record has
+ * something wrong with it.
+ */
+export function brainProblem(record) {
+  const r = record;
+  if (!r || typeof r !== "object" || Array.isArray(r)) return "not a record";
+  if (typeof r.id !== "string" || !r.id.trim()) return "no id";
+  if (r.kind === "project") return "";
+  if (!BRAIN_TYPES.includes(r.type)) return `unknown type "${r.type}"`;
+  if (typeof r.title !== "string" || !r.title.trim()) return "no title";
+  if (typeof r.project !== "string" || !slugify(r.project)) return "no project";
+  return "";
+}
+
+const SLUG_MAX = 48;
+// Letters that carry an accent, without it (é is e), whichever way the accent
+// was typed; the marks other scripts write with (Hindi's vowels) stay.
+const unaccent = (text) => text.normalize("NFD").replace(/[\u0300-\u036f]/g, "").normalize("NFC");
+const plain = (text) => unaccent(String(text || "").toLowerCase());
+// Six characters that differ for two texts (FNV-1a, base 36).
+function shortHash(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(36).padStart(6, "0").slice(-6);
+}
+
+/**
+ * A project's slug: its letters and digits, lower case and without accents,
+ * joined by single hyphens. One longer than 48 characters is cut and ends in
+ * a short hash of all of it, so two long folder names stay two slugs.
+ */
 export function slugify(text) {
-  return String(text || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 48);
+  const parts = unaccent(String(text || "").normalize("NFKC").toLowerCase()).match(/[\p{L}\p{N}][\p{L}\p{N}\p{M}]*/gu) || [];
+  const whole = parts.join("-"), chars = [...whole];
+  if (chars.length <= SLUG_MAX) return whole;
+  return chars.slice(0, SLUG_MAX - 7).join("").replace(/-+$/, "") + "-" + shortHash(whole);
+}
+
+// The slugs made before 0.29: a to z and digits only, cut at 48 with nothing
+// to tell two apart. Projects saved then keep the ids they have.
+const oldSlugWhole = (text) => String(text || "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
+  .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "");
+
+// A folder (C:\Users\me\barter, /home/me/barter, Documents/GitHub/barter)
+// rather than a name that happens to have a slash in it (AC/DC).
+const isFolder = (text) => /^([a-z]:[\\/]|[\\/~])/i.test(text) || (text.match(/[\\/]/g) || []).length > 1;
+const lastFolder = (text) => { const parts = text.split(/[\\/]+/).filter((p) => p && p !== "~"); return parts[parts.length - 1] || text; };
+/** What to call a project on a page: its name, or the last folder of a name that is a whole path. */
+export function projectTitle(project) {
+  const name = String(project?.name || project?.id || "");
+  return isFolder(name) ? lastFolder(name) : name;
 }
 
 const list = (v) => (Array.isArray(v) ? v : v == null || v === "" ? [] : String(v).split(","))
   .map((s) => String(s).trim()).filter(Boolean);
-const tagList = (v) => [...new Set(list(v).map((t) => t.toLowerCase()))];
+const tagList = (v) => [...new Set(list(v).map((t) => t.toLowerCase().normalize("NFC")))];
 const day = (iso) => String(iso || "").slice(0, 10);
-const oneLine = (s, n) => { const t = String(s || "").replace(/\s+/g, " ").trim(); return t.length > n ? t.slice(0, n - 1).trimEnd() + "…" : t; };
+// The first n characters, without half an emoji at the end.
+const first = (s, n) => s.slice(0, Math.max(0, n)).replace(/[\ud800-\udbff]$/, "");
+const oneLine = (s, n) => { const t = String(s || "").replace(/\s+/g, " ").trim(); return t.length > n ? first(t, n - 1).trimEnd() + "…" : t; };
+// When a record came into this brain: a merged one's own times are from elsewhere.
+const cameIn = (r) => r.taken || r.updated || r.ts || "";
+const time = (iso) => { const t = Date.parse(iso); return Number.isNaN(t) ? 0 : t; };
+const size = (n, usual, least) => { const v = Math.floor(Number(n ?? usual)); return Math.max(least, Number.isFinite(v) ? v : usual); };
 const byNewest = (a, b) => (a.ts < b.ts ? 1 : a.ts > b.ts ? -1 : a.id < b.id ? 1 : -1);
 
-// Words of a text, lower case; letters and digits of any script.
+// Words of a text, lower case and without accents; letters, digits and marks
+// of any script.
 // A joined word ("fried-db", "0.26.0") counts whole and as each of its parts.
 const words = (text) => {
   const out = [];
-  for (const w of String(text || "").toLowerCase().match(/[\p{L}\p{N}][\p{L}\p{N}_.-]*[\p{L}\p{N}]|[\p{L}\p{N}]/gu) || []) {
+  for (const w of plain(text).match(/[\p{L}\p{N}](?:[\p{L}\p{N}\p{M}_.-]*[\p{L}\p{N}\p{M}])?/gu) || []) {
     out.push(w);
     if (/[_.-]/.test(w)) for (const part of w.split(/[_.-]+/)) if (part) out.push(part);
   }
@@ -90,7 +148,7 @@ const stem = (w) => (w.length > 4 ? w.replace(/(ing|ed|es|s)$/, "") : w);
  */
 function terms(query) {
   const out = [];
-  const rest = String(query || "").replace(/"([^"]+)"/g, (_, p) => { const t = p.toLowerCase().trim(); if (t) out.push({ phrase: t }); return " "; });
+  const rest = String(query || "").replace(/"([^"]+)"/g, (_, p) => { const t = plain(p).trim(); if (t) out.push({ phrase: t }); return " "; });
   const ws = words(rest);
   const kept = ws.filter((w) => !STOP.has(w));
   for (const w of (kept.length ? kept : ws)) out.push({ word: stem(w) });
@@ -102,7 +160,7 @@ function terms(query) {
 function hits(term, text, ws) {
   if (term.phrase) {
     let n = 0, i = 0;
-    const low = text.toLowerCase();
+    const low = plain(text);
     while ((i = low.indexOf(term.phrase, i)) !== -1) { n++; i += term.phrase.length; }
     return n;
   }
@@ -112,9 +170,9 @@ function hits(term, text, ws) {
 }
 
 function snippetOf(entry, ts) {
-  const text = String(entry.body || "").replace(/\s+/g, " ").trim();
+  const text = String(entry.body || "").normalize("NFC").replace(/\s+/g, " ").trim();
   if (!text) return "";
-  const low = text.toLowerCase();
+  const low = plain(text);
   let at = -1;
   for (const t of ts) {
     const i = low.indexOf(t.phrase || t.word);
@@ -128,10 +186,12 @@ function snippetOf(entry, ts) {
 
 /**
  * Creates a brain.
- * @param {{ db?: any, name?: string, now?: () => number, source?: string }} [options]
+ * @param {{ db?: any, name?: string, now?: () => number, source?: string, around?: <T>(write: () => T) => T }} [options]
  *   `db`: a fried-db database with `projects` and `entries` collections (one
  *   is made, named `name`, when left out); `now`: the clock, for tests;
- *   `source`: written on entries that don't say where they came from.
+ *   `source`: written on entries that don't say where they came from;
+ *   `around`: every write runs inside it, so a store that shares its file
+ *   can take a lock and read what others wrote first (examples/brain/store.mjs).
  */
 export function createBrain(options = {}) {
   const db = options.db || createDatabase(options.name || "fried-brain", ["projects", "entries"]);
@@ -139,58 +199,83 @@ export function createBrain(options = {}) {
   if (!P || !E) throw new TypeError("fried-brain: the database needs `projects` and `entries` collections");
   const clock = options.now || (() => Date.now());
   const defaultSource = options.source || "fried-brain";
+  const around = options.around || ((write) => write());
   const listeners = new Set();
   let last = 0;
 
   // Times only move forward within one brain, so `changesSince` never misses
   // two writes in the same millisecond.
   const stamp = () => { let t = clock(); if (t <= last) t = last + 1; last = t; return new Date(t).toISOString(); };
+  // The times of a change: later than what it changes, even when that came from a clock ahead of this one.
+  const changedNow = (old) => {
+    const now = stamp(), after = time(old?.updated) + 1;
+    return after > Date.parse(now) ? { updated: new Date(after).toISOString(), taken: now } : { updated: now };
+  };
   const tell = (kind, record) => { for (const fn of listeners) fn({ kind, record }); };
   const save = (col, kind, record) => { col.put(record); tell(kind, kind === "project" ? { kind: "project", ...record } : record); return record; };
 
-  function findProject(ref) {
+  function findNow(ref) {
     if (ref == null || ref === "") return null;
     const raw = String(ref).trim(), slug = slugify(raw), low = raw.toLowerCase();
     const all = P.value;
-    return all.find((p) => p.id === raw || p.id === slug)
+    const exact = all.find((p) => p.id === raw);
+    if (exact || !slug) return exact || null;
+    return all.find((p) => p.id === slug)
       || all.find((p) => slugify(p.name) === slug)
       || all.find((p) => (p.aliases || []).some((a) => a.toLowerCase() === low || slugify(a) === slug))
+      || all.find((p) => slugify(projectTitle(p)) === slug)
       || null;
   }
 
+  // A project saved under an old slug and given another name since: what it was
+  // first called still finds it. A slug that was cut stands for any folder that
+  // starts the same way, so there the folder and the project must share a word.
+  function findOld(ref) {
+    const raw = String(ref ?? "").trim(), whole = oldSlugWhole(raw), old = whole.slice(0, SLUG_MAX);
+    if (!old || old === slugify(raw)) return null;
+    const p = P.value.find((x) => x.id === old);
+    if (!p || oldSlugWhole(p.name).slice(0, SLUG_MAX) === p.id) return null;
+    if (whole.length <= SLUG_MAX) return p;
+    const known = new Set([p.name, ...(p.aliases || [])].flatMap(words));
+    return words(isFolder(raw) ? lastFolder(raw) : raw).some((w) => known.has(w)) ? p : null;
+  }
+
+  const findProject = (ref) => findNow(ref) || findOld(ref);
+
   /** The project a working folder belongs to: the one with the longest registered path the folder ends in or sits under. */
   function projectFor(cwd) {
-    const dir = "/" + String(cwd || "").replace(/\\/g, "/").replace(/\/+$/, "").replace(/^\/+/, "");
+    const tidy = (path) => "/" + String(path || "").normalize("NFC").toLowerCase().replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
+    const dir = tidy(cwd) + "/";
     let best = null, len = 0;
     for (const p of P.value) for (const raw of p.paths || []) {
-      const suffix = "/" + String(raw).replace(/\\/g, "/").replace(/^\/+|\/+$/g, "");
-      if (suffix.length <= 1) continue;
-      const i = dir.toLowerCase().lastIndexOf(suffix.toLowerCase());
-      const under = i !== -1 && (dir.length === i + suffix.length || dir[i + suffix.length] === "/");
-      if (under && suffix.length > len) { best = p; len = suffix.length; }
+      const path = tidy(raw);
+      // (Whole folder names, wherever they stand: friedjs/examples/friedjs-demo is under friedjs.)
+      if (path.length > 1 && path.length > len && dir.includes(path + "/")) { best = p; len = path.length; }
     }
     return best;
   }
 
+  const lookUp = (ref) => findNow(ref) || projectFor(ref) || findOld(ref);
+
   /** Register a project, or change one: `name`, plus `aliases` and `paths` added to those it has. */
   function project(ref, fields = {}) {
     const found = findProject(ref);
-    const slug = found ? found.id : slugify(ref);
+    const slug = found ? found.id : slugify(ref), raw = String(ref).trim();
     if (!slug) throw new TypeError("fried-brain: a project needs a name with a letter or digit in it");
-    const now = stamp();
+    const now = changedNow(found);
     const p = {
       id: slug,
-      name: fields.name ? String(fields.name).trim() : found ? found.name : String(ref).trim(),
+      name: fields.name ? String(fields.name).trim() : found ? found.name : projectTitle({ name: raw }),
       aliases: [...new Set([...(found?.aliases || []), ...list(fields.aliases)])],
       paths: [...new Set([...(found?.paths || []), ...list(fields.paths)])],
-      ts: found ? found.ts : now,
-      updated: now,
+      ts: found ? found.ts : now.updated,
+      ...now,
     };
     return save(P, "project", p);
   }
 
   const projectOf = (ref) => {
-    const p = findProject(ref) || projectFor(ref);
+    const p = lookUp(ref);
     return p ? p.id : project(ref).id;
   };
 
@@ -222,8 +307,6 @@ export function createBrain(options = {}) {
     return save(E, "entry", e);
   }
 
-  const quick = (type) => (proj, title, body, extra = {}) => add({ ...extra, type, project: proj, title, body });
-
   /** One entry by id, or by the start of an id when only one entry's id starts that way. */
   function get(ref) {
     const id = String(ref || "").trim();
@@ -250,8 +333,8 @@ export function createBrain(options = {}) {
     if ("tags" in changes) e.tags = tagList(changes.tags);
     if ("status" in changes) e.status = changes.status;
     if ("project" in changes) e.project = projectOf(changes.project);
-    e.updated = stamp();
-    return save(E, "entry", e);
+    delete e.taken;
+    return save(E, "entry", { ...e, ...changedNow(old) });
   }
 
   /** Take an entry away. Returns true when there was one. */
@@ -266,11 +349,11 @@ export function createBrain(options = {}) {
 
   /** @param {any} e @param {{ project?: string, type?: string, status?: string, tag?: string, since?: string }} [filter] */
   function matches(e, { project: proj, type, status, tag, since } = {}) {
-    if (proj) { const p = findProject(proj) || projectFor(proj); if (!p || e.project !== p.id) return false; }
+    if (proj) { const p = lookUp(proj); if (!p || e.project !== p.id) return false; }
     if (type && e.type !== type) return false;
     if (status === "active") { if (e.status !== "open" && e.status !== "doing") return false; }
     else if (status && e.status !== status) return false;
-    if (tag && !(e.tags || []).includes(String(tag).toLowerCase())) return false;
+    if (tag && !(e.tags || []).includes(tagList([tag])[0])) return false;
     if (since && e.ts < new Date(since).toISOString()) return false;
     return true;
   }
@@ -324,57 +407,75 @@ export function createBrain(options = {}) {
    * counted, with the call that reads it.
    */
   function context(ref, opts = {}) {
-    const p = findProject(ref) || projectFor(ref);
+    const p = lookUp(ref);
     if (!p) throw new Error(`fried-brain: no project "${ref}" (brain.projects() lists them)`);
-    const maxChars = Math.max(400, opts.maxChars ?? 6000);
+    const maxChars = size(opts.maxChars, 6000, 400);
     const mine = E.value.filter((e) => e.project === p.id).sort(byNewest);
     const handoff = mine.find((e) => e.type === "handoff");
-    const tasks = mine.filter((e) => e.type === "task" && (e.status === "open" || e.status === "doing"))
-      .sort((a, b) => (a.status === b.status ? byNewest(a, b) : a.status === "doing" ? -1 : 1));
-    const decisions = mine.filter((e) => e.type === "decision");
-    const sessions = mine.filter((e) => e.type === "session" && (!handoff || e.ts >= handoff.ts));
-    const notes = mine.filter((e) => e.type === "note");
+    const sections = [
+      {
+        title: "Open tasks", what: "open tasks", call: 'type: "task", status: "active"', most: Infinity,
+        items: mine.filter((e) => e.type === "task" && (e.status === "open" || e.status === "doing"))
+          .sort((a, b) => (a.status === b.status ? byNewest(a, b) : a.status === "doing" ? -1 : 1)),
+        line: (e) => `- [${e.status === "doing" ? "~" : " "}] ${oneLine(e.title, 200)} [${e.id}]\n`,
+      }, {
+        title: "Decisions and gotchas", what: "decisions", call: 'type: "decision"', most: Infinity,
+        items: mine.filter((e) => e.type === "decision"),
+        line: (e) => `- **${oneLine(e.title, 160)}**${e.body ? ": " + oneLine(e.body, 220) : ""} [${e.id}]\n`,
+      }, {
+        title: handoff ? "Work since the handoff" : "Recent work", what: "pieces of work", call: 'type: "session"', most: size(opts.sessions, 8, 0),
+        items: mine.filter((e) => e.type === "session" && (!handoff || e.ts >= handoff.ts)),
+        line: (e) => `- ${day(e.ts)} ${oneLine(e.title, 160)}${e.body ? ": " + oneLine(e.body, 140) : ""} [${e.id}]\n`,
+      }, {
+        title: "Notes", what: "notes", call: 'type: "note"', most: size(opts.notes, 5, 0),
+        items: mine.filter((e) => e.type === "note"),
+        line: (e) => `- ${oneLine(e.title, 160)} [${e.id}]\n`,
+      },
+    ].filter((x) => x.items.length);
     const footer = `\nMore: brain.search("<words>", { project: "${p.id}" }) · brain.get("<id>")\n`;
-    const budget = maxChars - footer.length;
-    const ids = [];
-    let text = `# Brain: ${p.name} (${p.id})\n`;
-    let truncated = false;
-    const room = () => budget - text.length;
-    const put = (s) => { if (s.length > room()) return false; text += s; return true; };
+    const missing = (left) => (left.length ? `\nNo room for: ${left.join(", ")}.\n` : "");
+    const theHandoff = handoff ? `the latest handoff (brain.get("${handoff.id}"))` : "";
 
-    if (handoff) {
-      const head = `\n## Latest handoff, ${day(handoff.ts)}: ${handoff.title} [${handoff.id}]\n\n`;
-      // The handoff may take up to 60% of the briefing, so the lists still fit.
-      const cap = Math.floor(budget * 0.6) - head.length;
-      let body = handoff.body || "(no body)";
-      if (body.length > cap) { body = body.slice(0, Math.max(0, cap - 40)).trimEnd() + `\n… (cut; brain.get("${handoff.id}") has it all)`; truncated = true; }
-      if (put(head + body + "\n")) ids.push(handoff.id); else truncated = true;
-    } else {
-      put("\n(No handoff yet.)\n");
-    }
-
-    const section = (title, items, line, more) => {
-      if (!items.length) return;
-      if (!put(`\n## ${title} (${items.length})\n\n`)) { truncated = true; return; }
-      let shown = 0;
-      for (const e of items) {
-        const reserve = shown < items.length - 1 ? 70 : 0;
-        const l = line(e) + "\n";
-        if (l.length + reserve > room()) break;
-        text += l; ids.push(e.id); shown++;
+    // Written once as if everything fits; when a whole section doesn't, again
+    // with room kept for the line that says so.
+    const write = (kept) => {
+      const budget = maxChars - footer.length - kept;
+      const ids = [], left = [];
+      let text = `# Brain: ${oneLine(projectTitle(p), 80)} (${p.id})\n`, cut = false;
+      const room = () => budget - text.length;
+      if (handoff) {
+        const head = `\n## Latest handoff, ${day(handoff.ts)}: ${oneLine(handoff.title, Math.min(160, Math.floor(budget / 4)))} [${handoff.id}]\n\n`;
+        const rest = `\n… (cut; brain.get("${handoff.id}") has it all)`;
+        // The handoff may take up to 60% of the briefing, so the lists still fit.
+        const cap = Math.min(Math.floor(budget * 0.6) - head.length, room() - head.length - 1);
+        let body = handoff.body || "(no body)";
+        const long = body.length > cap;
+        if (long) body = first(body, cap - rest.length).trimEnd() + rest;
+        if (head.length + body.length + 1 <= room()) { text += head + body + "\n"; ids.push(handoff.id); if (long) cut = true; }
+        else left.push(theHandoff);
+      } else text += "\n(No handoff yet.)\n";
+      for (const { title, what, call, most, items, line } of sections) {
+        const more = (count) => `- …${count} more: brain.list({ project: "${p.id}", ${call} })\n`;
+        const head = `\n## ${title} (${items.length})\n\n`;
+        const lines = [];
+        let used = head.length, shown = 0;
+        while (shown < Math.min(items.length, most)) {
+          const l = line(items[shown]), after = items.length - shown - 1;
+          if (used + l.length + (after ? more(after).length : 0) > room()) break;
+          lines.push(l); used += l.length; shown++;
+        }
+        const over = items.length - shown;
+        if (used + (over ? more(over).length : 0) > room()) { left.push(`${items.length} ${what}`); continue; }
+        text += head + lines.join("") + (over ? more(over) : "");
+        for (const e of items.slice(0, shown)) ids.push(e.id);
+        if (over) cut = true;
       }
-      if (shown < items.length) { truncated = true; put(`- …${items.length - shown} more: ${more}\n`); }
+      return { text, ids, left, cut };
     };
-    section("Open tasks", tasks, (e) => `- [${e.status === "doing" ? "~" : " "}] ${oneLine(e.title, 200)} [${e.id}]`,
-      `brain.list({ project: "${p.id}", type: "task", status: "active" })`);
-    section("Decisions and gotchas", decisions, (e) => `- **${oneLine(e.title, 160)}**${e.body ? ": " + oneLine(e.body, 220) : ""} [${e.id}]`,
-      `brain.list({ project: "${p.id}", type: "decision" })`);
-    section(handoff ? "Work since the handoff" : "Recent work", sessions.slice(0, opts.sessions ?? 8), (e) => `- ${day(e.ts)} ${oneLine(e.title, 160)}${e.body ? ": " + oneLine(e.body, 140) : ""} [${e.id}]`,
-      `brain.list({ project: "${p.id}", type: "session" })`);
-    section("Notes", notes.slice(0, opts.notes ?? 5), (e) => `- ${oneLine(e.title, 160)} [${e.id}]`,
-      `brain.list({ project: "${p.id}", type: "note" })`);
-    text += footer;
-    return { project: p.id, text, ids, chars: text.length, tokens: estimateTokens(text), truncated };
+    let out = write(0);
+    if (out.left.length) out = write(missing([...(handoff ? [theHandoff] : []), ...sections.map((x) => `${x.items.length} ${x.what}`)]).length);
+    const text = first(out.text + missing(out.left) + footer, maxChars);
+    return { project: p.id, text, ids: out.ids, chars: text.length, tokens: estimateTokens(text), truncated: out.cut || out.left.length > 0 };
   }
 
   /** Every project with its entry count, open tasks, latest handoff and last activity, the most recently active first. */
@@ -394,13 +495,13 @@ export function createBrain(options = {}) {
 
   /** One line per project active in the last `days` (30): what's happening across everything, cut to `maxChars` (3000). */
   function overview(opts = {}) {
-    const days = opts.days ?? 30, maxChars = opts.maxChars ?? 3000;
+    const days = size(opts.days, 30, 1), maxChars = size(opts.maxChars, 3000, 200);
     const cutoff = new Date(clock() - days * 86_400_000).toISOString();
     const rows = projects().filter((r) => r.last && r.last >= cutoff);
     let text = `# Across projects, the last ${days} days (${rows.length})\n\n`;
     let shown = 0;
     for (const r of rows) {
-      const l = `- ${r.name} (${r.id}): ${r.open} open, last ${day(r.last)}${r.handoff ? `; handoff ${day(r.handoff.ts)} "${oneLine(r.handoff.title, 80)}"` : ""}\n`;
+      const l = `- ${oneLine(projectTitle(r), 80)} (${r.id}): ${r.open} open, last ${day(r.last)}${r.handoff ? `; handoff ${day(r.handoff.ts)} "${oneLine(r.handoff.title, 80)}"` : ""}\n`;
       if (text.length + l.length > maxChars - 60) break;
       text += l; shown++;
     }
@@ -409,14 +510,16 @@ export function createBrain(options = {}) {
   }
 
   /**
-   * What changed after a cursor (an `updated` time), for a session that wants
-   * only what's new since it last looked. Pass the returned `cursor` back next time.
+   * What came into this brain after a cursor, for a session that wants only
+   * what's new since it last looked: writes made here, and records merged from
+   * elsewhere, however old their own times are. Pass the returned `cursor`
+   * back next time.
    */
   function changesSince(cursor = "") {
     const c = cursor ? String(cursor) : "";
-    const entries = E.value.filter((e) => e.updated > c).sort((a, b) => (a.updated < b.updated ? -1 : 1));
-    const projs = P.value.filter((p) => p.updated > c);
-    const latest = [...entries, ...projs].reduce((m, r) => (r.updated > m ? r.updated : m), c);
+    const entries = E.value.filter((e) => cameIn(e) > c).sort((a, b) => (cameIn(a) < cameIn(b) ? -1 : 1));
+    const projs = P.value.filter((p) => cameIn(p) > c);
+    const latest = [...entries, ...projs].reduce((m, r) => (cameIn(r) > m ? cameIn(r) : m), c);
     return { entries, projects: projs, cursor: latest };
   }
 
@@ -424,27 +527,43 @@ export function createBrain(options = {}) {
   function load({ projects: ps = [], entries: es = [] } = {}) {
     P.value = ps.map(({ kind, ...p }) => p);
     E.value = es.slice();
-    for (const r of [...ps, ...es]) { const t = Date.parse(r.updated || r.ts); if (t > last) last = t; }
+    for (const r of [...ps, ...es]) last = Math.max(last, time(cameIn(r)));
   }
 
   /**
    * Merge records from elsewhere (another copy's log): each one is kept when
    * it is new here or its `updated` is later than ours, and passed to the
-   * listeners. Returns how many were taken.
+   * listeners. All of them are checked first: when one has something wrong
+   * with it this throws, and nothing is taken. Returns how many were taken.
    */
   function merge({ projects: ps = [], entries: es = [] } = {}) {
+    for (const r of [...ps.map((p) => ({ ...p, kind: "project" })), ...es]) {
+      const wrong = brainProblem(r);
+      if (wrong) throw new TypeError(`fried-brain: nothing was taken, because of the record "${oneLine(r?.id || r?.title || "?", 40)}": ${wrong}`);
+    }
     let taken = 0;
+    const mineP = new Map(P.value.map((x) => [x.id, x])), mineE = new Map(E.value.map((x) => [x.id, x]));
     for (const { kind, ...p } of ps) {
-      const mine = P.value.find((x) => x.id === p.id);
-      if (!mine || (p.updated || "") > (mine.updated || "")) { save(P, "project", p); taken++; }
+      const mine = mineP.get(p.id);
+      if (mine && (p.updated || "") <= (mine.updated || "")) continue;
+      const now = stamp();
+      const got = { ...p, name: String(p.name || p.id), aliases: list(p.aliases), paths: list(p.paths), ts: p.ts || now, updated: p.updated || now, taken: now };
+      mineP.set(p.id, save(P, "project", got)); taken++;
     }
     for (const e of es) {
-      if (!BRAIN_TYPES.includes(e.type) || typeof e.id !== "string") continue;
-      const mine = E.value.find((x) => x.id === e.id);
-      if (!mine || (e.updated || e.ts || "") > (mine.updated || mine.ts || "")) { save(E, "entry", e); taken++; }
-      if (!P.value.some((x) => x.id === e.project)) project(e.project);
+      const mine = mineE.get(e.id);
+      if (mine && (e.updated || e.ts || "") <= (mine.updated || mine.ts || "")) continue;
+      const now = stamp();
+      let into = mineP.get(e.project) || lookUp(e.project);
+      if (!into) {
+        // Its own record may still come: this one, with the earliest time there is, gives way to it.
+        into = save(P, "project", { id: slugify(e.project), name: projectTitle({ name: e.project }), aliases: [], paths: [], ts: now, updated: new Date(0).toISOString(), taken: now });
+        mineP.set(into.id, into);
+      }
+      const ts = Number.isNaN(Date.parse(e.ts)) ? now : e.ts;
+      const got = { ...e, project: into.id, body: String(e.body ?? ""), tags: tagList(e.tags), ts, updated: e.updated || ts, taken: now };
+      mineE.set(e.id, save(E, "entry", got)); taken++;
     }
-    for (const r of [...ps, ...es]) { const t = Date.parse(r.updated || r.ts); if (t > last) last = t; }
     return taken;
   }
 
@@ -454,16 +573,22 @@ export function createBrain(options = {}) {
   /** Be told of every write: `fn({ kind: "project" | "entry", record })`. Returns a function that stops it. */
   const onWrite = (fn) => { listeners.add(fn); return () => listeners.delete(fn); };
 
+  // Every way to write goes through `around`, the whole of it: what is looked
+  // up, changed and stamped is what the file holds at that moment.
+  const guard = (fn) => (...args) => around(() => fn(...args));
+  const addOne = guard(add), updateOne = guard(update);
+  const quick = (type) => (proj, title, body, extra = {}) => addOne({ ...extra, type, project: proj, title, body });
+
   return {
     db,
     init: () => db.init(),
     get entries() { return E.value; },
     get projectList() { return P.value; },
-    project, findProject, projectFor, projects, overview,
-    add, log: quick("session"), handoff: quick("handoff"), task: quick("task"), decide: quick("decision"), note: quick("note"),
-    get, update, done: (ref) => update(ref, { status: "done" }), remove,
+    project: guard(project), findProject, projectFor, projects, overview,
+    add: addOne, log: quick("session"), handoff: quick("handoff"), task: quick("task"), decide: quick("decision"), note: quick("note"),
+    get, update: updateOne, done: (ref) => updateOne(ref, { status: "done" }), remove: guard(remove),
     list: listEntries, search, context, changesSince,
-    load, merge, toJSONL, onWrite,
+    load, merge: guard(merge), toJSONL, onWrite,
   };
 }
 
