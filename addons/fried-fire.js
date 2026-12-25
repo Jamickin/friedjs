@@ -533,24 +533,33 @@ export function createUpright({ step = Math.PI / 12, smooth = 0.25, flat = 0.9, 
     supported: !!(win && (Orientation || Motion) && typeof win.addEventListener === "function"),
     /** Whether the browser asks before sharing them (start them from a tap with `ask`). */
     needsPermission: !!(Orientation && typeof Orientation.requestPermission === "function"),
-    /** Starts listening (where no permission is needed). Returns whether it is listening. */
+    /**
+     * Starts listening. Where the browser asks first (Safari, and newer Chrome on Android), it
+     * listens anyway, so readings come at once if the sensors were allowed before; until one
+     * comes, `waiting()` says a tap should `ask()`. Returns whether it is listening.
+     */
     start() {
       if (on || !upright.supported) return on;
-      if (upright.needsPermission) return false;
-      listen(true);
+      listen(!upright.needsPermission);
       return on;
     },
-    /** Asks for the sensors (call from a tap), then starts. Resolves whether it is listening. */
+    /** Whether the browser asks first and no reading has come yet: a tap should call `ask()`. */
+    waiting: () => upright.needsPermission && readings === 0,
+    /**
+     * Asks for the sensors (call it from a tap), then listens. Asks again on each tap until a
+     * reading comes. Resolves whether it is allowed and listening.
+     */
     async ask() {
-      if (on) return true;
       if (!upright.supported) return false;
-      if (upright.needsPermission) {
+      if (upright.needsPermission && readings === 0) {
+        let answer = "denied";
         try {
-          if ((await Orientation.requestPermission()) !== "granted") return false;
+          answer = await Orientation.requestPermission();
         } catch {
           return false;
         }
-        listen(false);
+        if (answer !== "granted") return false;
+        if (!on) listen(false);
         return true;
       }
       return upright.start();

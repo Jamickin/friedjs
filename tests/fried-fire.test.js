@@ -254,6 +254,32 @@ test("fried-fire: createUpright listens to every orientation event, falls back t
   assert.equal(up.status().listening, false);
 });
 
+test("fried-fire: createUpright listens at once even where the browser asks first, and asks from a tap until a reading comes", async () => {
+  const types = [];
+  const target = { orientation: 0, addEventListener(t) { types.push(t); }, removeEventListener() {} };
+  const saved = globalThis.DeviceOrientationEvent;
+  let asked = 0;
+  globalThis.DeviceOrientationEvent = class { static requestPermission() { asked++; return Promise.resolve("granted"); } };
+  try {
+    const up = createUpright({ target, smooth: 1 });
+    assert.equal(up.needsPermission, true);
+    assert.equal(up.start(), true, "listens without asking: allowed before, readings just come");
+    assert.ok(types.includes("deviceorientation"));
+    assert.ok(!types.includes("devicemotion"), "no motion fallback where the browser asks first");
+    assert.equal(up.waiting(), true);
+    assert.equal(await up.ask(), true);
+    assert.equal(await up.ask(), true);
+    assert.equal(asked, 2, "asks on each tap until a reading comes");
+    up.feed({ beta: 90, gamma: 0 });
+    assert.equal(up.waiting(), false);
+    await up.ask();
+    assert.equal(asked, 2, "no more asking once readings come");
+    up.stop();
+  } finally {
+    globalThis.DeviceOrientationEvent = saved;
+  }
+});
+
 test("fried-fire: a floating fire's fuel is a lens, widest on top, with no flat bottom row", () => {
   const src = floatingSources({ x: 20, y: 14, width: 20, depth: 3 });
   assert.equal(src.length, 4);

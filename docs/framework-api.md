@@ -873,9 +873,12 @@ renderer.sprites(sparks.sprites());                                          // 
   the screen, to give the fire's canvas (a CSS `rotate`). Lying flat there
   is no up on the screen, so it holds where it was; with no sensor or no
   permission it stays 0, the fire upright on the screen. `supported`,
-  `needsPermission` (Safari on iPhone asks, and only from a tap), `start()`
-  (at once where no permission is needed), `ask()` (call it from a tap:
-  asks, then starts; resolves whether it is listening), `onChange(fn)`
+  `needsPermission` (Safari on iPhone, and newer Chrome on Android, ask, and
+  only from a tap), `start()` (listens at once, even where the browser asks
+  first, so readings come if the sensors were allowed before), `waiting()`
+  (the browser asks first and no reading has come: a tap should ask),
+  `ask()` (call it from a tap: asks, again on each tap until a reading
+  comes, then listens; resolves whether it is allowed), `onChange(fn)`
   (each step; returns a stop), `stop()`, `status()` (whether it's
   listening, how many readings have come, from `"orientation"` or
   `"motion"`, the last up and the angle: for showing someone whether the

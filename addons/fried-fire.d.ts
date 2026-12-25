@@ -94,6 +94,8 @@ export interface Upright {
   readonly needsPermission: boolean;
   start(): boolean;
   ask(): Promise<boolean>;
+  /** Whether the browser asks first and no reading has come yet: a tap should call `ask()`. */
+  waiting(): boolean;
   onChange(fn: (angle: number) => void): () => void;
   stop(): void;
   /** What the sensors have said so far, to show whether they work. */
