@@ -167,7 +167,7 @@ test("fried-grid: setFont draws in another font from then on, both ways of drawi
 });
 
 test("fried-grid pixels: a cell copied from one already worked out is the same cell", () => {
-  const { r, at } = make(true);
+  const { r, at, masks } = make(true);
   const g = createGrid(20, 10);
   // More pairs of colours than are kept, over and over, on paper and on none.
   const colour = (k) => (k * 2654435) & 0xffffff;
@@ -180,8 +180,10 @@ test("fried-grid pixels: a cell copied from one already worked out is the same c
       assert.deepEqual(at(x + 2, y + 1), bg === TRANSPARENT ? [0, 0, 0, 0] : [...rgb(bg), 255], `paper of ${i}, frame ${frame}`);
     }
   }
-  // A new size starts afresh.
-  r.resize(20, 10, 160, 120, 1);
+  // Another font: nothing kept from the last one is used, every glyph is drawn again.
+  const asked = masks.greys.length;
+  r.setFont("Other");
   r.draw(g);
   assert.equal(r.stats.drawn, 200);
+  assert.ok(masks.greys.length > asked);
 });
