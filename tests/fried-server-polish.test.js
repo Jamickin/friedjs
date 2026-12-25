@@ -186,11 +186,11 @@ test("fried-proc: last words, long lines, a child that won't end, and why one di
   const s = new PassThrough(), got = [];
   lineReader(s, (l) => got.push(l.length));
   const t0 = performance.now();
-  for (let i = 0; i < 320; i++) s.write("x".repeat(65536));
+  for (let i = 0; i < 1000; i++) s.write("x".repeat(65536));
   s.end("\r\nlast\r");
-  assert.ok(await until(() => got.length === 2));
-  assert.deepEqual(got, [320 * 65536, 4]);
-  assert.ok(performance.now() - t0 < 1000, "20 MB in one line");
+  assert.ok(await until(() => got.length === 2, 30_000));
+  assert.deepEqual(got, [1000 * 65536, 4]);
+  assert.ok(performance.now() - t0 < 6000, "65 MB in one line (about 0.2 s; it was over 15)");
 });
 
 test("fried-proc: a child that ignores being asked is made to end", { skip: process.platform === "win32" && "SIGTERM is POSIX" }, async (t) => {
@@ -237,10 +237,10 @@ test("MCP: versions, requests that make no sense, a last message with no newline
   assert.equal((await ask(undefined)).error.code, -32600);
   await server.handleMessage({ jsonrpc: "2.0", id: 9, result: {} });
   assert.deepEqual(out, [], "an answer is not answered");
-  const long = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping", params: { x: "é".repeat(8_000_000) } }) + "\n", bytes = Buffer.from(long), t0 = performance.now();
+  const long = JSON.stringify({ jsonrpc: "2.0", id: 1, method: "ping", params: { x: "é".repeat(32_000_000) } }) + "\n", bytes = Buffer.from(long), t0 = performance.now();
   for (let i = 0; i < bytes.length; i += 65535) stdin.write(bytes.subarray(i, i + 65535));
-  assert.ok(await until(() => out.length === 1));
-  assert.ok(performance.now() - t0 < 1000);
+  assert.ok(await until(() => out.length === 1, 30_000));
+  assert.ok(performance.now() - t0 < 6000, "64 MB (about 0.3 s; it was over 10)");
   stdin.end('{"jsonrpc":"2.0","id":2,"method":"ping"}');
   assert.ok(await until(() => out.length === 2));
 });
