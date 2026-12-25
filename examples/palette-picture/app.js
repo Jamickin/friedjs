@@ -10,7 +10,7 @@ import { createLoop } from "../../addons/fried-loop.js";
 import { createCycle, readIndexedPng, ditherToPalette } from "../../addons/fried-cycle.js";
 import { buildScene, glyphsFor, fit, PALETTE, SEA, GROUND, W, H } from "./scene.js";
 
-const MAX = 96;                         // the widest picture drawn, in pixels (cells)
+const MAX = 96;                         // the widest or tallest picture drawn, in pixels (cells)
 const CYCLES = [8, 16, 4, 0];           // how many of an opened palette's last colours cycle
 
 const $ = (id) => document.getElementById(id);
@@ -49,10 +49,11 @@ function useOwn() {
 
 function show() { if (own) useOwn(); else useHarbour(); }
 
-// Nearest-neighbour down to MAX wide, keeping each pixel's entry.
+// Nearest-neighbour down to MAX a side, keeping each pixel's entry.
 function shrink(pic) {
-  if (pic.width <= MAX) return pic;
-  const s = pic.width / MAX, w = MAX, h = Math.max(1, Math.round(pic.height / s)), out = new Int16Array(w * h);
+  const s = Math.max(pic.width, pic.height) / MAX;
+  if (s <= 1) return pic;
+  const w = Math.max(1, Math.round(pic.width / s)), h = Math.max(1, Math.round(pic.height / s)), out = new Int16Array(w * h);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) out[y * w + x] = pic.indices[Math.min(pic.height - 1, Math.floor(y * s)) * pic.width + Math.min(pic.width - 1, Math.floor(x * s))];
   return { ...pic, width: w, height: h, indices: out };
 }
@@ -66,7 +67,7 @@ async function openFile(f) {
     // Not a palette PNG: draw it small into a canvas and stipple it.
     try {
       const bmp = await createImageBitmap(new Blob([bytes]));
-      const w = Math.min(MAX, bmp.width), h = Math.max(1, Math.round((bmp.height * w) / bmp.width));
+      const s = Math.max(1, bmp.width / MAX, bmp.height / MAX), w = Math.max(1, Math.round(bmp.width / s)), h = Math.max(1, Math.round(bmp.height / s));
       const c = document.createElement("canvas"); c.width = w; c.height = h;
       const cx = c.getContext("2d", { willReadFrequently: true });
       cx.drawImage(bmp, 0, 0, w, h);

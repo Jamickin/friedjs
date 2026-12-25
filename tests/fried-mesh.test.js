@@ -169,3 +169,69 @@ test("fried-mesh: 200,000 triangles read, measured and drawn in reasonable time"
   const took = performance.now() - t0;
   assert.ok(took < 5000, `read, measured and drawn in ${took.toFixed(0)} ms`);
 });
+
+// A cube's twelve triangles, `s` a side, standing at `at`.
+function crate(s = 10, at = [0, 0, 0]) {
+  const v = [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [0, 0, 1], [1, 0, 1], [1, 1, 1], [0, 1, 1]].map((p) => p.map((c, i) => c * s + at[i]));
+  return [[0, 2, 1], [0, 3, 2], [4, 5, 6], [4, 6, 7], [0, 1, 5], [0, 5, 4], [2, 3, 7], [2, 7, 6], [1, 2, 6], [1, 6, 5], [3, 0, 4], [3, 4, 7]].flatMap((f) => f.flatMap((i) => v[i]));
+}
+const asText = (name, tris) => { let s = `solid ${name}\n`; for (let i = 0; i < tris.length; i += 9) { s += "facet normal 0 0 0\nouter loop\n"; for (let k = 0; k < 9; k += 3) s += `vertex ${tris[i + k]} ${tris[i + k + 1]} ${tris[i + k + 2]}\n`; s += "endloop\nendfacet\n"; } return s + `endsolid ${name}\n`; };
+
+test("fried-mesh: closed is told right where a seam is a hair apart, and past a sliver with no width", () => {
+  const f = new Float32Array(1), u = new Int32Array(f.buffer);
+  // Every corner written down with its last bit up or down, as one worked out twice comes out.
+  const shaken = Float32Array.from(torusCorners(48, 24), (v, i) => { f[0] = v; if (v !== 0) u[0] += ((Math.imul(i, 2654435761) >>> 0) % 3) - 1; return f[0]; });
+  assert.equal(meshInfo(createMesh(shaken)).closed, true);
+  assert.equal(meshInfo(createMesh(shaken.slice(9))).closed, false, "with a triangle gone it is open");
+  const c = crate(), sliver = [...c, ...c.slice(0, 3), ...c.slice(0, 3), ...c.slice(3, 6)];
+  assert.equal(meshInfo(createMesh(sliver)).closed, true);
+  assert.equal(meshInfo(createMesh([...c, ...c.slice(0, 9)])).closed, false, "a triangle twice over is not");
+});
+function torusCorners(U, V) {
+  const out = [], at = (u, v) => { const a = ((u % U) / U) * Math.PI * 2, b = ((v % V) / V) * Math.PI * 2; out.push((14 + 6 * Math.cos(b)) * Math.cos(a), 6 * Math.sin(b), -(14 + 6 * Math.cos(b)) * Math.sin(a)); };
+  for (let i = 0; i < U; i++) for (let j = 0; j < V; j++) { at(i, j); at(i + 1, j); at(i + 1, j + 1); at(i, j); at(i + 1, j + 1); at(i, j + 1); }
+  return out;
+}
+
+test("fried-mesh: what is not an STL says so, and what is cut short is not passed off as whole", () => {
+  assert.throws(() => readStl(new TextEncoder().encode("<!doctype html><title>404</title><p>That file is not here.</p>".repeat(20))), /not an STL file/, "a page saying not found");
+  assert.throws(() => readStl(undefined), /arrayBuffer\(\)/);
+  assert.equal(readStl(asText("typed in", crate())).triangles, 12, "text as a string is read too");
+  assert.equal(readStl(asText("vertex one two three", crate())).triangles, 12, "whatever the model is called");
+  const real = console.warn, said = []; console.warn = (m) => said.push(m);
+  try { assert.equal(readStl(asText("half", crate()).split("facet normal").slice(0, 8).join("facet normal")).triangles, 7); } finally { console.warn = real; }
+  assert.match(said[0], /cut short/);
+});
+
+test("fried-mesh: a binary STL never starts \"solid\", which many programs take for the text kind", () => {
+  const head = (name) => String.fromCharCode(...writeStl(createMesh(crate()), { name }).subarray(0, 20)).replace(/\0+$/, "");
+  assert.equal(head("solid gold"), "a solid gold");
+  assert.equal(head("Café №1"), "Cafe No1", "plain letters");
+});
+
+test("fried-mesh: a triangle that runs past the eye is drawn as far as it can be seen, with no lines ruled across it", () => {
+  const floor = createMesh([-100, 0, 100, 100, 0, 100, 100, 0, -100, -100, 0, 100, 100, 0, -100, -100, 0, -100]), g = createGrid(44, 16), r = createMeshRenderer();
+  const camera = { pos: [0, 2, 0], look: [0, 1, -10], fov: 60 };
+  r.render(g, { camera, meshes: [{ mesh: floor }] });
+  const cam = createCamera(camera, { cols: 44, rows: 16 });
+  let seen = 0, lines = 0;
+  for (let y = 0; y < 16; y++) for (let x = 1; x < 43; x++) {
+    const p = cam.unproject(x + 0.5, y + 0.5, { n: [0, 1, 0], offset: 0 }), i = y * 44 + x, on = !!p && Math.abs(p[0]) < 100 && Math.abs(p[2]) < 100;
+    assert.equal(r.ids[i], on ? 1 : 0, `cell ${x}, ${y}`);
+    if (!on) continue;
+    seen++;
+    assert.ok(Math.abs(r.depth[i] / ((p[0] - 0) * cam.fw[0] + (p[1] - 2) * cam.fw[1] + p[2] * cam.fw[2]) - 1) < 1e-3, "as deep as the floor is there");
+    if ("‾_|/\\-".includes(String.fromCodePoint(g.ch[i])) && y < 15 && r.ids[i - 44]) lines++;
+  }
+  assert.ok(seen > 250); assert.equal(lines, 0);
+});
+
+test("fried-mesh: a light with only a place, a colour as 0xRRGGBB, and names for ids", () => {
+  const mesh = createMesh(crate()), camera = orbitCamera(meshInfo(mesh), { yaw: 30, cols: 44, rows: 16 });
+  const draw = (light) => { const g = createGrid(44, 16); createMeshRenderer().render(g, { camera, meshes: [{ mesh }], lights: [light] }); return [...g.ch, ...g.fg]; };
+  assert.deepEqual(draw({ p: [20, 20, 20] }), draw({ p: [20, 20, 20], col: [1, 1, 1], power: 1, r: 1 }));
+  assert.deepEqual(draw({ p: [20, 20, 20], col: 0xff0000, r: 20 }), draw({ p: [20, 20, 20], col: [1, 0, 0], r: 20, power: 1 }));
+  const r = createMeshRenderer();
+  r.render(createGrid(44, 16), { camera, meshes: [{ mesh, id: "crate" }, { mesh: createMesh(crate(4, [3, 10, 3])), id: "lid" }] });
+  assert.equal(new Set([...r.ids].filter(Boolean)).size, 2);
+});

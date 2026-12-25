@@ -73,7 +73,7 @@ export interface Sparks {
   emit(n: number, opts: EmitOptions): number;
   update(time: number): Sparks;
   sprites(): ParticleSprite[];
-  draw(grid: FireGrid): number;
+  draw(grid: FireGrid, ground?: number): number;
   clear(): Sparks;
 }
 export function createSparks(opts?: { max?: number; seed?: number }): Sparks;

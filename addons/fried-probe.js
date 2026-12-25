@@ -11,6 +11,7 @@
 //   const mouse = createMouse(ptr.props);
 //   mouse.down(2, [40, 60]); timers.advance(500); mouse.up(2);   a right-button hold
 //   mouse.drag([[10, 10], [80, 40]]);                            a left drag
+//   const finger = createMouse(ptr.props, { type: "touch" });    a finger; a second one: { type: "touch", id: 2 }
 //   assert.match(gridText(grid), /what I said/);                 what is on screen
 //   const at = findText(grid, "[ Start again ]");                where to click it
 //
@@ -59,13 +60,15 @@ export function createTimers() {
 
 // A mouse over an element's handlers (createPointer().props, or any object of
 // on... functions). Positions are client pixels. Every method returns the
-// mouse, so a gesture reads as a line.
-export function createMouse(props, { target = null } = {}) {
+// mouse, so a gesture reads as a line. `type: "touch"` makes it a finger: it
+// is nowhere until it is down (a move sends nothing) and leaves when it lifts;
+// "pen" a pen. Give a second finger its own `id` (2) and it is not the first.
+export function createMouse(props, { target = null, type = "mouse", id = 1 } = {}) {
   const el = { setPointerCapture() {}, releasePointerCapture() {}, closest: () => null, getBoundingClientRect: () => ({ left: 0, top: 0, width: 0, height: 0 }), ...(target || {}) };
   let x = 0, y = 0, buttons = 0;
   const log = [];
   const send = (name, button, more) => {
-    const e = { type: name.slice(2), clientX: x, clientY: y, button, buttons, pointerId: 1, pointerType: "mouse", target: el, currentTarget: el, preventDefault() { e.defaultPrevented = true; }, defaultPrevented: false, ...more };
+    const e = { type: name.slice(2), clientX: x, clientY: y, button, buttons, pointerId: id, pointerType: type, isPrimary: id === 1, target: el, currentTarget: el, preventDefault() { e.defaultPrevented = true; }, defaultPrevented: false, ...more };
     log.push(e.type + (button >= 0 ? ":" + button : "") + "/" + buttons);
     if (typeof props[name] === "function") props[name](e);
     return e;
@@ -75,7 +78,7 @@ export function createMouse(props, { target = null } = {}) {
     get x() { return x; }, get y() { return y; }, get buttons() { return buttons; },
     log,                                    // every event sent, as "pointermove/1", "pointerdown:0/1" (type : button / buttons held)
     held: (button = 0) => (buttons & BIT[button]) !== 0,
-    move(p) { at(p); send("onpointermove", -1); return M; },
+    move(p) { at(p); if (type !== "touch" || buttons) send("onpointermove", -1); return M; },
     // Press a button (first moving to `p`, if given). The first button down is a
     // pointerdown; another while it is held is a pointermove that names it.
     down(button = 0, p = null) {
@@ -92,6 +95,7 @@ export function createMouse(props, { target = null } = {}) {
       if (!(buttons & BIT[button])) return M;
       buttons &= ~BIT[button];
       send(buttons === 0 ? "onpointerup" : "onpointermove", button);
+      if (type === "touch" && !buttons) send("onpointerleave", -1);
       return M;
     },
     click(p = null, button = 0) { M.down(button, p); M.up(button); return M; },
@@ -128,7 +132,7 @@ export function gridText(grid, x0 = 0, y0 = 0, x1 = grid.cols, y1 = grid.rows) {
 // nth match, reading rows top to bottom), or null. To click it, aim a few
 // cells in: { x: at.x + 1, y: at.y }.
 export function findText(grid, text, nth = 0) {
-  const want = [...String(text)].map((c) => c.codePointAt(0));
+  const want = [...String(text).normalize("NFC")].map((c) => c.codePointAt(0));      // (as fried-grid's put lays it down)
   if (!want.length) return null;
   let seen = 0;
   for (let y = 0; y < grid.rows; y++) {

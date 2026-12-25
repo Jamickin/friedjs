@@ -41,7 +41,7 @@ test('JSON body parses empty and valid input and bounds size', async () => {
     assert.deepEqual(await (await fetch(a.url + '/api/echo', { method: 'POST', body: '' })).json(), {});
     assert.deepEqual(await (await fetch(a.url + '/api/echo', { method: 'POST', body: '{"a":1}' })).json(), { a: 1 });
     const tooBig = await fetch(a.url + '/api/echo', { method: 'POST', body: '{"long":1}' });
-    assert.equal(tooBig.status, 400); assert.deepEqual(await tooBig.json(), { error: 'body too large' });
+    assert.equal(tooBig.status, 400); assert.match((await tooBig.json()).error, /^body too large: more than 8 bytes .*maxBodyBytes/);
   } finally { await a.close(); }
 });
 
@@ -143,8 +143,8 @@ test('SSE replays, streams, pings, and unsubscribes on disconnect', async () => 
     for (let i = 0; i < 3 && !data.includes(': ping'); i++) { const chunk = await reader.read(); data += new TextDecoder().decode(chunk.value); }
     assert.match(data, /replay/); assert.match(data, /: ping/);
     listener({ seq: 4, text: 'live' });
-    const live = await reader.read(); assert.match(new TextDecoder().decode(live.value), /live/);
-    controller.abort(); await new Promise((r) => setTimeout(r, 20)); assert.equal(unsubscribed, true);
+    while (!data.includes('live')) data += new TextDecoder().decode((await reader.read()).value); // (a ping may come first)
+    controller.abort(); for (let i = 0; i < 200 && !unsubscribed; i++) await new Promise((r) => setTimeout(r, 10)); assert.equal(unsubscribed, true);
   } finally { await a.close(); }
 });
 

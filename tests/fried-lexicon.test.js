@@ -75,3 +75,29 @@ test("fried-lexicon: wrapMarked wraps paragraphs with their names still marked, 
   assert.deepEqual(wrapMarked(["abcdefghij"], 4, undefined, { indent: 0 }).map((l) => l.text), ["abcd", "efgh", "ij"], "a word too long is cut");
   assert.deepEqual(wrapMarked([""], 4).map((l) => l.text), ["  "], "an empty paragraph is still a line");
 });
+
+test("fried-lexicon: a name with a footnote on it, one that starts with a mark, and letters that grow in lower case", () => {
+  const lex = createLexicon([{ id: "q", name: "Queen" }, { id: "t", name: "’Tilda" }, { id: "s", name: "Silver Shoes", caseless: true }]);
+  assert.deepEqual(lex.find("The Queen² and 'Tilda").map((m) => m.id), ["q", "t"]);
+  assert.deepEqual(lex.find("Queens Queen2 Que\u0301en"), []);
+  const text = "İİ the silver shoes";
+  assert.deepEqual(lex.find(text).map((m) => text.slice(m.start, m.end)), ["silver shoes"]);
+});
+
+test("fried-lexicon: findCandidates knows a title's full stop, a line of verse, a guillemet, a shout and a German noun", () => {
+  const names = (paras, min = 3) => findCandidates([{ paragraphs: paras }], { min }).map((c) => c.name);
+  assert.deepEqual(names(["He met Mr. Darcy.", "She saw Mrs. Darcy there.", "They asked Dr. Darcy why."]), ["Darcy"]);
+  assert.deepEqual(names(["The sea is wide,\nBeyond the bar,\nBeyond the hill,\nBeyond the star."]), []);
+  assert.deepEqual(names(["Il dit : « Marchons, dit Zoé. » Puis « Marchons, dit Zoé. » Et « Marchons, Zoé. »"]), ["Zoé"]);
+  assert.deepEqual(names(["and he cried STOP THIEF to them, STOP THIEF again, and STOP THIEF once more, in July, in June, your Majesty, your Majesty, your Majesty"]), []);
+  assert.deepEqual(names(["wo ist das Haus, fragte Anna den Mann; und der Mann sah Anna vor dem Haus, und Anna sah den Mann und das Haus"]), ["Anna"]);
+});
+
+test("fried-lexicon: wrapMarked says how far into its paragraph each line goes", () => {
+  const para = "The White Rabbit ran\nand ran, extraordinarily 😀 fast";
+  const lines = wrapMarked([para, ""], 10, undefined, { indent: 0 });
+  assert.deepEqual(lines.map((l) => l.text), ["The White", "Rabbit ran", "and ran,", "extraordin", "arily 😀", "fast", ""]);
+  let from = 0;
+  for (const l of lines.filter((l) => l.para === 0)) { assert.equal(para.slice(from, l.end).replace(/\s+/g, " ").trim(), l.text); from = l.end; }
+  assert.equal(from, para.length);
+});

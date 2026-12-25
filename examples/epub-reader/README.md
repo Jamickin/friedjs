@@ -6,6 +6,13 @@ things in the book lit up in colour. Tap one for its note. One note serves
 every place the same thing is named, and a note only shows what is known by
 the page you are on. "names" at the top of a page turns the highlights off.
 
+Turn a page with a swipe, a tap at the left or right edge, ◂ ▸, the arrow
+keys, the space bar or a mouse wheel. Your place is kept to the line, also
+when the phone turns, and the book you read last is the one chosen when you
+come back. Hebrew and Arabic books are drawn from right to left. Chinese,
+Japanese and Korean are not readable yet: the grid's cells are too narrow for
+their letters.
+
 The three sample books come with notes written ahead of time (`samples.js`).
 Every other name the book keeps using is lit more quietly: with an API key
 set, Claude Haiku 5.5 writes its note when you tap it, from the sentences you

@@ -27,13 +27,25 @@ export function createReel(shots, options = {}) {
   const onCue = options.onCue || null, tail = options.tail || 0;
   const starts = [];
   let total = 0;
-  for (const s of shots) { starts.push(total); total += s.dur; }
+  const cues = [];
+  shots.forEach((s, i) => {
+    // (Without a length the whole reel had none, and never ended.)
+    if (!(s && s.dur >= 0 && s.dur < Infinity)) throw new Error(`fried-reel: shot ${i} needs dur, how many seconds it lasts (got ${s && s.dur})`);
+    starts.push(total); total += s.dur;
+    // Its cues, as moments, in the order they come.
+    cues.push((s.cues || []).filter((c) => {
+      if (Array.isArray(c) && Number.isFinite(c[0])) return true;
+      console.warn(`fried-reel: a cue of shot ${i} is ${JSON.stringify(c)}; give [u, name], u from 0 (the shot's start) to 1 (its end): left out`);
+      return false;
+    }).map(([u, name]) => ({ at: starts[i] + u * s.dur, name })).sort((a, b) => a.at - b.at));
+  });
   let t = -1, done = null, fired = new Set();
-  /** Where the reel is at time `time` (default: now): { index, shot, u (0..1 through it), local (seconds into it), start }. */
+  /** Where the reel is at time `time` (default: now; the beginning when it is not playing): { index, shot, u (0..1 through it), local (seconds into it), start }. */
   function at(time = t) {
     const tt = Math.max(0, Math.min(time, total));
     let i = 0;
     while (i < shots.length - 1 && tt >= starts[i + 1]) i++;
+    if (!shots.length) return { index: 0, shot: null, u: 1, local: 0, start: 0 };
     const local = tt - starts[i], dur = shots[i].dur || 1e-9;
     return { index: i, shot: shots[i], u: Math.max(0, Math.min(1, local / dur)), local, start: starts[i] };
   }
@@ -49,10 +61,13 @@ export function createReel(shots, options = {}) {
     /** Moves it on by dt seconds: every cue it passes fires once, in order; past the end (and the tail) it ends. */
     step(dt) {
       if (t < 0) return;
-      t += dt;
-      for (let i = 0; i < shots.length; i++) for (const [u, name] of shots[i].cues || []) {
-        const key = i + ":" + u + ":" + name;
-        if (!fired.has(key) && t >= starts[i] + u * shots[i].dur) { fired.add(key); if (onCue) onCue(name, shots[i], i); }
+      if (dt > 0) t += dt;                          // (a clock that went back, or a NaN, stands still: it used to end the reel with no onDone)
+      const now = fired;
+      for (let i = 0; i < shots.length; i++) for (const c of cues[i]) {
+        if (now.has(c) || t < c.at) continue;
+        now.add(c);
+        if (onCue) onCue(c.name, shots[i], i);
+        if (fired !== now || t < 0) return;         // (it was skipped or started again from there)
       }
       if (t >= total + tail) reel.skip();
     },

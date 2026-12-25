@@ -26,11 +26,12 @@
 // arithmetic: runs in Node.
 
 import { mixColor, scaleColor, quantize } from "./fried-grid.js";
-import { createCamera, pickLit } from "./fried-march.js";
+import { createCamera, pickLit, lightOf, tint } from "./fried-march.js";
 import { edgeGlyph } from "./fried-raster.js";
 import { RAMPS } from "./fried-look.js";
 
 const BLANK = 32;
+const CLIP = [];
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // -- reading -------------------------------------------------------------------------------------------------
@@ -75,32 +76,51 @@ export function createMesh(positions, options = {}) {
  */
 export function readStl(bytes, options = {}) {
   const zUp = (options.up || "z") === "z";
+  if (typeof bytes === "string") bytes = new TextEncoder().encode(bytes);
+  if (!bytes || (bytes.byteLength === undefined && !Array.isArray(bytes))) throw new Error("readStl: give it the file's bytes, a Uint8Array or an ArrayBuffer: readStl(await file.arrayBuffer())");
   const u8 = bytes instanceof Uint8Array ? bytes : ArrayBuffer.isView(bytes) ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new Uint8Array(bytes);
   let name = "", out;
   // Binary: an 80-byte header, a count, 50 bytes a triangle. (Some binary files start "solid" too, so the size decides.)
   const count = u8.length >= 84 ? new DataView(u8.buffer, u8.byteOffset, u8.byteLength).getUint32(80, true) : -1;
-  if (count >= 0 && u8.length === 84 + count * 50) {
+  // Exactly that long: binary for certain. Longer (some programs add a few bytes) or shorter (cut off): binary
+  // too, unless it reads like the text kind.
+  const isText = /^\s*solid[\s\S]*?(facet|endsolid)/i.test(new TextDecoder().decode(u8.subarray(0, 4096)));
+  const room = Math.floor((u8.length - 84) / 50);
+  // (Where the count should be, four letters: text of some other kind, most often a page saying "not found".)
+  const letters = u8.length >= 84 && u8.subarray(80, 84).every((c) => (c >= 32 && c < 127) || c === 9 || c === 10 || c === 13);
+  if (count > 0 && !isText && !letters && room < count && room > 0 && header(u8, true)) throw new Error(`readStl: the file is cut short (it says ${count} triangles and holds ${room})`);
+  if (count >= 0 && (u8.length === 84 + count * 50 || (count > 0 && !isText && room >= count))) {
     const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
     out = new Float32Array(count * 9);
     for (let t = 0; t < count; t++) { const b = 84 + t * 50 + 12; for (let k = 0; k < 9; k++) out[t * 9 + k] = dv.getFloat32(b + k * 4, true); }
     name = header(u8);
   } else {
     const text = new TextDecoder().decode(u8);
-    const head = /^\s*solid[ \t]*([^\r\n]*)/.exec(text);
+    const head = /^\s*solid[ \t]*([^\r\n]*)/i.exec(text);
     if (!head) throw new Error("readStl: not an STL file (no binary triangle count that fits, and no \"solid\" at the start)");
-    name = head[1].trim();
+    name = head[1].replace(/\s*facet\s+normal[^]*/i, "").trim();
     const nums = [];
-    const re = /vertex\s+([^\s]+)\s+([^\s]+)\s+([^\s]+)/g;
+    // (From the first facet on, and past the lines that name it: a model may be called "vertex test".)
+    const re = /(?:end)?solid[^\r\n]*|vertex\s+([^\s]+)\s+([^\s]+)\s+([^\s]+)/gi;
+    re.lastIndex = Math.max(0, text.search(/facet\s+normal/i));
     let m;
-    while ((m = re.exec(text))) nums.push(+m[1], +m[2], +m[3]);
+    while ((m = re.exec(text))) if (m[1] !== undefined) nums.push(+m[1], +m[2], +m[3]);
     if (nums.length % 9 || nums.some((v) => !Number.isFinite(v))) throw new Error("readStl: a text STL whose vertices do not come in whole, numeric triangles");
+    if (!/endsolid/i.test(text)) {
+      if (!nums.length) throw new Error("readStl: no triangles in it (a damaged file, or not an STL)");
+      console.warn(`readStl: "${name}" has no endsolid line: the file may be cut short (${nums.length / 9} triangles read)`);
+    }
     out = Float32Array.from(nums);
   }
+  // One wild corner makes the whole model a dot in its own box, or its sizes NaN.
+  for (let i = 0; i < out.length; i++) if (!(Math.abs(out[i]) < 1e12)) throw new Error(`readStl: corner ${Math.floor(i / 3)} is nowhere sensible (${out[i]}): a damaged file`);
   if (zUp) for (let i = 0; i < out.length; i += 3) { const y = out[i + 1]; out[i + 1] = out[i + 2]; out[i + 2] = -y + 0; }     // (+ 0: no minus zeros)
   return createMesh(out, { name });
 }
 // The printable start of a binary STL's header, as its name.
-function header(u8) {
+/** @returns {any} its name, or with `any` whether it looks like a header at all (text, or empty) */
+function header(u8, any = false) {
+  if (any) return u8.subarray(0, 80).every((c) => c === 0 || (c >= 32 && c < 127));
   let s = "";
   for (let i = 0; i < 80; i++) { const c = u8[i]; if (c < 32 || c > 126) break; s += String.fromCharCode(c); }
   return s.replace(/^solid\b/, "").trim();
@@ -114,8 +134,9 @@ function header(u8) {
  */
 export function writeStl(mesh, options = {}) {
   const zUp = (options.up || "z") === "z", n = mesh.triangles, out = new Uint8Array(84 + n * 50), dv = new DataView(out.buffer);
-  const name = (options.name || mesh.name || "fried").slice(0, 80);
-  for (let i = 0; i < name.length; i++) out[i] = name.charCodeAt(i) & 127;
+  // (Not starting "solid": many programs take that for the text kind. And plain letters only.)
+  const name = (options.name || mesh.name || "fried").normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^ -~]/g, "?").replace(/^\s*solid/i, "a $&").slice(0, 80);
+  for (let i = 0; i < name.length; i++) out[i] = name.charCodeAt(i);
   dv.setUint32(80, n, true);
   const P = mesh.positions, N = mesh.normals;
   // (back to the file's axes: x, y, z here -> x, -z, y there)
@@ -128,6 +149,51 @@ export function writeStl(mesh, options = {}) {
   return out;
 }
 
+const CLOSED_LIMIT = 1000000;       // (some 60 MB of working memory at that size, let go of at once)
+const pow2 = (v) => { let p = 16; while (p < v) p *= 2; return p; };
+
+// Whether every edge belongs to exactly two triangles. Corners are matched to a millionth of the model's size, so
+// a seam worked out twice in floats still meets: a corner's place is the small box it falls in, or the one next
+// door when it lies against the side between them. Numbers in flat tables, not strings in a Map: a tenth of the time.
+function isClosed(mesh) {
+  const P = mesh.positions, n = mesh.triangles, [mx, my, mz] = mesh.min;
+  const inv = 1 / Math.max(Math.hypot(mesh.max[0] - mx, mesh.max[1] - my, mesh.max[2] - mz) * 1e-6, 1e-12), near = 0.1;
+  // A closed model has at most three edges for every two triangles, and no more corners than that: more, and it is open.
+  const most = Math.floor(n * 1.5), vMask = pow2(n * 2) - 1, table = new Int32Array(vMask + 1), X = new Int32Array(most + 1), Y = new Int32Array(most + 1), Z = new Int32Array(most + 1);
+  const eMask = pow2(n * 2.5) - 1, ends = new Float64Array(eMask + 1), uses = new Uint8Array(eMask + 1);
+  let corners = 0, edges = 0, pairs = 0;
+  // The number of the corner in box (x, y, z): 0 if there is none, or a new one with \`add\`.
+  const corner = (x, y, z, add) => {
+    let i = Math.imul(x, 73856093) ^ Math.imul(y, 19349663) ^ Math.imul(z, 83492791);
+    for (i = Math.imul(i ^ (i >>> 15), 0x2c1b3c6d) >>> 7 & vMask; table[i]; i = (i + 1) & vMask) { const v = table[i]; if (X[v] === x && Y[v] === y && Z[v] === z) return v; }
+    if (!add || corners >= most) return 0;
+    table[i] = ++corners; X[corners] = x; Y[corners] = y; Z[corners] = z;
+    return corners;
+  };
+  const find = (o) => {
+    const fx = (P[o] - mx) * inv, fy = (P[o + 1] - my) * inv, fz = (P[o + 2] - mz) * inv, x = Math.floor(fx), y = Math.floor(fy), z = Math.floor(fz);
+    const v = corner(x, y, z, false);
+    if (v) return v;
+    const x0 = Math.floor(fx - near), x1 = Math.floor(fx + near), y0 = Math.floor(fy - near), y1 = Math.floor(fy + near), z0 = Math.floor(fz - near), z1 = Math.floor(fz + near);
+    if (x0 !== x1 || y0 !== y1 || z0 !== z1) for (let xx = x0; xx <= x1; xx++) for (let yy = y0; yy <= y1; yy++) for (let zz = z0; zz <= z1; zz++) { const w = corner(xx, yy, zz, false); if (w) return w; }
+    return corner(x, y, z, true);
+  };
+  const k = [0, 0, 0];
+  for (let t = 0; t < n; t++) {
+    for (let c = 0; c < 3; c++) if (!(k[c] = find(t * 9 + c * 3))) return false;
+    if (k[0] === k[1] || k[1] === k[2] || k[2] === k[0]) continue;      // a sliver with two corners in one place has no sides
+    for (let e = 0; e < 3; e++) {
+      const a = k[e], b = k[(e + 1) % 3], lo = a < b ? a : b, hi = a < b ? b : a, id = lo * (most + 1) + hi;
+      let i = Math.imul(lo, 0x9e3779b1) ^ Math.imul(hi, 0x85ebca6b);
+      for (i = (i ^ (i >>> 13)) & eMask; uses[i] && ends[i] !== id; i = (i + 1) & eMask);
+      if (!uses[i]) { if (++edges > most) return false; ends[i] = id; uses[i] = 1; }
+      else if (uses[i] === 1) { uses[i] = 2; pairs++; }
+      else return false;
+    }
+  }
+  return edges > 0 && pairs === edges;
+}
+
 /**
  * What a model is: its triangle count, its box (`min`, `max`, `size`, `centre`), the radius of the sphere round
  * its middle (the farthest corner from it), and its volume and surface area in the file's units (cubic and square millimetres for a print). The
@@ -137,10 +203,6 @@ export function writeStl(mesh, options = {}) {
 export function meshInfo(mesh) {
   const P = mesh.positions, n = mesh.triangles;
   let vol = 0, area = 0;
-  const edges = new Map();
-  // (Corners are matched to a millionth of the model's size, so a seam worked out twice in floats still meets.)
-  const q = Math.max(Math.hypot(mesh.max[0] - mesh.min[0], mesh.max[1] - mesh.min[1], mesh.max[2] - mesh.min[2]) * 1e-6, 1e-12);
-  const key = (o) => Math.round(P[o] / q) + "," + Math.round(P[o + 1] / q) + "," + Math.round(P[o + 2] / q);
   for (let t = 0; t < n; t++) {
     const o = t * 9;
     const ax = P[o], ay = P[o + 1], az = P[o + 2], bx = P[o + 3], by = P[o + 4], bz = P[o + 5], cx = P[o + 6], cy = P[o + 7], cz = P[o + 8];
@@ -148,13 +210,8 @@ export function meshInfo(mesh) {
     const ux = bx - ax, uy = by - ay, uz = bz - az, vx = cx - ax, vy = cy - ay, vz = cz - az;
     const nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
     area += Math.sqrt(nx * nx + ny * ny + nz * nz) / 2;
-    if (n <= 400000) {
-      const k = [key(o), key(o + 3), key(o + 6)];
-      for (let e = 0; e < 3; e++) { const a = k[e], b = k[(e + 1) % 3], ek = a < b ? a + "|" + b : b + "|" + a; edges.set(ek, (edges.get(ek) || 0) + 1); }
-    }
   }
-  let closed = n > 0 && n <= 400000;
-  if (closed) for (const c of edges.values()) if (c !== 2) { closed = false; break; }
+  const closed = n > 0 && n <= CLOSED_LIMIT && isClosed(mesh);
   const size = [mesh.max[0] - mesh.min[0], mesh.max[1] - mesh.min[1], mesh.max[2] - mesh.min[2]];
   const centre = [(mesh.max[0] + mesh.min[0]) / 2, (mesh.max[1] + mesh.min[1]) / 2, (mesh.max[2] + mesh.min[2]) / 2];
   // (The farthest corner from the middle: a die fits a smaller sphere than its box does.)
@@ -230,52 +287,79 @@ export function createMeshRenderer(defaults = {}) {
     const pos = cam.pos, fw = cam.fw, rt = cam.rt, up = cam.up, focal = cam.focal;
     const meshes = scene.meshes || [];
     const sx = new Float64Array(3), sy = new Float64Array(3), iz = new Float64Array(3);
+    // How near the eye a triangle that runs past it is cut off: a small part of the way to what is looked at.
+    const cut = Math.max(1e-6, Math.hypot(scene.camera.look[0] - pos[0], scene.camera.look[1] - pos[1], scene.camera.look[2] - pos[2]) * 1e-3);
     // 1. Every triangle onto the characters whose middles it covers, nearest kept (by 1/depth, exact under perspective).
     for (let m = 0; m < meshes.length; m++) {
       const mesh = meshes[m].mesh, P = mesh.positions, N = mesh.normals;
       for (let t = 0; t < mesh.triangles; t++) {
         if (N[t * 3] === 0 && N[t * 3 + 1] === 0 && N[t * 3 + 2] === 0) continue;
         const o9 = t * 9;
-        let behind = false;
+        let behind = 0;
         for (let k = 0; k < 3; k++) {
           const vx = P[o9 + k * 3] - pos[0], vy = P[o9 + k * 3 + 1] - pos[1], vz = P[o9 + k * 3 + 2] - pos[2];
           const z = vx * fw[0] + vy * fw[1] + vz * fw[2];
-          if (z <= 1e-6) { behind = true; break; }
+          if (z <= 1e-6) behind++;
           sx[k] = (vx * rt[0] + vy * rt[1] + vz * rt[2]) * focal / z + W / 2;
           sy[k] = H / 2 - (vx * up[0] + vy * up[1] + vz * up[2]) * focal / z / aspect;
           iz[k] = 1 / z;
         }
-        if (behind) continue;
-        let area = (sx[1] - sx[0]) * (sy[2] - sy[0]) - (sx[2] - sx[0]) * (sy[1] - sy[0]);
-        if (Math.abs(area) < 1e-12) continue;
-        // (Screen y runs down, so a triangle wound counter-clockwise toward the eye has a negative area here.)
-        if (cull && area > 0) continue;
-        const x0 = Math.max(0, Math.ceil(Math.min(sx[0], sx[1], sx[2]) - 0.5)), x1 = Math.min(W - 1, Math.floor(Math.max(sx[0], sx[1], sx[2]) - 0.5));
-        const y0 = Math.max(0, Math.ceil(Math.min(sy[0], sy[1], sy[2]) - 0.5)), y1 = Math.min(H - 1, Math.floor(Math.max(sy[0], sy[1], sy[2]) - 0.5));
-        if (x0 > x1 || y0 > y1) continue;
-        const s = area > 0 ? 1 : -1; area *= s;
-        for (let cy = y0; cy <= y1; cy++) {
-          const py = cy + 0.5;
-          for (let cx = x0; cx <= x1; cx++) {
-            const px = cx + 0.5;
-            const w0 = s * ((sx[2] - sx[1]) * (py - sy[1]) - (sy[2] - sy[1]) * (px - sx[1]));
-            if (w0 < 0) continue;
-            const w1 = s * ((sx[0] - sx[2]) * (py - sy[2]) - (sy[0] - sy[2]) * (px - sx[2]));
-            if (w1 < 0) continue;
-            const w2 = area - w0 - w1;
-            if (w2 < 0) continue;
-            const z = (w0 * iz[0] + w1 * iz[1] + w2 * iz[2]) / area, i = cy * W + cx;
-            if (z <= inv[i]) continue;
-            inv[i] = z; tri[i] = t; mid[i] = m;
+        if (behind === 3) continue;
+        // Partly behind the eye (a floor being stood on, the inside of a room): the part in front is drawn, as one
+        // or two triangles. (Such a triangle used to be left out whole.)
+        const at = CLIP;
+        let parts = 1;
+        if (behind) {
+          at.length = 0;
+          for (let k = 0; k < 3; k++) {
+            const a = o9 + k * 3, b = o9 + ((k + 1) % 3) * 3;
+            const ax = P[a] - pos[0], ay = P[a + 1] - pos[1], az = P[a + 2] - pos[2], bx = P[b] - pos[0], by = P[b + 1] - pos[1], bz = P[b + 2] - pos[2];
+            const za = ax * fw[0] + ay * fw[1] + az * fw[2], zb = bx * fw[0] + by * fw[1] + bz * fw[2];
+            if (za >= cut) at.push(ax, ay, az);
+            if ((za >= cut) !== (zb >= cut)) { const u = (cut - za) / (zb - za); at.push(ax + (bx - ax) * u, ay + (by - ay) * u, az + (bz - az) * u); }
+          }
+          parts = at.length / 3 - 2;
+        }
+        for (let part = 0; part < parts; part++) {
+          if (behind) for (let k = 0; k < 3; k++) {
+            const o = k === 0 ? 0 : (part + k) * 3, vx = at[o], vy = at[o + 1], vz = at[o + 2], z = vx * fw[0] + vy * fw[1] + vz * fw[2];
+            sx[k] = (vx * rt[0] + vy * rt[1] + vz * rt[2]) * focal / z + W / 2;
+            sy[k] = H / 2 - (vx * up[0] + vy * up[1] + vz * up[2]) * focal / z / aspect;
+            iz[k] = 1 / z;
+          }
+          let area = (sx[1] - sx[0]) * (sy[2] - sy[0]) - (sx[2] - sx[0]) * (sy[1] - sy[0]);
+          if (Math.abs(area) < 1e-12) continue;
+          // (Screen y runs down, so a triangle wound counter-clockwise toward the eye has a negative area here.)
+          if (cull && area > 0) continue;
+          const x0 = Math.max(0, Math.ceil(Math.min(sx[0], sx[1], sx[2]) - 0.5)), x1 = Math.min(W - 1, Math.floor(Math.max(sx[0], sx[1], sx[2]) - 0.5));
+          const y0 = Math.max(0, Math.ceil(Math.min(sy[0], sy[1], sy[2]) - 0.5)), y1 = Math.min(H - 1, Math.floor(Math.max(sy[0], sy[1], sy[2]) - 0.5));
+          if (x0 > x1 || y0 > y1) continue;
+          const s = area > 0 ? 1 : -1; area *= s;
+          for (let cy = y0; cy <= y1; cy++) {
+            const py = cy + 0.5;
+            for (let cx = x0; cx <= x1; cx++) {
+              const px = cx + 0.5;
+              const w0 = s * ((sx[2] - sx[1]) * (py - sy[1]) - (sy[2] - sy[1]) * (px - sx[1]));
+              if (w0 < 0) continue;
+              const w1 = s * ((sx[0] - sx[2]) * (py - sy[2]) - (sy[0] - sy[2]) * (px - sx[2]));
+              if (w1 < 0) continue;
+              const w2 = area - w0 - w1;
+              if (w2 < 0) continue;
+              const z = (w0 * iz[0] + w1 * iz[1] + w2 * iz[2]) / area, i = cy * W + cx;
+              if (z <= inv[i]) continue;
+              inv[i] = z; tri[i] = t; mid[i] = m;
+            }
           }
         }
       }
     }
     // 2. Light each character from the face it shows (facets: one light per triangle, which is the look of a
     //    model built of flat faces). Both sides of a face are lit, so a model wound the wrong way still shows.
-    const amb = scene.ambient || [0.14, 0.14, 0.15], lights = scene.lights || [];
-    const sun = scene.sun || { dir: norm([rt[0] * 0.55 - up[0] * 0.75 + fw[0] * 0.4, rt[1] * 0.55 - up[1] * 0.75 + fw[1] * 0.4, rt[2] * 0.55 - up[2] * 0.75 + fw[2] * 0.4]), col: [1, 0.97, 0.92], power: 1.05 };
+    const amb = scene.ambient || [0.14, 0.14, 0.15], lights = (scene.lights || []).map(lightOf);
+    const sun = scene.sun ? { ...scene.sun, col: tint(scene.sun.col) } : { dir: norm([rt[0] * 0.55 - up[0] * 0.75 + fw[0] * 0.4, rt[1] * 0.55 - up[1] * 0.75 + fw[1] * 0.4, rt[2] * 0.55 - up[2] * 0.75 + fw[2] * 0.4]), col: [1, 0.97, 0.92], power: 1.05 };
     const glyph = new Uint32Array(n), ink = new Uint32Array(n), alb = new Uint32Array(n), shine = new Uint8Array(n), nrm = new Float32Array(n * 3);
+    // (An id may be a name, "lid": the lines and `ids` work on numbers, so a name is given one.)
+    const names = [], idOf = (id, m) => { if (id === undefined) return m + 1; let k = names.indexOf(id); if (k < 0) k = names.push(id) - 1; return (1 << 20) + k; };
     let hits = 0;
     const seen = new Set();
     for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) {
@@ -286,7 +370,7 @@ export function createMeshRenderer(defaults = {}) {
       seen.add(mid[i] * 4294967296 + tri[i]);
       const entry = meshes[mid[i]], N = entry.mesh.normals, t = tri[i], zz = 1 / inv[i];
       depth[i] = zz;
-      ids[i] = entry.id !== undefined ? entry.id : mid[i] + 1;
+      ids[i] = typeof entry.id === "number" ? entry.id : idOf(entry.id, mid[i]);
       const d = cam.ray(cx + 0.5, cy + 0.5), along = zz / (d[0] * fw[0] + d[1] * fw[1] + d[2] * fw[2]);
       const p = [pos[0] + d[0] * along, pos[1] + d[1] * along, pos[2] + d[2] * along];
       let nx = N[t * 3], ny = N[t * 3 + 1], nz = N[t * 3 + 2];
@@ -312,7 +396,17 @@ export function createMeshRenderer(defaults = {}) {
     // 3. Lines: where a model stands in front of something farther off (or of nothing), and along a fold sharper
     //    than `creases` degrees, which way the line runs picked as fried-raster picks an edge's glyph.
     if (scene.outline !== false) {
-      const farther = (a, b) => b < 0 || tri[b] < 0 || (ids[b] !== ids[a] && depth[b] - depth[a] > Math.max(1e-6, depth[a] * 0.02)) || depth[b] - depth[a] > depth[a] * 0.12;
+      const farther = (a, b) => tri[b] < 0 || (ids[b] !== ids[a] && depth[b] - depth[a] > Math.max(1e-6, depth[a] * 0.02)) || (depth[b] - depth[a] > depth[a] * 0.12 && !runsOn(a, b));
+      // Whether b only lies farther because one flat face runs away from the eye (a floor seen low along it, which
+      // used to be ruled across at every row): facing the same way, and as deep as a's own face would be there.
+      const runsOn = (a, b) => {
+        if (tri[a] === tri[b] && mid[a] === mid[b]) return true;
+        const nx = nrm[a * 3], ny = nrm[a * 3 + 1], nz = nrm[a * 3 + 2];
+        if (nx * nrm[b * 3] + ny * nrm[b * 3 + 1] + nz * nrm[b * 3 + 2] < 0.99) return false;
+        const f = cam.fw, da = cam.ray(a % W + 0.5, Math.floor(a / W) + 0.5), db = cam.ray(b % W + 0.5, Math.floor(b / W) + 0.5);
+        const flat = (d) => (nx * d[0] + ny * d[1] + nz * d[2]) / (d[0] * f[0] + d[1] * f[1] + d[2] * f[2]);
+        return Math.abs(flat(da) / flat(db) * depth[a] - depth[b]) < depth[b] * 0.05;
+      };
       const creaseCos = Math.cos((scene.creases === undefined ? 40 : scene.creases) * Math.PI / 180), creases = scene.creases !== 0;
       const mark = new Uint32Array(n);
       for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) {

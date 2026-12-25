@@ -1,22 +1,28 @@
 # Fried.js 🍟
 
-**Fried.js** is a blazingly fast, zero-build-step, AI-native Virtual DOM framework.
+**Fried.js** is a small JavaScript UI framework with no build step, made for apps that AI sessions build and change. You write ordinary JavaScript and the browser runs it as it is: no Vite, no Webpack, nothing to install.
 
-It operates at the physical speed limits of the browser's JavaScript engine by combining lightweight Virtual DOM trees with an `O(n)` reconciler, a two-ended prefix/suffix trimming algorithm, and single-pass Garbage Collection. 
+```js
+import { mount, state, ui } from "./fried.js";
 
-There is no Vite, no Webpack, and no build step required. You write standard JavaScript, and it renders instantly.
+const count = state(0);
+mount(() => ui("button", { onclick: () => { count.value++; } }, ["Pressed " + count.value]), document.getElementById("app"));
+```
+
+`docs/starters.md` has three whole programs to copy: an app that keeps its data, a game drawn in characters, and a local server with tools for an AI.
 
 ## Features
-* **Zero Build Step:** Import `fried.js` directly in the browser via `<script type="module">`.
-* **Microtask Batching:** Multiple synchronous state updates are automatically coalesced into a single render pass.
-* **Inline CSS-in-JS:** Co-locate your styles effortlessly. `css({ btn: "color: red;" })` generates and dedupes classes automatically.
-* **AI-Native Patcher:** Includes `tooling/patcher.js`, an AST-based surgical editor that allows AI agents (Claude, Cursor, Antigravity) to modify your components reliably without relying on fragile regex text diffs.
+* **No build step:** import `fried.js` from a `<script type="module">`.
+* **Changes only what differs:** a view describes the page and fried works out the difference, so a field keeps its focus and a list its elements. Several changes in one go draw once.
+* **CSS beside the code:** `css({ btn: "color: red;", "btn:hover": "color: blue;" })` gives you class names.
+* **Small edits by name:** `tooling/patcher.js` changes one prop, child, function or CSS rule in a file and leaves the rest as it was, so an AI doesn't rewrite the file.
 
 ## The Modules
-The core framework (`fried.js`) is fiercely protected from bloat. Advanced features are shipped as optional add-on modules:
-* `fried-db.js`: A synchronous, memory-first reactive database backed by IndexedDB.
-* `fried-virtual.js`: A windowed Virtual Scroller for rendering 100,000+ items without freezing the DOM.
-* `fried-router.js`: A lightweight Hash Router for building SPAs on zero-config static servers, with `:param` routes (`/plans/:id`) and query strings.
+`fried.js` is the whole core. Everything else is an add-on you copy only if you use it:
+* `fried-db.js`: Data that survives a reload: collections read straight from memory and saved to IndexedDB in the background.
+* `fried-virtual.js`: Long lists: only the rows on the screen are drawn.
+* `fried-router.js`: Screens with addresses, with `:param` routes (`/plans/:id`) and query strings: `#/` addresses that work on any static server, or real ones.
+* `fried-preload.js`: Loads every part of an app up front, with progress for a loading screen.
 * `fried-grid.js`: A character grid for real-time drawing: typed-array cells, per-cell light, Braille sub-cell dots, and a canvas renderer that redraws only the cells that changed.
 * `fried-raster.js`: Shapes in character cells (lines, ellipses, polygons, fat lines), so a figure can be drawn at any grid resolution.
 * `fried-light.js`: Lighting for a character grid: heights, normals, point lights that cast shadows, a glyph for a brightness, and a kept light that works out again only what a moved thing changed.
@@ -28,7 +34,9 @@ The core framework (`fried.js`) is fiercely protected from bloat. Advanced featu
 * `fried-epub.js`: An EPUB book read into plain paragraphs (title, author, chapters), with no dependencies, in the browser or Node.
 * `fried-lexicon.js`: Names in a text, each with one entry: finds every place a person, place or thing is named, wraps paragraphs with those names still marked, and keeps notes from running ahead of the reader.
 * `fried-march.js`: A 3D scene in characters: signed distance shapes, a camera, a ray per character, depth, soft shadows, outlines. For a camera that looks across a scene rather than down on it.
+* `fried-forge.js`: The Forge, a site builder: pages made of sections with settings (text, pictures, colours, show or hide) and blocks, turned into an ordinary HTML and CSS site; a site's changes listed, and published through a commit function (pretend, or a GitHub repo for a builder such as Netlify). `examples/forge-editor/` is its editor, in fried's character look.
 * `fried-mesh.js`: 3D models from STL files in characters: read and write STL, size and volume, lit faces, outlines along the rim and the sharp folds, a camera that circles the model and turns it a step at a time. `examples/mesh-viewer/` shows it.
+* `fried-brain.js`: A work log across projects for AI sessions: handoffs, tasks, decisions, work done and notes, keyword search, and a briefing cut to a size a model reads. Every write is one line for an append-only file. `examples/brain/` keeps one in a JSONL file, with a phone-first page, an HTTP server and an MCP server.
 * `fried-tape.js`: Grid frames recorded once (offline, at any fineness) and played back for the cost of drawing them: a cut scene too dear to work out live.
 * `fried-reel.js`: A run of timed shots with cues, played once, skippable: a cut scene or a title sequence.
 * `fried-probe.js`: Tests with no screen: a mouse that sends what a browser sends, a clock turned by hand, and a grid read back as text. A whole session of play runs in milliseconds, in Node.
@@ -51,6 +59,8 @@ npm test
 # Run the high-scale correctness stress tests, and the timing benchmark
 node stress.js
 node benchmark.js
+# ...and print fresh tables for evolution/baseline.md (new machine or Node)
+npm run baseline
 
 # Print what an app file exposes to the patcher (server files also get
 # REG:/TOOLS:/ROUTES: lines)

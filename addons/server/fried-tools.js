@@ -51,6 +51,7 @@ export const obj = (properties, required = []) => ({ type: "object", properties,
  *   input?: Record<string, any>,
  *   roles?: string[],
  *   run: (args: any, caller: any) => Promise<any> | any,
+ *   asText?: (result: any) => string,
  * }} ToolDef
  */
 
@@ -69,6 +70,10 @@ function checkDef(registryName, toolName, def) {
   }
   if (def.roles !== undefined && !(Array.isArray(def.roles) && def.roles.every((r) => typeof r === "string" && r))) {
     throw new TypeError(`fried-tools(${registryName}): tool "${toolName}" roles must be an array of role names`);
+  }
+  // An AI refuses a whole list of tools for one whose input isn't an object schema, so that much is always said.
+  if (def.input && def.input.type !== "object") {
+    console.warn(`fried-tools(${registryName}): tool "${toolName}" input should be a schema of type "object". Write input: obj({ ${Object.keys(def.input).slice(0, 3).join(", ") || "title"}: ... }), not the bare properties.`);
   }
   const { name: _ignored, ...rest } = def;
   return { ...rest, input: def.input ?? obj({}) };
@@ -139,6 +144,7 @@ function normaliseCaller(role, taskOrCaller) {
  * }} [options]
  */
 export function createToolRegistry(name, tools, options = {}) {
+  if (tools === undefined && name !== null && typeof name === "object") throw new TypeError("createToolRegistry(name, tools): the name comes first, e.g. createToolRegistry(\"notes\", { agent: { ... } })");
   const registryName = String(name || "tools");
   const { wrapForCaller, fallbackRole } = options;
   if (fallbackRole !== undefined && (typeof fallbackRole !== "string" || !fallbackRole)) {
@@ -187,7 +193,7 @@ export function createToolRegistry(name, tools, options = {}) {
 
   /** @param {string} role @param {any} [caller] */
   function listForRole(role, caller) {
-    return Object.entries(forRole(role, caller)).map(([n, t]) => ({ name: n, description: t.description, inputSchema: t.input }));
+    return Object.entries(forRole(role, caller)).map(([n, t]) => ({ name: n, description: t.description, inputSchema: t.input && !t.input.type ? { type: "object", ...t.input } : t.input }));
   }
 
   /**
@@ -202,7 +208,15 @@ export function createToolRegistry(name, tools, options = {}) {
       Object.assign(err, { status: 404, code: "ENOTOOL" });
       throw err;
     }
-    return await t.run(args || {}, normaliseCaller(role, caller));
+    try {
+      return await t.run(args || {}, normaliseCaller(role, caller));
+    } catch (e) {
+      // Nothing checks args against `input` before run(). When that is what went wrong, "Cannot read properties of
+      // undefined" doesn't tell an AI which argument to send.
+      const missing = isSlip(e) ? [].concat(t.input?.required || []).filter((k) => args?.[k] === undefined) : [];
+      if (missing.length) Object.assign(e, { message: `${toolName} needs ${missing.join(", ")} (${e.message})`, missing });
+      throw e;
+    }
   }
 
   /**
@@ -285,6 +299,9 @@ export function createToolRegistry(name, tools, options = {}) {
   return { name: registryName, forRole, listForRole, call, register, unregister, replace, roles, toMarkdown };
 }
 
+/** Thrown by the language, not on purpose: a fault in the tool's code, or an argument it counted on. */
+const isSlip = (e) => e instanceof TypeError || e instanceof ReferenceError;
+
 const oneLine = (s) => String(s ?? "").replace(/\s*\n\s*/g, " ").trim();
 
 // ---------------------------------------------------------------------------
@@ -313,8 +330,11 @@ export function createToolHttpHandlers(registry) {
       try {
         const payload = (typeof body === "function" ? await body() : body) || {};
         const result = await registry.call(who.role, payload.tool, payload.args || {}, who);
-        return send(200, { result });
+        // A tool whose answer is words to read says so: over MCP they arrive as they are, not quoted as JSON.
+        const asText = registry.forRole(who.role, who)[payload.tool]?.asText;
+        return send(200, asText ? { result, text: String(asText(result)) } : { result });
       } catch (e) {
+        if (isSlip(e) && !(/** @type {any} */ (e).missing)) console.error("fried-tools: a tool failed:", e); // (its author needs the place)
         return send(e?.code === "ENOTOOL" ? 404 : 400, { error: e?.message || String(e) });
       }
     },
@@ -324,10 +344,16 @@ export function createToolHttpHandlers(registry) {
 // ---------------------------------------------------------------------------
 // stdio MCP server (JSON-RPC 2.0, newline-delimited)
 
+// What little of MCP is used here is the same in all of these. Asked for another, the server names the one it speaks
+// (as the protocol has it), rather than agreeing to a version nobody has read.
+const MCP_VERSIONS = ["2024-11-05", "2025-03-26", "2025-06-18", "2025-11-25"];
+const STATUS_TOOL = "composer_status";
+
 /**
  * A stateless MCP server over stdio that asks an HTTP server which tools this
  * token may use (`tools/list` -> GET listPath) and forwards each call
- * (`tools/call` -> POST callPath). Holds no tool logic of its own.
+ * (`tools/call` -> POST callPath). Holds no tool logic of its own. Nothing else
+ * in this process may print to stdout: log with console.error.
  * @param {{
  *   url: string,
  *   token?: string | (() => string),
@@ -350,7 +376,7 @@ export function createMcpStdioServer(options) {
     token = "",
     serverInfo = { name: "fried-tools", version: "0.1.0" },
     instructions,
-    downMessage = `The tool server is not reachable at ${url}.`,
+    downMessage = `The tool server is not reachable at ${url}. Is it running?`,
     httpErrorMessage = (status) => `server returned ${status}`,
     listPath = "/api/tools",
     callPath = "/api/call",
@@ -371,24 +397,51 @@ export function createMcpStdioServer(options) {
     let res;
     try {
       res = await fetchImpl(base + path, { ...init, headers: { "content-type": "application/json", authorization: `Bearer ${bearer || ""}` } });
-    } catch {
+    } catch (e) {
+      // Node's fetch gives up on an answer after five minutes. The tool is still at work: called "not reachable",
+      // an agent would run it a second time.
+      if (/TIMEOUT/i.test(String(/** @type {any} */ (e)?.cause?.code || ""))) throw new Error("No answer yet: the tool is still running, and its result won't come back here. Look at what it has done before running it again.");
       throw new Error(downMessage);
     }
-    const j = await res.json().catch(() => ({}));
+    let j = null;
+    try { j = await res.json(); } catch {}
+    if (res.status === 401 && (!j?.error || j.error === "unauthorized")) throw new Error(`unauthorized: the tool server at ${base} ${bearer ? "doesn't know this token" : "needs a token, and none was given"}`);
     if (!res.ok) throw new Error(j?.error || httpErrorMessage(res.status));
+    // (Taken as an answer, this was "no tools", or a tool that had done its work and said null.)
+    if (path === listPath && !Array.isArray(j?.tools)) throw new Error(`What answers at ${base} is not the tool server: ${path} gave no list of tools. Is another program using that port?`);
+    if (!isPlainObject(j)) throw new Error("The answer was cut off, or is not JSON. The tool may have run: look at what it has done before running it again.");
     return j;
   }
+
+  // A client asks for the tools once, when it starts, and may start before the server does. So while the list is only
+  // "not reachable", look again, and tell the client when there is a real one.
+  let look = null;
+  const lookAgain = () => {
+    if (!stdin) return;
+    look ??= setInterval(async () => {
+      try { await api(listPath); } catch { return; }
+      if (!look) return;
+      stopLooking();
+      write({ jsonrpc: "2.0", method: "notifications/tools/list_changed" });
+    }, 3000);
+    look.unref?.();
+  };
+  const stopLooking = () => { clearInterval(look); look = null; };
 
   /** Handle one parsed JSON-RPC message; writes at most one response line. */
   async function handleMessage(msg) {
     if (!isPlainObject(msg)) return fail(null, -32600, "invalid request");
     const { id, method, params } = msg;
     if (id === undefined) return; // notification (initialized, cancelled, ...)
+    if (typeof method !== "string") return "result" in msg || "error" in msg ? undefined : fail(id, -32600, "invalid request: no method");
+    if (method === "tools/call" && (typeof params?.name !== "string" || !(params.arguments == null || isPlainObject(params.arguments)))) {
+      return fail(id, -32602, 'tools/call needs params { name: "tool", arguments: { ... } }');
+    }
     try {
       if (method === "initialize") {
         return reply(id, {
-          protocolVersion: params?.protocolVersion || "2025-06-18",
-          capabilities: { tools: {} },
+          protocolVersion: MCP_VERSIONS.includes(params?.protocolVersion) ? params.protocolVersion : "2025-06-18",
+          capabilities: { tools: { listChanged: true } },
           serverInfo,
           ...(instructions !== undefined && { instructions }),
         });
@@ -397,18 +450,21 @@ export function createMcpStdioServer(options) {
       if (method === "tools/list") {
         try {
           const { tools } = await api(listPath);
-          return reply(id, { tools: Array.isArray(tools) ? tools : [] });
+          stopLooking();
+          return reply(id, { tools });
         } catch (e) {
+          lookAgain();
           // Still expose one tool so the agent can see why nothing works.
-          return reply(id, { tools: [{ name: "composer_status", description: e.message, inputSchema: { type: "object", properties: {} } }] });
+          return reply(id, { tools: [{ name: STATUS_TOOL, description: e.message, inputSchema: { type: "object", properties: {} } }] });
         }
       }
       if (method === "tools/call") {
         try {
-          const { result } = await api(callPath, { method: "POST", body: JSON.stringify({ tool: params?.name, args: params?.arguments || {} }) });
-          return reply(id, { content: [{ type: "text", text: JSON.stringify(result ?? null, null, 2) }] });
+          const { result, text } = await api(callPath, { method: "POST", body: JSON.stringify({ tool: params?.name, args: params?.arguments || {} }) });
+          return reply(id, { content: [{ type: "text", text: typeof text === "string" ? text : JSON.stringify(result ?? null, null, 2) }] });
         } catch (e) {
-          return reply(id, { content: [{ type: "text", text: e.message }], isError: true });
+          const text = params.name === STATUS_TOOL && /^no tool /.test(e.message) ? "The tool server answers now. Ask for the list of tools again and use those." : e.message;
+          return reply(id, { content: [{ type: "text", text }], isError: true });
         }
       }
       if (method === "resources/list") return reply(id, { resources: [] });
@@ -419,26 +475,30 @@ export function createMcpStdioServer(options) {
     }
   }
 
-  let buf = "";
+  let parts = []; // a line whose end hasn't come yet (only the new piece is searched: a long line comes in hundreds)
   const decoder = new StringDecoder("utf8");
   const onData = (chunk) => {
-    buf += typeof chunk === "string" ? chunk : decoder.write(chunk);
-    let i;
-    while ((i = buf.indexOf("\n")) >= 0) {
-      const line = buf.slice(0, i).trim();
-      buf = buf.slice(i + 1);
-      if (!line) continue;
-      let msg;
-      try {
-        msg = JSON.parse(line);
-      } catch {
-        fail(null, -32700, "parse error");
-        continue;
-      }
-      handleMessage(msg).catch(() => {});
-    }
+    const lines = (typeof chunk === "string" ? chunk : decoder.write(chunk)).split("\n");
+    parts.push(lines[0]);
+    for (let i = 1; i < lines.length; i++) { takeLine(); parts.push(lines[i]); }
   };
-  const onStreamEnd = () => { if (typeof onEnd === "function") onEnd(); };
+  const takeLine = () => {
+    const line = parts.join("").trim();
+    parts = [];
+    if (!line) return;
+    let msg;
+    try {
+      msg = JSON.parse(line);
+    } catch {
+      return fail(null, -32700, "parse error");
+    }
+    handleMessage(msg).catch(() => {});
+  };
+  const onStreamEnd = () => {
+    takeLine(); // (the last message may come without a newline)
+    stopLooking();
+    if (typeof onEnd === "function") onEnd();
+  };
 
   if (stdin) {
     stdin.on("data", onData);
@@ -448,6 +508,7 @@ export function createMcpStdioServer(options) {
   return {
     handleMessage,
     close() {
+      stopLooking();
       if (!stdin) return;
       stdin.off("data", onData);
       stdin.off("end", onStreamEnd);

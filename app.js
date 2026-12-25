@@ -1,4 +1,4 @@
-import { mount, state, action, ui, uid, onRender, css, cssVar } from "./fried.js";
+import { mount, state, action, ui, uid, onRender, css, cssVar, createRoot } from "./fried.js";
 import { createDatabase } from "./addons/fried-db.js";
 
 // -- Initialize Local Database --
@@ -32,7 +32,7 @@ const todos = state([
 ]);
 const filter = state("all");
 const inspectKeysActive = state(false);
-const activeTab = state("showcase"); // "showcase" | "benchmark" | "tests"
+const activeTab = state("showcase"); // "showcase" | "benchmark" | "database" | "svg" | "krausest"
 const testSuiteResults = state(null);
 
 // --- Stress Test State & Telemetry ---
@@ -196,6 +196,7 @@ function buildAuditPayload() {
 
   return {
     timestamp: new Date().toISOString(),
+    label,
     environment: {
       userAgent: navigator.userAgent,
       cores: navigator.hardwareConcurrency || "unknown",
@@ -542,6 +543,13 @@ const dismissToast = action("dismissToast", () => {
 });
 
 // --- In-Browser Diagnostic Test Suite ---
+// ui() only describes an element; this draws one, off the page, to look at.
+/** @returns {any} */
+const drawn = (vnode) => {
+  const box = document.createElement("div");
+  createRoot(() => vnode, box);
+  return box.firstElementChild;
+};
 const runBrowserTests = action("runBrowserTests", () => {
   const results = [];
 
@@ -581,7 +589,7 @@ const runBrowserTests = action("runBrowserTests", () => {
 
   // Test 3: ui key attribute
   try {
-    const el = ui("div", { key: "test-node", id: "my-node" }, ["Content"]);
+    const el = drawn(ui("div", { key: "test-node", id: "my-node" }, ["Content"]));
     const hasDataset = el.dataset.friedKey === "test-node";
     const hasAttr = el.id === "my-node";
     const hasText = el.textContent === "Content";
@@ -597,7 +605,7 @@ const runBrowserTests = action("runBrowserTests", () => {
   // Test 4: ui event listeners
   try {
     let clicked = false;
-    const btn = ui("button", { key: "btn", onclick: () => { clicked = true; } }, ["Click"]);
+    const btn = drawn(ui("button", { key: "btn", onclick: () => { clicked = true; } }, ["Click"]));
     btn.click();
     results.push({
       name: "ui() binds event handlers (e.g. onclick -> addEventListener('click'))",
@@ -610,7 +618,7 @@ const runBrowserTests = action("runBrowserTests", () => {
 
   // Test 5: ui class and checked props
   try {
-    const checkbox = ui("input", { key: "chk", type: "checkbox", class: "custom-chk", checked: true });
+    const checkbox = drawn(ui("input", { key: "chk", type: "checkbox", class: "custom-chk", checked: true }));
     const classOk = checkbox.className === "custom-chk";
     const checkedOk = checkbox.checked === true;
     results.push({
@@ -624,11 +632,11 @@ const runBrowserTests = action("runBrowserTests", () => {
 
   // Test 6: ui nested and flattened children
   try {
-    const parent = ui("div", { key: "parent" }, [
+    const parent = drawn(ui("div", { key: "parent" }, [
       ui("span", { key: "child-1" }, ["A"]),
       [ui("span", { key: "child-2" }, ["B"]), ui("span", { key: "child-3" }, ["C"])],
       "D",
-    ]);
+    ]));
     const textOk = parent.textContent === "ABCD";
     const childCountOk = parent.children.length === 3;
     results.push({
@@ -729,6 +737,13 @@ function renderHeader() {
       "Zero-build ES module runtime with in-place DOM hydration and AST-patchable keys."
     ]),
     ui("div", { key: "nav-controls", class: "button-row" }, [
+      ui("button", {
+          key: "tab-showcase-btn",
+          class: activeTab.value === "showcase" ? "btn btn-primary" : "btn",
+          onclick: () => setTab("showcase"),
+        },
+        ["🍟 Showcase"]
+      ),
       ui("button", {
           key: "tab-bench-btn",
           class: activeTab.value === "benchmark" ? "btn btn-primary" : "btn",
@@ -1082,7 +1097,7 @@ function renderBenchmarkCard() {
         ])
       : (() => {
           // Virtualization Math
-          const colWidth = 280;
+          const colWidth = Math.min(280, viewport.value.width - 64);     // (narrower on the smallest phones)
           const gap = 16;
           // Calculate columns based on current viewport state (minus container padding roughly)
           const availableWidth = Math.min(viewport.value.width - 64, 1200 - 32); 
@@ -1116,7 +1131,7 @@ function renderBenchmarkCard() {
                 ui("div", { 
                   key: `stress-card-${n.id}`, 
                   class: `${S.vCard} rich-node`, 
-                  style: `transform: translate(${left}px, ${top}px); height: ${itemHeight}px;` 
+                  style: `transform: translate(${left}px, ${top}px); width: ${colWidth}px; height: ${itemHeight}px;` 
                 }, [
                   ui("div", { key: `node-top-${n.id}`, class: S.nodeHeader }, [
                     ui("span", { key: `node-title-${n.id}`, class: S.nodeTitle }, [n.title]),
@@ -1274,7 +1289,7 @@ function renderDatabaseCard() {
   });
 
   // 3. Virtualization Math
-  const rowHeight = 35; // px per row
+  const rowHeight = viewport.value.width < 768 ? 48 : 35; // px per row (a finger needs the taller one)
   const totalRows = processed.length;
   const totalHeight = totalRows * rowHeight;
   const visibleRows = Math.ceil(dbViewport.value.height / rowHeight) + 2;
@@ -1287,11 +1302,11 @@ function renderDatabaseCard() {
     const top = i * rowHeight;
     visibleUsers.push(
       ui("div", { key: `user-${u.id}`, class: "db-row", style: `position: absolute; top: ${top}px; left: 0; right: 0; height: ${rowHeight}px; display: flex; align-items: center; border-bottom: 1px solid var(--border); padding: 0 8px; font-size: 0.85rem;` }, [
-        ui("div", { style: "width: 15%; font-family: var(--font-mono); color: var(--text-muted);" }, [String(u.id).slice(0,6)]),
-        ui("div", { style: "width: 35%; font-weight: 500;" }, [u.name]),
-        ui("div", { style: "width: 20%;" }, [u.role]),
-        ui("div", { style: "width: 15%;" }, [u.age]),
-        ui("div", { style: "width: 15%;" }, [
+        ui("div", { class: "db-c-id", style: "font-family: var(--font-mono); color: var(--text-muted);" }, [String(u.id).slice(0,6)]),
+        ui("div", { class: "db-c-name", style: "font-weight: 500;" }, [u.name]),
+        ui("div", { class: "db-c-role" }, [u.role]),
+        ui("div", { class: "db-c-age" }, [u.age]),
+        ui("div", { class: "db-c-act" }, [
           ui("button", { class: "btn btn-sm btn-danger", onclick: () => db.collections.users.remove(u.id) }, ["Delete"])
         ])
       ])
@@ -1326,12 +1341,12 @@ function renderDatabaseCard() {
 
     ui("div", { key: "db-table-wrap", style: "position: relative; border: 1px solid var(--border); border-radius: 4px;" }, [
       // Table Header (Sticky mock)
-      ui("div", { key: "db-th", style: "display: flex; background: var(--surface); padding: 8px; font-weight: bold; font-size: 0.85rem; border-bottom: 2px solid var(--border);" }, [
-        ui("div", { style: "width: 15%; cursor: pointer;", onclick: () => toggleDbSort("id") }, ["ID" + sortIcon("id")]),
-        ui("div", { style: "width: 35%; cursor: pointer;", onclick: () => toggleDbSort("name") }, ["Name" + sortIcon("name")]),
-        ui("div", { style: "width: 20%; cursor: pointer;", onclick: () => toggleDbSort("role") }, ["Role" + sortIcon("role")]),
-        ui("div", { style: "width: 15%; cursor: pointer;", onclick: () => toggleDbSort("age") }, ["Age" + sortIcon("age")]),
-        ui("div", { style: "width: 15%;" }, ["Action"]),
+      ui("div", { key: "db-th", style: "display: flex; align-items: center; background: var(--surface); padding: 8px; font-weight: bold; font-size: 0.85rem; border-bottom: 2px solid var(--border);" }, [
+        ui("div", { class: "db-c-id db-sort", onclick: () => toggleDbSort("id") }, ["ID" + sortIcon("id")]),
+        ui("div", { class: "db-c-name db-sort", onclick: () => toggleDbSort("name") }, ["Name" + sortIcon("name")]),
+        ui("div", { class: "db-c-role db-sort", onclick: () => toggleDbSort("role") }, ["Role" + sortIcon("role")]),
+        ui("div", { class: "db-c-age db-sort", onclick: () => toggleDbSort("age") }, ["Age" + sortIcon("age")]),
+        ui("div", { class: "db-c-act" }, ["Action"]),
       ]),
       // Virtualized Body
       ui("div", { 
@@ -1352,7 +1367,11 @@ function renderApp() {
   totalRenderCycles++;
 
   let mainContent;
-  if (activeTab.value === "benchmark") {
+  if (activeTab.value === "showcase") {
+    mainContent = ui("div", { key: "showcase-view" }, [
+      renderCounterCard(), renderTodoCard(), renderTestSuiteCard(), renderArchitectureCard(), renderAuditPanel(),
+    ]);
+  } else if (activeTab.value === "benchmark") {
     mainContent = ui("div", { key: "bench-view" }, [renderBenchmarkCard()]);
   } else if (activeTab.value === "database") {
     mainContent = ui("div", { key: "db-view" }, [renderDatabaseCard()]);

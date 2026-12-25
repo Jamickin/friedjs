@@ -7,6 +7,261 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.33.0] - 2026-12-25
+
+Every part of fried gone over by someone using it for the first time: what
+was slow, silent, or needed the source to understand.
+
+### Changed
+- Two differences to see on an existing screen: `fried-grid` draws borders
+  and blocks as shapes that join, and a glyph too wide for its cell is shrunk
+  to fit (a zero-width character takes no cell).
+- `fried-grid-ui.js` imports `fried-grid.js` now: copy both.
+- `fried-serve` counts a posted body in bytes, up to 6,000,000 (it was
+  2,000,000 characters).
+- `fried.js` is larger, 9.6 KB minified and gzipped, from 4.7. Most of the growth is messages.
+
+### Added
+- `fried.js`: a mistake is said once in the console, with what to write
+  instead: `className`, `onChange`, directives, a style object, children as a
+  prop, state made inside a view. An error names the view or island it came
+  from. A clickable `div` answers Enter, Space and Tab.
+- `fried-grid-ui`: `ui.attach(canvas, changed)` gives a canvas interface a
+  phone's keyboard, paste, the Tab key and a screen reader. The epub reader
+  uses it.
+- `fried-grid`: `cellsOf`. `fried-pointer`: `onPinch`. `fried-light`:
+  `lightOf`, `tint`. `fried-march`: a `look` option. `fried-db`: `saved()`,
+  `onError` with the item.
+- `fried-brain`: `need`, and search that takes a whole question.
+- `fried-tools`: a tool's `asText` sends words over MCP as they are.
+- The Forge: a header or footer that stays the same on the pages that share it, copying a block, page addresses,
+  descriptions, a 404 page, the site's name, icon and shared picture, photos
+  as files, and a warning for colours that can't be read.
+- Patcher: `moveChild`, `setConst`, `addImport`, `addRoute`, `removeRoute`,
+  `removeTool`.
+- `docs/starters.md`: three whole programs to start from.
+
+### Fixed
+- `fried.js`: refs run after the whole draw; an island lets go when it is
+  removed, and one that throws leaves only its own place empty; a row that
+  moves keeps its focus and caret; `select multiple`.
+- `fried-db`: two tabs keep each other's fields; one bad item no longer takes
+  the rest with it; `init()` can be tried again.
+- `fried-serve`: the names every object has (`constructor`) are no longer
+  tokens; the server's own `host` is let in; a folder served at "/" no longer
+  hides routes; a reader that stalls is dropped.
+- `fried-score`: ids never repeat. `fried-proc`: `kill()` ends a program that
+  ignores it, after ten seconds.
+- `fried-grid`: the picture survives a wiped canvas, a late font and a new
+  size. `fried-pointer`: a palm, a lost release, the click after a tap.
+- `fried-light`: no light through diagonal walls. `fried-march`: floors reach
+  the horizon. `fried-mesh`: triangles that pass the eye are drawn.
+- The epub reader: real books as they are made, verse set as verse, places
+  and notes that hold.
+- The Forge: a site works from a folder, and an import can't do harm.
+- The Forge and the brain: saving a file works in a hosted preview too.
+- Patcher: an edit lands where it was meant and keeps comments and layout.
+  `fried-sync` stops at a copy that was changed. `create-fried-app.sh` never
+  writes over an app.
+
+### Faster
+- Drawing a character screen takes about half the time; fire steps 8 times,
+  a mesh is checked 7 times, and marching runs twice as fast.
+- 10,000 rows in Chromium: swapping, reversing and replacing are 12 to 20%
+  quicker than 0.26.0.
+- The brain searches 3,000 entries in 18 ms (62), imports 5,000 in 11 (186).
+- A 292 MB score file opens in 10 ms (899); long lines from a program are
+  read about 100 times faster.
+- The epub reader opens a book in about half the time.
+
+## [0.32.0] - 2026-12-25
+
+### Added
+- `addons/fried-brain.js`: a work log across projects that an AI session
+  reads back instead of re-reading a codebase. Projects (slug, name,
+  aliases, folder path suffixes) and entries of five kinds (session,
+  handoff, task, decision, note) in fried-db collections; `search` by
+  keywords (stemmed, joined words by their parts, quoted phrases, titles
+  over tags over bodies, a partial fallback); `context` for the briefing
+  a session reads first (latest handoff, open tasks, decisions, work
+  since), never longer than `maxChars`, saying what it left out;
+  `overview`, `changesSince`, `merge`, `toJSONL`, `onWrite` (each write as
+  one record, for an append-only log), `readBrainLog`, and `brainTools`
+  for fried-tools.
+- `examples/brain/`: a phone-first page for the brain (briefing at three
+  sizes, log, find, add, export and import), a JSONL file store that more
+  than one process can share, a localhost server (page, log and tools
+  behind a token) and an MCP server over stdio for Claude Code.
+  `build.mjs` makes the page one HTML file.
+
+### Fixed
+In the brain above, before its first release:
+- Nothing written is lost: a line cut short no longer swallows the next one,
+  processes that share the file take turns (a lock file), compacting keeps
+  what others wrote and moves lines it can't read beside the file, and an
+  import takes everything or nothing.
+- The page says "Saved" only when the server has it, keeps what was typed
+  when it hasn't, sends only changed fields, and says so when someone changed
+  the same one meanwhile.
+- `changesSince` gives imported records and writes from other processes.
+- Long folder names no longer end up as one project; slugs keep letters of
+  every script; accents don't matter in a search; `projectFor` finds a folder
+  name anywhere in the path.
+- `context` never goes over `maxChars`, counts what is there, and names a
+  section it had no room for.
+- `HOST=0.0.0.0` works from a phone (this computer's own addresses only); a
+  wrong or missing key asks for the right one; the samples stay deleted.
+
+## [0.31.0] - 2026-12-25
+
+### Added
+- `addons/fried-forge.js` (new): the Forge, a site builder whose output is
+  an ordinary website (HTML and CSS, nothing of fried in it). A site is
+  plain data: pages, each a list of sections; a section is a type with
+  settings (`text`, `textarea`, `url`, `image`, `colour`, `checkbox`,
+  `select`, `range`, `number`), cleaned whenever they are read (a bad
+  colour, a `javascript:` link or a number out of range takes the
+  default), and blocks where its type takes them. `defineSection`,
+  `createForge({ sections, snippets, themeSettings, css })`, and on the
+  forge: making sections, pages and sites, `loadSite`, edits that return
+  new objects (add, remove, move, copy, hide, set a setting; the same for
+  blocks; pages and the theme), `check`, `renderSection`, `renderPage`
+  (a whole document; `preview` marks sections for an editor), `exportSite`
+  (`index.html`, `<slug>/index.html`, `forge/site.json`), `diffSites`,
+  `describeChanges` and `publish(site, published, { commit })`, which
+  checks, refuses no change and hands the files to a commit function.
+  `html` (a tagged template that escapes every value), `raw`, `esc`,
+  `safeUrl`, `safeImage`, `safeColour`, `slugify`, `cleanSetting`,
+  `cleanSettings`. A `header` setting is a heading between groups of
+  settings with no value; any setting may carry `info` (help) and a
+  section `description`; the preview names each section and block with
+  `data-forge-name`. `memoryCommit` (pretend commits, kept in memory) and
+  `gitHubCommit` (one commit through GitHub's REST API, for a server that
+  holds the token).
+- `examples/forge-editor/`: the Forge's editor, drawn in fried's character
+  look, with a made-up miniatures shop (nine section types). The site's
+  preview sits beside the settings on a computer and above them on a
+  phone (where it stays at the top while the settings scroll), changes as
+  you type, and a tap on a section in it opens its settings and frames it
+  with its name. Sections are added where you are, moved in a Move mode,
+  copied, hidden and removed, with Undo and Redo. Save draft keeps the draft in the browser; Publish shows what
+  changed and asks before it commits; here the commit only pretends.
+  `build.mjs` makes it one HTML file.
+- Fixed before release, after a review of the Forge. Publishing: `publish`
+  passes a `base` and `gitHubCommit` / `memoryCommit` refuse (reason
+  `"stale"`) when someone else published in between, instead of undoing
+  it; hidden sections are no longer in the public `forge/site.json`, and
+  `openPublished` puts them back for the one who hid them; what is edited
+  while a publish runs isn't called live. Cleaning: no second home page
+  from an emptied or non-Latin address; `www.` and e-mail addresses get
+  `https://` and `mailto:`; `check` and `checkLink` warn about links to
+  pages that don't exist; a range stops at its last step below `max`; a
+  theme picture keeps the `;` of a `data:` address. Editor: drafts and
+  photos are kept in IndexedDB and called saved only when they are; the
+  published site opens before the demo; phone photos are made smaller
+  instead of refused; the preview isn't rewritten at every letter; each
+  tap is its own Undo step and Start over clears Redo; notes show at the
+  bottom of the screen, and every button is at least 40 px.
+
+## [0.30.0] - 2026-12-25
+
+A review of all of fried: every bug below was made to happen first, and has
+a test.
+
+### Added
+- `fried-grid-ui.js`: `ui.nearest(x, y)` sends a finger's tap to the button
+  it just missed, and `ui.scroll(..., { drag: true })` lets a finger pull a
+  list.
+- `fried-db.js`: `createDatabase(name, collections, { onError })` hears of a
+  write the browser refused.
+- `fried-grid.js`: `renderer.destroy()`. `fried-pointer.js`:
+  `press.pointerType`.
+- `HOST=0.0.0.0 npm start` opens the tester to your phone. Without it the
+  server now answers this computer only.
+- The tester's Showcase tab, whose code was there and never shown.
+
+### Fixed
+- `fried.js`: children that mix keyed and unkeyed ones come out in the right
+  order (about one shuffle in six did not); a `key` of `0` or `""` counts; a
+  field keeps its text and focus when a message appears above it; a handler
+  taken off and put back runs once, not twice; a `select` shows its `value`
+  and a range takes it whatever order its attributes come in; everything
+  inside an `svg` is SVG; nested arrays, `true` and a bare string are fine
+  as children.
+- `fried-pointer.js`: a second finger no longer ends or pulls the first
+  one's drag, and a finger may wobble 12 px and still tap.
+- `fried-loop.js`: stopping inside a frame stops, and starting twice runs
+  one loop.
+- `fried-grid.js`, `fried-raster.js`, `fried-look.js`, `fried-cycle.js`:
+  see-through cells stay see-through when shaded, shapes that touch no
+  longer overlap by a cell, and a palette too short for its ranges is
+  refused.
+- `fried-db.js`: writes made before the database is open are kept, items
+  come back in the order they were added, and a second set of collections
+  opens.
+- `fried-virtual.js`: a list that gets shorter or changes size shows its
+  rows.
+- `fried-march.js`, `fried-mesh.js`, `fried-epub.js`, `fried-tape.js`,
+  `fried-fire.js`: scenes with no backdrop, black things, damaged STL files,
+  books in older encodings or locked with DRM, and a fire resized while it
+  burns.
+- `addons/server/`: letters with accents that arrive in two pieces are kept
+  whole, a score is saved when the program stops, and a program that has
+  gone is not waited for.
+- `tooling/patcher.js`, `tooling/fried-sync.mjs`, `addons/shopify/`: patches
+  keep comments and commas, `--dry-run` writes nothing, and the Shopify
+  injector leaves scripts, schemas and comments alone.
+- `create-fried-app.sh`: a file that can't be fetched stops it with a
+  message, and the app it makes starts.
+- The tester fits a 280 px phone, everything a finger presses is 44 px tall,
+  and its own browser tests pass (four tested what `ui()` returned before
+  0.2).
+- `examples/epub-reader/`: turning the phone keeps your place, a phone on
+  its side has room for the page, a full shelf scrolls, one trackpad swipe
+  turns one page, and a book of pictures is refused instead of freezing. Its
+  server gives out only the reader's own files and writes notes only for the
+  reader's own page.
+- `examples/palette-picture/` fits tall pictures, `examples/sprite-scaling/`
+  keeps still when the device asks for less motion, and tapping a turning
+  model in `examples/mesh-viewer/` stops it where it is.
+
+## [0.29.0] - 2026-12-25
+
+### Added
+- `addons/fried-grid.js`: `spriteView({ x, y, w, h, grow, min, max,
+  snap }, cols, rows)`: sprites given in units of their own (a game's
+  base cells) and a window on them that the whole grid shows. `place`
+  puts a sprite on the cell under it now and sizes its glyph with the
+  zoom (`grow` 1 as much as the view, 0 one cell, `min` and `max` hold
+  it); `back` turns a point in cells into the view's units, for a tap;
+  `snap` puts sprites on whole steps of a cell, for 8-bit motion.
+  `renderer.sprites(list, view)` takes the same object and does it
+  itself, skipping sprites wholly off the grid, and `sprites()` now
+  returns how many it drew.
+- `examples/sprite-scaling/`: a phone-first pond at dusk, in Colour on
+  paper, with fireflies, a frog, a dragonfly and a lantern as sprites in
+  the pond's units: zoom in on any spot, make the cells finer or coarser,
+  choose how the glyphs grow, 8-bit steps or smooth.
+
+### Fixed
+- `renderer.sprites`: a sprite with `scale: 0` isn't drawn. It popped back
+  to full size on the last frame of shrinking away.
+
+## [0.28.1] - 2026-12-25
+
+### Changed
+- `fried.js`: `ui()` lowers a tag only when it holds a capital (or a
+  character past ASCII). Lowering every tag made a new string for every
+  element on every render; it was most of what `ui()` itself left for the
+  garbage collector, and Node v26 collects young garbage about twice as
+  often as v24. Same result as before for every tag.
+
+### Added
+- `tooling/baseline.mjs` (`npm run baseline`): runs `stress.js` and
+  `benchmark.js` four times each (`--runs N`) and prints the medians as
+  the tables `evolution/baseline.md` holds, ready to paste, for when the
+  machine or the Node version changes. It writes nothing.
+
 ## [0.28.0] - 2026-12-22
 
 ### Added

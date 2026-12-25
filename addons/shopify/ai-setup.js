@@ -1,5 +1,6 @@
 import fs from 'fs';
 import path from 'path';
+import { fileURLToPath } from 'url';
 import { injectKeys } from './shopify-injector.js';
 import { buildMap, formatMap } from './shopify-map.js';
 
@@ -21,7 +22,7 @@ console.log("✅ Wrote THEME-MAP.md");
 console.log("\n[3/3] Initializing Theme Database...");
 const dbPath = path.join(targetDir, 'SHOPIFY-MASTER-KNOWLEDGE.md');
 if (!fs.existsSync(dbPath)) {
-  const templatePath = path.join(new URL(import.meta.url).pathname, '../THEME-DB-TEMPLATE.md');
+  const templatePath = path.join(path.dirname(fileURLToPath(import.meta.url)), 'THEME-DB-TEMPLATE.md');
   if (fs.existsSync(templatePath)) {
     fs.copyFileSync(templatePath, dbPath);
     console.log("✅ Created SHOPIFY-MASTER-KNOWLEDGE.md from template. (Agent: Please review and fill this out!)");

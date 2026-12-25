@@ -62,8 +62,39 @@ export function ramp(chars, t) {
 
 const code = (ch) => (typeof ch === "string" ? ch.codePointAt(0) : ch);
 
+// What would otherwise fail without a word (a blank canvas, black text on
+// black) is said on the console, once a page for each thing.
+const said = new Set();
+function warnOnce(id, text) { if (!said.has(id)) { said.add(id); console.warn("fried-grid: " + text); } }
+const badColour = (c) => warnOnce("colour", `a colour here is a number, 0xRRGGBB, and got the text ${JSON.stringify(c)}, which is drawn as black. Write 0xffcc00, or hex("#ffcc00").`);
+
+// Characters that take no room of their own: accents that stand on the letter
+// before them, joiners, variation selectors (the U+FE0F after an emoji), soft
+// hyphens.
+const NO_WIDTH = /[\p{Mn}\p{Me}\u00ad\u200b-\u200f\u2060\ufe00-\ufe0f\ufeff]/u;
+/**
+ * A text as the grid lays it out: an array of single characters, one a cell.
+ * An accent typed apart from its letter is joined to it ("e" + U+0301 is one
+ * cell, "é"); what has no width gets no cell. `put` draws exactly these.
+ */
+export function cellsOf(text) {
+  const out = [];
+  for (const c of Array.isArray(text) ? text.join("") : String(text)) {
+    if (c < "\u00ad" || !NO_WIDTH.test(c)) { out.push(c); continue; }
+    if (!out.length) continue;
+    const joined = (out[out.length - 1] + c).normalize("NFC");
+    if (joined.length === 1) out[out.length - 1] = joined;
+  }
+  return out;
+}
+
 export function createGrid(cols, rows) {
   const n = cols * rows;
+  if (!(n >= 0 && Number.isInteger(cols) && Number.isInteger(rows))) {
+    const text = `createGrid(${cols}, ${rows}): columns and rows are whole numbers of cells. Round them down: createGrid(Math.floor(width / cellWidth), Math.floor(height / cellHeight)).`;
+    if (n < 0 || n === Infinity) throw new RangeError(text);
+    warnOnce("size", text);
+  }
   const g = {
     cols, rows, n,
     ch: new Uint32Array(n).fill(32),
@@ -71,24 +102,31 @@ export function createGrid(cols, rows) {
     bg: new Uint32Array(n),
     inside: (x, y) => x >= 0 && y >= 0 && x < cols && y < rows,
     index: (x, y) => y * cols + x,
-    clear(ch = 32, fg = 0, bg = 0) { g.ch.fill(code(ch)); g.fg.fill(fg); g.bg.fill(bg); return g; },
+    clear(ch = 32, fg = 0, bg = 0) {
+      if (typeof fg === "string") badColour(fg); else if (typeof bg === "string") badColour(bg);
+      g.ch.fill(code(ch)); g.fg.fill(fg); g.bg.fill(bg);
+      return g;
+    },
     // bg left undefined keeps the cell's paper.
     set(x, y, ch, fg, bg) {
       x = Math.floor(x); y = Math.floor(y);
       if (!(x >= 0 && y >= 0 && x < cols && y < rows)) return;
+      if (typeof fg === "string") badColour(fg); else if (typeof bg === "string") badColour(bg);
       const i = y * cols + x;
       g.ch[i] = code(ch); g.fg[i] = fg;
       if (bg !== undefined) g.bg[i] = bg;
     },
-    // A string along a row; spaces in it are skipped unless `solid`.
+    // A string along a row, a character a cell (see cellsOf); spaces in it are
+    // skipped unless `solid`.
     put(x, y, text, fg, bg, solid = false) {
       let k = 0;
-      for (const c of text) { if (solid || c !== " ") g.set(x + k, y, c, fg, bg); k++; }
+      for (const c of cellsOf(text)) { if (solid || c !== " ") g.set(x + k, y, c, fg, bg); k++; }
     },
     // A rectangle of one cell: clipped once, then filled a row at a time.
     fill(x, y, w, h, ch, fg, bg) {
       const x0 = Math.max(0, Math.floor(x)), x1 = Math.min(cols, Math.floor(x) + Math.floor(w)), y0 = Math.max(0, Math.floor(y)), y1 = Math.min(rows, Math.floor(y) + Math.floor(h)), c = code(ch);
       if (!(x0 < x1 && y0 < y1)) return;
+      if (typeof fg === "string") badColour(fg); else if (typeof bg === "string") badColour(bg);
       for (let yy = y0; yy < y1; yy++) {
         const a = yy * cols + x0, b = yy * cols + x1;
         g.ch.fill(c, a, b); g.fg.fill(fg, a, b);
@@ -119,8 +157,8 @@ export function createLight(cols, rows, aspect = 2) {
     r: new Float32Array(n), g: new Float32Array(n), b: new Float32Array(n),
     clear(cr = 0, cg = cr, cb = cr) { L.r.fill(cr); L.g.fill(cg); L.b.fill(cb); return L; },
     add(x, y, cr, cg, cb) {
-      x |= 0; y |= 0;
-      if (x < 0 || y < 0 || x >= cols || y >= rows) return;
+      x = Math.floor(x); y = Math.floor(y);        // (as the grid does: |= 0 put -0.5 in column 0)
+      if (!(x >= 0 && y >= 0 && x < cols && y < rows)) return;
       const i = y * cols + x; L.r[i] += cr; L.g[i] += cg; L.b[i] += cb;
     },
     // A point light at (x, y) cells, reaching `radius` rows, falling off
@@ -195,7 +233,7 @@ export function shade(src, light, out, { bits = 6, emissive = null, paper = 1 } 
     if (emissive && emissive[i]) fg = addColor(fg, emissive[i]);
     out.ch[i] = src.ch[i];
     out.fg[i] = quantize(fg, bits);
-    out.bg[i] = quantize(litColor(src.bg[i], r[i] * paper, g[i] * paper, b[i] * paper), bits);
+    out.bg[i] = src.bg[i] === TRANSPARENT ? TRANSPARENT : quantize(litColor(src.bg[i], r[i] * paper, g[i] * paper, b[i] * paper), bits);
   }
   return out;
 }
@@ -264,6 +302,49 @@ export function createDots(cols, rows) {
   return D;
 }
 
+// -- sprites in a space of their own ----------------------------------------------
+// spriteView({ x, y, w, h, grow?, min?, max?, snap? }, cols, rows)
+//   Sprites given in units of their own (a game's base cells, metres,
+//   sprite pixels) and a window on them, x, y, w, h in those units, that the
+//   whole grid shows. When the grid gets finer or the window narrower (a
+//   phone that sees the desk close up) the sprites land where the cells
+//   under them now are, and grow with it:
+//   grow     how a glyph's size follows the zoom: its scale times
+//            (cols / w) ** grow. 0 keeps every glyph one cell big; 1 (the
+//            default) grows it as much as the view; between, part of the way
+//   min, max the zoom's share of the size held between these (0 and no
+//            limit by default), so a far finer grid does not make a glyph
+//            enormous
+//   snap     0 (the default) places a sprite anywhere; n puts it on a step
+//            of 1/n of a cell and its size on a quarter step, for motion
+//            that jumps the way 8-bit games move, nothing smooth
+// -> { kx, ky, size, place(sprite, out?), back(cellX, cellY) }
+//   kx, ky   cells per unit across and down; size the zoom's share of a glyph
+//   place    { x, y, scale } in cells, as sprites() takes them without a
+//            view (x, y the cell whose middle the glyph's middle is on)
+//   back     the other way: a point in cells (renderer.cellAt) to { x, y }
+//            in the view's units, for a tap on a sprite
+export function spriteView({ x = 0, y = 0, w, h, grow = 1, min = 0, max = Infinity, snap = 0 }, cols, rows) {
+  if (!(w > 0) || !(h > 0)) throw new Error("spriteView: w and h must be more than 0");
+  const kx = cols / w, ky = rows / h;
+  let size = Math.min(max, Math.max(min, Math.pow(kx, grow)));
+  // (Snapped to a quarter, but still never past max nor short of min.)
+  if (snap > 0) size = Math.max(0.25, Math.min(Math.floor(max * 4) / 4, Math.max(Math.ceil(min * 4) / 4, Math.round(size * 4) / 4)));
+  const step = snap > 0 ? (n) => Math.round(n * snap) / snap : (n) => n;
+  return {
+    kx, ky, size,
+    place(s, out = { x: 0, y: 0, scale: 1 }) {
+      // (Snapped after the half cell comes off: a step is a cell's middle, not
+      // the corner where four cells meet.)
+      out.x = step((s.x + 0.5 - x) * kx - 0.5);
+      out.y = step((s.y + 0.5 - y) * ky - 0.5);
+      out.scale = (s.scale ?? 1) * size;
+      return out;
+    },
+    back(cx, cy) { return { x: x + cx / kx - 0.5, y: y + cy / ky - 0.5 }; },
+  };
+}
+
 // -- the canvas renderer ------------------------------------------------------------
 // createGridRenderer({ canvas, overlay?, font? })
 //   canvas   the <canvas> the cells are drawn on
@@ -286,20 +367,28 @@ export function createDots(cols, rows) {
 //            light text, so a glyph has eight masks, one for each band of
 //            ink brightness, each drawn by the browser in a grey that bright.
 //
-// r.resize(cols, rows, cssWidth, cssHeight, dpr)   fit the grid to a box
+// r.resize(cols, rows, cssWidth, cssHeight, dpr)   fit the grid to a box (the
+//                    old picture stays, scaled, until the next draw)
 // r.draw(grid)       redraw the cells whose key changed; returns how many
-// r.sprites(list)    [{ x, y, ch, color, alpha?, scale?, add?, glow? }], x/y in cells
+// r.sprites(list, view?)  [{ x, y, ch, color, alpha?, scale?, add?, glow? }], x/y in
+//                    cells; or, with a view, in the view's own units (see
+//                    spriteView below), placed and sized for the grid as it
+//                    is now. Returns how many were drawn.
 // r.cellAt(clientX, clientY) -> { x, y } in (fractional) cells
 // r.invalidate()     force a full redraw next frame; invalidate({ atlas: true })
 //                    also draws every glyph afresh. (The renderer does that
-//                    itself whenever a font finishes loading.)
+//                    itself, and redraws what is on the canvas, whenever a
+//                    font finishes loading or the browser wiped the canvas.)
 // r.setFont(font, weight?)  draw in another font from now on: every glyph is
 //                    drawn afresh in it and the whole grid redrawn (a settings
 //                    menu offering fonts). The cell size stays what resize gave.
 // r.font             the font it draws in now
+// r.destroy()        let go of everything, when its canvas leaves the page
 // r.stats            { drawn, cells, atlas }
 
 const BRAILLE_DOT = [[0x01, 0, 0], [0x02, 0, 1], [0x04, 0, 2], [0x40, 0, 3], [0x08, 1, 0], [0x10, 1, 1], [0x20, 1, 2], [0x80, 1, 3]];
+// The light border lines and which way their arms run: 1 left, 2 right, 4 up, 8 down.
+const LINE_ARMS = new Map([..."─│┌┐└┘├┤┬┴┼"].map((c, i) => [c.codePointAt(0), [3, 12, 10, 9, 6, 5, 14, 13, 11, 7, 15][i]]));
 // An ImageData's bytes run R, G, B, A. Read as 32-bit words that is A B G R on
 // nearly every machine (the low byte first), and R G B A on the few that put
 // the high byte first.
@@ -316,12 +405,14 @@ function inkBand(c) {
 // (The default type is fried-look's first font, the look fried games are drawn in.)
 const LOOK_FONT = "'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace";
 export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_FONT, weight: weight0 = "400", makeCanvas = null, alpha = false, pixels = false, fonts = undefined }) {
+  if (!canvas || typeof canvas.getContext !== "function") throw new TypeError("createGridRenderer({ canvas }): canvas must be the <canvas> element itself, and got " + (canvas === null ? "null" : typeof canvas) + ". Make the renderer once the element is on the page: ui(\"canvas\", { ref: (el) => { if (el && !renderer) renderer = createGridRenderer({ canvas: el }); } }).");
   let font = font0, weight = weight0;
   const newCanvas = makeCanvas || (() => document.createElement("canvas"));
   const ctx = canvas.getContext("2d", { alpha });
   const octx = overlay ? overlay.getContext("2d") : null;
   let cols = 0, rows = 0, cw = 0, chh = 0, dpr = 1, fontPx = 0;
-  let pCh = null, pFg = null, pBg = null, full = true;
+  let pCh = null, pFg = null, pBg = null, full = true, shown = false, painted = false;   // (shown: a grid was drawn at this size; painted: at any)
+  let todo = null, slotAt = null;                    // the cells changed this frame, and each one's place in the atlas
   let atlas = null, actx = null, slots = new Map(), perRow = 0, capacity = 0;
   // (pixels: the picture, its pixels as 32-bit words, each glyph's mask, the
   // small canvas a glyph is drawn on to get its mask, and the cells changed
@@ -351,32 +442,39 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     dpr = ratio;
     // (A hair is added before flooring: a size worked out as cells times
     // whole pixels must not come back one pixel short.)
-    const ncw = Math.max(2, Math.floor(cssW * dpr / c + 1e-6)), nch = Math.max(4, Math.floor(cssH * dpr / r + 1e-6));
+    const ncw = Math.max(2, Math.floor(cssW * dpr / c + 1e-6)), nch = Math.max(2, Math.floor(cssH * dpr / r + 1e-6));
+    // (The size on the page first: zooming the browser changes it and dpr by
+    // the same factor, so the cells stay the same number of device pixels.)
+    for (const cv of overlay ? [canvas, overlay] : [canvas]) if (cv.style) { cv.style.width = (c * ncw / dpr) + "px"; cv.style.height = (r * nch / dpr) + "px"; }
     if (c === cols && r === rows && ncw === cw && nch === chh) return false;
+    if (c * ncw * r * nch > 16777216) warnOnce("huge", `a canvas of ${c * ncw} x ${r * nch} pixels (${c} x ${r} cells) is more than an iPhone will draw (16.7 million), and past 65,535 a side no browser does: it stays blank, with no error. Make the grid the size of the screen and draw the part of the picture that shows.`);
+    // A canvas is wiped when its size changes. The picture is put back, its
+    // cells at their new size, so that the page doesn't blink between this and
+    // the next draw (a phone turned, an address bar sliding away).
+    let keep = null;
+    if (painted && canvas.width > 0 && canvas.height > 0) {
+      keep = newCanvas(); keep.width = canvas.width; keep.height = canvas.height;
+      keep.getContext("2d").drawImage(canvas, 0, 0);
+    }
+    const kw = cols * ncw, kh = rows * nch;
     cols = c; rows = r; cw = ncw; chh = nch;
     fontPx = Math.max(4, Math.floor(Math.min(chh * 0.86, cw * 1.72)));
     for (const cv of overlay ? [canvas, overlay] : [canvas]) {
       cv.width = cols * cw; cv.height = rows * chh;
-      if (cv.style) { cv.style.width = (cols * cw / dpr) + "px"; cv.style.height = (rows * chh / dpr) + "px"; }
     }
     pCh = new Uint32Array(cols * rows); pFg = new Uint32Array(cols * rows); pBg = new Uint32Array(cols * rows);
-    full = true;
+    todo = new Int32Array(cols * rows); slotAt = new Int32Array(cols * rows);
+    if (keep) ctx.drawImage(keep, 0, 0, kw, kh);
+    full = true; shown = false;
     buildAtlas();
     return true;
   }
 
-  // A glyph in one colour, drawn once into the atlas and blitted from then on.
-  function slotOf(ch, color) {
-    const key = ch * 16777216 + color;
-    let s = slots.get(key);
-    if (s !== undefined) return s;
-    if (slots.size >= capacity) { slots = new Map(); actx.clearRect(0, 0, atlas.width, atlas.height); }
-    s = slots.size;
-    slots.set(key, s);
+  // A glyph in one colour, drawn once into its slot of the atlas and blitted from then on.
+  function inkSlot(s, ch, color) {
     const x = (s % perRow) * cw, y = Math.floor(s / perRow) * chh;
     actx.clearRect(x, y, cw, chh);
     inkGlyph(actx, ch, x, y, color);
-    return s;
   }
 
   // One glyph, in one colour, in the cell whose corner is (x, y) of `c`.
@@ -390,16 +488,32 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
       }
     } else if (ch === 0x2588) c.fillRect(x, y, cw, chh);
     else if (ch === 0x2580) c.fillRect(x, y, cw, Math.round(chh / 2));
-    else if (ch === 0x2584) c.fillRect(x, y + Math.round(chh / 2), cw, chh - Math.round(chh / 2));
-    else if (ch === 0x258c) c.fillRect(x, y, Math.round(cw / 2), chh);
-    else if (ch === 0x2590) c.fillRect(x + Math.round(cw / 2), y, cw - Math.round(cw / 2), chh);
+    else if (ch > 0x2580 && ch < 0x2588) { const h = Math.round(chh * (ch - 0x2580) / 8) || 1; c.fillRect(x, y + chh - h, cw, h); }       // ▁▂▃▄▅▆▇
+    else if (ch > 0x2588 && ch < 0x2590) c.fillRect(x, y, Math.round(cw * (0x2590 - ch) / 8) || 1, chh);                                   // ▉▊▋▌▍▎▏
+    else if (ch === 0x2595) { const w = Math.round(cw / 8) || 1; c.fillRect(x + cw - w, y, w, chh); }
+    else if (LINE_ARMS.has(ch)) {
+      // A border's lines, drawn to the very edges of the cell: a font's own
+      // stop short of them in most sizes, and the border had a gap each row.
+      const arms = LINE_ARMS.get(ch), t = Math.max(1, Math.round(fontPx * 0.08)), mx = Math.round((cw - t) / 2), my = Math.round((chh - t) / 2);
+      c.globalAlpha = Math.min(1, fontPx * 0.08);          // (thinner than a pixel: fainter, as a font does it)
+      if (arms & 3) c.fillRect(arms & 1 ? x : x + mx, y + my, arms & 1 ? (arms & 2 ? cw : mx + t) : cw - mx, t);
+      if (arms & 4) c.fillRect(x + mx, y, t, my);
+      if (arms & 8) c.fillRect(x + mx, y + my + t, t, chh - my - t);
+      if ((arms & 3) === 0) c.fillRect(x + mx, y + my, t, t);
+      c.globalAlpha = 1;
+    } else if (ch === 0x2590) c.fillRect(x + Math.round(cw / 2), y, cw - Math.round(cw / 2), chh);
     else if (ch >= 0x2591 && ch <= 0x2593) { c.globalAlpha = (ch - 0x2590) * 0.25; c.fillRect(x, y, cw, chh); c.globalAlpha = 1; }
     else {
       c.save();
       c.beginPath(); c.rect(x, y, cw, chh); c.clip();
       c.font = `${weight} ${fontPx}px ${font}`;
       c.textAlign = "center"; c.textBaseline = "middle";
-      c.fillText(String.fromCodePoint(ch), x + cw / 2, y + chh / 2 + chh * 0.04);
+      const s = String.fromCodePoint(ch);
+      // An emoji or a Chinese character is about two cells wide, and a cell
+      // showed the middle of it: it is drawn smaller, to fit the one it has.
+      const wide = ch >= 0x1100 ? c.measureText(s) : null;
+      if (wide && wide.width > cw * 1.5) c.font = `${weight} ${Math.max(4, Math.floor(fontPx * cw * 1.05 / wide.width))}px ${font}`;
+      c.fillText(s, x + cw / 2, y + chh / 2 + chh * 0.04);
       c.restore();
     }
   }
@@ -410,7 +524,7 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
   // twice what black does), so a glyph drawn as text has a mask for each of
   // eight bands of ink brightness, drawn in a grey of that brightness.
   function maskOf(ch, ink) {
-    const shape = (ch >= 0x2800 && ch <= 0x28ff) || (ch >= 0x2580 && ch <= 0x2593), band = shape ? 7 : inkBand(ink), key = ch * 8 + band;
+    const shape = (ch >= 0x2800 && ch <= 0x28ff) || (ch >= 0x2580 && ch <= 0x2593) || ch === 0x2595 || LINE_ARMS.has(ch), band = shape ? 7 : inkBand(ink), key = ch * 8 + band;
     let m = masks.get(key);
     if (m !== undefined) return m;
     if (masks.size >= 16384) masks = new Map();
@@ -475,47 +589,93 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
   }
 
   function draw(grid) {
-    if (!pCh || grid.cols !== cols || grid.rows !== rows) return 0;
+    if (!pCh || grid.cols !== cols || grid.rows !== rows) {
+      if (!pCh) warnOnce("resize", "draw() before resize(): nothing is drawn until the renderer knows its size. Call renderer.resize(grid.cols, grid.rows, cssWidth, cssHeight, devicePixelRatio) first, and again whenever the size changes.");
+      else if (cols) warnOnce("match", `draw() was given a grid of ${grid.cols} x ${grid.rows} cells, and the renderer was last resized to ${cols} x ${rows}: nothing was drawn. Make both from the same columns and rows.`);
+      return 0;
+    }
+    shown = painted = true;
     if (pixels) return drawPixels(grid);
     const { ch, fg, bg } = grid;
-    let drawn = 0, lastBg = -1;
-    for (let i = 0, n = cols * rows; i < n; i++) {
-      const c = ch[i], f = fg[i], b = bg[i];
-      if (!full && c === pCh[i] && f === pFg[i] && b === pBg[i]) continue;
-      pCh[i] = c; pFg[i] = f; pBg[i] = b;
-      const x = (i % cols) * cw, y = ((i / cols) | 0) * chh;
-      if (b === TRANSPARENT) ctx.clearRect(x, y, cw, chh);
-      else {
-        if (b !== lastBg) { ctx.fillStyle = cssColor(b); lastBg = b; }
-        ctx.fillRect(x, y, cw, chh);
+    let drawn = 0;
+    // The paper first, a run of cells at a time (a whole changed row of one
+    // colour is one call), and the changed cells noted.
+    for (let cy = 0, i = 0; cy < rows; cy++) {
+      let from = -1, paper = -1;                     // the run in hand: where it began, its colour
+      for (let cx = 0; cx <= cols; cx++) {
+        let b = -1;
+        if (cx < cols) {
+          const c = ch[i], f = fg[i], p = bg[i];
+          if (full || c !== pCh[i] || f !== pFg[i] || p !== pBg[i]) { pCh[i] = c; pFg[i] = f; pBg[i] = p; todo[drawn++] = i; b = p; }
+          i++;
+        }
+        if (b === paper) continue;
+        if (paper === TRANSPARENT) ctx.clearRect(from * cw, cy * chh, (cx - from) * cw, chh);
+        else if (paper >= 0) { ctx.fillStyle = cssColor(paper); ctx.fillRect(from * cw, cy * chh, (cx - from) * cw, chh); }
+        from = cx; paper = b;
       }
-      if (c !== 32 && c !== 0x2800 && f !== b) {
-        const s = slotOf(c, f);
-        ctx.drawImage(atlas, (s % perRow) * cw, Math.floor(s / perRow) * chh, cw, chh, x, y, cw, chh);
-      }
-      drawn++;
     }
+    // Then the glyphs. Every one of them is put in the atlas before any is
+    // taken out of it: a browser copies a whole canvas that is written to
+    // again after it was drawn from, so taking turns cost a copy a glyph.
+    let done = 0;
+    const blit = (upTo) => {
+      for (; done < upTo; done++) {
+        const i = todo[done], s = slotAt[done];
+        if (s >= 0) ctx.drawImage(atlas, (s % perRow) * cw, Math.floor(s / perRow) * chh, cw, chh, (i % cols) * cw, ((i / cols) | 0) * chh, cw, chh);
+      }
+    };
+    for (let k = 0; k < drawn; k++) {
+      const i = todo[k], c = ch[i], f = fg[i];
+      if (c === 32 || c === 0x2800 || f === bg[i]) { slotAt[k] = -1; continue; }
+      const key = c * 16777216 + f;
+      let s = slots.get(key);
+      if (s === undefined) {
+        if (slots.size >= capacity) { blit(k); slots = new Map(); actx.clearRect(0, 0, atlas.width, atlas.height); }
+        slots.set(key, s = slots.size);
+        inkSlot(s, c, f);
+      }
+      slotAt[k] = s;
+    }
+    blit(drawn);
     full = false;
     stats.drawn = drawn; stats.cells = cols * rows; stats.atlas = slots.size;
     return drawn;
   }
 
-  function sprites(list) {
-    if (!octx) return;
+  // What is on the canvas now, drawn again: an app that draws only when
+  // something changes would otherwise keep the old glyphs, or a blank canvas,
+  // until it next did. (The next draw still redraws every cell.)
+  function again() {
+    full = true;
+    if (!cw) return;
+    buildAtlas();
+    if (shown) { draw({ cols, rows, ch: pCh, fg: pFg, bg: pBg }); full = true; }
+  }
+
+  function sprites(list, view) {
+    if (!octx) { if (list.length) warnOnce("overlay", "sprites() needs a second canvas over the first: createGridRenderer({ canvas, overlay }). Nothing was drawn."); return 0; }
     octx.clearRect(0, 0, overlay.width, overlay.height);
     octx.textAlign = "center"; octx.textBaseline = "middle";
-    let lastFont = "";
+    const v = view ? spriteView(view, cols, rows) : null, at = { x: 0, y: 0, scale: 1 };
+    let lastFont = "", drawn = 0;
     for (const s of list) {
-      if (s.alpha !== undefined && s.alpha <= 0) continue;
-      const px = Math.round(fontPx * (s.scale || 1)), f = `${weight} ${px}px ${font}`;
+      if ((s.alpha !== undefined && s.alpha <= 0) || s.scale <= 0) continue;
+      const p = v ? v.place(s, at) : s, scale = p.scale ?? 1;
+      // (One that lies wholly off the grid, as far as its glyph reaches, is not drawn.)
+      const reach = scale * 0.5 + 1;
+      if (v && (p.x + 0.5 < -reach || p.y + 0.5 < -reach || p.x + 0.5 > cols + reach || p.y + 0.5 > rows + reach)) continue;
+      const px = Math.max(1, Math.round(fontPx * scale)), f = `${weight} ${px}px ${font}`;
       if (f !== lastFont) { octx.font = f; lastFont = f; }
       octx.globalAlpha = s.alpha === undefined ? 1 : s.alpha;
       octx.globalCompositeOperation = s.add ? "lighter" : "source-over";
       octx.fillStyle = cssColor(s.color);
       if (s.glow) { octx.shadowColor = cssColor(s.color); octx.shadowBlur = s.glow * dpr; } else if (octx.shadowBlur) octx.shadowBlur = 0;
-      octx.fillText(s.ch, (s.x + 0.5) * cw, (s.y + 0.5) * chh + chh * 0.04);
+      octx.fillText(s.ch, (p.x + 0.5) * cw, (p.y + 0.5) * chh + chh * 0.04);
+      drawn++;
     }
     octx.globalAlpha = 1; octx.shadowBlur = 0; octx.globalCompositeOperation = "source-over";
+    return drawn;
   }
 
   // A web font arrives when it is first asked for, which is after the first
@@ -526,7 +686,20 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
   // glyph is drawn afresh. (`fonts`: the FontFaceSet to listen to; the
   // document's own by default, null for none.)
   const fontSet = fonts === undefined ? (typeof document !== "undefined" ? document.fonts : null) : fonts;
-  if (fontSet && typeof fontSet.addEventListener === "function") fontSet.addEventListener("loadingdone", () => { if (cw) { full = true; buildAtlas(); } });
+  if (fontSet && typeof fontSet.addEventListener === "function") fontSet.addEventListener("loadingdone", again);
+  // A browser may take a canvas's memory away (a phone short of it, a tab left
+  // in the background, a graphics driver that restarts) and give it back blank.
+  const listens = typeof canvas.addEventListener === "function";
+  if (listens) canvas.addEventListener("contextrestored", again);
+
+  // Done with this renderer (its canvas is leaving the page). The document's
+  // font set would otherwise hold it, its canvases and its atlas for good.
+  function destroy() {
+    if (fontSet && typeof fontSet.removeEventListener === "function") fontSet.removeEventListener("loadingdone", again);
+    if (listens) canvas.removeEventListener("contextrestored", again);
+    atlas = actx = mctx = img = px = null; slots = new Map(); masks = new Map();
+    cols = rows = cw = chh = 0; shown = false;
+  }
 
   function cellAt(clientX, clientY) {
     const r = canvas.getBoundingClientRect();
@@ -542,5 +715,5 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     return true;
   }
 
-  return { resize, draw, sprites, cellAt, setFont, get font() { return font; }, invalidate(o) { full = true; if (o && o.atlas) buildAtlas(); }, stats, get cell() { return { w: cw / dpr, h: chh / dpr }; } };
+  return { resize, draw, sprites, cellAt, setFont, destroy, get font() { return font; }, invalidate(o) { full = true; if (o && o.atlas) buildAtlas(); }, stats, get cell() { return { w: cw / dpr, h: chh / dpr }; } };
 }

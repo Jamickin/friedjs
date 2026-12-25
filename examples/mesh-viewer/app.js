@@ -12,7 +12,7 @@ const COLOURS = { d20: 0xd0a040, rook: 0xb8a890, ring: 0x6aa0c8, file: 0xc89060 
 
 const modelName = state(SAMPLES[0].name);
 const lookId = state("colour");
-const turning = state(true);
+const turning = state(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);      // (still, until asked, where less motion is wanted)
 const facts = state("");
 const problem = state("");
 
@@ -21,12 +21,15 @@ let mesh = null, info = null, colour = COLOURS.d20, look = createLook(lookId.val
 let yaw = 30, pitch = 20, turnFrom = 0, grid = null, renderer = null, meshR = createMeshRenderer(), lastKey = "", canvasEl = null, stageEl = null;
 
 function setModel(bytes, name, key) {
+  let read;
   try {
-    mesh = readStl(bytes);
+    read = readStl(bytes);
   } catch (e) {
-    problem.value = "fried couldn't read that file as an STL.";
+    problem.value = /cut short/.test(e.message) ? "That STL is cut short: only part of the file is there." : "fried couldn't read that file as an STL.";
     return;
   }
+  if (!read.triangles) { problem.value = "That STL has no triangles in it."; return; }      // (and the model shown stays)
+  mesh = read;
   info = meshInfo(mesh);
   colour = COLOURS[key] || COLOURS.file;
   modelName.value = name;
@@ -51,10 +54,10 @@ const stepBy = action("stepBy", (k) => { yaw = (currentYaw() + k * STEP + 360) %
 const tiltBy = action("tiltBy", (k) => { pitch = Math.max(-60, Math.min(75, pitch + k * STEP)); });
 const openFile = action("openFile", async (e) => {
   const f = e.target.files && e.target.files[0];
+  e.target.value = "";                               // (at once, so the same file can be picked again after a problem)
   if (!f) return;
   if (!/\.stl$/i.test(f.name)) { problem.value = "STL files only for now (3MF comes next)."; return; }
   setModel(new Uint8Array(await f.arrayBuffer()), f.name.replace(/\.stl$/i, ""), "file");
-  e.target.value = "";
 });
 
 const currentYaw = () => (turning.value ? (yaw + stepAngle((performance.now() - turnFrom) / 1000, { step: STEP, fps: 4 })) % 360 : yaw);
@@ -88,7 +91,7 @@ function frame() {
 
 // Drag across the model to turn it, a step for every 24 pixels; up and down tips it.
 let drag = null;
-function onDown(e) { drag = { x: e.clientX, y: e.clientY, yaw: currentYaw(), pitch }; turning.value = false; stageEl.setPointerCapture(e.pointerId); }
+function onDown(e) { yaw = currentYaw(); drag = { x: e.clientX, y: e.clientY, yaw, pitch }; turning.value = false; stageEl.setPointerCapture(e.pointerId); }
 function onMove(e) {
   if (!drag) return;
   yaw = (((drag.yaw + Math.round((e.clientX - drag.x) / 24) * STEP) % 360) + 360) % 360;

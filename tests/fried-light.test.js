@@ -107,3 +107,67 @@ test("fried-light: spill gives a shining cell's colour to the cells round it, an
   L.ambient(0); L.spill(em, 1, 2);
   assert.ok(L.b[0] > 0 && L.b[39] === 0 && L.b.every((v) => Number.isFinite(v)));
 });
+
+test("fried-light: a wall one cell thick throws a whole shadow whichever way it runs", () => {
+  for (const [dx, dy] of [[1, 1], [2, 1], [1, 2], [3, 2]]) {
+    const L = createLighting(80, 34), wall = new Set();
+    for (let k = 0, m = Math.max(dx, dy); k <= 60; k++) { const x = Math.round(16 + dx * k / m), y = Math.round(4 + dy * k / m); if (y > 26 || x > 66) break; L.height[y * 80 + x] = 6; wall.add(y * 80 + x); }
+    const open = createLighting(80, 34), q = { x: 60.5, y: 5.5, h: 5, radius: 60 };
+    lit(L, q); lit(open, q);
+    // Straight behind the wall's middle, seen from the light: nothing gets through.
+    const mid = [...wall][wall.size >> 1], mx = mid % 80 + 0.5, my = Math.floor(mid / 80) + 0.5;
+    let through = 0, looked = 0;
+    for (let t = 1.1; t < 2.2; t += 0.02) for (const off of [-0.06, -0.03, 0, 0.03, 0.06]) {
+      const vx = mx - q.x, vy = my - q.y, x = Math.floor(q.x + (vx - vy * off) * t), y = Math.floor(q.y + (vy + vx * off) * t);
+      if (x < 0 || y < 0 || x >= 80 || y >= 34 || wall.has(y * 80 + x) || at(open, x, y) <= 0) continue;
+      looked++; if (at(L, x, y) > at(open, x, y) * 0.5) through++;
+    }
+    assert.ok(looked > 50);
+    assert.equal(through, 0, `a wall running ${dx} across, ${dy} down: ${through} of ${looked} looks behind it are lit`);
+  }
+});
+
+// Runs fn with console.warn caught, and gives what was said.
+function heard(fn) { const real = console.warn, said = []; console.warn = (m) => said.push(String(m)); try { fn(); } finally { console.warn = real; } return said; }
+const sound = (L) => L.lum.every((v) => Number.isFinite(v));
+
+test("fried-light: one bad height, light, colour or field does not put the whole picture out", () => {
+  const scene = (paint, light = {}) => { const L = createLighting(40, 20); paint(L); return lit(L, { x: 10, y: 10, h: 5, radius: 40, ...light }); };
+  const none = () => {};
+  assert.ok(sound(scene((L) => { L.height[410] = NaN; })), "a NaN height");
+  const tall = scene((L) => { L.height[10 * 40 + 20] = Infinity; });
+  assert.ok(sound(tall) && at(tall, 26, 10) < at(scene(none), 26, 10) * 0.5, "an endlessly tall thing casts a shadow like any other");
+  heard(() => {
+    assert.ok(sound(scene(none, { h: NaN })), "a light at no height is left out");
+    assert.ok(sound(scene(none, { power: NaN })));
+    assert.ok(at(scene(none, { color: "#ffaa00" }), 10, 10) > 0.9, "a colour it cannot read is white");
+    const L = createLighting(40, 20), old = createLighting(30, 20);
+    L.normals().ambient(0.1).addField(old.ambient(1)).finish();
+    assert.ok(sound(L) && Math.abs(at(L, 5, 5) - 0.1) < 1e-6, "a field kept from before a resize is left out");
+    L.relight({ ambient: 0.1, fields: [[old, 1]], lights: [{ x: 10, y: 10, h: NaN }] }); L.restore().finish();
+    assert.ok(sound(L) && Math.abs(at(L, 5, 5) - 0.1) < 1e-6);
+    const cut = createLighting(40.6, 20.9);
+    assert.deepEqual([cut.cols, cut.rows, cut.n], [40, 20, 800], "part of a cell is no cell");
+  });
+  const orange = scene(none, { color: 0xff8000 });
+  assert.ok(Math.abs(orange.g[410] / orange.r[410] - 128 / 255) < 1e-4 && orange.b[410] === 0, "0xRRGGBB, as colours are elsewhere in fried");
+  assert.equal(toneGlyph(" .:#", NaN), " ");
+});
+
+test("fried-light: y0 and y1 that are not whole rows still light the rows they are in", () => {
+  const L = lit(createLighting(40, 20), { x: 10, y: 10, h: 5, radius: 40, y0: 2.5, y1: 17.5 }), all = lit(createLighting(40, 20), { x: 10, y: 10, h: 5, radius: 40 });
+  for (const y of [2, 10, 17]) assert.equal(at(L, 12, y), at(all, 12, y));
+  assert.equal(at(L, 12, 1), 0); assert.equal(at(L, 12, 18), 0);
+});
+
+test("fried-light relight: a light with no id is not the light whose id is its place in the list; a field may be given bare", () => {
+  const L = createLighting(60, 20), P = createLighting(60, 20), a = { id: 1, x: 5, y: 5, radius: 12 }, b = { x: 50, y: 12, radius: 12 };
+  const said = heard(() => L.relight({ lights: [a, b] }));
+  P.normals().ambient(0).point(a).point(b);
+  assert.deepEqual(Array.from(L.kept.r), Array.from(P.r));
+  assert.deepEqual(said, []);
+  const F = createLighting(60, 20).ambient(0.25);
+  L.relight({ fields: [F] });
+  assert.equal(L.kept.r[7], 0.25);
+  assert.equal(L.relight({ fields: [F] }).changed, false, "and it is known again");
+});

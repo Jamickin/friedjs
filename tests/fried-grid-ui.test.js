@@ -88,7 +88,7 @@ test("fried-grid: a renderer made with alpha clears TRANSPARENT cells instead of
   const g = createGrid(10, 2).clear(" ", 0xffffff, TRANSPARENT);
   g.set(0, 0, "a", 0xffffff, 0x000000);
   assert.equal(r.draw(g), 20);
-  assert.equal(calls.clearRect, 19);
+  assert.equal(calls.clearRect, 2, "the see-through cells, a run a row");
   assert.equal(calls.fillRect, 1);
 });
 

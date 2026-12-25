@@ -296,7 +296,7 @@ test("MCP: initialize, notifications, ping, empty lists, unknown method, parse e
   m.send({ jsonrpc: "2.0", id: 6, method: "initialize" });
   await m.waitLines(7);
   const byId = Object.fromEntries(m.lines.map((l) => [l.id, l]));
-  assert.deepEqual(byId[1].result, { protocolVersion: "2024-11-05", capabilities: { tools: {} }, serverInfo: { name: "orchestra", version: "0.1.0" }, instructions: "Call my_task first." });
+  assert.deepEqual(byId[1].result, { protocolVersion: "2024-11-05", capabilities: { tools: { listChanged: true } }, serverInfo: { name: "orchestra", version: "0.1.0" }, instructions: "Call my_task first." });
   assert.equal(byId[6].result.protocolVersion, "2025-06-18");
   assert.deepEqual(byId[2], { jsonrpc: "2.0", id: 2, result: {} });
   assert.deepEqual(byId[3].result, { resources: [] });

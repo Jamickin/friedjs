@@ -1,14 +1,38 @@
 # Known limitations
 
-This file records real limitations found by actually testing fried.js and
-patcher.js, not assumed ones. Keep it updated as new ones are found -- the
-point of an empirical project is to write down what actually happened
-rather than what should happen in theory.
+Limits found by running fried, not assumed ones. **What still holds** is the
+part to read before building; the rest is the record of how each was found
+and, mostly, fixed. Keep it up to date: write down what happened.
 
-`fried.js` in this project is a merge of two independently-evolved
-iterations -- see `docs/MERGE.md` for exactly what came from where. Every
-entry below still applies to the merged runtime/patcher unless its own
-text says otherwise.
+## What still holds
+
+- **A checkbox the app doesn't answer drifts.** If a tap ticks a `checked:
+  false` box and nothing in the state changes, the next render sees no
+  difference and leaves it ticked. Answer `onchange`, always.
+- **A page drawn in a canvas is silent until you attach it.** `ui.input`
+  opens no keyboard on a phone, and Tab and a screen reader find nothing,
+  unless `ui.attach(canvas, changed)` is called once (`fried-grid-ui`).
+- **Two tabs, one database.** `fried-db` keeps each other's changes to
+  different fields of one item, but the last write wins for the same field,
+  for a `put`, and for writes milliseconds apart; and a tab shows what
+  another one changed only when it is loaded again.
+- **`ref` isn't called when an element goes away.** Use an `island` or
+  `effect`'s cleanup for things that must be let go of.
+- **`mount()` redraws the whole page on every change.** Fine up to a few
+  hundred rows; past that use `fried-virtual`, or `createRoot` and `island`
+  so each area redraws alone ("Whole-tree re-render" below has the numbers).
+- **The patcher finds a `ui(...)` call only by a `key` written as a plain
+  string**, a `.map()` function only by its name, and that one only when its
+  last statement is `return ui(...)`.
+- **The same key twice in a file: the patcher edits the last one.**
+  `npm run map` flags it; pass `within` when they are in two templates.
+- **`setProp` takes source text**, and a string without its quotes passes
+  `validate()` and breaks at run time. Use `setPropValue`.
+
+## The record
+
+`fried.js` is a merge of two iterations (`docs/MERGE.md`); the entries below
+apply to the merged one unless they say otherwise.
 
 **Historical verification files.** Some entries below cite the scripts
 that verified them in the pre-merge repos: `tests/browser-verify.mjs`,
@@ -115,7 +139,7 @@ Re-verified against the full add/churn/shuffle/drain correctness stress
 test (`verify.mjs`, 31 checkpoints, 0-20,000 items) after this change:
 still 100% passing, no correctness regression.
 
-## Known architectural tradeoff: whole-tree re-render, not component-scoped
+## Whole-tree re-render, not component-scoped
 
 This isn't a bug, and isn't something this fix (or any reconciler-level
 fix) can remove: fried.js has no component boundaries or memoization.
@@ -183,19 +207,12 @@ test (keyed -> unkeyed -> keyed transition on the same reused DOM node)
 and against the full add/churn/shuffle/drain correctness stress test --
 both pass, no regressions.
 
-## `renameSymbol` and shorthand destructured properties with a default
+## `renameSymbol` and shorthand destructured properties with a default -- fixed
 
-`renameSymbol(source, oldName, newName)` refuses to touch a shorthand
-destructured property that also has a default value (`const { oldName = 0
-} = obj`), rather than guessing. In that specific shape, the identifier
-sits inside an `AssignmentPattern` wrapping the binding, and "rename the
-local variable" and "rename the property being extracted" are two
-different edits with no way to tell which one is meant from the call
-alone. Every other shape (`{ oldName }`, `{ oldName: local }`, a plain
-variable, a function parameter, `obj.oldName`, `obj[oldName]`) is handled
-correctly -- this is the one deliberately refused rather than force-fit.
-Work around it by rewriting to the explicit form (`{ oldName: local = 0
-}`) by hand first, then renaming `local`.
+`const { oldName = 0 } = obj` used to be refused, because renaming the
+variable and renaming the property are two different edits. The variable is
+what the op renames everywhere else, so now it does here too: `const {
+oldName: newName = 0 } = obj`.
 
 ## Addressability requires a static literal `key` -- partially closed
 

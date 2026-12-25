@@ -221,3 +221,37 @@ test('lock: a failing test puts the old lock back, unless --force', async t => {
   const forced = await f.call({ force: true }, failing);
   assert.equal(forced.code, 4); assert.equal((await readLock(f)).commit, NEW);
 });
+
+test('a copy that was changed in the consumer is not written over, unless --overwrite', async t => {
+  const f = await fixture(t); await f.call();
+  const db = path.join(f.consumer, 'ui', 'addons', 'fried-db.js');
+  await writeFile(db, 'export const db = "mine";');
+  await writeFile(path.join(f.root, 'fried.js'), 'export const v = 2;');
+  const r = await f.call();
+  assert.equal(r.code, 1); assert.deepEqual(r.edited, ['ui/addons/fried-db.js']);
+  assert.match(f.logs.join('\n'), /changed here since the last sync, and syncing would lose that\. Nothing was written\.[\s\S]*--overwrite/);
+  assert.equal(await readFile(db, 'utf8'), 'export const db = "mine";');
+  assert.equal(await readFile(path.join(f.consumer, 'ui', 'fried.js'), 'utf8'), 'export const v = 1;');
+  await f.call({ dryRun: true }); assert.match(f.logs.at(-1), /needs --overwrite/);
+  // The same change made in FriedJS: nothing to lose any more.
+  await writeFile(path.join(f.root, 'addons', 'fried-db.js'), 'export const db = "mine";');
+  assert.equal((await f.call()).code, 0);
+  await writeFile(db, 'other');
+  assert.equal((await f.call({ overwrite: true })).code, 0);
+  assert.equal(await readFile(db, 'utf8'), 'export const db = "mine";');
+});
+
+test('a copy that only got Windows line endings from git was not changed', async t => {
+  const f = await fixture(t); await writeFile(path.join(f.root, 'fried.js'), 'a;\nb;\n'); await f.call();
+  await writeFile(path.join(f.consumer, 'ui', 'fried.js'), 'a;\r\nb;\r\n');
+  await writeFile(path.join(f.root, 'fried.js'), 'a;\nc;\n');
+  assert.equal((await f.call()).code, 0);
+  assert.equal(await readFile(path.join(f.consumer, 'ui', 'fried.js'), 'utf8'), 'a;\nc;\n');
+});
+
+test('a copied file that imports one that is not copied is named', async t => {
+  const f = await fixture(t);
+  await writeFile(path.join(f.root, 'addons', 'fried-db.js'), 'import { state } from "../fried.js";\nimport { x } from "./fried-x.js";\n');
+  await f.call();
+  assert.deepEqual(f.logs.filter(l => l.startsWith('Warning')), ['Warning: addons/fried-db.js imports ./fried-x.js, which isn\'t at ui/addons/fried-x.js: add "addons/fried-x.js" to fried.json']);
+});

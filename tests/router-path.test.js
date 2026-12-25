@@ -79,3 +79,12 @@ test("routeByPath: a click on an in-app link changes the route with no reload", 
   assert.equal(currentRoute.value, "/calendar");
   assert.deepEqual(history.at(-1), ["push", "/f/calendar"]);
 });
+
+test("navigate: \"?tab=2\" and \"#part\" are of the page you are on", () => {
+  navigate("/calendar");
+  navigate("?tab=2");
+  assert.equal(currentRoute.value, "/calendar?tab=2");
+  assert.deepEqual(history.at(-1), ["push", "/f/calendar?tab=2"]);
+  navigate("?tab=3");
+  assert.equal(currentRoute.value, "/calendar?tab=3");
+});
