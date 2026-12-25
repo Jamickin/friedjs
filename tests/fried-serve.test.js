@@ -41,7 +41,7 @@ test('JSON body parses empty and valid input and bounds size', async () => {
     assert.deepEqual(await (await fetch(a.url + '/api/echo', { method: 'POST', body: '' })).json(), {});
     assert.deepEqual(await (await fetch(a.url + '/api/echo', { method: 'POST', body: '{"a":1}' })).json(), { a: 1 });
     const tooBig = await fetch(a.url + '/api/echo', { method: 'POST', body: '{"long":1}' });
-    assert.equal(tooBig.status, 400); assert.deepEqual(await tooBig.json(), { error: 'body too large' });
+    assert.equal(tooBig.status, 400); assert.match((await tooBig.json()).error, /^body too large: more than 8 bytes .*maxBodyBytes/);
   } finally { await a.close(); }
 });
 
