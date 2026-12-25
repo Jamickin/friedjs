@@ -472,9 +472,12 @@ export function stepAngle(target, current, step = Math.PI / 12, hold = 0.2) {
  * Some browsers (Safari on iPhone) ask before they share the sensors, and only
  * from a tap: `needsPermission` says so, and `ask()` (call it from a tap)
  * asks, then starts. Elsewhere `start()` begins at once.
+ *
+ * @param {{ step?: number, smooth?: number, flat?: number, target?: any }} [options]
  */
 export function createUpright({ step = Math.PI / 12, smooth = 0.25, flat = 0.9, target } = {}) {
   const win = target ?? (typeof window !== "undefined" ? window : null);
+  /** @type {any} (requestPermission is not in TypeScript's own list) */
   const Orientation = typeof DeviceOrientationEvent !== "undefined" ? DeviceOrientationEvent : null;
   const Motion = typeof DeviceMotionEvent !== "undefined" ? DeviceMotionEvent : null;
   let angle = 0, sx = 0, sy = 1, sz = 0, on = false, seen = false;
