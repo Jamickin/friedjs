@@ -62,18 +62,24 @@ export function html(strings, ...values) {
 
 // ------------------------------------------------------------- values
 
+const EMAIL = /^[^\s@/?#:\\]+@[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}$/i;
 /**
  * A link that is safe to put in `href`: http(s), mailto, tel, a path on the
- * site (`/about`, `about/`, `#top`, `?q=1`). Anything else (`javascript:`,
- * `data:`, `vbscript:` ...) gives `fallback`.
+ * site (`/about`, `about/`, `#top`, `?q=1`). What people type without the
+ * front part gets it: `www.example.com` becomes `https://www.example.com`,
+ * `me@example.com` becomes `mailto:me@example.com`. Anything else
+ * (`javascript:`, `data:`, `//host` ...) gives `fallback`.
  */
 export function safeUrl(value, fallback = "") {
   const v = String(value ?? "").trim();
   if (!v) return fallback;
-  // Browsers drop tabs and newlines inside a scheme, so check without them.
-  const flat = v.replace(/[\u0000-\u0020]/g, "").toLowerCase();
+  // Browsers drop tabs and newlines in an address and read \ as /, so check it that way.
+  const flat = v.replace(/[\u0000-\u0020]/g, "").replace(/\\/g, "/").toLowerCase();
   const scheme = flat.match(/^([a-z][a-z0-9+.-]*):/);
-  if (!scheme) return v.startsWith("//") ? fallback : v;
+  if (flat.startsWith("//")) return fallback;
+  if (/^www\.[a-z0-9-]+\./.test(flat)) return "https://" + v;
+  if (EMAIL.test(v)) return "mailto:" + v;
+  if (!scheme) return v;
   return ["http", "https", "mailto", "tel"].includes(scheme[1]) ? v : fallback;
 }
 
@@ -83,6 +89,7 @@ export function safeImage(value, fallback = "") {
   const v = String(value ?? "").trim();
   if (!v) return fallback;
   if (DATA_IMAGE.test(v)) return v;
+  if (EMAIL.test(v)) return v; // a file such as mini@2x.png, not an e-mail address
   const u = safeUrl(v, "");
   return u && !/^(mailto|tel):/i.test(u) ? u : fallback;
 }
@@ -94,6 +101,12 @@ export function safeColour(value, fallback = "#000000") {
   if (/^#[0-9a-f]{3}$/.test(v)) return "#" + [...v.slice(1)].map((c) => c + c).join("");
   return fallback;
 }
+
+// Text as a CSS string, and an address as a CSS url(). Every character that
+// could end the string, the rule or the <style> element is written as an
+// escape, so the value arrives whole (a data: picture needs its `;`).
+const cssString = (text) => `"${String(text).replace(/[\u0000-\u001f"\\<>{};]/g, (c) => `\\${c.charCodeAt(0).toString(16)} `)}"`;
+const cssUrl = (url) => `url("${String(url).replace(/[\u0000-\u001f"\\<>{}]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"))}")`;
 
 /** A page's address part: lower case, letters, digits and dashes, `/` between parts. "" is the home page. */
 export function slugify(text) {
@@ -137,12 +150,17 @@ function cleanValue(def, value, isDefault = false) {
     case "image": { const v = safeImage(value, null); return v == null ? (value == null || value === "" ? "" : fall()) : (v.length > TEXT_MAX.image ? fall() : v); }
     case "colour": { const v = safeColour(value, null); return v ?? fall(); }
     case "checkbox": return value === true || value === "true" || value === 1 || value === "on";
-    case "select": return (def.options ?? []).some((o) => o.value === value) ? value : fall();
+    // A form hands back text, so "2" picks the option whose value is 2.
+    case "select": { const o = (def.options ?? []).find((x) => x.value === value) ?? (def.options ?? []).find((x) => String(x.value) === String(value)); return o ? o.value : fall(); }
     case "range": case "number": {
       const n = typeof value === "number" ? value : Number(value);
       if (value === "" || value == null || !Number.isFinite(n)) return fall();
       let v = Math.min(def.max ?? Infinity, Math.max(def.min ?? -Infinity, n));
-      if (def.step) v = Math.round((v - (def.min ?? 0)) / def.step) * def.step + (def.min ?? 0);
+      if (def.step) {
+        // The nearest step, but never the one past `max` (0 to 10 in fours stops at 8).
+        const from = def.min ?? 0, last = def.max == null ? Infinity : Math.floor((def.max - from) / def.step + 1e-9);
+        v = Math.min(last, Math.round((v - from) / def.step)) * def.step + from;
+      }
       return Math.round(v * 1e6) / 1e6;
     }
     default: return value;
@@ -287,11 +305,16 @@ export function createForge(opts = {}) {
     const blocks = (d.preset?.blocks ?? []).map((b) => newBlock(type, b.type, b.settings));
     return { id: newId("s"), type, hidden: false, settings: cleanSettings(d.settings, { ...(d.preset?.settings ?? {}), ...(settings ?? {}) }), blocks };
   }
+  // Only an address that is empty on purpose means the home page. A title or
+  // address with no letters a-z or digits in it ("О нас", "会社") gets one
+  // made from the page's id, so it can't become a second home page.
+  const addressFor = (text, id) => (text === "" ? "" : slugify(text) || "page-" + id.replace(/^p-/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-"));
   /** @param {{ title?: string, slug?: string, sections?: any[] }} [o] */
   function newPage(o = {}) {
     const { title = "New page", slug, sections = [] } = o;
+    const id = newId("p");
     return {
-      id: newId("p"), title: String(title).slice(0, 120), slug: slug === undefined ? slugify(title) : slugify(slug),
+      id, title: String(title).slice(0, 120), slug: slug === undefined ? addressFor(String(title) || "page", id) : addressFor(String(slug ?? ""), id),
       sections: sections.map((s) => (typeof s === "string" ? newSection(s) : newSection(s.type, s.settings))),
     };
   }
@@ -308,15 +331,24 @@ export function createForge(opts = {}) {
     if (!d || !Array.isArray(d.pages)) throw new Error("fried-forge: loadSite needs { pages: [...] }");
     const seen = new Set();
     const id = (v, p) => { let x = typeof v === "string" && /^[\w-]{1,40}$/.test(v) && !seen.has(v) ? v : newId(p); seen.add(x); return x; };
+    const list = (v) => (Array.isArray(v) ? v : []);
+    let home = false;
+    const address = (p, pid) => {
+      const slug = addressFor(typeof p.slug === "string" ? p.slug : home ? "?" : "", pid);
+      if (slug !== "") return slug;
+      if (home) return addressFor("?", pid); // a second home page can't be published or reached
+      home = true;
+      return "";
+    };
     return {
       forge: 1, name: String(d.name ?? "My site").slice(0, 120), theme: cleanSettings(themeDefs, d.theme),
-      pages: d.pages.map((p) => ({
-        id: id(p.id, "p"), title: String(p.title ?? "Page").slice(0, 120), slug: slugify(p.slug ?? ""),
-        sections: (p.sections ?? []).filter((s) => types.has(s?.type)).map((s) => {
+      pages: d.pages.filter((p) => p && typeof p === "object").map((p) => ({ p, pid: id(p.id, "p") })).map(({ p, pid }) => ({
+        id: pid, title: String(p.title ?? "Page").slice(0, 120), slug: address(p, pid),
+        sections: list(p.sections).filter((s) => types.has(s?.type)).map((s) => {
           const td = types.get(s.type);
           return {
             id: id(s.id, "s"), type: s.type, hidden: !!s.hidden, settings: cleanSettings(td.settings, s.settings),
-            blocks: (s.blocks ?? []).filter((b) => td.blocks?.types?.[b?.type]).slice(0, td.blocks?.max ?? Infinity)
+            blocks: list(s.blocks).filter((b) => td.blocks?.types?.[b?.type]).slice(0, td.blocks?.max ?? Infinity)
               .map((b) => ({ id: id(b.id, "b"), type: b.type, settings: cleanSettings(td.blocks.types[b.type].settings, b.settings) })),
           };
         }),
@@ -417,10 +449,15 @@ export function createForge(opts = {}) {
     return { ...site, pages };
   }
   function removePage(site, pid) { return { ...site, pages: site.pages.filter((p) => p.id !== pid) }; }
+  /**
+   * A page's title and address. An address that comes out empty (cleared, or
+   * with no letters a-z or digits in it) is not taken: the page keeps the one
+   * it has, since an empty address is the home page's and a site has one.
+   */
   /** @param {any} page @param {{ title?: string, slug?: string }} [info] */
   function setPageInfo(page, info = {}) {
     const { title, slug } = info;
-    return { ...page, ...(title !== undefined ? { title: String(title).slice(0, 120) } : {}), ...(slug !== undefined ? { slug: slugify(slug) } : {}) };
+    return { ...page, ...(title !== undefined ? { title: String(title).slice(0, 120) } : {}), ...(slug !== undefined ? { slug: slugify(slug) || page.slug } : {}) };
   }
   function setTheme(site, key, value) {
     const def = themeDefs.find((d) => d.id === key && d.type !== "header");
@@ -428,7 +465,25 @@ export function createForge(opts = {}) {
     return { ...site, theme: { ...site.theme, [key]: cleanSetting(def, value) } };
   }
 
-  /** Problems that stop a site being published: [{ level: "error" | "warn", page?, section?, message }]. */
+  /**
+   * What is wrong with a link on `page`, or "" when nothing is: a path on the
+   * site that no page has (`/shp/`), or a web address without its front part
+   * (`example.com/shop`, which a browser takes for a page of this site). Links
+   * to other sites, to a place on the page and to files (`/price-list.pdf`)
+   * are not looked at.
+   */
+  function checkLink(site, page, url) {
+    const v = String(url ?? "").trim();
+    if (!v || /^([a-z][a-z0-9+.-]*:|[#?])/i.test(v)) return "";
+    if (/^[a-z0-9-]+(\.[a-z0-9-]+)*\.[a-z]{2,}(\/|$)/i.test(v) && !/^[^/]+\.(html?|pdf|png|jpe?g|webp|gif|svg|txt|zip|stl)$/i.test(v)) return `"${v}" is taken for a page of this site. For another website write https://${v}`;
+    let path;
+    try { path = decodeURIComponent(new URL(v, `https://site.invalid/${page.slug ? page.slug + "/" : ""}`).pathname); } catch { return `"${v}" isn't an address.`; }
+    path = path.replace(/(^|\/)index\.html$/, "$1").replace(/^\/+|\/+$/g, "");
+    if (site.pages.some((p) => p.slug === path) || /\.[a-z0-9]{2,5}$/i.test(path)) return "";
+    return `No page has the address /${path}/`;
+  }
+
+  /** Problems that stop a site being published, and warnings that don't: [{ level: "error" | "warn", page?, section?, message }]. */
   function check(site) {
     const out = [];
     const slugs = new Map();
@@ -442,6 +497,24 @@ export function createForge(opts = {}) {
       else if (p.sections.every((s) => s.hidden)) out.push({ level: "warn", page: p.id, message: `Every section on "${p.title}" is hidden.` });
       for (const s of p.sections) if (!types.has(s.type)) out.push({ level: "error", page: p.id, section: s.id, message: `"${p.title}" has a section of a type this forge doesn't know: ${s.type}.` });
     }
+    // Links to nowhere: one line for each problem, naming where it is.
+    const broken = new Map();
+    for (const p of site.pages) for (const s of p.sections) {
+      const td = types.get(s.type);
+      if (!td || s.hidden) continue;
+      const look = (defs, values) => {
+        for (const d of defs) {
+          const wrong = d.type === "url" ? checkLink(site, p, cleanSetting(d, values?.[d.id])) : "";
+          if (!wrong) continue;
+          const at = broken.get(wrong) ?? { page: p.id, section: s.id, where: new Set() };
+          at.where.add(`${td.name} on "${p.title}"`);
+          broken.set(wrong, at);
+        }
+      };
+      look(td.settings, s.settings);
+      for (const b of s.blocks ?? []) if (td.blocks?.types?.[b.type]) look(td.blocks.types[b.type].settings, b.settings);
+    }
+    for (const [wrong, { page, section, where }] of broken) out.push({ level: "warn", page, section, message: `${wrong.replace(/\.$/, "")} (linked from ${[...where].join(", ")}).` });
     return out;
   }
 
@@ -451,10 +524,10 @@ export function createForge(opts = {}) {
     const lines = themeDefs.filter((d) => d.type !== "header").map((d) => {
       const name = "--" + d.id.replace(/_/g, "-");
       let v = t[d.id];
+      if (d.type === "image") return `${name}:${v ? cssUrl(v) : "none"}`;
+      if (d.type === "text" || d.type === "textarea" || d.type === "url") return `${name}:${cssString(v)}`;
       if (d.type === "select") v = d.options.find((o) => o.value === v)?.css ?? v;
       else if (d.type === "range" || d.type === "number") v = d.id.includes("width") || d.unit === "px" ? `${v}px` : String(v);
-      else if (d.type === "image") v = v ? `url("${String(v).replace(/["\\\n]/g, "")}")` : "none";
-      else if (d.type === "text" || d.type === "textarea") v = JSON.stringify(String(v));
       else v = String(v);
       return `${name}:${String(v).replace(/[<>{};]/g, "")}`;
     });
@@ -524,8 +597,11 @@ ${body}
 
   /**
    * The site as files: `index.html` for the home page, `<slug>/index.html`
-   * for every other page, `forge/site.json` (the site's data, so the editor
-   * can load what is live). Returns { files: { path: text }, problems }.
+   * for every other page, `forge/site.json` (the site's data, so an editor
+   * can load what is live). Everything here is public, so what is in a hidden
+   * section is not in it: site.json only has the ids of a page's hidden
+   * sections, and `openPublished` puts them back from an editor's own copy.
+   * Returns { files: { path: text }, problems }.
    */
   function exportSite(site) {
     const problems = check(site);
@@ -535,14 +611,52 @@ ${body}
       if (files[path]) continue;
       files[path] = renderPage(site, p.id);
     }
-    files["forge/site.json"] = JSON.stringify(site, null, 2) + "\n";
+    files[DATA_FILE] = JSON.stringify({ ...site, pages: site.pages.map((p) => {
+      const hidden = p.sections.filter((s) => s.hidden).map((s) => s.id);
+      return hidden.length ? { ...p, sections: p.sections.filter((s) => !s.hidden), hidden } : p;
+    }) }, null, 2) + "\n";
     return { files, problems };
+  }
+
+  /**
+   * Opens a published site from its `forge/site.json` (text or data). Hidden
+   * sections are never published, so they are put back from `copies`: sites
+   * this editor has (its draft, the version it published), first one first.
+   * One goes back below the section it was below. Returns { site, missing }:
+   * `missing` counts hidden sections no copy has, because someone else hid
+   * them in their own editor; tell the person rather than drop them silently.
+   */
+  function openPublished(data, ...copies) {
+    const d = typeof data === "string" ? JSON.parse(data) : data;
+    const site = loadSite(d);
+    const mine = copies.filter(Boolean).flatMap((c) => c.pages);
+    let missing = 0;
+    const pages = site.pages.map((page) => {
+      const listed = d.pages.find((p) => p?.id === page.id)?.hidden;
+      const hidden = new Set(Array.isArray(listed) ? listed : []);
+      const sections = page.sections.slice();
+      const have = new Set(sections.map((s) => s.id));
+      for (const copy of mine.filter((p) => p.id === page.id)) {
+        copy.sections.forEach((s, i) => {
+          if (have.has(s.id) || !(s.hidden || hidden.has(s.id))) return;
+          let at = 0;
+          for (let j = i - 1; j >= 0 && !at; j--) at = sections.findIndex((x) => x.id === copy.sections[j].id) + 1;
+          sections.splice(at, 0, { ...s, hidden: true });
+          have.add(s.id);
+        });
+      }
+      for (const id of hidden) if (!have.has(id)) missing++;
+      return { ...page, sections };
+    });
+    return { site: { ...site, pages }, missing };
   }
 
   /**
    * What changed between two versions of a site, for a confirm box:
    * { changed, theme, name, pages: [{ id, title, slug, change: "added" | "removed" | "changed", sections: [{ id, name, change }] }] }.
-   * `before` may be null (nothing published yet).
+   * `before` may be null (nothing published yet). It lists what a visitor
+   * could notice: a change inside a section that was hidden and stays hidden
+   * is left out, since nothing of it is published.
    */
   function diffSites(before, after) {
     const out = { changed: false, name: false, theme: [], pages: [] };
@@ -559,17 +673,20 @@ ${body}
       if (!o) { out.pages.push({ id: p.id, title: p.title, slug: p.slug, change: "added", sections: [] }); continue; }
       old.delete(p.id);
       const secs = [];
-      const os = new Map(o.sections.map((s, i) => [s.id, { s, i }]));
-      p.sections.forEach((s, i) => {
+      const os = new Map(o.sections.map((s) => [s.id, { s }]));
+      const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+      p.sections.forEach((s) => {
         const name = types.get(s.type)?.name ?? s.type;
         const was = os.get(s.id);
-        if (!was) return secs.push({ id: s.id, name, change: "added" });
+        if (!was) return s.hidden ? undefined : secs.push({ id: s.id, name, change: "added" });
         os.delete(s.id);
+        if (was.s.hidden && s.hidden) return;
         if (was.s.hidden !== s.hidden) secs.push({ id: s.id, name, change: s.hidden ? "hidden" : "shown" });
-        else if (JSON.stringify(was.s.settings) !== JSON.stringify(s.settings) || JSON.stringify(was.s.blocks) !== JSON.stringify(s.blocks)) secs.push({ id: s.id, name, change: "edited" });
+        else if (!same(was.s.settings, s.settings) || !same(was.s.blocks, s.blocks)) secs.push({ id: s.id, name, change: "edited" });
       });
-      for (const { s } of os.values()) secs.push({ id: s.id, name: types.get(s.type)?.name ?? s.type, change: "removed" });
-      const order = (list) => list.filter((s) => p.sections.some((x) => x.id === s.id) && o.sections.some((x) => x.id === s.id)).map((s) => s.id).join();
+      for (const { s } of os.values()) if (!s.hidden) secs.push({ id: s.id, name: types.get(s.type)?.name ?? s.type, change: "removed" });
+      const seen = (list, s) => list.some((x) => x.id === s.id && !x.hidden);
+      const order = (list) => list.filter((s) => seen(p.sections, s) && seen(o.sections, s)).map((s) => s.id).join();
       const moved = order(o.sections) !== order(p.sections);
       if (secs.length || moved || o.title !== p.title || o.slug !== p.slug) {
         out.pages.push({ id: p.id, title: p.title, slug: p.slug, change: "changed", moved, renamed: o.title !== p.title || o.slug !== p.slug, sections: secs });
@@ -592,16 +709,22 @@ ${body}
   /**
    * Publishes `site`: checks it, works out what changed since `published`
    * (null for the first time), turns it into files and calls
-   * `commit({ files, message, deleted })`, which puts them in a Git repo
-   * (a builder such as Netlify then takes it live). Refuses, with
-   * { ok: false, reason }, when the check finds an error or nothing
-   * changed (unless `force`). `deleted` lists the page files of pages no
-   * longer in the site. Returns { ok: true, commit, diff, files, message }.
+   * `commit({ files, message, deleted, base })`, which puts them in a Git
+   * repo (a builder such as Netlify then takes it live). `base` is the mark
+   * (`publishedMark`) of the forge/site.json this editor started from, null
+   * when it knows of none: a commit function refuses when another is there.
+   * Each publish returns its `base`: keep it and pass it to the next one
+   * (without it, it is worked out from `published`).
+   * Refuses, with { ok: false, reason }, when the check finds an error
+   * ("problems"), nothing changed ("unchanged", unless `force`), or someone
+   * else published since ("stale", with a `message` to show). `deleted` lists
+   * the page files of pages no longer in the site.
+   * Returns { ok: true, commit, diff, files, message, deleted, base }.
    */
-  /** @param {any} site @param {any} published @param {{ commit?: Function, message?: string, force?: boolean }} [o] */
+  /** @param {any} site @param {any} published @param {{ commit?: Function, message?: string, force?: boolean, base?: string | null }} [o] */
   async function publish(site, published, o = {}) {
-    const { commit, message, force = false } = o;
-    if (typeof commit !== "function") throw new Error("fried-forge: publish needs a commit({ files, message, deleted }) function");
+    const { commit, message, force = false, base = published ? publishedMark(exportSite(published).files[DATA_FILE]) : null } = o;
+    if (typeof commit !== "function") throw new Error("fried-forge: publish needs a commit({ files, message, deleted, base }) function");
     const problems = check(site).filter((p) => p.level === "error");
     if (problems.length) return { ok: false, reason: "problems", problems };
     const diff = diffSites(published, site);
@@ -610,8 +733,12 @@ ${body}
     const now = new Set(Object.keys(files));
     const deleted = published ? [...new Set(published.pages.map((p) => (p.slug ? `${p.slug}/index.html` : "index.html")))].filter((f) => !now.has(f)) : [];
     const msg = (message && String(message).trim()) || describeChanges(diff);
-    const result = await commit({ files, message: msg, deleted });
-    return { ok: true, commit: result, diff, files, message: msg, deleted };
+    let result;
+    try { result = await commit({ files, message: msg, deleted, base }); } catch (e) {
+      if (e?.code === "stale") return { ok: false, reason: "stale", message: String(e.message).replace(/^fried-forge: /, ""), diff };
+      throw e;
+    }
+    return { ok: true, commit: result, diff, files, message: msg, deleted, base: publishedMark(files[DATA_FILE]) };
   }
 
   return {
@@ -622,7 +749,7 @@ ${body}
     addSection, removeSection, moveSection, duplicateSection, setHidden, setSetting,
     addBlock, removeBlock, moveBlock, setBlockSetting,
     putPage, removePage, setPageInfo, setTheme,
-    check, renderSection, renderPage, pageHref, exportSite, diffSites, describeChanges, publish,
+    check, checkLink, renderSection, renderPage, pageHref, exportSite, openPublished, diffSites, describeChanges, publish,
   };
 }
 
@@ -636,16 +763,41 @@ function hash(text) {
   return h.toString(16).padStart(8, "0");
 }
 
+// Where a published site keeps its data, for an editor to open it from.
+const DATA_FILE = "forge/site.json";
+
+/**
+ * A short mark of a published `forge/site.json` (its text): two editors that
+ * hold the same mark started from the same published version.
+ */
+export function publishedMark(text) { return `${text.length.toString(36)}-${hash(text)}`; }
+
+// Refuses a commit made from an older version than the one that is there.
+// `there` is the text of forge/site.json in the repo, null when it has none;
+// `base` is left out by a caller that doesn't want the check.
+function refuseStale(base, there) {
+  if (base === undefined || base === (there == null ? null : publishedMark(there))) return;
+  const why = there == null ? "The version this editor started from isn't in the site's repo any more."
+    : base === null ? "This site has already been published from somewhere else."
+      : "Someone else, or another tab of yours, has published since this editor last saw the live site.";
+  const e = new Error(`fried-forge: ${why} Nothing was published now: the live site is as it was, and your changes are still in your draft.`);
+  throw Object.assign(e, { code: "stale" });
+}
+
 /**
  * A commit function that keeps commits in memory, for tests and an editor
  * that only pretends to publish: `commit.log` holds { id, message, files,
- * deleted, at }, and `commit.files` the repo as it would stand. Nothing
- * leaves the page.
+ * deleted, at }, and `commit.files` the repo as it would stand (`files`
+ * says what is in it to begin with). Refuses a stale `base`, as
+ * `gitHubCommit` does. Nothing leaves the page.
  */
-export function memoryCommit({ now = () => new Date().toISOString() } = {}) {
+/** @param {{ now?: () => string, files?: Record<string, string> }} [o] */
+export function memoryCommit({ now = () => new Date().toISOString(), files: start = {} } = {}) {
   const log = [];
-  const files = {};
-  const commit = async ({ files: changed, message, deleted = [] }) => {
+  const files = { ...start };
+  /** @param {{ files: Record<string, string>, message: string, deleted?: string[], base?: string | null }} change */
+  const commit = async ({ files: changed, message, deleted = [], base }) => {
+    refuseStale(base, files[DATA_FILE] ?? null);
     for (const [p, t] of Object.entries(changed)) files[p] = t;
     for (const p of deleted) delete files[p];
     const id = hash(message + "\n" + (log[log.length - 1]?.id ?? "") + "\n" + Object.keys(changed).sort().map((p) => p + "\n" + changed[p]).join("\n"));
@@ -665,31 +817,66 @@ export function memoryCommit({ now = () => new Date().toISOString() } = {}) {
  * visitors or editors can read: use it on a small server (or a Netlify
  * function) that the editor calls. { owner, repo, branch, token, fetch?, api?, author? }.
  * Returns { id, url, message }.
+ *
+ * With a `base` (publish gives one) it first compares the branch's own
+ * forge/site.json with the version the editor started from, and refuses with
+ * an error whose `code` is "stale" when someone else published in between. A
+ * server in the middle should pass that on, so the editor can say so. When
+ * the branch moves while it works, it looks again (three times at most).
  */
 /** @param {{ owner?: string, repo?: string, branch?: string, token?: string, fetch?: Function, api?: string, author?: object }} [o] */
 export function gitHubCommit(o = {}) {
   const { owner, repo, branch = "main", token, fetch: f = globalThis.fetch, api = "https://api.github.com", author } = o;
   if (!owner || !repo || !token) throw new Error("fried-forge: gitHubCommit needs owner, repo and token");
   const base = `${api}/repos/${encodeURIComponent(owner)}/${encodeURIComponent(repo)}`;
-  const call = async (method, path, body) => {
+  const call = async (method, path, body, text = false) => {
     const res = await f(base + path, {
-      method, headers: { Authorization: `Bearer ${token}`, Accept: "application/vnd.github+json", "Content-Type": "application/json", "X-GitHub-Api-Version": "2022-11-28" },
+      method, headers: { Authorization: `Bearer ${token}`, Accept: text ? "application/vnd.github.raw+json" : "application/vnd.github+json", "Content-Type": "application/json", "X-GitHub-Api-Version": "2022-11-28" },
       body: body ? JSON.stringify(body) : undefined,
     });
-    if (!res.ok) throw new Error(`fried-forge: GitHub ${method} ${path} answered ${res.status}`);
-    return res.json();
+    if (!res.ok) throw Object.assign(new Error(`fried-forge: GitHub ${method} ${path} answered ${res.status}`), { status: res.status });
+    return text ? res.text() : res.json();
   };
-  return async ({ files, message, deleted = [] }) => {
+  /** @param {{ files: Record<string, string>, message: string, deleted?: string[], base?: string | null }} change */
+  const once = async ({ files, message, deleted = [], base: from }) => {
     const ref = await call("GET", `/git/ref/heads/${encodeURIComponent(branch)}`);
     const parent = ref.object.sha;
     const head = await call("GET", `/git/commits/${parent}`);
+    // Looks a file up in the head's tree, a folder at a time.
+    const folders = new Map();
+    const folder = (sha) => { if (!folders.has(sha)) folders.set(sha, call("GET", `/git/trees/${sha}`).then((t) => t.tree ?? [])); return folders.get(sha); };
+    const find = async (path) => {
+      const parts = path.split("/");
+      let sha = head.tree.sha;
+      for (let i = 0; i < parts.length; i++) {
+        const e = (await folder(sha)).find((x) => x.path === parts[i] && (x.type === "tree") === (i < parts.length - 1));
+        if (!e) return null;
+        sha = e.sha;
+      }
+      return sha;
+    };
+    if (from !== undefined) {
+      const sha = await find(DATA_FILE);
+      refuseStale(from, sha ? await call("GET", `/git/blobs/${sha}`, undefined, true) : null);
+    }
+    // GitHub refuses to delete a file that isn't there, so only ask for those that are.
+    const gone = [];
+    for (const path of deleted) if (await find(path)) gone.push(path);
     const tree = [
       ...Object.entries(files).map(([path, content]) => ({ path, mode: "100644", type: "blob", content })),
-      ...deleted.map((path) => ({ path, mode: "100644", type: "blob", sha: null })),
+      ...gone.map((path) => ({ path, mode: "100644", type: "blob", sha: null })),
     ];
     const t = await call("POST", "/git/trees", { base_tree: head.tree.sha, tree });
     const c = await call("POST", "/git/commits", { message, tree: t.sha, parents: [parent], ...(author ? { author } : {}) });
     await call("PATCH", `/git/refs/heads/${encodeURIComponent(branch)}`, { sha: c.sha });
     return { id: c.sha, url: c.html_url, message };
+  };
+  return async (change) => {
+    for (let tries = 1; ; tries++) {
+      try { return await once(change); } catch (e) {
+        // 422 on the branch: a commit landed while this one was made. Look again, stale check and all.
+        if (e.status !== 422 || !/PATCH/.test(e.message) || tries >= 3) throw e;
+      }
+    }
   };
 }
