@@ -674,7 +674,8 @@ export function createBrain(options = {}) {
   // up, changed and stamped is what the file holds at that moment.
   const guard = (fn) => (...args) => around(() => fn(...args));
   const addOne = guard(add), updateOne = guard(update);
-  const quick = (type) => (proj, title, body, extra = {}) => addOne({ ...extra, type, project: proj, title, body });
+  // (With no body, what else there is to say may stand in its place: { tags, body }.)
+  const quick = (type) => (proj, title, body, extra = {}) => addOne(body && typeof body === "object" ? { ...body, type, project: proj, title } : { ...extra, type, project: proj, title, body });
 
   return {
     db,

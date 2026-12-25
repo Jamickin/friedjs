@@ -153,8 +153,9 @@ too: some are said there.
   `tabindex`, never `className` or `htmlFor`.
 - **`style` is a string** (`"height: 40px"`). An object is written as
   `[object Object]`.
-- **A clickable `div` can be reached by keyboard but not pressed by it.** Use
-  a real `button`.
+- **A clickable `div` is only nearly a button.** Tab reaches it and Enter
+  and Space press it, but it can't be `disabled` or send a form. Use a real
+  `button`.
 - **`0 && ...` draws a 0.** Write `items.value.length > 0 && ui(...)`.
 - **`state` sees reassignment only.** `list.value.push(x)` in an `action`
   does redraw a `mount()` page, but no scoped root and no `derived`; write

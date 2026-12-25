@@ -550,3 +550,8 @@ test("a search finds movie by movies and query by querying, and changes at one m
   for (let i = 0; i < 9; i++) { const r = changes.run({ cursor, limit: 7 }); seen += r.entries.length; cursor = r.cursor; if (!r.more) break; }
   assert.equal(seen, 30);
 });
+
+test("the short ways to add take a body, or an object with what else there is", () => {
+  const b = createBrain();
+  assert.deepEqual([b.handoff("p", "one", "words").body, b.handoff("p", "two", { body: "words", tags: ["x"] }).body, b.task("p", "three", undefined, { tags: ["y"] }).tags[0]], ["words", "words", "y"]);
+});
