@@ -114,6 +114,12 @@ what came from where and why, and it's short.
   files, read and written) drawn in the grid: lit faces, outlines at the
   rim and along sharp folds, a camera that circles a model and turns it a
   step at a time. `examples/mesh-viewer/` is a page that uses it.
+- `addons/fried-brain.js` -- optional: a work log across projects that an
+  AI session reads back (handoffs, tasks, decisions, sessions, notes;
+  keyword search; a briefing cut to `maxChars`), on fried-db, with every
+  write handed on as one record for an append-only file.
+  `examples/brain/` keeps one in a JSONL file with a page, an HTTP server
+  and an MCP server.
 - `addons/fried-march.js`, `addons/fried-reel.js`, `addons/fried-tape.js`
   -- optional: a 3D scene of signed distance shapes ray-marched into the
   grid (a camera at any angle, depth, soft shadows, outlines); a run of

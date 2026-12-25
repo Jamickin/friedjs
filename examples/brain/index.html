@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="color-scheme" content="light">
+  <title>fried brain</title>
+  <meta name="claude:search" content="A work log across projects, kept so an AI session can pick up where the last one stopped: handoffs, tasks, decisions and work done, searched by keyword, with a briefing cut to a size a model can read.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+  <style>
+    :root {
+      --ground: #f4f0e6; --raise: #ebe4d4; --select: #e4dac4; --ink: #241810; --dim: #6a563a;
+      --faint: #bcae92; --accent: #c8401c; --danger: #b4321c; --ok: #3d6b3a;
+      --mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; background: var(--ground); color: var(--ink); }
+    body { font: 14px/1.5 var(--mono); -webkit-text-size-adjust: 100%; }
+    button, input, textarea { font: inherit; color: inherit; }
+    .app { max-width: 760px; margin: 0 auto; padding: 0 12px calc(24px + env(safe-area-inset-bottom)); min-width: 0; }
+    .bar { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; flex-wrap: wrap; padding: 14px 0 6px; border-bottom: 1px dashed var(--faint); }
+    .bar h1 { margin: 0; font-size: 18px; letter-spacing: 0.02em; }
+    .dim { color: var(--dim); }
+    .small { font-size: 12px; }
+    .warn { color: var(--danger); }
+    .row { display: flex; align-items: center; gap: 6px; }
+    .wrap { flex-wrap: wrap; }
+    .projects { display: flex; gap: 6px; overflow-x: auto; padding: 10px 24px 8px 0; scrollbar-width: thin; -webkit-overflow-scrolling: touch;
+      -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+    .projects .chip { flex: 0 0 auto; }
+    .chip { border: 1px solid var(--faint); background: transparent; border-radius: 2px; padding: 5px 9px; min-height: 40px; cursor: pointer; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+    .chip.on { background: var(--ink); color: var(--ground); border-color: var(--ink); }
+    .chip.toggle.on { background: var(--accent); border-color: var(--accent); }
+    .tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--ink); margin: 2px 0 12px; position: sticky; top: 0; z-index: 2; background: var(--ground); }
+    .tab { border: 0; background: transparent; padding: 9px 2px; min-height: 40px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .tab + .tab { border-left: 1px solid var(--ink); }
+    .tab.on { background: var(--ink); color: var(--ground); }
+    .pane { display: grid; gap: 10px; min-width: 0; }
+    .pane > * { margin: 0; min-width: 0; }
+    .hint { color: var(--dim); }
+    .meter { height: 6px; border: 1px solid var(--ink); background: var(--raise); }
+    .meter .fill { height: 100%; background: var(--accent); }
+    pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; font: inherit; }
+    .brief { background: var(--raise); border: 1px solid var(--faint); padding: 10px; font-size: 13px; max-width: 100%; }
+    .btn { border: 1px solid var(--ink); background: var(--ground); padding: 7px 12px; min-height: 40px; cursor: pointer; border-radius: 2px; }
+    .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff8ef; font-weight: 700; }
+    .btn.danger { background: var(--danger); border-color: var(--danger); color: #fff8ef; }
+    .btn.quiet { border-color: var(--faint); color: var(--dim); }
+    .btn.file { position: relative; overflow: hidden; display: inline-flex; align-items: center; }
+    .btn.file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; }
+    .entries { list-style: none; margin: 0; padding: 0; border-top: 1px dashed var(--faint); }
+    .entry { border-bottom: 1px dashed var(--faint); }
+    .entry.open { background: var(--raise); }
+    .entry-head { display: grid; gap: 2px; width: 100%; text-align: left; border: 0; background: transparent; padding: 9px 4px; cursor: pointer; min-width: 0; }
+    .meta { display: flex; flex-wrap: wrap; gap: 0 8px; font-size: 12px; }
+    .type { font-weight: 700; }
+    .type.handoff { color: var(--accent); }
+    .type.decision { color: #2f5d73; }
+    .type.task { color: var(--ok); }
+    .status { border: 1px solid currentColor; padding: 0 4px; font-size: 11px; line-height: 16px; }
+    .status.done, .status.dropped { color: var(--dim); }
+    .status.doing { color: var(--accent); }
+    .title { overflow-wrap: anywhere; }
+    .title.struck { text-decoration: line-through; color: var(--dim); }
+    .snip { color: var(--dim); font-size: 12px; overflow-wrap: anywhere; }
+    .entry-body { display: grid; gap: 8px; padding: 0 4px 12px; min-width: 0; }
+    .entry-body > * { margin: 0; }
+    .text { font-size: 13px; }
+    .tags { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 12px; color: var(--dim); }
+    .tag { min-width: 0; overflow-wrap: anywhere; }
+    .id code { overflow-wrap: anywhere; user-select: all; }
+    .field { display: grid; gap: 4px; min-width: 0; }
+    .field input, .field textarea { width: 100%; min-width: 0; border: 1px solid var(--ink); background: #fbf8f1; padding: 8px; border-radius: 2px; font-size: 16px; }
+    .field textarea { resize: vertical; }
+    .empty { padding: 20px 0; text-align: center; }
+    .data { margin-top: 22px; padding-top: 10px; border-top: 1px dashed var(--faint); display: grid; gap: 8px; }
+    .data p { margin: 0; overflow-wrap: anywhere; }
+    .notice { position: fixed; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom)); margin: 0 auto; width: fit-content; pointer-events: none; background: var(--ink); color: var(--ground); padding: 8px 14px; max-width: calc(100vw - 24px); z-index: 5; }
+    .problem { position: fixed; left: 0; right: 0; bottom: calc(12px + env(safe-area-inset-bottom)); margin: 0 auto; width: calc(100vw - 24px); max-width: 560px; z-index: 6; background: var(--ground); border: 2px solid var(--danger); padding: 10px 12px; display: grid; gap: 8px; max-height: 60vh; overflow-y: auto; }
+    .problem p { margin: 0; color: var(--danger); overflow-wrap: anywhere; }
+    .problem .btn { justify-self: end; min-width: 72px; }
+    .btn:disabled { opacity: 0.55; cursor: default; }
+    .door { padding-top: 14px; }
+    button:focus-visible, input:focus-visible, textarea:focus-visible, [role=button]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+    @media (max-width: 330px) {
+      .app { padding-left: 8px; padding-right: 8px; }
+      .tab { font-size: 12px; padding: 9px 0; }
+    }
+    @media (min-width: 720px) {
+      body { font-size: 15px; }
+      .app { padding: 0 24px 32px; }
+      .bar { padding-top: 22px; }
+    }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

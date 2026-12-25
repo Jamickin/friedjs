@@ -7,6 +7,44 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.32.0] - 2026-12-25
+
+### Added
+- `addons/fried-brain.js`: a work log across projects that an AI session
+  reads back instead of re-reading a codebase. Projects (slug, name,
+  aliases, folder path suffixes) and entries of five kinds (session,
+  handoff, task, decision, note) in fried-db collections; `search` by
+  keywords (stemmed, joined words by their parts, quoted phrases, titles
+  over tags over bodies, a partial fallback); `context` for the briefing
+  a session reads first (latest handoff, open tasks, decisions, work
+  since), never longer than `maxChars`, saying what it left out;
+  `overview`, `changesSince`, `merge`, `toJSONL`, `onWrite` (each write as
+  one record, for an append-only log), `readBrainLog`, and `brainTools`
+  for fried-tools.
+- `examples/brain/`: a phone-first page for the brain (briefing at three
+  sizes, log, find, add, export and import), a JSONL file store that more
+  than one process can share, a localhost server (page, log and tools
+  behind a token) and an MCP server over stdio for Claude Code.
+  `build.mjs` makes the page one HTML file.
+
+### Fixed
+In the brain above, before its first release:
+- Nothing written is lost: a line cut short no longer swallows the next one,
+  processes that share the file take turns (a lock file), compacting keeps
+  what others wrote and moves lines it can't read beside the file, and an
+  import takes everything or nothing.
+- The page says "Saved" only when the server has it, keeps what was typed
+  when it hasn't, sends only changed fields, and says so when someone changed
+  the same one meanwhile.
+- `changesSince` gives imported records and writes from other processes.
+- Long folder names no longer end up as one project; slugs keep letters of
+  every script; accents don't matter in a search; `projectFor` finds a folder
+  name anywhere in the path.
+- `context` never goes over `maxChars`, counts what is there, and names a
+  section it had no room for.
+- `HOST=0.0.0.0` works from a phone (this computer's own addresses only); a
+  wrong or missing key asks for the right one; the samples stay deleted.
+
 ## [0.31.0] - 2026-12-25
 
 ### Added

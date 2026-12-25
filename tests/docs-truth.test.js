@@ -138,6 +138,7 @@ function apiSections() {
       : h.startsWith("fried-march.js") ? "addons/fried-march.js"
       : h.startsWith("fried-mesh.js") ? "addons/fried-mesh.js"
       : h.startsWith("fried-forge.js") ? "addons/fried-forge.js"
+      : h.startsWith("fried-brain.js") ? "addons/fried-brain.js"
       : h.startsWith("fried-reel.js") ? "addons/fried-reel.js"
       : h.startsWith("fried-tape.js") ? "addons/fried-tape.js"
       : h.startsWith("fried-light.js") ? "addons/fried-light.js"
