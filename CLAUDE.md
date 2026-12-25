@@ -114,14 +114,16 @@ flags a key used twice: an op on one lands on the **last**. Then
 use `tooling/patcher.js` ("Patch API" in `docs/framework-api.md`):
 
 - by `key`: `setPropValue`, `setProp`, `setChildText`, `addChild`,
-  `removeChild`, `replaceChild`. The same key in two templates needs the
+  `moveChild`, `removeChild`, `replaceChild`. The same key in two templates needs the
   template's name as the last argument, `within`.
 - by the name of a `.map()` function, for every row at once:
   `addTemplateChild`, `setTemplatePropValue`, `setTemplateProp`.
-- by the name of a declaration: `addStatementAfter`, `removeStatement`,
+- by the name of a declaration: `addImport`, `setConst`,
+  `addStatementAfter`, `removeStatement`,
   `replaceFunction`, `renameSymbol`, `setCssRule`, `removeCssRule`.
-- in a server file or a roster: `addTool`, `setToolDescription`,
-  `setToolInput`, `addRosterAgent`.
+- in a server file or a roster: `addTool`, `removeTool`,
+  `setToolDescription`, `setToolInput`, `addRoute`, `removeRoute`,
+  `addRosterAgent`.
 - `patch` for several at once, `validate` before writing the result.
 
 **`setProp` and `setTemplateProp` take source text, not a value**:

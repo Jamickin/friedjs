@@ -22,6 +22,7 @@ class Node {
     return false;
   }
   appendChild(c) { return this.insertBefore(c, null); }
+  append(...all) { for (const c of all) this.appendChild(typeof c === "string" ? new Text(c) : c); }
   insertBefore(c, ref) {
     if (c.parentNode) c.parentNode._drop(c);
     const i = ref ? this.childNodes.indexOf(ref) : -1;

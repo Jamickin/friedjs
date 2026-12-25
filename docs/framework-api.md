@@ -1244,11 +1244,12 @@ Widgets are known by the id you pass.
   you.
 
 ```js
+const gui = createGridUi();
 const ptr = createPointer({
   toLocal: (x, y) => { const p = renderer.cellAt(x, y); return { x: Math.floor(p.x), y: Math.floor(p.y) }; },
-  onTap(p) { const at = ui.nearest(p.x, p.y); ui.tap(at.x, at.y); redraw(); },
+  onTap(p) { const at = gui.nearest(p.x, p.y); gui.tap(at.x, at.y); redraw(); },
 });
-ui.attach(canvas, redraw);
+gui.attach(canvas, redraw);
 ```
 
 - `wrapText(text, width)` -> lines no wider than `width` cells.
@@ -1539,7 +1540,35 @@ in its own `dist` folder (or at a path you give it).
 ## fried-forge.js — optional: the Forge, a site builder
 
 ```js
-import { defineSection, createForge, html, raw, esc, memoryCommit, gitHubCommit } from "./addons/fried-forge.js";
+import { defineSection, createForge, html, raw, esc, contrast, memoryCommit, gitHubCommit } from "./addons/fried-forge.js";
+
+const forge = createForge({
+  sections: [
+    defineSection({
+      type: "menu", name: "Menu", shared: true,          // the same on every page
+      settings: [{ id: "shop", type: "text", label: "Shop name", default: "My shop" }],
+      blocks: { max: 6, types: { link: { name: "Link", settings: [
+        { id: "label", type: "text", label: "Label" }, { id: "url", type: "url", label: "Link" },
+      ] } } },
+      css: ".forge-menu a{padding:9px}",
+      render: (s, ctx) => html`<a href="${ctx.href("/")}">${s.shop}</a>
+        ${ctx.blocks.map((b) => html`<a${b.attrs} href="${b.settings.url}">${b.settings.label}</a>`)}`,
+    }),
+    defineSection({
+      type: "words", name: "Words",
+      settings: [{ id: "heading", type: "text", label: "Heading", default: "Hello" }],
+      render: (s) => html`<div class="forge-wrap"><h1>${s.heading}</h1></div>`,
+    }),
+  ],
+});
+let site = forge.newSite({ name: "Two Dice", pages: [
+  { title: "Home", slug: "", sections: [{ type: "menu", blocks: [{ type: "link", settings: { label: "About", url: "/about/" } }] }, "words"] },
+  { title: "About", sections: ["menu", { type: "words", settings: { heading: "About us" } }] },
+] });
+let page = site.pages[0];
+page = forge.setSetting(page, page.sections[1].id, "heading", "Painted by hand");
+site = forge.putPage(site, page);
+const { files, problems } = forge.exportSite(site);      // files["index.html"], files["about/index.html"], ...
 ```
 
 A site builder in the spirit of a shop theme editor: a site is plain data
@@ -1558,42 +1587,71 @@ link. Plain data: runs in Node and the browser.
   `select` takes `options: [{ value, label }]`, `range` and `number`
   take `min`, `max`, `step` and `unit`; `{ type: "header", label }`
   holds no value, a heading an editor shows between groups; `info` is a
-  line of help shown under a setting); `description` a line an editor
+  line of help shown under a setting; a `colour` that is the text on
+  another one names it in `on`, an id or a list of them, so that `check`
+  can warn when it can't be read; with no `label` the id is shown); `description` a line an editor
   shows when adding the section; `blocks` `{ types: { kind: {
   name, settings } }, max }`; `preset` `{ settings, blocks: [{ type,
-  settings }] }`, what a new section starts with; `css` added to a page
-  that uses the section; `render(settings, ctx)` returns `html`, with
-  `ctx` `{ blocks, snippet(name, props), site, page, section, theme,
-  html, esc, raw }` (each block `{ id, type, settings, attrs }`: put
-  `attrs` on the block's element so an editor can find it). Throws on a
-  bad type, a repeated or bad setting id, or a select with no options.
+  settings }] }`, what a new section starts with; `shared: true` for a
+  header or footer, which `putPage` keeps the same on every page; `css`
+  added to a page that uses the section (its wrapper is `<section
+  class="forge-section forge-TYPE">`; `.forge-wrap` holds the page's
+  width); `render(settings, ctx)` returns `html`, not a plain string
+  (that is shown as text) and not a promise, with `ctx` `{ blocks,
+  snippet(name, props), href(link), site, page, section, theme, html,
+  esc, raw }` (each block `{ id, type, settings, attrs }`: put `attrs` on
+  the block's element so an editor can find it). A `url` setting that
+  leads to a page of the site (`"/about/"`) reaches `render` relative to the
+  page (`"../about/"`), so the site works in a folder; put a link of your
+  own through `ctx.href`. Throws on a bad type, a repeated or bad setting
+  id, a select without `{ value, label }` options, `blocks` without
+  `types`, or a preset block it doesn't have; warns once in the console
+  about a preset setting it doesn't have or a default its setting can't
+  hold.
 - `createForge({ sections, snippets, themeSettings, css, lang })` -> a
   forge. `snippets` are `(props, ctx) => html` pieces sections share;
   `themeSettings` (default `THEME_SETTINGS`) become CSS variables on
   `:root` (`colour_accent` is `--colour-accent`; a `select` option's
-  `css`; a range with `unit: "px"`). On the forge: `newSection`,
-  `newBlock`, `newPage({ title, slug, sections })`, `newSite({ name,
-  pages, theme })` and `loadSite(json)` (cleaned; unknown sections and
-  blocks dropped); edits `addSection(page, type, at?, settings?)`,
+  `css`; a range with `unit: "px"`). On the forge: `newSection(type,
+  settings?, blocks?)` (`blocks` in place of the preset's),
+  `newBlock(type, kind, settings?)`, `newPage({ title, slug, description,
+  sections })` (each section a type, or `{ type, settings, blocks }`),
+  `newSite({ name, url, icon, picture, pages, theme })` and
+  `loadSite(json)` (cleaned; unknown sections and blocks dropped; throws
+  when it isn't a site); edits, each giving back the very same object when
+  nothing changed: `addSection(page, type, at?, settings?, blocks?)`,
   `removeSection`, `moveSection(page, id, by)`, `duplicateSection`,
   `setHidden`, `setSetting(page, sectionId, key, value)`, `addBlock`
   (refused past the type's `max`), `removeBlock`, `moveBlock`,
-  `setBlockSetting`, `putPage(site, page)`, `removePage`, `setPageInfo`
-  (an address that comes out empty isn't taken: only the home page has an
+  `duplicateBlock(page, sectionId, blockId)` (the same limit),
+  `setBlockSetting(page, sectionId, blockId, key, value)`,
+  `putPage(site, page)` (a `shared` section changed on it changes on every
+  page, and one that is new on it starts as the site has it),
+  `removePage(site, pageId)`, `setPageInfo(page, { title, slug,
+  description })` (an address that comes out empty isn't taken: only the home page has an
   empty one, and a title such as "О нас" gives a new page an address made
-  from its id), `setTheme`; `check(site)` (`{ level, message }`: errors for
+  from its id), `setPageAddress(site, pageId, slug)` (the address, and
+  every link to it), `setSiteInfo(site, { name, url, icon, picture })`
+  (`url` is where it will be live, which the picture of a shared link
+  needs; `picture` is that picture, else the first photo on the page;
+  `icon` the browser tab's, else the name's first letter), `setTheme(site,
+  key, value)`; `check(site)` (`{ level, message }`: errors for
   no home page, two pages at one address, a page in the site's own forge
-  folder; warnings for no sections and for links to pages that don't
-  exist); `sectionTypes()` (what an editor's Add menu lists) and
+  folder; warnings for no sections or title, for links to pages that don't
+  exist and for colours that can't be read); `sectionTypes()` (what an editor's Add menu lists) and
   `sectionType(type)` (one of them; an unknown type throws); `checkLink(site, page, url)` (what is wrong with one link, or "");
   `renderSection(site, page, section, { preview })`;
   `renderPage(site, pageId, { preview, extraHead })` (a whole document;
   `preview` keeps hidden sections, hidden, and marks sections and blocks
   with `data-forge-section` / `data-forge-block` and their names with
-  `data-forge-name`); `pageHref`;
+  `data-forge-name`, and shows an error in a `render` in its place, where
+  otherwise it is thrown with the section's name); `pageHref`;
   `exportSite(site)` (`{ files, problems }`: `index.html`,
-  `<slug>/index.html`, and the site's data as forge/site.json; all of it
-  is public, so a hidden section isn't in any of it, only its id);
+  `<slug>/index.html`, `"404.html"` (the page with the address `404`, else a
+  plain one between the home page's shared sections), each photo once in
+  forge/pictures/ as `{ base64 }` where the other files are text, and the
+  site's data as forge/site.json; all of it is public, so a hidden section
+  isn't in any of it, only its id);
   `openPublished(data, ...copies)` (forge/site.json opened again, with the
   hidden sections put back from sites this editor has, such as its draft:
   `{ site, missing }`, `missing` counting hidden sections none of them has);
@@ -1619,6 +1677,8 @@ link. Plain data: runs in Node and the browser.
 - `safeImage(value, fallback)` -> what `safeUrl` allows (not mailto or
   tel) plus `data:image/...`.
 - `safeColour(value, fallback)` -> `#rrggbb`, from `#rgb` too.
+- `contrast(a, b)` -> how well one `#rrggbb` reads on another, 1 to 21;
+  text needs 4.5.
 - `slugify(text)` -> a page address: lower case, dashes, `/` between parts.
 - `cleanSetting(def, value)` and `cleanSettings(defs, values)` -> values
   cleaned to their settings (a missing or bad one takes the default).
@@ -1631,7 +1691,8 @@ link. Plain data: runs in Node and the browser.
   nothing: for tests and a pretend Publish.
 - `gitHubCommit({ owner, repo, branch, token, fetch, api, author })` -> a
   commit function that makes one commit on `branch` through GitHub's REST
-  API (ref, tree with the files and deletions, commit, ref moved). Given a
+  API (ref, the photos that aren't there yet, tree with the files and
+  deletions, commit, ref moved). Given a
   `base`, it first compares the branch's own forge/site.json with it and
   throws an error whose `code` is `"stale"` when another version is there
   (a server in the middle must pass that on, for `publish` to report). The
@@ -1647,10 +1708,18 @@ preview opens it and frames it there with its name. On a phone the
 preview stays at the top while the settings scroll under it. Sections are
 added below the one you are on or above the footer, moved in a Move mode,
 copied, hidden and removed; Undo and Redo cover every edit, one action at
-a time. A photo is made smaller in the browser (1600 px on the long side).
+a time. The header, footer and announcement are the same on every page; a
+new page starts with them, its address follows its title until it is live,
+and a button puts it in the menu. A link is picked from the site's pages
+or typed, and follows when a page's address changes. The Site tab has the
+name, colours and type, what search engines and shared links show, the
+whole site saved to a file or opened from one, and an empty site to start
+from. A photo is made smaller in the browser (1600 px on the long side).
 Save draft keeps the draft, pictures and all, in the browser's IndexedDB
-(or localStorage, with less room, where there is none) and says so when it
-can't. Publish lists what changed and asks before it commits (with
+(or localStorage, with less room, where there is none), says so when it
+can't, and asks when another tab has saved a different draft since. Inside
+a sandboxed frame, where the browser keeps the preview's page apart, the
+two talk by message instead. Publish lists what changed and asks before it commits (with
 `memoryCommit`: it only pretends). Hidden sections stay in that browser:
 they come back when the site is opened there, and nobody else gets them.
 `node examples/forge-editor/build.mjs`

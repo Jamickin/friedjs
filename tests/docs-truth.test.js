@@ -241,11 +241,18 @@ const run = (code) => import(pathToFileURL(asFile(code)).href);
 
 const document = installMiniDom();
 globalThis.window = Object.assign(installMiniWindow("http://app.test/"), { addEventListener() {} });
+// A canvas whose 2D context takes everything.
+const plain = document.createElement.bind(document);
+function pretendCanvas() {
+  const ctx = new Proxy({}, { get: (t, k) => t[k] ?? (() => {}), set: (t, k, v) => { t[k] = v; return true; } });
+  return Object.assign(plain("canvas"), { getContext: () => ctx, ownerDocument: document, parentElement: document.body, getBoundingClientRect: () => ({ left: 0, top: 0, width: 280, height: 648 }) });
+}
 function freshPage() {
   const app = document.createElement("div");
   document.body.appendChild(app);
   document.getElementById = () => app;
-  document.querySelector = () => null;
+  document.createElement = (tag) => (tag === "canvas" ? pretendCanvas() : plain(tag));
+  document.querySelector = (what) => (what === "canvas" ? pretendCanvas() : null);
   return app;
 }
 // An IndexedDB with nothing in it that takes everything.
@@ -286,8 +293,10 @@ test("docs-truth: CLAUDE.md's first app works", async () => {
 const LEFT_OUT = `
 const { ui, mount, state, createRoot, island } = await import("${pathToFileURL(ROOT).href}/fried.js");
 const addon = (f) => import("${pathToFileURL(ROOT).href}/addons/" + f);
-const { createGrid } = await addon("fried-grid.js"), { createCycle } = await addon("fried-cycle.js"), { router, matchRoute, parseRoute } = await addon("fried-router.js");
+const { createGrid, createGridRenderer } = await addon("fried-grid.js"), { createGridUi } = await addon("fried-grid-ui.js"), { createPointer } = await addon("fried-pointer.js"), { createCycle } = await addon("fried-cycle.js"), { router, matchRoute, parseRoute } = await addon("fried-router.js");
 const { createDatabase } = await addon("fried-db.js"), { createFire, createSparks, FIRE_GLYPHS_THIN } = await addon("fried-fire.js");
+const { createMarcher, box, cylinder, ellipsoid } = await addon("fried-march.js"), { RAMPS } = await addon("fried-look.js");
+const canvas = document.querySelector("canvas"), redraw = () => {};
 const renderNote = (n) => ui("li", { key: n }, [n]), problem = state(""), trouble = problem, item = { id: "1" }, loop = { time: 1 };
 const cols = 80, rows = 30, grid = createGrid(cols, rows), still = createGrid(cols, rows), dim = [0x301008], bright = [0x802010, 0xffe0a0];
 const renderer = { draw() {}, sprites() {} };
@@ -295,7 +304,7 @@ const renderer = { draw() {}, sprites() {} };
 
 test("docs-truth: every js example in framework-api.md and README.md runs", async () => {
   const wrong = [];
-  Object.assign(globalThis, { indexedDB: emptyDisk(), bigArray: Array.from({ length: 5000 }, (_, i) => ({ key: "k" + i, text: "row " + i })) });
+  Object.assign(globalThis, { indexedDB: emptyDisk(), devicePixelRatio: 2, innerWidth: 280, innerHeight: 653, addEventListener() {}, bigArray: Array.from({ length: 5000 }, (_, i) => ({ key: "k" + i, text: "row " + i })) });
   for (const { code, at } of [...fences("docs/framework-api.md", "js"), ...fences("README.md", "js")]) {
     freshPage();
     // (A server would stay up: starter 3 runs one. Here its code has only to be code.)
