@@ -19,7 +19,7 @@ Object.getPrototypeOf(document.body).getContext = () => ctx;
 Object.getPrototypeOf(document.body).getBoundingClientRect = () => ({ left: 0, top: 0, width: 360, height: 740 });
 document.fonts = { addEventListener: (type, fn) => (fontListeners[type] ??= []).push(fn), removeEventListener() {} };
 const make = document.createElement;
-document.createElement = (tag) => { const el = make(tag); if (tag === "canvas") { el.style = {}; el.width = el.height = 0; } return el; };
+document.createElement = (tag) => { const el = make(tag); if (tag === "canvas") { el.width = el.height = 0; el.ownerDocument = document; el.closest = () => null; } el.style ??= {}; return el; };
 const root = document.createElement("div");
 document.body.appendChild(root);
 document.getElementById = () => root;
@@ -124,4 +124,10 @@ test("the sample notes: each waits for a paragraph that is there, a first one fo
       }
     }
   }
+});
+
+test("epub reader: the page is there for a screen reader, and its buttons for the Tab key", async () => {
+  const label = () => canvas.getAttribute("aria-label"), names = () => findAll(document.body, (n) => n.tagName === "BUTTON").map((b) => b.getAttribute("aria-label"));
+  assert.ok(label().length > 200 && !/[│━▸]/.test(label()), "the words of the page: " + label().slice(0, 80));
+  assert.ok(names().includes("next ▸") && names().includes("‹ shelf"), names().join(" / "));
 });

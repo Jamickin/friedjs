@@ -6,18 +6,16 @@ and, mostly, fixed. Keep it up to date: write down what happened.
 
 ## What still holds
 
-- **A clickable `div` doesn't answer the keyboard.** A `ui("div", {
-  onclick })` is given `role="button"`, but Enter and Space don't press it.
-  Use a real `button`.
 - **A checkbox the app doesn't answer drifts.** If a tap ticks a `checked:
   false` box and nothing in the state changes, the next render sees no
   difference and leaves it ticked. Answer `onchange`, always.
-- **`ui.input` in `fried-grid-ui` has no keyboard on a phone.** The field is
-  drawn in the canvas, so no on-screen keyboard opens. Put a real `input`
-  over it on a touch screen. The arrows of `ui.steps` are one cell each:
-  pass a finger's tap through `ui.nearest`.
-- **Two tabs, one database.** `fried-db` keeps each tab's copy in memory: an
-  `update` in one tab writes the whole item over what the other tab wrote.
+- **A page drawn in a canvas is silent until you attach it.** `ui.input`
+  opens no keyboard on a phone, and Tab and a screen reader find nothing,
+  unless `ui.attach(canvas, changed)` is called once (`fried-grid-ui`).
+- **Two tabs, one database.** `fried-db` keeps each other's changes to
+  different fields of one item, but the last write wins for the same field,
+  for a `put`, and for writes milliseconds apart; and a tab shows what
+  another one changed only when it is loaded again.
 - **`ref` isn't called when an element goes away.** Use an `island` or
   `effect`'s cleanup for things that must be let go of.
 - **`mount()` redraws the whole page on every change.** Fine up to a few
@@ -30,8 +28,6 @@ and, mostly, fixed. Keep it up to date: write down what happened.
   `npm run map` flags it; pass `within` when they are in two templates.
 - **`setProp` takes source text**, and a string without its quotes passes
   `validate()` and breaks at run time. Use `setPropValue`.
-- **`renameSymbol` refuses `const { name = 0 } = obj`**: write it as
-  `{ name: name = 0 }` first.
 
 ## The record
 
@@ -211,19 +207,12 @@ test (keyed -> unkeyed -> keyed transition on the same reused DOM node)
 and against the full add/churn/shuffle/drain correctness stress test --
 both pass, no regressions.
 
-## `renameSymbol` and shorthand destructured properties with a default
+## `renameSymbol` and shorthand destructured properties with a default -- fixed
 
-`renameSymbol(source, oldName, newName)` refuses to touch a shorthand
-destructured property that also has a default value (`const { oldName = 0
-} = obj`), rather than guessing. In that specific shape, the identifier
-sits inside an `AssignmentPattern` wrapping the binding, and "rename the
-local variable" and "rename the property being extracted" are two
-different edits with no way to tell which one is meant from the call
-alone. Every other shape (`{ oldName }`, `{ oldName: local }`, a plain
-variable, a function parameter, `obj.oldName`, `obj[oldName]`) is handled
-correctly -- this is the one deliberately refused rather than force-fit.
-Work around it by rewriting to the explicit form (`{ oldName: local = 0
-}`) by hand first, then renaming `local`.
+`const { oldName = 0 } = obj` used to be refused, because renaming the
+variable and renaming the property are two different edits. The variable is
+what the op renames everywhere else, so now it does here too: `const {
+oldName: newName = 0 } = obj`.
 
 ## Addressability requires a static literal `key` -- partially closed
 

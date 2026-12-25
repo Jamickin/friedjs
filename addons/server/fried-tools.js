@@ -51,6 +51,7 @@ export const obj = (properties, required = []) => ({ type: "object", properties,
  *   input?: Record<string, any>,
  *   roles?: string[],
  *   run: (args: any, caller: any) => Promise<any> | any,
+ *   asText?: (result: any) => string,
  * }} ToolDef
  */
 
@@ -329,7 +330,9 @@ export function createToolHttpHandlers(registry) {
       try {
         const payload = (typeof body === "function" ? await body() : body) || {};
         const result = await registry.call(who.role, payload.tool, payload.args || {}, who);
-        return send(200, { result });
+        // A tool whose answer is words to read says so: over MCP they arrive as they are, not quoted as JSON.
+        const asText = registry.forRole(who.role, who)[payload.tool]?.asText;
+        return send(200, asText ? { result, text: String(asText(result)) } : { result });
       } catch (e) {
         if (isSlip(e) && !(/** @type {any} */ (e).missing)) console.error("fried-tools: a tool failed:", e); // (its author needs the place)
         return send(e?.code === "ENOTOOL" ? 404 : 400, { error: e?.message || String(e) });
@@ -457,8 +460,8 @@ export function createMcpStdioServer(options) {
       }
       if (method === "tools/call") {
         try {
-          const { result } = await api(callPath, { method: "POST", body: JSON.stringify({ tool: params?.name, args: params?.arguments || {} }) });
-          return reply(id, { content: [{ type: "text", text: JSON.stringify(result ?? null, null, 2) }] });
+          const { result, text } = await api(callPath, { method: "POST", body: JSON.stringify({ tool: params?.name, args: params?.arguments || {} }) });
+          return reply(id, { content: [{ type: "text", text: typeof text === "string" ? text : JSON.stringify(result ?? null, null, 2) }] });
         } catch (e) {
           const text = params.name === STATUS_TOOL && /^no tool /.test(e.message) ? "The tool server answers now. Ask for the list of tools again and use those." : e.message;
           return reply(id, { content: [{ type: "text", text }], isError: true });

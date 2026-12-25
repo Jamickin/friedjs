@@ -23,7 +23,8 @@ export function localFetch(registry, before = () => {}) {
     if (path === "/api/tools") return reply(200, { tools: registry.listForRole("agent") });
     if (path === "/api/call") {
       const { tool, args } = JSON.parse(init.body || "{}");
-      try { return reply(200, { result: await registry.call("agent", tool, args || {}, { role: "agent" }) }); }
+      const asText = registry.forRole("agent")[tool]?.asText;
+      try { const result = await registry.call("agent", tool, args || {}, { role: "agent" }); return reply(200, asText ? { result, text: asText(result) } : { result }); }
       catch (e) { return reply(e?.code === "ENOTOOL" ? 404 : 400, { error: e?.message || String(e) }); }
     }
     return reply(404, { error: "not found" });

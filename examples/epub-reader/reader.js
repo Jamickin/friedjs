@@ -487,14 +487,14 @@ function drawShelf() {
   const room = rows - 3 - (side ? 2 : 10), rowsOfShelves = Math.max(1, shelves.length);
   const k = Math.max(0.7, Math.min(1.7, (room / rowsOfShelves - 3) / 13));
   const hOf = (b) => (b.add ? Math.max(8, Math.min(9, Math.round(9 * k))) : Math.max([...(b.spine || "")].length + 6, Math.round(b.height * k)));
-  const inView = (id, x, y, w, h) => {                   // (what is scrolled out of sight feels no taps)
+  const inView = (id, x, y, w, h, label) => {                   // (what is scrolled out of sight feels no taps)
     const y0 = Math.max(y, viewTop), y1 = Math.min(y + h, viewTop + viewH);
-    return y1 > y0 ? gui.region(id, x, y0, w, y1 - y0) : { hot: false, clicked: false };
+    return y1 > y0 ? gui.region(id, x, y0, w, y1 - y0, { label }) : { hot: false, clicked: false };
   };
   // More shelves than fit: they scroll, between the title and the chosen book's card.
   const chosen = list.find((x) => x.id === app.selected), viewTop = 2, viewH = rows - viewTop - (side ? 0 : chosen ? CARD_H : 4);
   const need = shelves.reduce((n, row) => n + Math.max(...row.map(hOf)) + 2, 0) + 3;
-  const off = gui.scroll("shelf-scroll", 0, viewTop, cols, viewH, need, { drag: true });
+  const off = gui.scroll("shelf-scroll", 0, viewTop, cols, viewH, need, { drag: true, label: "Scroll the shelves" });
   const top = 3 - off, wood = inkOf(WOOD, 0.45), woodDark = inkOf(WOOD, 0.25);
   const heightOf = (row) => Math.max(...row.map(hOf)) + 2;   // the tallest, lifted, and a row of air
   let acc = top;
@@ -511,11 +511,11 @@ function drawShelf() {
     for (const b of row) {
       const w = spineW(b);
       if (b.add) {
-        const h = hOf(b), r = inView("add", x, base - h + 1, w, h);
+        const h = hOf(b), r = inView("add", x, base - h + 1, w, h, "Add a book, an EPUB file");
         addSlot(x, base, w, h, r.hot);
         if (r.clicked) fileEl && fileEl.click();
       } else {
-        const sel = app.selected === b.id, bh = hOf(b), r = inView("book:" + b.id, x, base - bh, w, bh + 1);
+        const sel = app.selected === b.id, bh = hOf(b), r = inView("book:" + b.id, x, base - bh, w, bh + 1, (sel ? "Read " : "Choose ") + b.title);
         spine({ ...b, height: bh }, x, base, w, sel, r.hot || sel);
         if (r.clicked) { app.removing = null; if (sel) openBook(b); else app.selected = b.id; }
       }
@@ -599,6 +599,7 @@ function modalBox(id, w, h, title) {
   const x = Math.floor((cols - w) / 2), y = Math.max(1, Math.floor((rows - h) / 2));
   if (gui.modal(id, x, y, w, h).outside) app.modal = null;
   gui.box(x, y, w, h, { title, bg: T.ground });
+  if (app.modal) app.modal.at = { x, y, w, h };
   return { x, y, w, h };
 }
 // ---- notes written by the AI ----
@@ -691,7 +692,7 @@ function drawEntry() {
   if (first) { const t = o.book.chapters[first[0]].title.split(":")[0], ch = /^[IVXLC]+$/.test(t) ? "chapter " + t : t; say(2, "first met: " + ch, ch); }
   if (!first) say(2, "not met yet", "not met yet");
   else say(3, count === 1 ? "named once so far" : `named ${count} times so far`, count === 1 ? "named once" : `named ${count} times`);
-  const viewH = h - head - 3, top = gui.scroll("entry-scroll", b.x + 2, b.y + head, w - 3, viewH, body.length, { drag: true });
+  const viewH = h - head - 3, top = gui.scroll("entry-scroll", b.x + 2, b.y + head, w - 3, viewH, body.length, { drag: true, label: "Scroll the note" });
   for (let i = 0; i < viewH && top + i < body.length; i++) { const l = body[top + i]; if (l.text) gui.text(b.x + 2, b.y + head + i, l.text, l.fg); }
   if (fresh >= 4 && gui.button("more", b.x + 2, b.y + h - 2, "[ ✦ what's new ]", { fg: T.accent })) writeNote(e, true);
   if (failed && gui.button("retry", b.x + 2, b.y + h - 2, "[ try again ]", { fg: T.accent })) { o.writing.delete(e.id); writeNote(e, !!notes.length); }
@@ -703,10 +704,10 @@ function drawContents() {
   const o = app.open, list = o.book.chapters, each = finger() ? 2 : 1, total = list.length * each;
   const w = Math.min(cols - 2, 52), h = Math.min(rows - 2, total + 4), b = modalBox("contents", w, h, "Contents"), viewH = h - 4, inner = w - 7;
   if (!app.modal.scrolled) { gui.scrollTo("contents-scroll", Math.max(0, o.chapter * each - Math.floor(viewH / 2))); app.modal.scrolled = true; }
-  const top = gui.scroll("contents-scroll", b.x + 1, b.y + 1, w - 2, viewH, total, { drag: true });
+  const top = gui.scroll("contents-scroll", b.x + 1, b.y + 1, w - 2, viewH, total, { drag: true, label: "Scroll the contents" });
   for (let i = Math.floor(top / each); i < list.length && i * each < top + viewH; i++) {
     const y0 = Math.max(0, i * each - top), y1 = Math.min(viewH, (i + 1) * each - top), here = i === o.chapter;
-    const r = gui.region("ch:" + i, b.x + 1, b.y + 1 + y0, w - 3, y1 - y0), on = here || r.hot, bg = on ? T.select : T.ground;
+    const r = gui.region("ch:" + i, b.x + 1, b.y + 1 + y0, w - 3, y1 - y0, { label: list[i].title }), on = here || r.hot, bg = on ? T.select : T.ground;
     const words = wrapText(list[i].title, inner), lines = words.slice(0, each);
     if (words.length > each) { const l = [...lines[each - 1]]; lines[each - 1] = l.slice(0, inner - 1).join("") + "…"; }
     gui.fill(b.x + 1, b.y + 1 + y0, w - 3, y1 - y0, bg);
@@ -731,12 +732,18 @@ function drawText(id, title, paras) {
   const w = Math.min(cols - 2, 52), inner = w - 5, lines = [];
   paras.forEach((p, i) => { if (i) lines.push(""); lines.push(...wrapText(p, inner)); });
   const h = Math.min(rows - 2, lines.length + 4), b = modalBox(id, w, h, title), viewH = h - 4;
-  const top = gui.scroll(id + "-scroll", b.x + 2, b.y + 1, w - 3, viewH, lines.length, { drag: true });
+  const top = gui.scroll(id + "-scroll", b.x + 2, b.y + 1, w - 3, viewH, lines.length, { drag: true, label: "Scroll" });
   for (let i = 0; i < viewH && top + i < lines.length; i++) gui.text(b.x + 2, b.y + 1 + i, lines[top + i], T.ink);
   if (gui.button("close", b.x + w - 11, b.y + h - 2, "[ close ]", { fg: T.accent })) app.modal = null;
 }
 
 // ---- one frame ----
+// The words drawn in a box, without its lines and blocks.
+function drawnIn({ x, y, w, h }) {
+  let out = "";
+  for (let r = y; r < y + h; r++) { for (let c = x; c < x + w; c++) out += String.fromCodePoint(grid.ch[r * cols + c] || 32); out += " "; }
+  return out.replace(/[\u2500-\u259f\s]+/g, " ").trim();
+}
 function drawModal(modal) {
   if (modal.kind === "entry" && app.open && app.view === "read") drawEntry();
   else if (modal.kind === "contents" && app.open && app.view === "read") drawContents();
@@ -762,6 +769,9 @@ function frame() {
   if (modal && modal === app.modal) drawModal(modal);
   gui.end();
   renderer.draw(grid);
+  // The page itself, for a screen reader: what is drawn on a canvas can't be read out.
+  const o = app.view === "read" && !app.modal && app.open, words = o ? o.book.chapters[o.chapter].title + ". " + layout(o.chapter).pages[o.page].map((l) => l.text).join(" ") : app.modal && app.modal.at ? drawnIn(app.modal.at) : "Bookshelf and reader, drawn in characters";
+  if (canvasEl && canvasEl.getAttribute("aria-label") !== words) canvasEl.setAttribute("aria-label", words);
   if (tapped) { tapped = false; draw(); }
 }
 
@@ -848,7 +858,7 @@ if (document.fonts && document.fonts.addEventListener) document.fonts.addEventLi
 // ---- start ----
 const root = document.getElementById("app");
 mount(() => ui("main", { key: "reader", class: "reader" }, [
-  ui("canvas", { key: "view", ref: (el) => { if (el && el !== canvasEl) { canvasEl = el; renderer = createGridRenderer({ canvas: el }); fit(); } }, "aria-label": "Bookshelf and reader, drawn in characters", ...pointer.props }, []),
+  ui("canvas", { key: "view", ref: (el) => { if (el && el !== canvasEl) { canvasEl = el; renderer = createGridRenderer({ canvas: el }); gui.attach(el, () => { tapped = true; draw(); }); fit(); } }, role: "img", ...pointer.props }, []),
   ui("input", { key: "file", type: "file", accept: ".epub,application/epub+zip", class: "file", ref: (el) => { fileEl = el; }, onchange: (e) => { const f = e.target.files && e.target.files[0]; e.target.value = ""; addBookFromFile(f); } }, []),
 ]), root);
 

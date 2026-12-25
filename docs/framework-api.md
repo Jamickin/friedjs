@@ -2059,7 +2059,9 @@ A tool is `{ description, input, run }` (`input` is a JSON schema of type
 "object", so `obj({...})`, not the bare properties; `run(args, caller)` may
 be async). `input` tells the AI what to send; nothing checks it, so `run`
 must cope with an argument that is missing or of another type. When it fails
-on a missing required one, the error names it. Declare tools grouped by role, as plain object
+on a missing required one, the error names it. An answer goes over MCP as
+JSON; for one that is words to read, add `asText: (result) => result.text`
+and the AI gets them as they are, without `\n` and quotes. Declare tools grouped by role, as plain object
 literals (`const master = { roll_call: { ... } }`), so `npm run map` lists
 them and `addTool`/`setToolDescription`/`setToolInput` (Patch API below)
 can edit them by name.

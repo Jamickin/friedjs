@@ -295,3 +295,19 @@ test("the tester's servers: a port that is taken, or isn't one, is said in a lin
     }
   }
 });
+
+test("MCP: a tool with asText gives its words as they are, and any other gives JSON as before", async () => {
+  const out = [], registry = createToolRegistry("words", { all: {
+    letter: { description: "a letter", run: () => ({ text: "Dear all,\n\"hello\"", n: 1 }), asText: (r) => r.text },
+    plain: { description: "a text", run: () => "two\nlines" },
+  } });
+  const http = createToolHttpHandlers(registry);
+  const fetchImpl = async (_url, init) => {
+    let answer;
+    await http.handleCall({ who: { role: "all" }, body: JSON.parse(init.body), send: (code, data) => { answer = { code, data }; } });
+    return new Response(JSON.stringify(answer.data), { status: answer.code });
+  };
+  const mcp = createMcpStdioServer({ url: "http://x.local", serverInfo: { name: "x", version: "1" }, stdin: null, stdout: { write: (s) => { out.push(JSON.parse(s)); return true; } }, fetchImpl: /** @type {any} */ (fetchImpl) });
+  for (const name of ["letter", "plain"]) await mcp.handleMessage({ jsonrpc: "2.0", id: name, method: "tools/call", params: { name, arguments: {} } });
+  assert.deepEqual(out.map((m) => m.result.content[0].text), ["Dear all,\n\"hello\"", JSON.stringify("two\nlines")]);
+});
