@@ -57,3 +57,20 @@ test("fried-preload: preloadFraction counts failed parts as finished", () => {
   assert.equal(preloadFraction({ loaded: 4, failed: 0, total: 4 }), 1);
   assert.equal(preloadFraction(null), 1);
 });
+
+test("fried-preload: an error in onProgress is not a part that failed", async () => {
+  let runs = 0;
+  const was = console.error, said = [];
+  console.error = (e) => said.push(e.message);
+  try {
+    const load = preload([async () => { runs++; return "a"; }, async () => "b"], { onProgress: () => { throw new Error("mine"); } });
+    assert.deepEqual(await load.done, ["a", "b"]);
+    assert.deepEqual(load.progress.value, { loaded: 2, failed: 0, total: 2 });
+  } finally { console.error = was; }
+  assert.equal(runs, 1, "the loader ran once");
+  assert.deepEqual(said, ["mine", "mine"]);
+});
+
+test("fried-preload: an odd concurrency still loads everything", async () => {
+  for (const concurrency of [0, NaN, 0.5, -3]) assert.deepEqual(await preload([async () => 1, async () => 2], { concurrency }).done, [1, 2]);
+});

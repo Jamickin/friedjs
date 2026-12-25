@@ -22,9 +22,11 @@ export interface Props {
   ref?: (el: HTMLElement | null) => void;
   /** fried leaves this element's children alone (set by island()). */
   own?: boolean;
-  class?: string;
-  className?: string;
-  style?: string | Record<string, string | number>;
+  class?: string | null;
+  /** Use `class`: fried sets attributes, and there is no "classname" attribute. */
+  className?: never;
+  /** CSS text ("color: red"), not an object. */
+  style?: string | null;
   [prop: string]: unknown;
 }
 
