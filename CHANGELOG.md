@@ -17,6 +17,8 @@ was slow, silent, or needed the source to understand.
   and blocks as shapes that join, and a glyph too wide for its cell is shrunk
   to fit (a zero-width character takes no cell).
 - `fried-grid-ui.js` imports `fried-grid.js` now: copy both.
+- `fried-serve` counts a posted body in bytes, up to 6,000,000 (it was
+  2,000,000 characters).
 - `fried.js` is larger, 9.6 KB minified and gzipped, from 4.7. Most of the growth is messages.
 
 ### Added
@@ -32,7 +34,7 @@ was slow, silent, or needed the source to understand.
   `onError` with the item.
 - `fried-brain`: `need`, and search that takes a whole question.
 - `fried-tools`: a tool's `asText` sends words over MCP as they are.
-- The Forge: sections shared by pages, copying a block, page addresses,
+- The Forge: a header or footer that stays the same on the pages that share it, copying a block, page addresses,
   descriptions, a 404 page, the site's name, icon and shared picture, photos
   as files, and a warning for colours that can't be read.
 - Patcher: `moveChild`, `setConst`, `addImport`, `addRoute`, `removeRoute`,

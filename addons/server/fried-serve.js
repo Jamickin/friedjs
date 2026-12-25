@@ -19,7 +19,7 @@ const json = (res, code, data, type = 'application/json', headers = {}) => {
   res.end(body);
 };
 
-export async function readJsonBody(req, maxBytes = 2_000_000) {
+export async function readJsonBody(req, maxBytes = 6_000_000) {
   const chunks = [];
   let size = 0;
   for await (const chunk of req) {
@@ -33,6 +33,8 @@ export async function readJsonBody(req, maxBytes = 2_000_000) {
   try { return JSON.parse(raw); } catch (e) { throw new SyntaxError('the body is not JSON: ' + e.message); }
 }
 
+// (Its name only: behind a proxy the page is https and this server isn't.)
+const hostOf = (origin) => { try { return new URL(origin).host; } catch { return ''; } };
 const LOOPBACK = ['127.0.0.1', 'localhost'];
 
 export function createAppServer(options = {}) {
@@ -43,7 +45,7 @@ export function createAppServer(options = {}) {
   // Who a request may say it is for. A web page can point its own name at this computer (DNS rebinding), but its
   // requests then carry that name. The address the server was told to listen on is always one of its own.
   const everywhere = ['0.0.0.0', '::'].includes(host);
-  const allowed = new Set([].concat(options.allowedHosts || []).map((h) => String(h).toLowerCase()));
+  const allowed = new Set((typeof options.allowedHosts === 'string' ? [options.allowedHosts] : [...options.allowedHosts || []]).map((h) => String(h).toLowerCase()));
   const own = new Set([...LOOPBACK, ...(everywhere ? [] : [inUrl(host).toLowerCase()])]);
   const hostOk = (header) => {
     const [, name, at] = /^(\[[^\]]*\]|[^:]*)(?::(\d+))?$/.exec(header) || [];
@@ -52,7 +54,7 @@ export function createAppServer(options = {}) {
   };
   const routes = options.routes || {};
   const staticFiles = options.staticFiles || {};
-  const parseBody = (req) => readJsonBody(req, options.maxBodyBytes ?? 2_000_000);
+  const parseBody = (req) => readJsonBody(req, options.maxBodyBytes ?? 6_000_000);
   const send = (res, code, data, type, headers) => json(res, code, data, type, headers);
   const server = createServer(async (req, res) => {
     const asked = (req.headers.host || '').toLowerCase();
@@ -99,7 +101,7 @@ export function createAppServer(options = {}) {
         if (!options.auth) warn(`${path} needs a caller (every address under /api/ does), but createAppServer was given no auth(token) to say who that is. Give it one, or mark the route { auth: false, handler }.`);
         return send(res, 401, { error: spec.unauthError || options.unauthError || 'unauthorized' });
       }
-      if (!who && req.headers.origin && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && req.headers.origin !== `http://${req.headers.host}`)
+      if (!who && req.headers.origin && !['GET', 'HEAD', 'OPTIONS'].includes(req.method) && hostOf(req.headers.origin) !== req.headers.host)
         warn(`${req.method} ${path} was sent by a page of another site (${req.headers.origin.slice(0, 80)}), and the route asks for no token. If it changes anything, any site open in this browser can do it: let the route need a caller, or check req.headers.origin.`);
       if (spec.role && !(Array.isArray(spec.role) ? spec.role : [spec.role]).includes(who?.role)) return send(res, 403, { error: 'master only' });
       // ctx.send is bound to this response: send(code, data, type?, headers?); the older send(res, code, data, ...) still works.

@@ -189,10 +189,13 @@ async function openBook(desc) {
     }
     const seen = scanMentions(lex, story);
     // Notes written by the AI before, for this book: back on their entries.
-    for (const r of aiNotes.value) {
+    for (const kept of aiNotes.value) {
+      const r = { ...kept };
       if (!r.id.startsWith(desc.id + "|")) continue;
       const e = lex.get(r.id.slice(desc.id.length + 1));
       if (!e) continue;
+      // (One written before 0.30 counts chapters by file: put right, or it would tell of what comes later.)
+      if (!r.split) { const right = (at) => { if (!at) return at; const p = fromBefore(book, { chapter: at[0], para: at[1] }); return [p.chapter, p.para, ...at.slice(2)]; }; r.notes = r.notes.map((n) => ({ ...n, at: right(n.at) })); r.checkedAt = right(r.checkedAt); }
       e.notes = [...(e.notes || []).filter((n) => n.source !== "ai"), ...r.notes].sort((a, b) => comparePos(a.at || [0, 0], b.at || [0, 0]));
       if (e.kind === "unknown" && r.kind) e.kind = r.kind;
       e.checkedAt = r.checkedAt || null;
@@ -644,7 +647,7 @@ async function writeNote(e, more) {
     if (out.kind && e.kind === "unknown") e.kind = out.kind;
     if (out.note) e.notes = [...(e.notes || []), { at: upTo, text: out.note, source: "ai" }];
     e.checkedAt = upTo;
-    aiNotes.put({ id: o.desc.id + "|" + e.id, kind: e.kind === "unknown" ? null : e.kind, notes: e.notes.filter((n) => n.source === "ai"), checkedAt: upTo });
+    aiNotes.put({ id: o.desc.id + "|" + e.id, kind: e.kind === "unknown" ? null : e.kind, notes: e.notes.filter((n) => n.source === "ai"), checkedAt: upTo, split: true });
     o.layouts = new Map();
     o.writing.delete(e.id);
   } catch (err) {

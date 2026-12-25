@@ -136,7 +136,7 @@ export function limitHit(adapter, line, obj, stream) {
  */
 export function resetTime(line, now = Date.now(), defaultMinutes = DEFAULT_REST_MINUTES) {
   const s = String(line);
-  const after = s.match(/(?:in|after)\s+((?:\d+(?:\.\d+)?\s*(?:ms|d(?:ays?)?|h(?:ours?)?|m(?:in(?:utes?)?)?|s(?:ec(?:onds?)?)?)(?![a-z])\s*)+)/i);
+  const after = s.match(/(?:(?:in|after)\s+|retry-after["']?\s*[:=]\s*["']?)((?:\d+(?:\.\d+)?\s*(?:ms|d(?:ays?)?|h(?:ours?)?|m(?:in(?:utes?)?)?|s(?:ec(?:onds?)?)?)(?![a-z])\s*)+)/i);
   if (after) {
     let ms = 0;
     for (const [, n, u] of after[1].matchAll(/(\d+(?:\.\d+)?)\s*(ms|d|h|m|s)/gi)) ms += Number(n) * { d: 86400e3, h: 3600e3, m: 60e3, s: 1e3, ms: 1 }[u.toLowerCase()];

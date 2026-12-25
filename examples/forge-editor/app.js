@@ -43,7 +43,7 @@ const device = state("fit");                     // fit | 390 | 360 | 280
 const history = createHistory();
 const reorder = state(false);                    // the section list shows move buttons
 const slugTyped = state(null);                   // what is typed as an address when it can't be one
-let renaming = null;                             // { from, gave, follows }: the site before an address was typed, and what came of it
+let renaming = null;                             // { page, from, gave, follows }: the page, the site before an address was typed, and what came of it
 
 const page = () => site.value.pages.find((p) => p.id === pageId.value) ?? site.value.pages[0];
 // Equal data, quickly: edits share what they don't touch, so most of it is the same object.
@@ -190,7 +190,7 @@ const setDescription = action("setDescription", (description, typing) => editPag
 // the site as it was before the first one: on its way to /faq-more/ an
 // address is /faq/ for a moment, and that page's own links must not come along.
 function readdress(s, slug, title, follows) {
-  if (renaming?.gave !== s) renaming = { from: s, follows };
+  if (renaming?.gave !== s || renaming.page !== page().id) renaming = { page: page().id, from: s, follows };
   const moved = forge.setPageAddress(renaming.from, page().id, slug);
   const p = moved.pages.find((o) => o.id === page().id);
   const next = forge.putPage(moved, forge.setPageInfo(p, { title: title ?? page().title }));
@@ -198,7 +198,7 @@ function readdress(s, slug, title, follows) {
 }
 // A page that isn't live yet has an address made from its title, until it is given one of its own.
 const setTitle = action("setTitle", (title, typing) => edit(typing ? `p:${pageId.value}:title` : null, (s) => {
-  const p = page(), going = renaming?.gave === s;
+  const p = page(), going = renaming?.gave === s && renaming.page === p.id;
   const follows = p.slug && !live.value?.pages.some((o) => o.id === p.id) && (going ? renaming.follows : p.slug === slugify(p.title));
   if (!follows) return forge.putPage(s, forge.setPageInfo(p, { title }));
   const slug = slugify(title);
@@ -599,11 +599,11 @@ function sectionPanel(sid) {
   const p = page(), i = p.sections.findIndex((x) => x.id === sid), s = p.sections[i];
   if (!s) return pagePanel();
   const t = forge.sectionType(s.type);
-  const kinds = Object.entries(t.blocks?.types ?? {});
+  const kinds = Object.entries(t.blocks?.types ?? {}), also = forge.sharedWith(site.value, sid);
   return [
     btn("back", "< Sections", () => go({ kind: "page" }), "back"),
     rule(t.name.toUpperCase(), "r-sec"),
-    t.shared && site.value.pages.length > 1 ? ui("p", { class: "hint", key: "h-shared" }, ["The same on every page: what you change here changes there too."]) : null,
+    also.length ? ui("p", { class: "hint", key: "h-shared" }, [`The same on ${also.length === site.value.pages.length - 1 ? "every page" : also.map((o) => o.title).join(", ")}: what you change here changes there too.`]) : null,
     ...t.settings.map((d) => field(d, s.settings[d.id], (v, typing) => setSetting(sid, d.id, v, typing), `f-${sid}-${d.id}`, s.settings, t.settings)),
     kinds.length ? rule(`BLOCKS · ${s.blocks.length}${t.blocks.max !== Infinity && t.blocks.max ? "/" + t.blocks.max : ""}`, "r-blocks") : null,
     kinds.length ? ui("div", { class: "list", key: "blocks" }, s.blocks.map((b, j) => {

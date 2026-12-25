@@ -99,7 +99,7 @@ if [ -n "$PACKAGES" ]; then
   "dependencies": { ${PACKAGES%,} }
 }
 PKG_EOF
-  echo "node_modules/" > .gitignore
+  grep -qs "^/*node_modules" .gitignore || { [ -s .gitignore ] && echo >> .gitignore; echo "node_modules/" >> .gitignore; }
 fi
 
 cat << 'HTML_EOF' > index.html

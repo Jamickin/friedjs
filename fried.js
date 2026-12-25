@@ -184,7 +184,7 @@ function stopRoot(r) {
 
 // The view running right now, a mount() one too. What is made anew at every
 // draw is lost or piles up (React's useState and useEffect stand in the
-// component; fried's state and effect don't): said when three draws in a row
+// component; fried's state and effect don't): said when six draws in a row
 // each made one, so a state made once, or now and then, is left alone.
 let view = null;
 const mountView = { runs: 0, made: null };
@@ -195,7 +195,7 @@ function madeInView(what) {
   if (m.run === view.runs) return;
   m.row = m.run === view.runs - 1 ? m.row + 1 : 1;
   m.run = view.runs;
-  if (m.row === 3) say(`${what} is called inside a view, and a view runs again at every change: each draw makes another one${what === "state()" ? ", so what it held is lost" : " and the old ones stay"}. Make it once, outside the view.`, what);
+  if (m.row === 6) say(`${what} is called inside a view, and a view runs again at every change: each draw makes another one${what === "state()" ? ", so what it held is lost" : " and the old ones stay"}. Make it once, outside the view. (One kept for each new row of a list is fine.)`, what);
 }
 
 function runRoot(r) {
@@ -496,7 +496,7 @@ export function css(rules) {
 }
 
 export function cssVar(name, value) {
-  if (!String(name).startsWith("--")) say(`cssVar("${name}") does nothing: a CSS variable's name starts with two dashes, "--${name}".`);
+  if (!String(name).startsWith("--")) say(`cssVar("${name}") is a style of the whole page, not a variable: a CSS variable's name starts with two dashes, "--${name}".`);
   if (value === undefined) return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
   document.documentElement.style.setProperty(name, String(value));
 }
@@ -549,7 +549,7 @@ function lookAtProp(k, v, el) {
   else if (Object.hasOwn(HABITS, k)) tell(`"${k}" on ${spot} does nothing: write ${HABITS[k]}.`);
   else if (/^(on:|@|v-on:)/.test(k)) tell(`"${k}" on ${spot} does nothing: write on${k.replace(/^(on:|@|v-on:)/, "").split(/[.|]/)[0].toLowerCase()}.`);
   else if (/^(bind|use|class|style|v-[a-z]+|v-bind|):|^v-(if|for|show|model|html|text)$/.test(k)) tell(`"${k}" on ${spot} does nothing: fried has no directives, only plain JavaScript.`);
-  else if (/^on\w+Capture$/.test(k)) tell(`"${k}" on ${spot} never runs: there are no Capture handlers. Add the listener in a ref.`);
+  else if (/^on\w+Capture$/.test(k) && !/PointerCapture$/.test(k)) tell(`"${k}" on ${spot} never runs: there are no Capture handlers. Add the listener in a ref.`);
   else if (k === "onChange") {
     if (v.tag === "textarea" || (v.tag === "input" && !PICKED.has(v.props.type))) tell(`onChange on ${spot} runs when the field is left, as the browser's change event does: write oninput to hear of every key.`);
     else seenProps.delete(k); // fine here; the next may be a text field
@@ -726,7 +726,7 @@ function hydrateAttrs(o, n) {
     else if (k === "key")     { o._friedKey = nv; if (nv == null) o.removeAttribute("data-fried-key"); else o.setAttribute("data-fried-key", nv); }
     else if (isEvent(k)) { if (typeof nv === "function") listen(o, k.slice(2).toLowerCase()); }
     else if (nv === false || nv == null) {
-      o.removeAttribute(k);
+      o.removeAttribute(k === "tabIndex" ? "tabindex" : k);
       if (k === "muted" || k === "indeterminate") o[k] = false;
     }
     else                                   setAttr(o, k, nv, n);
@@ -751,7 +751,7 @@ function hydrateAttrs(o, n) {
     else if (k === "key")     { o._friedKey = undefined; o.removeAttribute("data-fried-key"); }
     else if (k === "ref")     { if (op.ref) letGo(op.ref); }
     else if (k === "own")     {}
-    else if (!isEvent(k))     { o.removeAttribute(k); if (k === "muted" || k === "indeterminate") o[k] = false; }
+    else if (!isEvent(k))     { o.removeAttribute(k === "tabIndex" ? "tabindex" : k); if (k === "muted" || k === "indeterminate") o[k] = false; }
   }
 
   o._friedHandlers = n._friedHandlers;
@@ -779,7 +779,7 @@ function letGo(ref) {
 //     put in), so write, and keep the cursor where it was relative to the
 //     text after it when that text is unchanged, or where it was when only
 //     letters were swapped for others (a field that writes in capitals).
-const PICKED = new Set(["range", "color", "date", "month", "week", "time", "datetime-local", "checkbox", "radio", "button", "submit", "reset"]);
+const PICKED = new Set(["range", "color", "date", "month", "week", "time", "datetime-local", "checkbox", "radio", "button", "submit", "reset", "file"]);
 // Is this a field someone types into? A menu or a slider is picked from, so
 // "1" for a slider at "10" is the app's own choice, not the app lagging.
 const isTyped = (o) => o._friedTag === "textarea" || (o._friedTag === "input" && !PICKED.has(o._friedProps?.type));
@@ -1054,6 +1054,8 @@ function pressWithKeys() {
     if (e.key === "Tab" && !e.altKey && !e.ctrlKey && !e.metaKey) tabbed = true;
     if (!tabbed || e.defaultPrevented || e.repeat || (e.key !== "Enter" && e.key !== " ") || e.ctrlKey || e.metaKey || e.altKey) return;
     const el = /** @type {any} */ (e.target), on = el && el._friedHandlers;
+    // (One round it that takes keys has had this one already.)
+    for (let p = on && el.parentNode; p; p = p.parentNode) if (p._friedHandlers && (p._friedHandlers.keydown || p._friedHandlers.keyup || p._friedHandlers.keypress)) return;
     if (!on || !on.click || on.keydown || on.keyup || on.keypress || PRESSABLE.has(el._friedTag) || el._friedTag === "canvas" || el._friedProps.role !== "button") return;
     e.preventDefault(); // Space would scroll the page
     el.click();

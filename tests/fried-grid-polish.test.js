@@ -121,7 +121,7 @@ test("fried-grid: what would leave a blank screen says why, once", () => {
   assert.equal(lines.length, 5, lines.join("\n"));
   for (const [i, re] of [/resize/, /10 x 2 cells.*12 x 2/, /overlay/, /0xffcc00/, /iPhone/].entries()) assert.match(lines[i], re);
   assert.throws(() => createGridRenderer({ canvas: null }), /canvas must be the <canvas> element/);
-  assert.throws(() => createGrid(10.4, 3), /Math\.floor/);
+  assert.throws(() => createGrid(-1, 3), /Math\.floor/);
 });
 
 test("fried-grid-ui: a button in a box that has an id is pressed", () => {
@@ -267,4 +267,18 @@ test("fried-probe: a finger is nowhere until it is down, and leaves when it lift
 
 test("fried-look: a ramp that isn't there is named", () => {
   assert.throws(() => createLook().bare(RAMPS.wooden, 0xffffff, 0.5), /RAMPS: plain, wood/);
+});
+
+test("fried-grid-ui: a box with an id keeps the taps on it from what is under it, not from what is in it", () => {
+  const g = createGrid(30, 8), ui = createGridUi();
+  let map = 0, ok = 0;
+  const frame = () => { ui.begin(g, { x: -1, y: -1 }); ui.box(1, 1, 20, 6, { id: "panel" }); if (ui.button("ok", 3, 3, "OK")) ok++; if (ui.region("map", 0, 0, 30, 8).clicked) map++; ui.end(); };
+  frame(); ui.tap(10, 5); frame(); ui.tap(3, 3); frame(); ui.tap(25, 5); frame();
+  assert.deepEqual([map, ok], [1, 1]);
+});
+
+test("fried-grid: what drew before still draws: rows that aren't whole, a list of characters, a colour as a number in text", () => {
+  const g = createGrid(8, 24.53);
+  g.put(0, 3, ["a", "b"], 1); g.put(0, 0, "a", /** @type {any} */ ("0xffcc00"));
+  assert.deepEqual([g.ch[24], g.ch[25], g.fg[0]], [97, 98, 0xffcc00]);
 });

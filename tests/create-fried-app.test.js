@@ -83,3 +83,12 @@ test("create-fried-app: the app works: add, tick, remove, another page", { skip 
   all("li")[0].childNodes[1].dispatch("click"); await settle();
   assert.equal(all("li").length, 1);
 });
+
+test("create-fried-app: a .gitignore that is there keeps its lines", { skip }, (t) => {
+  const { dir, run, read } = setup(t);
+  fs.mkdirSync(path.join(dir, "app"));
+  fs.writeFileSync(path.join(dir, "app", ".gitignore"), "secret.env");
+  const r = run(["app", "--ai"]);
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+  assert.deepEqual(read("app/.gitignore").trim().split("\n"), ["secret.env", "node_modules/"]);
+});

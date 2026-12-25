@@ -681,3 +681,20 @@ test("forge: every page of the demo shop has one h1, and pictures say what they 
   assert.deepEqual(forge.check(empty), []);
   assert.doesNotMatch(forge.renderPage(forge.setSiteInfo(empty, { name: "Two Dice" }), ""), /Lantern|My shop/);
 });
+
+test("forge: a section made different on a page stays so, a hidden one's words stay there, and a long address is kept", () => {
+  const forge = createForge({ sections: [menu, cards] });
+  const old = { forge: 1, name: "x", pages: [["", "Mine"], ["b", "Other"], ["c", "Mine"]].map(([slug, name], i) => ({ id: "p-" + i, title: "P" + i, slug, sections: [{ id: "s-" + i, type: "menu", hidden: false, settings: { name }, blocks: [] }] })) };
+  let site = forge.loadSite(old);
+  const names = () => site.pages.map((p) => p.sections[0].settings.name);
+  assert.deepEqual(forge.sharedWith(site, "s-0").map((p) => p.id), ["p-2"]);
+  site = forge.putPage(site, forge.setSetting(site.pages[0], "s-0", "name", "New"));
+  assert.deepEqual(names(), ["New", "Other", "New"]);
+  site = forge.putPage(site, forge.setHidden(site.pages[0], "s-0", true));
+  site = forge.putPage(site, forge.setSetting(site.pages[0], "s-0", "name", "Not yet"));
+  assert.deepEqual(names(), ["Not yet", "Other", "New"]);
+  const long = "painting-".repeat(12) + "guide";
+  assert.equal(forge.loadSite({ ...old, pages: [old.pages[0], { ...old.pages[1], slug: long }] }).pages[1].slug, long);
+  const made = forge.newPage({ title: "a".repeat(79) + " b" }).slug;
+  assert.doesNotMatch(made, /-$/);
+});

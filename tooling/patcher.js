@@ -358,10 +358,12 @@ function restOfLine(source, pos, limit) {
   }
 }
 
-/** The start of the comment lines standing right above `pos` (no empty line
- * between), or `pos`; never above `from`. */
+/** The start of the comments standing right before `pos` on its line and on
+ * the lines right above it (no empty line between), or `pos`; never above
+ * `from`. */
 function withCommentAbove(source, from, pos) {
-  let start = pos;
+  const beside = /(?:\/\*(?:(?!\*\/)[^\n])*\*\/[ \t]*)+$/.exec(source.slice(from, pos));
+  let start = beside ? from + beside.index : pos;
   for (;;) {
     const line = source.lastIndexOf("\n", start - 1);
     if (line < from || source.slice(line + 1, start).trim()) return start;
@@ -383,6 +385,8 @@ function listItems(source, from, to, nodes) {
     if (at >= 0) it.comma = it.node.end + at + 1;
     if (next && at >= 0) { const open = code.indexOf("(", at); if (open >= 0) next.start = it.node.end + open; }
     it.tail = restOfLine(source, it.comma || it.end, next ? next.start : to);
+    // (A comment after the comma with the next item behind it is that item's.)
+    if (it.comma && next && !source.slice(it.tail, next.start).includes("\n")) it.tail = it.comma;
   });
   // (The first has no neighbour to look back to.)
   if (items.length) { const open = blankComments(source.slice(from, items[0].node.start)).indexOf("("); if (open >= 0) items[0].start = from + open; }
@@ -847,7 +851,7 @@ function moveChild(source, key, matcher, place) {
     const indent = indentAt(source, start), goal = items[at], text = `${own}${where.before !== undefined || goal.comma ? "," : ""}${tail}`;
     if (where.before !== undefined) ms.appendLeft(withCommentAbove(source, at ? items[at - 1].tail : restOfLine(source, list.from, goal.start), goal.start), `${text}\n${indent}`);
     else { if (!goal.comma) ms.appendLeft(goal.end, ","); ms.appendLeft(goal.tail, `\n${indent}${text}`); }
-  } else insertItem(ms, source, list, own, where.before !== undefined ? { before: at } : { after: at });
+  } else insertItem(ms, source, list, own + tail.trimEnd().replace(/\/\/[ \t]*([^\n]*)$/, (_, words) => `/* ${words.replaceAll("*/", "* /").trim()} */`), where.before !== undefined ? { before: at } : { after: at });
   return ms.toString();
 }
 

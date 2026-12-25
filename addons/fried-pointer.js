@@ -79,7 +79,9 @@ export function createPointer(opts = {}) {
   let owner, ownerType = "";
   const other = (e) => presses.size > 0 && !!e && e.pointerId !== undefined && owner !== undefined && e.pointerId !== owner;
   // (A palm comes down beside a pen, and each says it is the first of its kind.)
-  const palm = (e) => ownerType === "pen" && e.pointerType === "touch";
+  // (A pen that has said nothing for three seconds has gone: its end was lost.)
+  let penAt = 0;
+  const palm = (e) => ownerType === "pen" && e.pointerType === "touch" && Date.now() - penAt < 3000;
   let pinch = null;                                  // the two fingers of one: their ids, where each is, how far apart
   const reach = () => Math.max(1, Math.hypot(pinch.x[0] - pinch.x[1], pinch.y[0] - pinch.y[1]));
   const afterHold = (press) => (typeof dragAfterHold === "function" ? !!dragAfterHold(press) : !!dragAfterHold);
@@ -138,7 +140,7 @@ export function createPointer(opts = {}) {
       }
       cancel();                                     // a new first finger: the old press's end never reached us
     }
-    owner = e.pointerId; ownerType = e.pointerType || "";
+    owner = e.pointerId; ownerType = e.pointerType || ""; penAt = Date.now();
     const p = local(e);
     ptr.at = p; ptr.inside = true;
     const old = presses.get(e.button);
@@ -155,6 +157,7 @@ export function createPointer(opts = {}) {
   }
 
   function move(e) {
+    if (e.pointerType === "pen") penAt = Date.now();
     if (pinch) {
       const k = pinch.ids.indexOf(e.pointerId);
       if (k < 0 || pinch.over) return;

@@ -109,9 +109,9 @@ const cssString = (text) => `"${String(text).replace(/[\u0000-\u001f"\\<>{};]/g,
 const cssUrl = (url) => `url("${String(url).replace(/[\u0000-\u001f"\\<>{}]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase().padStart(2, "0"))}")`;
 
 /** A page's address part: lower case, letters, digits and dashes, `/` between parts. "" is the home page. */
-export function slugify(text) {
+export function slugify(text, longest = 80) {
   return String(text ?? "").toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "")
-    .split("/").map((p) => p.replace(/[^a-z0-9]+/g, "-").slice(0, 81).replace(/^-+|-+$/g, "").slice(0, 80)).filter(Boolean).slice(0, 8).join("/");
+    .split("/").map((p) => p.replace(/[^a-z0-9]+/g, "-").replace(/^-+/, "").slice(0, longest).replace(/-+$/, "")).filter(Boolean).slice(0, 8).join("/");
 }
 
 /**
@@ -254,7 +254,7 @@ function warnUnknown(defs, values, where) {
  * Each block in `ctx.blocks` is { id, type, settings, attrs } with its settings cleaned.
  * A link to a page of the site (`/about/`, from a `url` setting or through
  * `ctx.href`) comes out relative, so the site works in a folder too.
- * `shared` is for a header or footer: `putPage` keeps it the same on every page.
+ * `shared` is for a header or footer: `putPage` keeps it the same on the pages where it is.
  */
 export function defineSection(def) {
   if (!def || typeof def.type !== "string" || !/^[a-z][\w-]*$/.test(def.type)) throw new Error(`fried-forge: a section needs a type of lower-case letters, digits, _ or - (got ${JSON.stringify(def?.type)})`);
@@ -365,7 +365,7 @@ export function createForge(opts = {}) {
   // Only an address that is empty on purpose means the home page. A title or
   // address with no letters a-z or digits in it ("О нас", "会社") gets one
   // made from the page's id, so it can't become a second home page.
-  const addressFor = (text, id) => (text === "" ? "" : slugify(text) || "page-" + id.replace(/^p-/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-"));
+  const addressFor = (text, id, longest) => (text === "" ? "" : slugify(text, longest) || "page-" + id.replace(/^p-/, "").toLowerCase().replace(/[^a-z0-9]+/g, "-"));
   const cleanLine = (text, max) => String(text ?? "").replace(/\s+/g, " ").slice(0, max);
   /** @param {{ title?: string, slug?: string, description?: string, sections?: any[] }} [o] */
   function newPage(o = {}) {
@@ -407,7 +407,7 @@ export function createForge(opts = {}) {
     const words = (v, or) => (typeof v === "string" || typeof v === "number" ? String(v) : or).slice(0, 120);
     let home = false;
     const address = (p, pid) => {
-      const slug = addressFor(typeof p.slug === "string" ? p.slug : home ? "?" : "", pid);
+      const slug = addressFor(typeof p.slug === "string" ? p.slug : home ? "?" : "", pid, 1000);        // (as it was saved, however long: links lead to it)
       if (slug !== "") return slug;
       if (home) return addressFor("?", pid); // a second home page can't be published or reached
       home = true;
@@ -528,28 +528,38 @@ export function createForge(opts = {}) {
   // -- pages within a site
   /**
    * Puts a page in a site: over the one with its id, or at the end. A
-   * `shared` section (a header, a footer) stays the same on every page: a
-   * change to one goes to the others, and one that is new on a page starts as
-   * the others are. Whether it is hidden is up to each page.
+   * `shared` section (a header, a footer) that is the same on several pages
+   * stays the same: a change to one goes to those (see sharedWith), and one
+   * that is new on a page starts as the others are. One that was made
+   * different keeps its own words, and so does a hidden one: what is typed in
+   * it doesn't turn up on another page.
    */
   function putPage(site, page) {
     if (!page || !Array.isArray(page.sections)) throw new Error("fried-forge: putPage(site, page) needs a page, such as newPage() gives");
     const i = site.pages.findIndex((p) => p.id === page.id), old = site.pages[i];
     if (old === page) return site;
     const like = (s, from) => ({ ...s, settings: from.settings, blocks: from.blocks.map((b, j) => ({ ...b, id: s.blocks[j]?.id ?? newId("b") })) });
-    const changed = new Map();
+    const changed = [];
     const sections = page.sections.map((s) => {
       if (!types.get(s.type)?.shared) return s;
       const was = old?.sections.find((x) => x.id === s.id);
-      if (was) { if (was.settings !== s.settings || was.blocks !== s.blocks) changed.set(s.type, s); return s; }
-      for (const p of site.pages) for (const x of p.sections) if (x.type === s.type && x.id !== s.id) return like(s, x);
-      return s;
+      if (was) { if (!s.hidden && (was.settings !== s.settings || was.blocks !== s.blocks)) changed.push({ was, now: s }); return s; }
+      const others = site.pages.flatMap((p) => p.sections.filter((x) => x.type === s.type && x.id !== s.id));
+      return others.length ? like(s, others.find((x) => !x.hidden) || others[0]) : s;
     });
     const pages = site.pages.slice(), mine = { ...page, sections };
     if (i < 0) pages.push(mine); else pages[i] = mine;
-    if (!changed.size) return { ...site, pages };
-    const follows = (s) => changed.has(s.type) && changed.get(s.type) !== s;
-    return { ...site, pages: pages.map((p) => (p.sections.some(follows) ? { ...p, sections: p.sections.map((s) => (follows(s) ? like(s, changed.get(s.type)) : s)) } : p)) };
+    if (!changed.length) return { ...site, pages };
+    const lead = (s) => changed.find((c) => alike(c.was, s));
+    return { ...site, pages: pages.map((p) => (p !== mine && p.sections.some(lead) ? { ...p, sections: p.sections.map((s) => { const c = lead(s); return c ? like(s, c.now) : s; }) } : p)) };
+  }
+  const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
+  // The same section on two pages: one type, the same settings and blocks.
+  const alike = (a, b) => a.type === b.type && same(a.settings, b.settings) && same(a.blocks.map((x) => [x.type, x.settings]), b.blocks.map((x) => [x.type, x.settings]));
+  /** The other pages a change to this `shared` section goes to as well. */
+  function sharedWith(site, sid) {
+    const own = site.pages.find((p) => p.sections.some((s) => s.id === sid)), s = own?.sections.find((x) => x.id === sid);
+    return s && !s.hidden && types.get(s.type)?.shared ? site.pages.filter((p) => p !== own && p.sections.some((x) => alike(s, x))) : [];
   }
   function removePage(site, pid) { return { ...site, pages: site.pages.filter((p) => p.id !== pid) }; }
   /**
@@ -943,7 +953,6 @@ ${body}
       old.delete(p.id);
       const secs = [];
       const os = new Map(o.sections.map((s) => [s.id, { s }]));
-      const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
       p.sections.forEach((s) => {
         const name = types.get(s.type)?.name ?? s.type;
         const was = os.get(s.id);
@@ -1019,7 +1028,7 @@ ${body}
     newSection, newPage, newSite, newBlock, loadSite,
     addSection, removeSection, moveSection, duplicateSection, setHidden, setSetting,
     addBlock, removeBlock, moveBlock, duplicateBlock, setBlockSetting,
-    putPage, removePage, setPageInfo, setPageAddress, setSiteInfo, setTheme,
+    putPage, sharedWith, removePage, setPageInfo, setPageAddress, setSiteInfo, setTheme,
     check, checkLink, renderSection, renderPage, pageHref, exportSite, openPublished, diffSites, describeChanges, publish,
   };
 }

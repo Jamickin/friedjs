@@ -1593,7 +1593,8 @@ link. Plain data: runs in Node and the browser.
   shows when adding the section; `blocks` `{ types: { kind: {
   name, settings } }, max }`; `preset` `{ settings, blocks: [{ type,
   settings }] }`, what a new section starts with; `shared: true` for a
-  header or footer, which `putPage` keeps the same on every page; `css`
+  header or footer, which `putPage` keeps the same on the
+  pages where it is the same; `css`
   added to a page that uses the section (its wrapper is `<section
   class="forge-section forge-TYPE">`; `.forge-wrap` holds the page's
   width); `render(settings, ctx)` returns `html`, not a plain string
@@ -1625,8 +1626,10 @@ link. Plain data: runs in Node and the browser.
   (refused past the type's `max`), `removeBlock`, `moveBlock`,
   `duplicateBlock(page, sectionId, blockId)` (the same limit),
   `setBlockSetting(page, sectionId, blockId, key, value)`,
-  `putPage(site, page)` (a `shared` section changed on it changes on every
-  page, and one that is new on it starts as the site has it),
+  `putPage(site, page)` (a `shared` section changed on it changes on
+  every page that has the same one, unless it is hidden; one that is new on
+  it starts as the site has it), `sharedWith(site, sectionId)` (the pages
+  such a change goes to),
   `removePage(site, pageId)`, `setPageInfo(page, { title, slug,
   description })` (an address that comes out empty isn't taken: only the home page has an
   empty one, and a title such as "О нас" gives a new page an address made
@@ -2046,7 +2049,7 @@ import { createAppServer, serveStaticDir, createSseHandler, readJsonBody } from 
   seconds is let go; it reconnects by itself and gets what it missed, as far
   back as the store's ring goes.
 - `readJsonBody(req, maxBytes)` -> the parsed body (`{}` when empty);
-  throws past `maxBytes` (2,000,000 by default; `maxBodyBytes` in
+  throws past `maxBytes` (6,000,000 by default; `maxBodyBytes` in
   `createAppServer`).
 
 ## fried-tools.js — one tool declaration for HTTP, MCP and docs

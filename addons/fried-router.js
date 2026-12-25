@@ -27,12 +27,15 @@ const fromPath = () => {
 
 // A route as the address bar will give it back: "/café" is "/caf%C3%A9" there.
 // navigate() stores that form at once, so currentRoute doesn't change a
-// second time when the browser reports it.
+// second time when the browser reports it. (So compare with href's or a
+// matched route's params, which are decoded, not with a name typed by hand.)
 function asAddress(path) {
   let p = path == null || path === "" ? "/" : String(path);
   try {
     if (mode === "hash") return new URL("#" + (p.startsWith("#") ? p.slice(1) || "/" : p), "http://x").hash.slice(1);
-    if (!/^[/?#]/.test(p)) p = "/" + p;
+    // ("?tab=2" and "#team" are of the page you are on.)
+    const here = currentRoute.value;
+    if (p[0] === "#") p = here + p; else if (p[0] === "?") p = here.split("?")[0] + p; else if (p[0] !== "/") p = "/" + p;
     const url = new URL("http://x" + base + p);
     return url.pathname.slice(base.length) + url.search + url.hash;
   } catch (_) { return p; }

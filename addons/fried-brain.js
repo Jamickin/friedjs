@@ -150,9 +150,9 @@ const words = (text) => {
   return out;
 };
 // A rough stem, so "handoffs" finds "handoff", "decided" finds "decide",
-// "queries" finds "query" and "running" finds "run".
-const stem = (w) => (w.length <= 4 ? w : /(ies|ied)$/.test(w) ? w.slice(0, -3) + "y"
-  : w.replace(/([bdgmnprt])\1(ing|ed)$/, "$1").replace(/(ing|ed|es|s)$/, ""));
+// "queries" finds "query", "movies" finds "movie" and "running" finds "run".
+const stem = (w) => (w.length <= 4 ? w : /(ies|ied|ie|[^aeiou]y)$/.test(w) ? w.replace(/(ies|ied|ie|y)$/, "i")
+  : w.replace(/([bdgmnprt])\1(ing|ed)$/, "$1").replace(/(ing|ed|es|s)$/, "").replace(/([^aeiou])y$/, "$1i"));
 
 /**
  * Split a query into terms: quoted phrases stay whole, and short common
@@ -163,7 +163,7 @@ function terms(query) {
   const rest = String(query || "").replace(/"([^"]+)"/g, (_, p) => { const t = plain(p).trim(); if (t) out.push({ phrase: t }); return " "; });
   const ws = [...new Set(words(rest))];
   const kept = ws.filter((w) => !STOP.has(w));
-  for (const w of (kept.length || out.length ? kept : ws)) out.push({ word: stem(w) });
+  for (const w of (kept.length || out.length ? kept : ws)) out.push({ word: stem(w), typed: w });
   return out;
 }
 
@@ -176,7 +176,7 @@ function textsOf(e) {
   return t;
 }
 // Every word a term matches has this in it, and looking for it is quick.
-const rootOf = (term) => term.phrase || term.word.replace(/y$/, "");
+const rootOf = (term) => term.phrase || term.word.replace(/i$/, "");
 
 // How well a term matches a text: a phrase each time it occurs, a word once
 // for each word that is it (stemmed), half for one that only starts with it.
@@ -187,7 +187,7 @@ function hits(term, text) {
   let n = 0;
   for (const w of (text.words ||= words(text.low))) {
     if (!w.startsWith(root)) continue;
-    if (w === term.word || stem(w) === term.word) n++; else if (w.startsWith(term.word)) n += 0.5;
+    if (w === term.word || stem(w) === term.word) n++; else if (w.startsWith(term.word) || w.startsWith(term.typed)) n += 0.5;
   }
   return n;
 }
@@ -724,8 +724,12 @@ export function brainTools(brain, { write = true } = {}) {
         if (over <= 0) return { entries: entries.map((e) => brief(e)), projects, cursor };
         if (!a.cursor) return { entries: entries.slice(-limit).map((e) => brief(e)), earlier: over, projects: projects.slice(-limit), cursor };
         // The rest comes next time: the cursor stops at the last one given.
-        const given = entries.slice(0, limit), at = cameIn(given[limit - 1]);
-        return { entries: given.map((e) => brief(e)), projects: projects.filter((p) => cameIn(p) <= at), cursor: at, more: over };
+        // (All that came in at one moment go together: the cursor is that moment.)
+        let end = limit;
+        while (end < entries.length && cameIn(entries[end]) === cameIn(entries[limit - 1])) end++;
+        if (end === entries.length) return { entries: entries.map((e) => brief(e)), projects, cursor };
+        const given = entries.slice(0, end), at = cameIn(given[limit - 1]);
+        return { entries: given.map((e) => brief(e)), projects: projects.filter((p) => cameIn(p) <= at), cursor: at, more: entries.length - end };
       },
     },
   };

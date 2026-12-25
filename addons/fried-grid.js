@@ -79,7 +79,7 @@ const NO_WIDTH = /[\p{Mn}\p{Me}\u00ad\u200b-\u200f\u2060\ufe00-\ufe0f\ufeff]/u;
  */
 export function cellsOf(text) {
   const out = [];
-  for (const c of String(text)) {
+  for (const c of Array.isArray(text) ? text.join("") : String(text)) {
     if (c < "\u00ad" || !NO_WIDTH.test(c)) { out.push(c); continue; }
     if (!out.length) continue;
     const joined = (out[out.length - 1] + c).normalize("NFC");
@@ -92,7 +92,7 @@ export function createGrid(cols, rows) {
   const n = cols * rows;
   if (!(n >= 0 && Number.isInteger(cols) && Number.isInteger(rows))) {
     const text = `createGrid(${cols}, ${rows}): columns and rows are whole numbers of cells. Round them down: createGrid(Math.floor(width / cellWidth), Math.floor(height / cellHeight)).`;
-    if (n < 0 || (n === n && !Number.isInteger(n))) throw new RangeError(text);
+    if (n < 0 || n === Infinity) throw new RangeError(text);
     warnOnce("size", text);
   }
   const g = {

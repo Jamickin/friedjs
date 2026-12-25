@@ -225,3 +225,16 @@ test("fried-map: what is inside an app built by one function, what it imports, w
   assert.match(text, /err\(2x, lines \d+ \d+\)/);
   assert.ok(text.length < 2000, "short enough to be read instead of the file");
 });
+
+test("moveChild: a comment beside a child on its line goes with it", () => {
+  const src = 'const v = () => ui("div", { key: "bar" }, [ui("a", { key: "x" }), /* the way out */ ui("a", { key: "y" }), ui("a", { key: "z" })]);\n';
+  const out = P.moveChild(src, "bar", "y", { before: "x" });
+  assert.match(out, /\/\* the way out \*\/ ui\("a", \{ key: "y" \}\), ui\("a", \{ key: "x" \}\), ui\("a", \{ key: "z" \}\)\]/);
+  const k = (n) => `ui("i", { key: "${n}" })`;
+  for (const list of [`[/* A */ ${k("a")}, /* B */ ${k("b")}, /* C */ ${k("c")}]`, `[${k("a")} /* A */, ${k("b")} /* B */, ${k("c")} /* C */]`, `[\n  ${k("a")}, // A\n  ${k("b")}, /* B */\n  /* C */ ${k("c")},\n]`])
+    for (const m of "abc") for (const to of "abc") for (const where of ["before", "after"]) if (m !== to) {
+      const got = P.moveChild(`const v = () => ui("div", { key: "p" }, ${list});\n`, "p", m, { [where]: to });
+      for (const c of "ABC") assert.match(got, new RegExp(`(/\\*|//) ${c}`), `${m} ${where} ${to}: ${got}`);
+      assert.deepEqual(P.validate(got), { ok: true });
+    }
+});

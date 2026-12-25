@@ -86,7 +86,13 @@ export function createVirtualList(opts) {
     // Measured even when a height was given: one that turns out taller than
     // that would stay empty at the bottom. It changes too: a phone turned, a
     // keyboard opened, a tab shown.
-    const measure = () => { if (el) viewportH.value = el.clientHeight || opts.viewportHeight || 0; };
+    // (A box with no height of its own is as tall as all its rows: then the
+    // height that was given counts, or every row would be drawn.)
+    const measure = () => {
+      if (!el) return;
+      const h = el.clientHeight, loose = opts.viewportHeight && h > (globalThis.innerHeight || Infinity) && el.scrollHeight <= h;
+      viewportH.value = (loose ? 0 : h) || opts.viewportHeight || 0;
+    };
     measure();
     if (typeof ResizeObserver !== "undefined") {
       sized = new ResizeObserver(measure);

@@ -111,9 +111,14 @@ export function createScore(options) {
   // skipLogTypes (default 'log') stay in the ring and reach subscribers,
   // but are not written to events.jsonl.
   function emit(type, text, extra = {}) {
-    const ev = { seq: state.seq + 1, at: new Date().toISOString(), type, text, ...extra };
+    let ev = { seq: state.seq + 1, at: new Date().toISOString(), type, text, ...extra };
     // (First: an event that can't be JSON would otherwise stay in the ring and break every stream opened after it.)
-    const line = JSON.stringify(ev);
+    let line;
+    try { line = JSON.stringify(ev); } catch (e) {
+      if (!skipLogTypes.includes(type)) throw e;
+      console.error(`fried-score: a "${type}" event is kept without its extra data, which can't be JSON:`, e.message);
+      ev = { seq: ev.seq, at: ev.at, type, text: String(text) };
+    }
     state.seq++;
     ring.push(ev);
     if (ring.length > ringSize) ring.shift();

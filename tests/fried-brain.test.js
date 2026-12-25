@@ -537,3 +537,16 @@ test("fried-brain: 5,000 entries search and brief quickly", () => {
   assert.ok(searchMs < 500, `search took ${searchMs.toFixed(1)} ms`);
   assert.ok(contextMs < 500, `context took ${contextMs.toFixed(1)} ms`);
 });
+
+test("a search finds movie by movies and query by querying, and changes at one moment come together", () => {
+  const b = createBrain();
+  b.add({ type: "note", project: "p", title: "The movie list" });
+  b.add({ type: "note", project: "p", title: "A slow query" });
+  for (const [q, n] of [["movies", 1], ["movie", 1], ["queries", 1], ["querying", 1], ["quer", 1]]) assert.equal(b.search(q).length, n, q);
+  const c = createBrain(), at = "2026-01-01T00:00:00.000Z";
+  c.merge({ projects: [], entries: Array.from({ length: 30 }, (_, i) => ({ id: "n-" + i, type: "note", project: "p", title: "t" + i, body: "", tags: [], ts: at, updated: at })) });
+  const changes = brainTools(c).brain_changes;
+  let cursor = "2025-01-01T00:00:00.000Z", seen = 0;
+  for (let i = 0; i < 9; i++) { const r = changes.run({ cursor, limit: 7 }); seen += r.entries.length; cursor = r.cursor; if (!r.more) break; }
+  assert.equal(seen, 30);
+});

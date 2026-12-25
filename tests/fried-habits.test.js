@@ -80,11 +80,12 @@ test("a view that gives a list, a Promise or nothing", async () => {
 
 test("state(), effect() and createRoot() inside a view are said; a state made now and then isn't", async () => {
   const n = state(0);
-  const often = async (fn, times = 4) => heard(async () => { const r = createRoot(() => { fn(n.value); return ui("p", {}, [n.value]); }, host()); for (let i = 0; i < times; i++) { n.value++; await settle(); } r.destroy(); });
+  const often = async (fn, times = 7) => heard(async () => { const r = createRoot(() => { fn(n.value); return ui("p", {}, [n.value]); }, host()); for (let i = 0; i < times; i++) { n.value++; await settle(); } r.destroy(); });
   assert.deepEqual(await often((i) => { if (i % 3 === 0) state(0); }, 9), []);
   const said = await often(() => state(0));
   assert.equal(said.length, 1);
   assert.match(said[0], /state\(\) is called inside a view/);
+  assert.deepEqual(await often(() => state(0), 3), [], "one kept for each of a few new rows");
   assert.match((await often(() => effect(() => {})))[0], /effect\(\) is called inside a view/);
 });
 
@@ -291,4 +292,15 @@ test("Enter and Space press a clickable div someone has tabbed to, and only then
   key(own, "Enter"); key(el, "Enter", { repeat: true }); key(el, "a"); assert.equal(taps, 2);
   for (const fn of document._listeners.pointerdown) fn({});
   key(el, "Enter"); assert.equal(taps, 2);
+});
+
+test("what works isn't called a mistake: a file field's onChange, a lost capture; Enter isn't taken from a parent", async () => {
+  assert.deepEqual(await heard(() => createRoot(() => ui("div", { onLostPointerCapture: () => {} }, [ui("input", { type: "file", onChange: () => {} })]), host()).destroy()), []);
+  const el = host(), done = [];
+  const r = createRoot(() => ui("div", { onkeydown: () => done.push("key") }, [ui("div", { onclick: () => done.push("click") }, ["row"])]), el);
+  const row = el.childNodes[0].childNodes[0];
+  const press = (key) => { for (const [node, own] of [[el.childNodes[0], true], [document, false]]) { const e = { key, target: row, preventDefault() {} }; if (own) node._friedHandlers.keydown(e); else if (document.dispatch) document.dispatch("keydown", e); } };
+  press("Tab"); done.length = 0; press("Enter");
+  assert.deepEqual(done, ["key"]);
+  r.destroy();
 });

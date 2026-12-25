@@ -311,3 +311,14 @@ test("MCP: a tool with asText gives its words as they are, and any other gives J
   for (const name of ["letter", "plain"]) await mcp.handleMessage({ jsonrpc: "2.0", id: name, method: "tools/call", params: { name, arguments: {} } });
   assert.deepEqual(out.map((m) => m.result.content[0].text), ["Dear all,\n\"hello\"", JSON.stringify("two\nlines")]);
 });
+
+test("fried-proc and fried-score: a rest given in minutes, and an event that can't be JSON", () => {
+  assert.equal(resetTime("retry-after: 5 minutes", 0).getTime(), 5 * 60e3 + 30e3);
+  assert.equal(resetTime("retry-after: 120", 0).getTime(), 120e3 + 30e3);
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "score-")), a = createScore({ dir, skipLogTypes: ["log"] }), loop = {}, error = console.error;
+  loop.self = loop;
+  console.error = () => {};
+  try { assert.equal(a.emit("log", "said", { loop }).text, "said"); assert.throws(() => a.emit("other", "x", { loop })); } finally { console.error = error; }
+  a.close?.();
+  fs.rmSync(dir, { recursive: true, force: true });
+});

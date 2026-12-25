@@ -85,7 +85,7 @@ export function createGridUi(theme = {}) {
   let taps = [], wheels = [], keys = [];
   let press = null, wasDown = false;               // where the press in progress began (null: none)
   const pulled = new Map();                        // lists being dragged: id -> where the finger and the list were
-  let regions = [], lastRegions = [];
+  let regions = [], lastRegions = [], panels = [];
   const scroll = new Map();
   let fields = new Set();                          // the text fields drawn this frame
   let page = null, keyed = null;                   // what ui.attach made; the id the Tab key is on
@@ -98,7 +98,7 @@ export function createGridUi(theme = {}) {
     if (ptr.down && !wasDown) press = { x: ptr.x, y: ptr.y };
     if (!ptr.down) { press = null; pulled.clear(); }
     wasDown = !!ptr.down;
-    regions = []; ui.hot = null; muted = false; modal = null; fields = new Set();
+    regions = []; panels = []; ui.hot = null; muted = false; modal = null; fields = new Set();
   };
   ui.mute = (on = true) => { muted = !!on; };
   // A modal at (x, y, w, h) for the rest of this frame: only widgets wholly
@@ -173,8 +173,9 @@ export function createGridUi(theme = {}) {
     const hot = inside(r, ptr.x, ptr.y) || (keyed !== null && keyed === id);
     if (hot && id !== null) ui.hot = id;
     let clicked = false, wheel = 0, turns = 0, tap = null;
-    if (!opts || opts.taps !== false) for (const t of taps) if (!t.used && inside(r, t.x, t.y) && id !== null) { clicked = true; t.used = true; tap = t; }
-    for (const wv of wheels) if (!wv.used && inside(r, wv.x, wv.y) && id !== null) { wheel += wv.dy; turns += Math.sign(wv.dy); wv.used = true; }
+    const covered = (p) => panels.some((b) => inside(b, p.x, p.y) && !(x >= b.x && y >= b.y && x + w <= b.x + b.w && y + h <= b.y + b.h));
+    if (!opts || opts.taps !== false) for (const t of taps) if (!t.used && inside(r, t.x, t.y) && id !== null && !covered(t)) { clicked = true; t.used = true; tap = t; }
+    for (const wv of wheels) if (!wv.used && inside(r, wv.x, wv.y) && id !== null && !covered(wv)) { wheel += wv.dy; turns += Math.sign(wv.dy); wv.used = true; }
     return { hot, clicked, wheel, turns, tap };
   };
 
@@ -217,8 +218,10 @@ export function createGridUi(theme = {}) {
   // A filled panel with a border, and a title set into its top edge.
   ui.box = (x, y, w, h, opts = {}) => {
     const t = ui.theme, b = opts.border === undefined ? BOX : opts.border, bg = opts.bg === undefined ? t.ground : opts.bg, fg = opts.fg === undefined ? t.faint : opts.fg;
-    // (The UI, but it takes no tap or wheel: what is drawn in it does.)
+    // (The UI. With an id it also keeps what is under it from the taps and the
+    // wheel: only what is drawn wholly inside it feels them.)
     if (ui.region(null, x, y, w, h).hot && opts.id !== undefined) ui.hot = opts.id;
+    if (opts.id !== undefined && last().live) panels.push({ x, y, w, h });
     grid.fill(x, y, w, h, " ", t.ink, bg);
     if (b) {
       for (let i = 1; i < w - 1; i++) { grid.set(x + i, y, b.h, fg, bg); grid.set(x + i, y + h - 1, b.h, fg, bg); }
