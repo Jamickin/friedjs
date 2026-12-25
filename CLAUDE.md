@@ -98,6 +98,12 @@ what came from where and why, and it's short.
   picture can cycle: `readIndexedPng` reads a palette PNG,
   `ditherToPalette` stipples any other picture into a palette, and
   `cycle.paint` marks its pixels. `examples/palette-picture/` uses them.
+- `addons/fried-forge.js` -- optional: the Forge, a site builder. Pages
+  are lists of sections, each a type with cleaned settings and blocks;
+  the output is an ordinary website (HTML and CSS, no fried in it), with
+  `html` escaping every value a section puts in. Changes between two
+  versions are listed and published through a commit function.
+  `examples/forge-editor/` is its editor, drawn in the fried look.
 - `addons/fried-fire.js` -- optional: fire that is alive, in character
   cells: a heat field that rises from its fuel and breaks into tongues
   (`createFire`), drawn thin at the tips and dense at the heart, in layers

@@ -27,6 +27,7 @@ The core framework (`fried.js`) is fiercely protected from bloat. Advanced featu
 * `fried-epub.js`: An EPUB book read into plain paragraphs (title, author, chapters), with no dependencies, in the browser or Node.
 * `fried-lexicon.js`: Names in a text, each with one entry: finds every place a person, place or thing is named, wraps paragraphs with those names still marked, and keeps notes from running ahead of the reader.
 * `fried-march.js`: A 3D scene in characters: signed distance shapes, a camera, a ray per character, depth, soft shadows, outlines. For a camera that looks across a scene rather than down on it.
+* `fried-forge.js`: The Forge, a site builder: pages made of sections with settings (text, pictures, colours, show or hide) and blocks, turned into an ordinary HTML and CSS site; a site's changes listed, and published through a commit function (pretend, or a GitHub repo for a builder such as Netlify). `examples/forge-editor/` is its editor, in fried's character look.
 * `fried-mesh.js`: 3D models from STL files in characters: read and write STL, size and volume, lit faces, outlines along the rim and the sharp folds, a camera that circles the model and turns it a step at a time. `examples/mesh-viewer/` shows it.
 * `fried-tape.js`: Grid frames recorded once (offline, at any fineness) and played back for the cost of drawing them: a cut scene too dear to work out live.
 * `fried-reel.js`: A run of timed shots with cues, played once, skippable: a cut scene or a title sequence.

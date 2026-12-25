@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en" data-look="ink">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>the Forge</title>
+  <meta name="claude:search" content="The Forge, a site builder made with fried: change a shop's website without code. Pages are lists of sections (announcement bar, header, hero banner, product grid, picture with text, text, questions, call to action, footer) with settings for text, pictures, colours and show or hide, and blocks such as products and menu links. The editor is drawn in fried's character look and shows the real site beside it as you change it; on a phone the preview sits above the settings. Save draft keeps changes in the browser; Publish shows what changed and asks once more before it commits. In this prototype publishing only pretends.">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+  <style>
+    :root { --ground: #0b0908; --ink: #cdbfa0; --dim: #8a8069; --faint: #4a4335; --accent: #e0a458; --select: #1e1811; --raise: #14110d; --danger: #e07a58; color-scheme: dark }
+    :root[data-look="paper"] { --ground: #f4f0e6; --ink: #241810; --dim: #6a563a; --faint: #bcae92; --accent: #c8401c; --select: #e4dac4; --raise: #ebe4d4; --danger: #b4321c; color-scheme: light }
+    * { box-sizing: border-box; min-width: 0 }
+    html, body { margin: 0; height: 100% }
+    body { background: var(--ground); color: var(--ink); font: 13px/1.45 'JetBrains Mono', 'Cascadia Mono', Consolas, monospace; -webkit-tap-highlight-color: transparent }
+    button, input, select, textarea { font: inherit; color: inherit }
+
+    /* Phones: the bar and the preview stay at the top, the settings scroll under them. */
+    .app { min-height: 100dvh }
+    .top { position: sticky; top: 0; z-index: 3; background: var(--ground); border-bottom: 1px solid var(--faint) }
+    .bar { display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-bottom: 1px solid var(--faint) }
+    .brand { color: var(--accent); font-weight: 700; white-space: nowrap }
+    .status { color: var(--dim); white-space: nowrap; font-size: 11px; overflow: hidden; text-overflow: ellipsis }
+    .status.unsaved { color: var(--accent) }
+    .ptools .seg { flex-wrap: nowrap }
+    .barbtns { display: flex; gap: 4px; margin-left: auto; flex: none }
+    .wide-only { display: none }
+
+    .preview { display: flex; flex-direction: column }
+    .ptools { display: flex; gap: 4px 6px; align-items: center; padding: 6px 10px }
+    .pagesel { flex: 1 1 90px; padding: 6px 26px 6px 8px !important }
+    .pframe { height: 34dvh; min-height: 170px; overflow: auto; background: var(--raise); display: flex; justify-content: center }
+    .closed .pframe { display: none }
+    .frame { height: 100%; border: 0; background: #fff; display: block; max-width: none; flex: none }
+    .seg.devices { display: none }
+
+    .editor { padding: 0 10px 24px }
+    .tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--faint); margin: 0 -10px 10px; padding: 0 6px }
+    .tab { border: 0 !important; background: none !important; padding: 10px 6px !important; color: var(--dim) }
+    .tab.on { color: var(--accent) }
+
+    @media (min-width: 420px) { .wide-only { display: inline } .status { font-size: 12px } }
+    @media (min-width: 860px) {
+      .app { display: grid; grid-template-areas: "bar bar" "editor preview"; grid-template-columns: minmax(340px, 400px) 1fr; grid-template-rows: auto 1fr; height: 100dvh }
+      .top { display: contents }
+      .bar { grid-area: bar; padding: 8px 12px }
+      .preview { grid-area: preview; min-height: 0 }
+      .editor { grid-area: editor; overflow: auto; border-right: 1px solid var(--faint) }
+      .pframe { height: auto; flex: 1 }
+      .seg.devices { display: flex }
+      .ptoggle { display: none }
+      .closed .pframe { display: flex }
+      .pagesel { flex: 0 1 220px }
+      .tabs { position: sticky; top: 0; background: var(--ground); z-index: 2 }
+    }
+
+    .b { background: var(--raise); border: 1px solid var(--faint); border-radius: 0; padding: 8px 10px; min-height: 40px; cursor: pointer; white-space: nowrap; text-align: left }
+    .b:hover:not(:disabled) { border-color: var(--dim) }
+    .b:active:not(:disabled) { background: var(--select) }
+    .b:focus-visible, .in:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+    .b:disabled { opacity: .4; cursor: default }
+    .b.sm { padding: 6px 8px; min-width: 40px; text-align: center }
+    .b.on { color: var(--accent); border-color: var(--accent) }
+    .b.primary { background: var(--accent); color: var(--ground); border-color: var(--accent); font-weight: 700 }
+    .b.danger { color: var(--danger) }
+    .b.wide { width: 100%; text-align: center; margin: 8px 0 }
+    .b.center { text-align: center }
+    .acts.two { margin: 8px 0 }
+    .acts.two > .b { flex: 1 1 auto }
+    .sub { color: var(--ink); margin: 18px 0 8px; font-weight: 700 }
+    .sub::before { content: "── " ; color: var(--faint) }
+    .info { margin: -8px 0 12px; color: var(--dim); font-size: 12px }
+    .row-b { display: flex; flex-direction: column; gap: 2px; white-space: normal; padding: 10px 6px }
+    .tname { color: var(--ink) }
+    .tdesc { color: var(--dim); font-size: 12px }
+    .b.back { border: 0; background: none; color: var(--accent); padding-left: 0 }
+    .b.grow { flex: 1; white-space: normal; overflow-wrap: anywhere; border: 0; background: none }
+
+    .rule { display: flex; align-items: center; gap: 6px; margin: 16px 0 8px; color: var(--accent); white-space: nowrap; overflow: hidden }
+    .rule span { overflow: hidden; text-overflow: ellipsis }
+    .rule span::before { content: "═╡ " } .rule span::after { content: " ╞" }
+    .rule::after { content: "════════════════════════════════════════════════════════════════════════"; color: var(--faint); overflow: hidden; flex: 1 }
+    .hint, .foot, .dim { color: var(--dim) }
+    .hint { margin: 0 0 8px }
+    .foot { margin-top: 24px; font-size: 11px }
+    .small { font-size: 12px }
+    /* News sits at the bottom of the screen, seen wherever the page is scrolled to. */
+    .note { position: fixed; left: 10px; bottom: 10px; z-index: 11; width: fit-content; max-width: min(480px, calc(100vw - 20px)); cursor: pointer; background: var(--ground); border: 1px dashed var(--accent); padding: 8px 10px; color: var(--accent) }
+    .info.wrong { color: var(--danger); overflow-wrap: anywhere }
+
+    .list { border-top: 1px solid var(--faint) }
+    .row { display: flex; align-items: center; border-bottom: 1px solid var(--faint) }
+    .row > .b.sm { border: 0; background: none; color: var(--dim) }
+    .row.on { background: var(--select) }
+    .row.on > .grow { color: var(--accent) }
+    .row.off > .grow { color: var(--dim) }
+    .row-b { width: 100%; border: 0 !important; border-bottom: 1px solid var(--faint) !important; background: none }
+
+    .f { margin: 0 0 12px }
+    .fl { display: block; color: var(--dim); margin: 0 0 4px }
+    .in { width: 100%; background: var(--raise); border: 1px solid var(--faint); border-radius: 0; padding: 9px 10px; min-height: 40px }
+    textarea.in { resize: vertical; min-height: 88px }
+    select.in { appearance: none; text-overflow: ellipsis; background-image: none; padding-right: 26px; background: var(--raise) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M0 0h10L5 6z' fill='%238a8069'/></svg>") no-repeat right 10px center }
+    .check { width: 100%; border: 0; background: none; padding-left: 0; white-space: normal }
+    .seg .b { white-space: normal }
+    .seg { display: flex; flex-wrap: wrap; gap: 4px }
+    .range { display: flex; align-items: center; gap: 6px; flex-wrap: wrap }
+    .meter { color: var(--accent); letter-spacing: -1px }
+    .num { color: var(--dim) }
+    .slider { display: block; width: 100%; height: 40px; margin: 0; accent-color: var(--accent) }
+    .colour { display: flex; gap: 6px; align-items: stretch }
+    .swatch { position: relative; display: flex; align-items: center; padding: 0 8px; border: 1px solid var(--faint); cursor: pointer; font-size: 18px; letter-spacing: -2px; background: var(--raise) }
+    .swatch input { position: absolute; inset: 0; opacity: 0; width: 100%; height: 100%; cursor: pointer }
+    .hex { flex: 1; text-transform: lowercase }
+    .img { display: flex; gap: 8px; margin-bottom: 6px; align-items: flex-start }
+    .thumb { width: 72px; height: 54px; object-fit: cover; border: 1px solid var(--faint); flex: none }
+    .thumb.empty { display: flex; align-items: center; justify-content: center; font-size: 10px; color: var(--dim); text-align: center }
+    .pics { display: flex; flex-wrap: wrap; gap: 4px }
+    .file { position: relative; overflow: hidden; display: inline-flex; align-items: center }
+    .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer }
+    .acts { display: flex; flex-wrap: wrap; gap: 6px }
+    .acts.end { justify-content: flex-end; margin-top: 14px }
+
+    .veil { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 10px; z-index: 10 }
+    .box { background: var(--ground); border: 3px double var(--accent); padding: 14px; width: min(560px, 100%); max-height: calc(100dvh - 20px); overflow: auto }
+    .box h2 { font-size: 15px; margin: 0 0 10px; color: var(--accent) }
+    .box p { margin: 0 0 10px }
+    .box { overflow-wrap: anywhere }
+    .warns { margin: 0 0 10px }
+    .diff, .code { background: var(--raise); border: 1px solid var(--faint); padding: 8px 10px; white-space: pre-wrap; word-break: break-word; margin: 0 0 10px; font-size: 12px }
+    .code { max-height: 240px; overflow: auto }
+    .warn { border: 1px solid var(--danger); color: var(--danger); padding: 8px 10px; margin: 0 0 10px }
+    .proto { border-left: 3px solid var(--accent); padding-left: 8px; color: var(--dim) }
+    .src summary { cursor: pointer; color: var(--accent); margin-bottom: 8px; min-height: 40px; line-height: 40px }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

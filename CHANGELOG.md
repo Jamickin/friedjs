@@ -7,6 +7,57 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.31.0] - 2026-12-25
+
+### Added
+- `addons/fried-forge.js` (new): the Forge, a site builder whose output is
+  an ordinary website (HTML and CSS, nothing of fried in it). A site is
+  plain data: pages, each a list of sections; a section is a type with
+  settings (`text`, `textarea`, `url`, `image`, `colour`, `checkbox`,
+  `select`, `range`, `number`), cleaned whenever they are read (a bad
+  colour, a `javascript:` link or a number out of range takes the
+  default), and blocks where its type takes them. `defineSection`,
+  `createForge({ sections, snippets, themeSettings, css })`, and on the
+  forge: making sections, pages and sites, `loadSite`, edits that return
+  new objects (add, remove, move, copy, hide, set a setting; the same for
+  blocks; pages and the theme), `check`, `renderSection`, `renderPage`
+  (a whole document; `preview` marks sections for an editor), `exportSite`
+  (`index.html`, `<slug>/index.html`, `forge/site.json`), `diffSites`,
+  `describeChanges` and `publish(site, published, { commit })`, which
+  checks, refuses no change and hands the files to a commit function.
+  `html` (a tagged template that escapes every value), `raw`, `esc`,
+  `safeUrl`, `safeImage`, `safeColour`, `slugify`, `cleanSetting`,
+  `cleanSettings`. A `header` setting is a heading between groups of
+  settings with no value; any setting may carry `info` (help) and a
+  section `description`; the preview names each section and block with
+  `data-forge-name`. `memoryCommit` (pretend commits, kept in memory) and
+  `gitHubCommit` (one commit through GitHub's REST API, for a server that
+  holds the token).
+- `examples/forge-editor/`: the Forge's editor, drawn in fried's character
+  look, with a made-up miniatures shop (nine section types). The site's
+  preview sits beside the settings on a computer and above them on a
+  phone (where it stays at the top while the settings scroll), changes as
+  you type, and a tap on a section in it opens its settings and frames it
+  with its name. Sections are added where you are, moved in a Move mode,
+  copied, hidden and removed, with Undo and Redo. Save draft keeps the draft in the browser; Publish shows what
+  changed and asks before it commits; here the commit only pretends.
+  `build.mjs` makes it one HTML file.
+- Fixed before release, after a review of the Forge. Publishing: `publish`
+  passes a `base` and `gitHubCommit` / `memoryCommit` refuse (reason
+  `"stale"`) when someone else published in between, instead of undoing
+  it; hidden sections are no longer in the public `forge/site.json`, and
+  `openPublished` puts them back for the one who hid them; what is edited
+  while a publish runs isn't called live. Cleaning: no second home page
+  from an emptied or non-Latin address; `www.` and e-mail addresses get
+  `https://` and `mailto:`; `check` and `checkLink` warn about links to
+  pages that don't exist; a range stops at its last step below `max`; a
+  theme picture keeps the `;` of a `data:` address. Editor: drafts and
+  photos are kept in IndexedDB and called saved only when they are; the
+  published site opens before the demo; phone photos are made smaller
+  instead of refused; the preview isn't rewritten at every letter; each
+  tap is its own Undo step and Start over clears Redo; notes show at the
+  bottom of the screen, and every button is at least 40 px.
+
 ## [0.30.0] - 2026-12-25
 
 A review of all of fried: every bug below was made to happen first, and has
