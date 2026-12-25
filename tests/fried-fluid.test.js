@@ -160,6 +160,24 @@ test("draw: colour can follow speed or spin, one ramp for each way round", () =>
   assert.deepEqual([...FOLLOWS], ["ink", "speed", "spin"]);
 });
 
+test("draw: pixel shares a shade across a square of characters, that stay their own", () => {
+  const f = createFluid(64, 32);
+  f.stir(8, 8, 50, 24, { dt: 0.1, radius: 3 });
+  run(f, 6);
+  const g = createGrid(64, 32), drawn = f.draw(g, { inks: RAMPS, pixel: 2, glint: true });
+  assert.ok(drawn > 50);
+  let mixed = 0;
+  for (let y = 0; y < 32; y += 2) for (let x = 0; x < 64; x += 4) {
+    const cells = []; for (let j = 0; j < 2; j++) for (let i = 0; i < 4; i++) cells.push((y + j) * 64 + x + i);
+    assert.equal(new Set(cells.map((c) => g.fg[c])).size, 1);
+    if (g.fg[cells[0]] && new Set(cells.map((c) => g.ch[c])).size > 1) mixed++;
+  }
+  assert.ok(mixed > 3);
+  assert.throws(() => f.draw(g, { inks: RAMPS, pixel: 1.5 }), /pixel/);
+  // Sizes that don't divide the grid still cover it.
+  assert.doesNotThrow(() => f.draw(createGrid(64, 32), { inks: RAMPS, pixel: 5 }));
+});
+
 test("draw: glow lights characters near bright ink, in steps, and never fills a cell in", () => {
   const f = createFluid(60, 30);
   f.stir(30, 15, 30, 15, { radius: 4 });
@@ -200,6 +218,11 @@ test("an ink that has faded away costs nothing, and the water can rest", () => {
   run(f, 90);
   assert.equal(f.calm, true);
   assert.equal(total(f), 0);
+  // However lively its eddies, it settles once nothing pushes it.
+  const lively = createFluid(60, 40, { halfLife: 1, stirLife: 3, swirl: 1, viscosity: 0 });
+  lively.stir(10, 10, 50, 30, { dt: 0.1 }).splash(20, 30);
+  run(lively, 15 * 50);
+  assert.equal(lively.calm, true, `still ${lively.top}`);
 });
 
 test("mistakes say what is wrong", () => {

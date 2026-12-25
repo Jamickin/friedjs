@@ -99,6 +99,7 @@ export function createFluid(cols, rows, opts = {}) {
   /** @type {Float32Array[]} */ let glow = [];
   let blur = new Float32Array(0);
   let quick = 0, ticks = 0;
+  let fresh = 0;                    // 1 at a push, halved every stirLife: how much the eddies are fed
 
   function alloc() {
     nx = Math.ceil(cols / 2); ny = rows; U = nx + 1;
@@ -187,10 +188,11 @@ export function createFluid(cols, rows, opts = {}) {
   }
 
   // Carrying things along a grid blurs the eddies away; this pushes each one round again
-  // (vorticity confinement: a push along the edge of a spin, in its own direction).
+  // (vorticity confinement: a push along the edge of a spin, in its own direction). Fed for
+  // ever, small eddies would never die and the water never rest: so less and less, after a push.
   function feed(dt) {
-    const e = o.swirl * 9 * dt;
-    if (e <= 0) return;
+    const e = o.swirl * 9 * dt * fresh;
+    if (e <= 1e-4) return;
     for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
       const c = j * nx + i, w = curl[c];
       if ((w < 0 ? -w : w) < 0.4) continue;
@@ -322,6 +324,7 @@ export function createFluid(cols, rows, opts = {}) {
   function push(x, y, vx, vy, radius, force, ink, amount) {
     const wrap = o.borders === "wrap", cx = x / 2, inv = 1 / (radius * radius);
     if (force > 0) {
+      fresh = 1;
       const j0 = Math.floor(y - radius), j1 = Math.ceil(y + radius), i0 = Math.floor(cx - radius), i1 = Math.ceil(cx + radius);
       for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
         let jj = j, ii = i;
@@ -394,7 +397,9 @@ export function createFluid(cols, rows, opts = {}) {
       feed(t);
       hold();
       project();
-      carryFlow(t, Math.pow(0.5, t / o.stirLife));
+      const keep = Math.pow(0.5, t / o.stirLife);
+      carryFlow(t, keep);
+      fresh *= keep;
       hold();
       middle();
       carryInk(t, Math.pow(0.5, t / o.halfLife));
@@ -457,6 +462,7 @@ export function createFluid(cols, rows, opts = {}) {
       r.vx = clamp(r.vx + (nxt - r.x) / 2 / t, -top, top); r.vy = clamp(r.vy + (nyt - r.y) / t, -top, top);
       r.x = nxt; r.y = nyt;
       layRocks();
+      fresh = 1;
       return fluid;
     },
     /** How thick the ink is at a character: one ink's, or all of them together. */
@@ -481,57 +487,87 @@ export function createFluid(cols, rows, opts = {}) {
      * - `glow`: 0..1, how far bright ink lights the characters round it. It only ever
      *   colours characters that are there: nothing is filled in.
      * - `glint`: glints that step downstream where the water runs (default true).
+     * - `pixel`: how many rows share one shade, and twice as many columns: the picture is
+     *   made of squares that change all at once, like a game's big pixels, while every
+     *   character in them stays its own. 0 (default): each character has its own shade.
      * - `stream`: a colour for plain water that is moving (null: only ink shows).
      * - `rock`: a ramp for the rocks, dark to lit.
      * - `glyphs`: bands of glyphs, thinnest first; `min`: the thinnest ink drawn.
      * Returns how many characters it drew.
      */
-    draw(grid, { inks: ramps, follow = "ink", glow: shine = 0, glint = true, stream = null, rock = [0x1a1d22, 0x343a42, 0x5a636e], glyphs = INK_GLYPHS, min = 0.05 }) {
+    draw(grid, { inks: ramps, follow = "ink", glow: shine = 0, glint = true, pixel = 0, stream = null, rock = [0x1a1d22, 0x343a42, 0x5a636e], glyphs = INK_GLYPHS, min = 0.05 }) {
       if (!Array.isArray(ramps) || ramps.length < count || ramps.some((r) => !r || !r.length)) throw new Error(`fried-fluid: draw needs inks, a ramp of colours (deep to bright) for each of its ${count} inks`);
       if (!FOLLOWS.includes(follow)) throw new Error(`fried-fluid: follow is one of ${FOLLOWS.join(", ")} (got ${follow})`);
+      if (!(Number.isInteger(pixel) && pixel >= 0 && pixel <= 16)) throw new Error(`fried-fluid: pixel is how many rows share one shade, 0 (each character its own) to 16 (got ${pixel})`);
       if (grid.cols !== cols || grid.rows !== rows) throw new Error(`fried-fluid: the grid is ${grid.cols} x ${grid.rows} and the water ${cols} x ${rows}`);
       const bands = bandsOf(glyphs), nb = bands.length, rockCodes = ROCK_GLYPHS.map(code);
       const { ch, fg } = grid;
       const lit = shine > 0 && lightUp(shine);
+      // What is worked out once and shared: a character, or a square of them.
+      const wide = pixel ? pixel * 2 : 1, tall = pixel || 1;
       let drawn = 0;
-      for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
-        const at = y * cols + x;
-        if (rockShade[at]) {
-          const l = rockShade[at] - 1;
-          ch[at] = rockCodes[l]; fg[at] = rock[Math.min(rock.length - 1, Math.floor((l / ROCK_GLYPHS.length) * rock.length))];
-          drawn++;
-          continue;
-        }
+      for (let y0 = 0; y0 < rows; y0 += tall) for (let x0 = 0; x0 < cols; x0 += wide) {
+        const x1 = Math.min(cols, x0 + wide), y1 = Math.min(rows, y0 + tall);
         let sum = 0, k = 0, thick = -1;
-        for (let q = 0; q < count; q++) { const a = most[q] > 0 ? inks[q][at] : 0; sum += a; if (a > thick) { thick = a; k = q; } }
-        const c = y * nx + (x >> 1), s = fast[c];
+        for (let q = 0; q < count; q++) {
+          let a = 0;
+          if (most[q] > 0) {
+            const d = inks[q];
+            for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) a += d[y * cols + x];
+            a /= (x1 - x0) * (y1 - y0);
+          }
+          sum += a;
+          if (a > thick) { thick = a; k = q; }
+        }
+        const xm = (x0 + x1 - 1) >> 1, ym = (y0 + y1 - 1) >> 1, c = ym * nx + (xm >> 1), s = fast[c];
         // Eight headings; the water's own squares are square, so the angle is true.
         const turn = s > 2 ? Math.round((Math.atan2(cv[c], cu[c]) / Math.PI) * 4) & 7 : 0;
         // A glint: every fifth step along the current, moving down it a step at a time.
-        const bright = glint && s > 5 && mod((x >> 1) * HEAD_X[turn] + y * HEAD_Y[turn] - ticks, 5) === 0;
-        if (sum >= min) {
+        const bright = glint && s > 5 && mod(Math.floor((x0 >> 1) / tall) * HEAD_X[turn] + Math.floor(y0 / tall) * HEAD_Y[turn] - ticks, 5) === 0;
+        const inky = sum >= min;
+        let band = bands[0], color = 0, streaks = 0;
+        if (inky) {
           const t = sum >= 1 ? 0.999 : (sum - min) / (1 - min);
-          const band = bands[Math.floor(t * nb)], h = hash2(x, y);
           let ramp = ramps[k], g = t;
           if (follow === "speed") g = Math.min(0.999, 0.17 + Math.sqrt(s / 60));
           else if (follow === "spin") { ramp = ramps[count > 1 && curl[c] < 0 ? 1 : 0]; g = Math.min(0.999, 0.17 + Math.sqrt(Math.abs(curl[c]) / 18)); }
           let shade = Math.floor(g * ramp.length);
           if (bright && shade + 1 < ramp.length) shade++;
-          ch[at] = s > 7 && t < 0.72 && h < 0.75 ? STREAK[turn] : band[Math.floor(h * band.length)];
-          fg[at] = ramp[shade];
-          drawn++;
-          continue;
+          band = bands[Math.floor(t * nb)];
+          color = ramp[shade];
+          if (s > 7 && t < 0.72) streaks = 0.75;
+        } else if (stream !== null && s > 4) {
+          color = bright ? mixColor(stream, 0xffffff, 0.25) : stream;
+          streaks = 0.2 + s / 60;
         }
-        let moved = false;
-        if (stream !== null && s > 4 && hash2(x, y) < 0.2 + s / 60) { ch[at] = STREAK[turn]; fg[at] = bright ? mixColor(stream, 0xffffff, 0.25) : stream; moved = true; }
-        if (lit) {
+        let l = 0, light = 0;
+        if (lit && !inky) {
           let best = 0, from = 0;
           for (let q = 0; q < count; q++) if (most[q] > 0 && glow[q][c] > best) { best = glow[q][c]; from = q; }
           // In whole steps, so the light has edges, and a small flicker redraws nothing.
-          const near = best * shine * 2, l = near > 0.03 ? Math.min(5, 1 + Math.floor(near * 5)) / 5 : 0;
-          if (l > 0) { const r = ramps[from]; fg[at] = mixColor(fg[at], r[Math.min(r.length - 1, Math.floor(r.length * 0.6))], l * 0.9); moved = true; }
+          const near = best * shine * 2;
+          if (near > 0.03) { l = Math.min(5, 1 + Math.floor(near * 5)) * 0.18; const r = ramps[from]; light = r[Math.min(r.length - 1, Math.floor(r.length * 0.6))]; }
         }
-        if (moved) drawn++;
+        for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+          const at = y * cols + x;
+          if (rockShade[at]) {
+            const face = rockShade[at] - 1;
+            ch[at] = rockCodes[face]; fg[at] = rock[Math.min(rock.length - 1, Math.floor((face / ROCK_GLYPHS.length) * rock.length))];
+            drawn++;
+            continue;
+          }
+          if (inky) {
+            const h = hash2(x, y);
+            ch[at] = h < streaks ? STREAK[turn] : band[Math.floor(h * band.length)];
+            fg[at] = color;
+            drawn++;
+            continue;
+          }
+          const moved = streaks > 0 && hash2(x, y) < streaks;
+          if (moved) { ch[at] = STREAK[turn]; fg[at] = color; }
+          if (l > 0) fg[at] = mixColor(fg[at], light, l);
+          if (moved || l > 0) drawn++;
+        }
       }
       return drawn;
     },
@@ -547,7 +583,7 @@ export function createFluid(cols, rows, opts = {}) {
     /** Still and clear again. The rocks stay. */
     clear() {
       for (const f of [u, v, u2, v2, cu, cv, curl, fast, ...inks, ...inks2]) f.fill(0);
-      most.fill(0); quick = 0;
+      most.fill(0); quick = fresh = 0;
       return fluid;
     },
   };

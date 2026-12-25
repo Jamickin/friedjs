@@ -21,6 +21,8 @@ export interface FluidDrawOptions {
   follow?: FluidFollow;
   glow?: number;
   glint?: boolean;
+  /** Rows (and twice as many columns) that share one shade and change together, 0 (default: none do) .. 16. */
+  pixel?: number;
   stream?: number | null;
   rock?: readonly number[];
   glyphs?: readonly (readonly string[])[];
