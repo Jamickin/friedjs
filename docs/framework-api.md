@@ -381,6 +381,32 @@ them all now, so the first tap on each part doesn't wait (0.28.0).
 import { createGrid, createLight, shade, createDots, createGridRenderer } from "./fried-grid.js";
 ```
 
+A whole page of it, sharp on any screen (the cell is worked out in the
+screen's own pixels first, then as many as fit):
+
+```js
+const canvas = document.querySelector("canvas"), renderer = createGridRenderer({ canvas });
+let grid;
+function fit() {
+  const dpr = devicePixelRatio || 1, w = innerWidth, h = innerHeight;
+  const cw = Math.max(1, Math.floor(w * dpr / 40)) / dpr;            // about 40 cells across
+  const cols = Math.floor(w / cw + 1e-6), rows = Math.floor(h / (cw * 2));
+  grid = createGrid(cols, rows);
+  renderer.resize(cols, rows, cols * cw, rows * cw * 2, dpr);
+  paint();
+}
+function paint() {                                                   // call it whenever something changed
+  grid.clear(" ", 0, 0x070605);
+  grid.put(1, 1, "hello", 0xe0a458);
+  renderer.draw(grid);
+}
+fit(); addEventListener("resize", fit);
+```
+
+A canvas is one picture to a screen reader: give it `role="img"` and an
+`aria-label` that says what it shows. For buttons and fields drawn in it
+see `ui.attach` in `fried-grid-ui.js`.
+
 The virtual DOM is the wrong tool for a full-screen grid of cells that all
 change sixty times a second: thousands of vnodes built and diffed per frame
 just to recolour text. This addon is the other half. You paint glyphs and
@@ -395,7 +421,15 @@ integers.
   points), `fg`, `bg`, and the methods `set(x, y, ch, fg, bg?)` (leaving
   `bg` out keeps the cell's paper), `put(x, y, text, fg, bg?)` (a string
   along a row; its spaces are skipped), `fill`, `clear`, `copyFrom`,
-  `inside`, `index`. Writes off the grid are ignored.
+  `inside`, `index`. Writes off the grid are ignored. A colour is a number:
+  left out it is 0, black, and a text ("#ffcc00") is black too, with a
+  warning on the console; `hex("#ffcc00")` makes it a number.
+- `cellsOf(text)` -> the text as `put` lays it out, an array of one
+  character a cell; its `length` is how wide the text is. An accent typed
+  apart from its letter is joined to it, and what has no width (a joiner, a
+  soft hyphen, the U+FE0F after an emoji) gets no cell. An emoji or a
+  Chinese character has one cell like any other, and is drawn small enough
+  to fit it.
 - `countDirty(a, b)` -> how many cells differ between two grids.
 - `createLight(cols, rows, aspect = 2)` -> one RGB float triple per cell
   (`r`, `g`, `b`), with `clear`, `add`, `point(x, y, radius, [r, g, b],
@@ -429,7 +463,10 @@ integers.
   takes the same object and does this itself; `glow` stays in CSS pixels.
 - `createGridRenderer({ canvas, overlay?, font?, weight?, alpha?, pixels? })` -> draws
   grids on a canvas. `resize(cols, rows, cssWidth, cssHeight, dpr)` fits
-  whole device pixels per cell; `draw(grid)` redraws changed cells and
+  whole device pixels per cell (leave `dpr` out and it is 1: blurred on a
+  phone), keeping the old picture on the canvas until the next `draw`; an
+  offset that puts the canvas on half a device pixel blurs every glyph, so
+  centre it with a rounded `left`, not `translateX(-50%)`; `draw(grid)` redraws changed cells and
   returns how many; `sprites(list, view?)` draws loose glyphs at fractional cell
   positions on the `overlay` canvas (`{ x, y, ch, color, alpha?, scale?,
   add?, glow? }`), so smooth motion never dirties the cell layer, and
@@ -440,15 +477,21 @@ integers.
   the kept glyphs, for a canvas that leaves the page), `invalidate()` (pass `{ atlas: true }` to
   draw every glyph afresh too), `stats`. Whenever a font finishes loading
   (`document.fonts`, or the `fonts` you pass; `null` for none) it draws
-  every glyph afresh by itself: a web font arrives when it is first asked
+  every glyph afresh by itself, and what is on the canvas with them (so does
+  a canvas the browser wiped, `contextrestored`: an app that draws only when
+  something changes need not listen for either): a web font arrives when it is first asked
   for, after the first glyphs were drawn in its stand-in, and a glyph is
   drawn once and kept. `setFont(font, weight?)` draws in another font from
   then on (every glyph afresh, the whole grid redrawn; the cell size stays as
   `resize` set it), for a settings menu that offers fonts; `font` is the one
   it draws in now (with no `font` given, `fried-look`'s plain type, which
   falls back to `monospace`). Each glyph in each
-  colour is drawn once into an atlas and blitted from then on; Braille and
-  block characters are drawn as rectangles, so they tile whatever the font.
+  colour is drawn once into an atlas and blitted from then on; Braille,
+  block characters (`█▀▄▌▐░▒▓`, `▁` to `▇`, `▏` to `▉`) and the light border
+  lines (`─│┌┐└┘├┤┬┴┼`) are drawn as rectangles, so they tile whatever the
+  font. A grid that does not match the last `resize`, sprites with no
+  `overlay` and a canvas too big for a phone to draw (16.7 million pixels)
+  draw nothing, and each says so once on the console.
   With `pixels: true` nothing is blitted: each glyph is kept as a mask (how
   much ink each pixel of a cell gets), a changed cell is written straight
   into one `ImageData`, and each band of changed rows goes to the canvas in
@@ -492,7 +535,8 @@ import { createLoop } from "./fried-loop.js";
 Everything `update` and `render` do happens inside one animation-frame
 callback, and FriedJS flushes its render in the microtask right after it,
 so any number of `state()` writes in a frame make at most one virtual-DOM
-render, before the browser paints. Drive the loop with plain functions,
+render, before the browser paints. `step` is in seconds (`1 / 8` for motion
+that goes in eight steps a second, 8-bit); 0 or less is refused. Drive the loop with plain functions,
 not `action()` (an action schedules a render on every call), and set a
 `state()` cell only when its value differs.
 
@@ -504,10 +548,16 @@ import { createPointer } from "./fried-pointer.js";
 
 - `createPointer(options)` -> `{ props, at, inside, presses, cancel }`.
   Spread `props` onto the element: `ui("canvas", { key: "view", style:
-  "touch-action: none", ...ptr.props })`. Without `touch-action` a phone
-  takes a finger's drag for scrolling and cancels the press (`pan-y` lets
-  the page still scroll up and down). One pointer at a time: a second
-  finger is ignored while the first is down. Per mouse button, a press becomes a tap (`onTap`), a
+  "touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-touch-callout: none", ...ptr.props })`. Without `touch-action` a
+  phone takes a finger's drag for scrolling and cancels the press (`pan-y`
+  lets the page still scroll up and down); the others keep an iPhone's long
+  press for you. One pointer at a time: a second finger is ignored while the
+  first is down, and so is a palm beside a pen. With `onPinch(p, by, event)`
+  given, two fingers are a pinch: the first one's press ends with no tap, and
+  each move calls it with `p` midway between them and `by`, how much further
+  apart they are than at the last call (`zoom *= by`); a laptop's touchpad
+  sends a pinch as a wheel whose `event.ctrlKey` is true. Per mouse button, a press becomes a tap (`onTap`), a
   hold (`onHold`, after `holdMs`, 450 by default, without moving) or a
   drag (`onDragStart`, `onDrag`, `onDragEnd`, past `dragPx`: 4 pixels for a
   mouse and 12 for a finger unless you say, a number of
@@ -528,7 +578,10 @@ import { createPointer } from "./fried-pointer.js";
   once are two presses: a mouse reports only its first button down and its
   last button up as down and up events (the ones between arrive as moves
   that name the button), and those are turned back into a down and an up
-  here, so no press is left open. Losing the pointer capture ends every
+  here, so no press is left open. A press whose release went to a dialog it
+  opened ends at the next move. When a finger's `onTap` puts something else
+  over the element (a page, a menu), the click the browser sends after the
+  tap does not press it. Losing the pointer capture ends every
   press, as `cancel()` does. A hold is final by default (moved afterwards,
   it is no drag); `dragAfterHold` (`true`, or a function of the press,
   which can read the `data` set in `onDown`) lets a held press become a drag
@@ -937,7 +990,7 @@ This is an immediate-mode UI: every frame you say what is on screen; each
 call both draws into a `fried-grid` buffer and answers what happened to it.
 Widgets are known by the id you pass.
 
-- `createGridUi(theme?)` -> `{ begin, end, tap, wheel, key, over, nearest, mute, modal,
+- `createGridUi(theme?)` -> `{ begin, end, tap, wheel, key, over, nearest, attach, mute, modal,
   region, text, wrap, fill, box, button, row, slider, steps, tip, scroll,
   scrollTo, input, marks, theme, focus, hot }`. Per frame: `begin(grid, { x, y, down })`
   (the pointer, in this grid's cells), the widgets, `end()`. From your
@@ -946,7 +999,11 @@ Widgets are known by the id you pass.
   before the game behind it uses it. A button is one row tall and a
   fingertip two or three: `nearest(x, y, { rows, cols })` gives the spot a
   tap was meant for (the same one when something is under it, else the
-  nearest thing within 2 rows and 3 columns), to pass to `tap`. `button(id, x, y, label)` returns
+  nearest thing within 2 rows and 3 columns), to pass to `tap`. A finger that
+  has lifted is still at its last place, and what it tapped stays lit: give
+  `begin` the pointer only while it is there (`ptr.inside ? { ...ptr.at,
+  down: ptr.presses.size > 0 } : { x: -1, y: -1, down: false }`, with
+  `fried-pointer`). `button(id, x, y, label)` returns
   true when clicked; `row(id, x, y, w, label, value)` returns -1 / +1 for
   a click on the left / right of its value; `slider` returns the new
   value; `scroll(id, x, y, w, h, total, { end, stick, drag })` returns the first
@@ -986,6 +1043,34 @@ Widgets are known by the id you pass.
   hears every button and can tell which. A text field that was being typed in and
   is no longer drawn lets go of the keyboard at `end()`.
   `theme` holds the colours; `ground` may be `fried-grid`'s `TRANSPARENT`.
+- On a phone, and for Tab and screen readers: `ui.attach(canvas, changed?)`
+  -> `detach()`. Call it once, on any page a
+  phone will open. What is drawn in a canvas is a picture: a phone shows no
+  keyboard for `input`, Tab finds no button and a screen reader reads
+  nothing. This lays a real, unseen element over each widget, out of the
+  pointer's way. Tapping a text field then opens the keyboard, and paste,
+  autocorrect, dictation and Chinese or Japanese typing all work; Tab goes
+  from widget to widget (drawn as if the pointer were on it), Enter or Space
+  presses, the arrow keys move a `slider`, `steps`, `row` or `scroll`; a
+  screen reader reads each by its label. Names come from what the widget
+  shows; pass `label` in the options of `button` (for a sign: `"×"`, `{
+  label: "Close" }`), `slider`, `steps`, `scroll` and `input`, or of a
+  `region` of your own. `input` also takes `inputMode` (`"numeric"`,
+  `"decimal"`, `"email"`: which keyboard). Two rules: call `ui.tap` inside
+  the pointer's handler (`onTap`), not later in the frame, since a phone
+  opens its keyboard only then; and if the app draws only when something
+  changes, pass `changed`, which is called when it should draw again. Go on
+  passing keys to `ui.key`: nothing is typed twice, and Enter still reaches
+  you.
+
+```js
+const ptr = createPointer({
+  toLocal: (x, y) => { const p = renderer.cellAt(x, y); return { x: Math.floor(p.x), y: Math.floor(p.y) }; },
+  onTap(p) { const at = ui.nearest(p.x, p.y); ui.tap(at.x, at.y); redraw(); },
+});
+ui.attach(canvas, redraw);
+```
+
 - `wrapText(text, width)` -> lines no wider than `width` cells.
 - `BOX` and `BOX_PLAIN` -- border glyph sets for `box`.
 
@@ -1958,7 +2043,8 @@ change. (The one consumer so far runs its whole game this way, panels
 drawn and all: 400 random actions, with a check of the whole world after
 each, take about a third of a second, and its 91 tests two and a half.)
 
-- `createMouse(props, { target? })` -> a mouse over an element's handlers
+- `createMouse(props, { target?, type?, id? })` -> a mouse (`type: "touch"` a
+  finger, `"pen"` a pen; a second finger: `id: 2`) over an element's handlers
   (`createPointer().props`, or any object of `onpointerdown` and friends):
   `move([x, y])`, `down(button, [x, y]?)`, `up(button)`, `click([x, y],
   button)`, `drag(points, button, { hang, between })`, `wheel(deltaY,
