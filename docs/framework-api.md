@@ -187,28 +187,68 @@ are in `types/mini-dom.d.ts`.
 import { createDatabase } from "./fried-db.js";
 ```
 
-- `createDatabase(name, collectionNames, { onError }?)` -> `{ init, collections }`.
-  `init()` opens IndexedDB (creating one object store per collection,
-  keyed by `id`, on first use) and returns a promise that resolves once
-  each collection's initial data has loaded into memory.
+```js
+const db = createDatabase("shopping", ["items"], {
+  onError: () => { trouble.value = "Not saved: this phone's storage is full."; },
+});
+const items = db.collections.items;
+await db.init();                                 // read what was saved
+if (!items.value.length) items.insert({ name: "Milk", done: false });
+// in a view: items.value.map(renderItem); in a handler:
+items.update(item.id, { done: true });
+```
+
+- `createDatabase(name, collectionNames, { onError }?)` -> `{ init, saved,
+  collections }`. `init()` opens IndexedDB (creating one object store per
+  collection, keyed by `id`, on first use) and returns a promise that
+  resolves once each collection's data has loaded into memory. Until then
+  every collection reads as empty, so wait for it before you take "empty" to
+  mean "a first visit". It rejects where the browser keeps storage from the
+  page; the collections then work in memory only, and calling `init()`
+  again tries again.
 - `collections[name]` -> a reactive array-backed store: `.value` (current
   array, synchronous, no `await`), `.insert(item)`, `.update(id, changes)`,
   `.put(item)`, `.remove(id)`, `.bulkInsert(items)`, `.clear()`.
-  `.update` changes an item that is there and does nothing when none has
-  that id; `.put` saves under the item's id either way: it replaces the one
-  with that id (whole, not merged) or adds the item when there is none, so
-  a single saved document (a game's save, a setting kept by name) needs no
-  "is it there yet?" check. Every mutator is an
-  `action` under the hood (auto-generated name like `db.notes.insert`) --
-  it updates the in-memory `state` instantly (triggering a re-render) and
-  flushes to IndexedDB in the background. Nothing waits for that write, so
-  pass `onError(error, collectionName)` to hear of one the browser refused
-  (its storage full, `error.name === "QuotaExceededError"`, is the usual
-  one) and tell the person; without it the error goes to the console. A
+  `.update` changes the fields you give and returns the changed item, or
+  does nothing and returns `undefined` when none has that id; `.put` saves
+  under the item's id either way: it replaces the one with that id (whole,
+  not merged) or adds the item when there is none, so a single saved
+  document (a game's save, a setting kept by name) needs no "is it there
+  yet?" check. `.insert` and `.put` return the item, with its id. Every
+  mutator is an `action` under the hood (auto-generated name like
+  `db.notes.insert`): it updates the in-memory `state` instantly
+  (triggering a re-render) and flushes to IndexedDB in the background. A
   write made before `init()` is kept and sent once the database is open.
+- **Only these calls save.** Changing an item in place
+  (`items.value[0].done = true`, `item.tags.push("x")`) or assigning
+  `items.value = [...]` changes what is in memory, redraws nothing or only
+  that, and is gone after a reload. Write `items.update(id, { tags:
+  [...item.tags, "x"] })`.
+- **Saved or not.** `await db.saved()` is `true` once everything written so
+  far is on the disk, and `false` when something was refused; it tries what
+  was refused once more, so it is also what a "Try again" button calls.
+  `onError(error, collectionName, item)` hears of each refusal as it
+  happens: storage full (`error.name === "QuotaExceededError"`), an item
+  holding something that can't be stored, such as a function
+  (`"DataCloneError"`; the others written with it are saved), or storage
+  that never opened (said once). `item` is there when it was about one item.
+  Without `onError` it goes to the console.
+- **What an item may hold:** anything a browser can clone: dates, `Map`s,
+  `Blob`s and `undefined` come back as they were; functions and DOM
+  elements are refused. An id is a string or a number, and `5` and `"5"`
+  are two ids: one read from the page's address or a `data-` attribute is a
+  string.
 - IDs are generated client-side if not supplied on insert, in the order the
-  items were added, so they come back in that order. A collection added to
-  a database that already exists is made the next time it opens.
+  items were added, so they come back in that order. Items with ids of your
+  own come back sorted by id (numbers before strings), so sort by a field
+  when order matters. A collection added to a database that already exists is
+  made the next time it opens.
+- **Two tabs.** Each keeps its own copy and shows only its own changes until
+  it is reloaded. `.update` puts its fields on top of what the other tab
+  saved, so two tabs changing different fields of an item keep both; for one
+  field, and for `.put`, the last write wins. (Two writes to one item within
+  a few milliseconds of each other can still overwrite; so can browsers
+  without `BroadcastChannel`.)
 
 Only reach for this when an app needs data to survive a page reload.
 Transient UI state (a form's current input, a toggle) should stay a plain
