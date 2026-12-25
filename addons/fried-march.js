@@ -186,12 +186,13 @@ const grainOf = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = Mat
 const BLANK = 32, NONE = [];
 const cp = (c) => (typeof c === "number" ? c : typeof c === "string" ? c.codePointAt(0) || BLANK : BLANK);
 const WHITE = [1, 1, 1];
+// (These two are fried-mesh's as well, so a light says the same thing to both.)
 // A light's colour: [r, g, b] with 1 for full, or 0xRRGGBB as colours are everywhere else in fried.
-const tint = (c) => (c === undefined || c === null ? WHITE : typeof c === "number" ? [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255] : c);
+export const tint = (c) => (c === undefined || c === null ? WHITE : typeof c === "number" ? [((c >> 16) & 255) / 255, ((c >> 8) & 255) / 255, (c & 255) / 255] : c);
 // Each light with everything it needs. (A power or a reach left out made every sum with it NaN: a black picture.)
-/** @param {any} L */
-const lightOf = (L, i) => {
-  if (!L.p || !Number.isFinite(L.p[0] + L.p[1] + L.p[2])) throw new Error(`fried-march: light ${i} needs p: [x, y, z], where it is (then col: [r, g, b] or 0xRRGGBB, power, and r, how far it reaches)`);
+/** @param {any} L @param {number} i its place in the list, for the message */
+export const lightOf = (L, i) => {
+  if (!L.p || !Number.isFinite(L.p[0] + L.p[1] + L.p[2])) throw new Error(`fried: light ${i} needs p: [x, y, z], where it is (then col: [r, g, b] or 0xRRGGBB, power, and r, how far it reaches)`);
   return { p: L.p, col: tint(L.col), power: L.power ?? 1, r: L.r ?? 1, wrap: L.wrap || 0, shadows: !!L.shadows };
 };
 let toldEmpty = false;
