@@ -897,6 +897,63 @@ body, and a small hot heart with a high `min`. Draw the still scene (logs,
 stones) first and the fire over it. Types for TypeScript consumers are in
 `addons/fried-fire.d.ts`.
 
+## fried-fluid.js — optional water to stir, in character cells
+
+```js
+import { createFluid, BORDERS, FOLLOWS, INK_GLYPHS } from "./fried-fluid.js";
+```
+
+A real fluid on a grid of characters (Jos Stam's "stable fluids"): push it
+and it streams, curls round itself and carries ink along. A character is
+about twice as tall as it is wide, so one square of water is two characters
+across and one down. Nothing in the picture is random or blended: an ink's
+colour steps down its ramp as the ink thins, and where the water runs,
+glints step downstream. Plain data, runs in Node; ASCII only by default;
+the same pushes give the same water.
+
+```js
+const water = createFluid(grid.cols, grid.rows, { viscosity: 0.1, halfLife: 6 });
+water.stir(x0, y0, x1, y1, { dt, ink: 0 });          // a finger went from here to there
+water.splash(x, y, { ink: 1 });                      // a drop
+// each step, a few times a second:
+water.step(dt);
+grid.copyFrom(sea);
+water.draw(grid, { inks: [cyan, violet, coral], glow: 0.5, pixel: 2 });
+renderer.draw(grid);
+```
+
+- `createFluid(cols, rows, opts?)` -> water. `inks` is how many inks it
+  can hold (1 to 8, default 3); the rest can change later with `set({ ... })`:
+  `viscosity` 0 (water) .. 1 (honey), `speed` (how fast time runs in it),
+  `halfLife` (seconds until half the ink has gone; `Infinity` keeps it),
+  `stirLife` (the same for the movement), `swirl` 0..1 (how lively the
+  eddies stay after a push), `borders` (one of `BORDERS`: `"walls"`,
+  `"open"` or `"wrap"`), `iterations` (sweeps a step, default 16; fewer is
+  quicker and squashier) and `maxSpeed` (rows a second).
+- `step(dt)` moves it on; steps are stable however long, so a slow phone
+  takes fewer. `stir(x0, y0, x1, y1, { dt, ink, amount, radius, force })`
+  drags it along a stroke and pours ink, `splash(x, y, { ink, amount,
+  radius, power, jets, turn })` drops a blob that spreads. `calm` is true
+  once it has settled, when it needn't be stepped.
+- `setRocks([{ x, y, r }])` puts solid rocks in it, `rockAt(x, y, slack?)`
+  finds the one there (-1 for none) and `moveRock(k, x, y, dt)` pushes one
+  through the water. `ink(x, y, k?)`, `flow(x, y)`, `top`, `ticks`,
+  `rocks` and `settings` say how it is; `resize(cols, rows)` keeps what's in
+  it, `clear()` empties it.
+- `draw(grid, { inks, ... })` draws over what the grid holds, leaves still
+  clear water alone, and returns how many characters it drew. `inks` is a
+  ramp of colours for each ink, deep to bright; `follow` (one of `FOLLOWS`)
+  is what a colour goes by: how thick the ink is, how fast the water runs or
+  which way it spins; `glow` 0..1 tints the characters round bright ink;
+  `pixel` is how many rows (and twice as many columns) take one shade and
+  change together, like a game's big pixels, each character in them staying
+  its own (0, the default: none do); `stream` colours clear water while it
+  moves; `rock`, `glyphs` (bands as in `INK_GLYPHS`), `glint` and `min` are
+  the rest.
+
+For an 8-bit look, step it 5 to 10 times a second and hold each picture.
+Types for TypeScript consumers are in `addons/fried-fluid.d.ts`.
+
 ## fried-grid-ui.js — optional user interface drawn in character cells
 
 ```js

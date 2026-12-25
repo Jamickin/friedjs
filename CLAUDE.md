@@ -103,6 +103,11 @@ what came from where and why, and it's short.
   for depth; and sparks, embers and smoke that rise off it (`createSparks`);
   fuel for a fire that floats (`floatingSources`), and the turn that keeps a
   fire burning up on a phone from its motion sensors (`createUpright`).
+- `addons/fried-fluid.js` -- optional: water in character cells
+  (`createFluid`): stir it and it streams, curls and carries up to eight
+  inks round rocks; its viscosity, speed, half life, swirl and edges are
+  settings; drawn in stepped shades, `pixel` making squares of characters
+  change together like a game's big pixels.
 - `addons/fried-mesh.js` -- optional: 3D models made of triangles (STL
   files, read and written) drawn in the grid: lit faces, outlines at the
   rim and along sharp folds, a camera that circles a model and turns it a
