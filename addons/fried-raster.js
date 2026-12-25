@@ -55,6 +55,7 @@ export function strokePath(put, pts, opts = {}, closed = false) {
 // gets one glyph, chosen by where that cell sits round the ellipse, so the
 // outline is the same on both sides and does not depend on drawing order.
 export function strokeEllipse(put, cx, cy, rx, ry, opts = {}) {
+  if (!(rx > 0 && ry > 0) || !Number.isFinite(cx + cy + rx + ry)) return;
   const aspect = opts.aspect || 2, g = opts.glyphs || ROUND, small = ry < (opts.smallBelow === undefined ? 2.6 : opts.smallBelow);
   const n = Math.max(16, Math.ceil((rx + ry) * 8)), cells = new Map();
   for (let k = 0; k < n; k++) {
@@ -131,12 +132,16 @@ export function fillPoly(put, pts) {
       if ((a[1] <= py && b[1] > py) || (b[1] <= py && a[1] > py)) xs.push(a[0] + (py - a[1]) / (b[1] - a[1]) * (b[0] - a[0]));
     }
     xs.sort((p, q) => p - q);
-    for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.ceil(xs[k] - 0.5); x + 0.5 <= xs[k + 1]; x++) put(x, y);
+    for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.ceil(xs[k] - 0.5); x + 0.5 < xs[k + 1]; x++) put(x, y);
   }
 }
 
+// Every cell whose centre lies in the box, its left and top edge included and
+// its right and bottom not, so a shape one cell wide stays one cell wide
+// wherever it stands (on an exact half it was two, and pulsed as it moved).
 export function fillRect(put, x0, y0, x1, y1) {
-  for (let y = Math.ceil(y0 - 0.5); y + 0.5 <= y1; y++) for (let x = Math.ceil(x0 - 0.5); x + 0.5 <= x1; x++) put(x, y);
+  if (!Number.isFinite(x0 + y0 + x1 + y1)) return;
+  for (let y = Math.ceil(y0 - 0.5); y + 0.5 < y1; y++) for (let x = Math.ceil(x0 - 0.5); x + 0.5 < x1; x++) put(x, y);
 }
 
 // A fat line (a capsule): every cell within `half` rows of the segment.

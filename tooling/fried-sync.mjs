@@ -3,6 +3,7 @@ import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { spawn, execFile } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
+import { killTree } from '../addons/server/fried-proc.js';
 
 const defaultRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const hash = bytes => createHash('sha256').update(bytes).digest('hex');
@@ -14,8 +15,9 @@ const safeRelative = value => typeof value === 'string' && value.length > 0 && !
 
 function runCommand(command, cwd) {
   return new Promise(resolve => {
-    const child = spawn(command, { cwd, shell: true, stdio: 'inherit' });
-    const timer = setTimeout(() => { child.kill(); resolve({ code: 124, timedOut: true }); }, 600_000);
+    // (The shell and the tests it runs: ending the shell alone left them going over files just rolled back.)
+    const child = spawn(command, { cwd, shell: true, stdio: 'inherit', detached: process.platform !== 'win32' });
+    const timer = setTimeout(() => { killTree(child, { sync: true }); resolve({ code: 124, timedOut: true }); }, 600_000);
     child.on('error', () => { clearTimeout(timer); resolve({ code: 1 }); });
     child.on('close', code => { clearTimeout(timer); resolve({ code: code ?? 1 }); });
   });
@@ -76,7 +78,7 @@ export async function sync(consumerDir, options = {}, deps = {}) {
     // changed only docs or tests). Record the commit the files now come from, so the lock
     // says which FriedJS they were checked against; nothing else is written.
     const staleCommit = commit !== null && oldLock.commit !== commit;
-    if (!staleCommit) say('already in sync');
+    if (!staleCommit) { say('already in sync'); if (options.dryRun) return { code: 0, alreadyInSync: true, dryRun: true }; }
     else if (options.dryRun) { say(`already in sync; fried.lock.json commit: ${short(oldLock.commit)} -> ${short(commit)}`); return { code: 0, alreadyInSync: true, dryRun: true }; }
     else {
       try { await fs.writeFile(lockPath, lockBytes()); } catch (e) { return fail(`cannot write lock: ${e.message}`); }

@@ -1,5 +1,17 @@
 # Performance baseline
 
+**Node v26 (2026-12-23, entry 50).** Since entry 16 every gate run on Node
+v26.13.0 has read "append 1,000" about 30% over the 2.2 ms below. That
+is Node, not FriedJS: the same work makes Node v26 (V8 14.6) run twice as
+many young-generation collections as v24 (V8 13.6), 63 against 32, and
+given v24's room (`--max-semi-space-size=64`) v26 matches it. FriedJS's
+own share (a new string per `ui()` call) is gone since entry 50. The
+numbers below are still the Node v24 ones until they are re-recorded on
+this machine: run `npm run baseline` there, with nothing else busy, and
+paste its tables over these (it says which Node and machine it ran on).
+A cloud container is no place to record them: runs there swing by up to
+two times from one to the next.
+
 Recorded on 2026-10-21, on the untouched tree (commit `0864320`), before
 any F0 change. Machine: James's Windows 10 box, Node v24.11.0. Each script
 was run 4 times; the table shows the median of those runs.

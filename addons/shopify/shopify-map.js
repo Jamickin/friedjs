@@ -1,6 +1,7 @@
 import fs from 'fs';
 import { globSync } from 'glob';
 import path from 'path';
+import { pathToFileURL } from 'url';
 
 export function buildMap(dir) {
   const files = globSync('**/*.liquid', { cwd: dir, absolute: true, ignore: ['node_modules/**'] });
@@ -35,7 +36,7 @@ export function formatMap(map) {
   return out;
 }
 
-if (process.argv[1] === new URL(import.meta.url).pathname) {
+if (process.argv[1] && import.meta.url === pathToFileURL(path.resolve(process.argv[1])).href) {
   const targetDir = process.argv[2] || process.cwd();
   console.log(formatMap(buildMap(targetDir)));
 }

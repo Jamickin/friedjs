@@ -92,11 +92,24 @@ what came from where and why, and it's short.
   The drawing stays still and the colours flow through it, like old
   pixel-art waterfalls, fire and stars: palette ranges that step a given
   number of times a second, never blended, and a glyph per palette entry
-  so the shapes cycle too. Only the cells that changed are redrawn. A
+  so the shapes cycle too (`examples/colour-cycling/`). Only the cells
+  that changed are redrawn. A
   `null` entry is see-through (rain, a sweeping beam), and a whole
   picture can cycle: `readIndexedPng` reads a palette PNG,
   `ditherToPalette` stipples any other picture into a palette, and
   `cycle.paint` marks its pixels. `examples/palette-picture/` uses them.
+- `addons/fried-forge.js` -- optional: the Forge, a site builder. Pages
+  are lists of sections, each a type with cleaned settings and blocks;
+  the output is an ordinary website (HTML and CSS, no fried in it), with
+  `html` escaping every value a section puts in. Changes between two
+  versions are listed and published through a commit function.
+  `examples/forge-editor/` is its editor, drawn in the fried look.
+- `addons/fried-fire.js` -- optional: fire that is alive, in character
+  cells: a heat field that rises from its fuel and breaks into tongues
+  (`createFire`), drawn thin at the tips and dense at the heart, in layers
+  for depth; and sparks, embers and smoke that rise off it (`createSparks`);
+  fuel for a fire that floats (`floatingSources`), and the turn that keeps a
+  fire burning up on a phone from its motion sensors (`createUpright`).
 - `addons/fried-mesh.js` -- optional: 3D models made of triangles (STL
   files, read and written) drawn in the grid: lit faces, outlines at the
   rim and along sharp folds, a camera that circles a model and turns it a
@@ -123,7 +136,10 @@ what came from where and why, and it's short.
   -- optional, for something that moves every frame (a game, a
   visualisation): a character-cell buffer with per-cell light and a canvas
   renderer that redraws only changed cells; a fixed-step frame loop; tap,
-  hold and drag per mouse button. The VDOM stays for the UI round it. Use
+  hold and drag per mouse button. `spriteView` lets the renderer's
+  sprites live in units of their own (a game's base cells) and land, and
+  grow, wherever the view and the grid put them
+  (`examples/sprite-scaling/`). The VDOM stays for the UI round it. Use
   plain functions, not `action()`, inside the loop and the pointer
   callbacks.
 - `patcher.js` (repo root) -- a one-line re-export of
@@ -137,7 +153,8 @@ what came from where and why, and it's short.
 - `stress.js` and `benchmark.js` -- correctness at scale and timings
   (`npm run stress`, `npm run bench`). Compare against
   `evolution/baseline.md` (25% tolerance) after touching `fried.js` or
-  `tooling/patcher.js`.
+  `tooling/patcher.js`. `npm run baseline` (`tooling/baseline.mjs`)
+  prints fresh baseline tables when the machine or Node version changes.
 - `CHANGELOG.md` and `fried.js`'s `VERSION` export -- kept equal to
   `package.json`'s version (`tests/version.test.js` checks it).
 - `evolution/` -- the log of why FriedJS changed (`evolution/EVOLUTION.md`),
@@ -148,7 +165,8 @@ what came from where and why, and it's short.
   friction writer/CLI (`npm run friction`) and the ranked report
   (`npm run digest`).
 
-`app.js`, `index.html`, `style.css` and `server.js` in this repo are the
+`app.js`, `index.html`, `style.css`, `server.js`, `server-prod.js` and
+`tooling/dev-server.mjs` (what the two servers share) in this repo are the
 fried.js tester and telemetry dashboard, not a starting point for your
 app. Build your own app in its own files (or a copy of this repo) and
 leave those alone unless you're working on the dashboard itself.
@@ -232,8 +250,9 @@ say so rather than force-fitting the patch API.
 **Don't invent new framework functions.** `state`, `action`, `ui`, `uid`,
 `mount`, `css`, `cssVar`, `onRender`, `nextTick`, and (if persisting data)
 `createDatabase` are the entire API an app needs. (`fried.js` also exports
-the conveniences `store`, `derived`, `render` and `VERSION`; see
-`docs/framework-api.md`.) Everything else -- lists,
+the conveniences `store`, `derived`, `render` and `VERSION`, and, for an
+app too large to redraw whole on every change, the scoped roots
+`createRoot`, `island` and `effect`; see `docs/framework-api.md`.) Everything else -- lists,
 conditionals, event handling, timers -- is just plain JavaScript, exactly
 as you'd already write it.
 
@@ -266,7 +285,8 @@ per retry; a path in `--file`, never file contents, tokens or secrets.
 npm install        # only needed for tooling/patcher.js -- fried.js itself has
                     # zero runtime dependencies
 npm start           # serves this folder at http://localhost:3000
-                    # (set PORT to change it)
+                    # (set PORT to change it, HOST=0.0.0.0 to open it on
+                    # your phone over the same Wi-Fi)
 npm test            # unit, docs-truth and version tests
 ```
 

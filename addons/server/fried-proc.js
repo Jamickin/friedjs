@@ -7,7 +7,28 @@
 //   tailOutput       – the last lines / bytes of sanitized output
 //   spawnLineProcess – spawn a CLI, read it line by line, stop it on a limit or a failed resume
 // Extracted from Orchestra's composer (conductor.mjs, adapters.mjs, checker.mjs); behaviour is identical.
-import { execFile, spawn, spawnSync } from 'node:child_process';
+import { execFile, spawn as spawnNow, spawnSync } from 'node:child_process';
+import { EventEmitter } from 'node:events';
+import { PassThrough } from 'node:stream';
+
+// spawn, but a start that throws (arguments too long for the system, a .cmd file on Windows) is a child that
+// failed to start, reported like a command that isn't there: 'error', then 'close'.
+/** @returns {any} */
+function spawn(command, args, options) {
+  try {
+    return spawnNow(command, args, options);
+  } catch (err) {
+    const child = Object.assign(new EventEmitter(), { pid: undefined, exitCode: null, stdout: new PassThrough(), stderr: new PassThrough(), kill: () => false });
+    setImmediate(() => {
+      child.emit('error', err);
+      child.exitCode = -1;
+      child.stdout.end();
+      child.stderr.end();
+      setImmediate(() => child.emit('close', null));
+    });
+    return child;
+  }
+}
 
 export const RATE_LIMIT = /(rate.?limit|usage limit|limit reached|hit your (usage )?limit|quota (exceeded|exhausted|reached)|exceeded (your )?quota|too many requests|resource.?exhausted|\b429\b)/i;
 
@@ -103,10 +124,10 @@ export function limitHit(adapter, line, obj, stream) {
  */
 export function resetTime(line, now = Date.now(), defaultMinutes = DEFAULT_REST_MINUTES) {
   const s = String(line);
-  const after = s.match(/(?:in|after)\s+((?:\d+\s*(?:h(?:ours?)?|m(?:in(?:utes?)?)?|s(?:ec(?:onds?)?)?)\s*)+)/i);
+  const after = s.match(/(?:in|after)\s+((?:\d+(?:\.\d+)?\s*(?:ms|d(?:ays?)?|h(?:ours?)?|m(?:in(?:utes?)?)?|s(?:ec(?:onds?)?)?)(?![a-z])\s*)+)/i);
   if (after) {
     let ms = 0;
-    for (const [, n, u] of after[1].matchAll(/(\d+)\s*(h|m|s)/gi)) ms += Number(n) * { h: 3600e3, m: 60e3, s: 1e3 }[u.toLowerCase()];
+    for (const [, n, u] of after[1].matchAll(/(\d+(?:\.\d+)?)\s*(ms|d|h|m|s)/gi)) ms += Number(n) * { d: 86400e3, h: 3600e3, m: 60e3, s: 1e3, ms: 1 }[u.toLowerCase()];
     if (ms > 0) return new Date(now + ms + 30e3);
   }
   const at = s.match(/resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
@@ -133,7 +154,11 @@ export function sanitizeOutput(text) {
     .replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, '') // CSI (colours, cursor)
     .replace(/\x1b[@-_]/g, '')
     .replace(/\r\n/g, '\n')
-    .replace(/[^\n]*\r(?!\n)/g, '') // progress bars redraw the line with \r; keep the last draw
+    // Progress bars redraw the line with \r; keep the last draw. (Line by line: one pattern over the whole text
+    // took 27 seconds on a single line of 160,000 characters, with the server stopped meanwhile.)
+    .split('\n')
+    .map((l) => { let end = l.length; while (end > 0 && l[end - 1] === '\r') end--; return l.slice(end ? l.lastIndexOf('\r', end - 1) + 1 : 0, end); })
+    .join('\n')
     .replace(/[\x00-\x08\x0b-\x1f\x7f]/g, '');
 }
 
@@ -144,7 +169,7 @@ export function sanitizeOutput(text) {
  * @returns {string}
  */
 export function tailOutput(text, { maxLines = TAIL_LINES, maxBytes = TAIL_BYTES } = {}) {
-  let t = sanitizeOutput(text).replace(/\s+$/, '');
+  let t = sanitizeOutput(text).trimEnd();
   const lines = t.split('\n');
   if (lines.length > maxLines) t = lines.slice(-maxLines).join('\n');
   if (Buffer.byteLength(t) > maxBytes) {
@@ -242,12 +267,15 @@ export function spawnLineProcess({
       killTree(child);
     }
     // Stop the moment a usage limit shows up: CLIs tend to sit retrying with backoff.
-    if (!limit && !resumeFailed && limitHit(adapter, line, obj, stream)) {
+    let hit = false;
+    try { hit = !limit && !resumeFailed && limitHit(adapter, line, obj, stream); } catch {} // (an adapter's own code: a line it can't read must not end the host)
+    if (hit) {
       limit = line;
       safe(onLimit, line);
       killTree(child);
     }
-    const lines = obj && parser ? parser.feed(obj) : [line];
+    let lines = [line];
+    if (obj && parser) { try { lines = parser.feed(obj) || []; } catch {} }
     for (const l of lines) if (l && l.trim()) safe(onParsedLine, l, stream, { flushed: false });
   };
   lineReader(child.stdout, (l) => lane(l, 'out'));
@@ -258,10 +286,20 @@ export function spawnLineProcess({
     startError = e.message;
     lane('! failed to start: ' + e.message, 'err');
   });
+  // The CLI has ended, but something it started may still hold its output open, and 'close' waits for that: give
+  // it two seconds for the last lines, then let go, or the run looks alive for good.
+  let letGo = null;
+  child.on('exit', () => {
+    letGo = setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); }, 2000);
+  });
   child.on('close', (code) => {
-    for (const l of parser?.flush?.() || []) safe(onParsedLine, l, 'out', { flushed: true });
+    clearTimeout(letGo);
+    let rest = [], finalText = '';
+    try { rest = parser?.flush?.() || []; } catch {}
+    try { finalText = parser ? parser.final() : ''; } catch {}
+    for (const l of rest) safe(onParsedLine, l, 'out', { flushed: true });
     const badResume = !!resumeId && !!(resumeFailed || (!spoke && !limit && (startError || code !== 0)));
-    onClose?.({ code, limit, resumeFailed, badResume, startError, spoke, sessionId, finalText: parser ? parser.final() : '' });
+    safe(onClose, { code, limit, resumeFailed, badResume, startError, spoke, sessionId, finalText });
   });
   return { child, kill: () => killTree(child), state: () => ({ spoke, sessionId, limit, resumeFailed }) };
 }

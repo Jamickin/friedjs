@@ -51,7 +51,7 @@ export function buildFriedMap(source) {
       if (exported) exportedFuncs.push(node.id.name);
       continue;
     }
-    if (node.type !== "VariableDeclaration") continue;
+    if (node?.type !== "VariableDeclaration") continue;       // (none: export { a }, export { a } from "./b.js")
     for (const decl of node.declarations) {
       if (decl.id.type !== "Identifier" || !decl.init) continue;
       const name = decl.id.name;

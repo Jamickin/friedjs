@@ -51,10 +51,10 @@ const stepBy = action("stepBy", (k) => { yaw = (currentYaw() + k * STEP + 360) %
 const tiltBy = action("tiltBy", (k) => { pitch = Math.max(-60, Math.min(75, pitch + k * STEP)); });
 const openFile = action("openFile", async (e) => {
   const f = e.target.files && e.target.files[0];
+  e.target.value = "";                               // (at once, so the same file can be picked again after a problem)
   if (!f) return;
   if (!/\.stl$/i.test(f.name)) { problem.value = "STL files only for now (3MF comes next)."; return; }
   setModel(new Uint8Array(await f.arrayBuffer()), f.name.replace(/\.stl$/i, ""), "file");
-  e.target.value = "";
 });
 
 const currentYaw = () => (turning.value ? (yaw + stepAngle((performance.now() - turnFrom) / 1000, { step: STEP, fps: 4 })) % 360 : yaw);
@@ -88,7 +88,7 @@ function frame() {
 
 // Drag across the model to turn it, a step for every 24 pixels; up and down tips it.
 let drag = null;
-function onDown(e) { drag = { x: e.clientX, y: e.clientY, yaw: currentYaw(), pitch }; turning.value = false; stageEl.setPointerCapture(e.pointerId); }
+function onDown(e) { yaw = currentYaw(); drag = { x: e.clientX, y: e.clientY, yaw, pitch }; turning.value = false; stageEl.setPointerCapture(e.pointerId); }
 function onMove(e) {
   if (!drag) return;
   yaw = (((drag.yaw + Math.round((e.clientX - drag.x) / 24) * STEP) % 360) + 360) % 360;

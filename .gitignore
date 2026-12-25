@@ -6,3 +6,5 @@ cloudflared
 examples/mesh-viewer/dist/
 examples/palette-picture/dist/
 examples/brain/dist/
+examples/forge-editor/dist/
+examples/sprite-scaling/dist/

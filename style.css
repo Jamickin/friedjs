@@ -510,3 +510,61 @@ footer {
   border-top: 1px solid var(--border);
   padding-top: 1rem;
 }
+
+/* The tester's own small text boxes (an audit's label) in the page's look */
+.input {
+  background-color: var(--code-bg);
+  border: 1px solid var(--border);
+  color: var(--text-main);
+  padding: 0.5rem 0.75rem;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 0.9rem;
+}
+
+.input-text, .input {
+  min-width: 0;
+}
+
+.todo-item-left {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+/* The data grid's columns */
+.db-c-id, .db-c-age, .db-c-act { width: 15%; }
+.db-c-name { width: 35%; }
+.db-c-role { width: 20%; }
+.db-sort { cursor: pointer; }
+
+/* On a phone: nothing wider than the screen, and everything a finger presses at least 44 px tall */
+@media (max-width: 767px) {
+  body { padding: 1rem 0.75rem; }
+  h1 { font-size: 1.35rem; line-height: 1.25; min-width: 0; }
+  .grid { gap: 0.6rem; margin-bottom: 1rem; }
+  .grid > * { min-width: 0; }
+  .grid-4, .grid-5 { grid-template-columns: 1fr 1fr; }
+  .metric-card { padding: 0.6rem 0.4rem; }
+  .metric-val { font-size: 1.25rem; }
+  .card { padding: 1rem 0.75rem; }
+  .card-header { gap: 0.5rem; flex-wrap: wrap; }
+  .card-header .badge { flex: none; }
+  .btn, .input, .input-text { min-height: 44px; }
+  .btn { justify-content: center; }
+  .btn-sm { min-width: 44px; }
+  .input, .input-text { font-size: 16px; }          /* (under 16 px, iPhones zoom the page in when you type) */
+  .button-row > .input, .button-row > .input-text { flex: 1 1 100% !important; }
+  .stress-grid { grid-template-columns: 1fr; }
+  .todo-item-id { display: none; }
+  .custom-chk, .todo-item input[type="checkbox"] { width: 24px; height: 24px; flex: none; }
+  .db-c-id { display: none; }
+  .db-c-name { width: 36%; }
+  .db-c-role { width: 24%; }
+  .db-c-act { width: 25%; }
+  .db-sort { min-height: 44px; display: flex; align-items: center; }
+  .db-c-id.db-sort { display: none; }
+  .db-row > div { min-width: 0; overflow-wrap: anywhere; line-height: 1.2; }
+  .db-row .btn { padding: 0.25rem 0.3rem; white-space: nowrap; font-size: 0.72rem; }
+  .test-data a { display: inline-block; min-width: 44px; padding: 0.75rem 0; }
+  .test-row { flex-wrap: wrap; gap: 0.25rem; overflow-wrap: anywhere; }
+}

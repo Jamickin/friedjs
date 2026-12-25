@@ -55,6 +55,7 @@ export function createCycle(cols, rows, { palette = [], glyphs = null, ranges = 
   const n = cols * rows;
   const at = new Int16Array(n).fill(-1);   // the palette entry each cell takes, -1 for none
   const own = new Int32Array(n).fill(-1);  // the glyph a cell keeps when its entry has none (-1: the grid's)
+  const listed = new Uint8Array(n);        // whether a cell is in the list (an unset one stays in it until it is tidied)
   let list = [], stale = 0;                // the cells that are set (and how many in it were unset since)
   let pal = Uint32Array.from([]), see = new Uint8Array(0), gly = Int32Array.from([]), rs = [], map = new Int16Array(0);
 
@@ -75,6 +76,7 @@ export function createCycle(cols, rows, { palette = [], glyphs = null, ranges = 
 
   function setPalette(p, g = gly.length === p.length && gly.some((c) => c >= 0) ? Array.from(gly, (c) => (c < 0 ? null : c)) : null) {
     check(p, g, rs);
+    if (p.length < pal.length) for (const i of list) if (at[i] >= p.length) throw new Error(`fried-cycle: cell ${i % cols}, ${Math.floor(i / cols)} takes entry ${at[i]}, which a palette of ${p.length} has not got; clear() or unset it first`);
     pal = Uint32Array.from(p, (c) => (c === null ? 0 : c & 0xffffff));
     see = Uint8Array.from(p, (c) => (c === null ? 1 : 0));
     gly = g ? Int32Array.from(g, code) : new Int32Array(p.length).fill(-1);
@@ -122,7 +124,7 @@ export function createCycle(cols, rows, { palette = [], glyphs = null, ranges = 
       if (!(x >= 0 && y >= 0 && x < cols && y < rows)) return cyc;
       if (!(Number.isInteger(index) && index >= 0 && index < pal.length)) throw new Error(`fried-cycle: palette entry ${index} is not in the palette (0..${pal.length - 1})`);
       const i = y * cols + x;
-      if (at[i] < 0) list.push(i);
+      if (!listed[i]) { listed[i] = 1; list.push(i); } else if (at[i] < 0) stale--;
       at[i] = index; own[i] = code(ch);
       return cyc;
     },
@@ -136,7 +138,7 @@ export function createCycle(cols, rows, { palette = [], glyphs = null, ranges = 
       if (at[i] >= 0) { at[i] = -1; own[i] = -1; stale++; }
       return cyc;
     },
-    clear() { for (const i of list) { at[i] = -1; own[i] = -1; } list = []; stale = 0; return cyc; },
+    clear() { for (const i of list) { listed[i] = 0; at[i] = -1; own[i] = -1; } list = []; stale = 0; return cyc; },
     /**
      * Mark a cell for every pixel of `picture` ({ width, height, indices },
      * as readIndexedPng and ditherToPalette give it; an index of -1 is
@@ -163,7 +165,7 @@ export function createCycle(cols, rows, { palette = [], glyphs = null, ranges = 
      */
     apply(grid, time) {
       if (grid.cols !== cols || grid.rows !== rows) throw new Error(`fried-cycle: made for ${cols} x ${rows}, given a ${grid.cols} x ${grid.rows} grid`);
-      if (stale > 64 && stale * 2 > list.length) { list = list.filter((i) => at[i] >= 0); stale = 0; }
+      if (stale > 64 && stale * 2 > list.length) { list = list.filter((i) => at[i] >= 0 || (listed[i] = 0) > 0); stale = 0; }
       for (let j = 0; j < map.length; j++) map[j] = j;
       for (let k = 0; k < rs.length; k++) {
         const q = rs[k], len = q.to - q.from + 1, s = stepOf(k, time) * (q.reverse ? 1 : -1);

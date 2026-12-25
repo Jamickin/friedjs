@@ -9,7 +9,16 @@ PROJECT_NAME=${1:-"my-fried-app"}
 
 echo "🚀 Creating new Fried.js app in $PROJECT_NAME..."
 mkdir -p "$PROJECT_NAME/addons" "$PROJECT_NAME/tooling"
-cd "$PROJECT_NAME"
+cd "$PROJECT_NAME" || exit 1
+
+# One file from FriedJS on GitHub. -f makes a missing file an error: without
+# it the page saying "404: Not Found" was saved as the file.
+fetch() {
+  if ! curl -fsSL "https://raw.githubusercontent.com/Jamickin/friedjs/main/$1" -o "$1"; then
+    echo "❌ Could not download $1 (no connection, or FriedJS isn't public). Nothing else was done; \"$PROJECT_NAME\" is not finished."
+    exit 1
+  fi
+}
 
 echo ""
 echo "📦 Customize your framework:"
@@ -60,7 +69,8 @@ if [[ "$INC_DB" =~ ^[Yy]$ ]]; then
 cat << 'APP_EOF' >> app.js
 // Example DB setup
 const db = createDatabase("FriedAppDB", ["users"]);
-const users = db.collection("users");
+const users = db.collections.users;
+db.init(); // reads what was saved on the last visit
 const addUser = action("addUser", () => { 
   users.insert({ id: Date.now().toString(), name: "User " + Math.floor(Math.random() * 100) });
 });
@@ -106,42 +116,45 @@ APP_EOF
 fi
 
 echo "📥 Fetching core framework from GitHub..."
-curl -sL "https://raw.githubusercontent.com/Jamickin/friedjs/main/fried.js" -o fried.js
+fetch fried.js
 
 if [[ "$INC_DB" =~ ^[Yy]$ ]]; then
     echo "➕ Downloading Database module..."
-    curl -sL "https://raw.githubusercontent.com/Jamickin/friedjs/main/addons/fried-db.js" -o addons/fried-db.js
+    fetch addons/fried-db.js
 fi
 
 if [[ "$INC_VIRTUAL" =~ ^[Yy]$ ]]; then
     echo "➕ Downloading Virtual Scroller module..."
-    curl -sL "https://raw.githubusercontent.com/Jamickin/friedjs/main/addons/fried-virtual.js" -o addons/fried-virtual.js
+    fetch addons/fried-virtual.js
 fi
 
 if [[ "$INC_ROUTER" =~ ^[Yy]$ ]]; then
     echo "➕ Downloading Hash Router module..."
-    curl -sL "https://raw.githubusercontent.com/Jamickin/friedjs/main/addons/fried-router.js" -o addons/fried-router.js
+    fetch addons/fried-router.js
 fi
 
 if [[ "$INC_AI" =~ ^[Yy]$ ]]; then
     echo "➕ Downloading AI Tooling..."
-    curl -sL "https://raw.githubusercontent.com/Jamickin/friedjs/main/tooling/patcher.js" -o tooling/patcher.js
+    fetch tooling/patcher.js
+    fetch tooling/friction-log.mjs
     
     echo "📄 Downloading AI Instructions and scripts..."
-    curl -sL "https://raw.githubusercontent.com/Jamickin/friedjs/main/CLAUDE.md" -o CLAUDE.md
-    curl -sL "https://raw.githubusercontent.com/Jamickin/friedjs/main/tooling/check-keys.mjs" -o tooling/check-keys.mjs
-    curl -sL "https://raw.githubusercontent.com/Jamickin/friedjs/main/tooling/fried-map.mjs" -o tooling/fried-map.mjs
+    fetch CLAUDE.md
+    fetch tooling/check-keys.mjs
+    fetch tooling/fried-map.mjs
+    PACKAGES="$PACKAGES \"acorn\": \"^8.11.0\", \"acorn-walk\": \"^8.3.5\", \"magic-string\": \"^0.30.0\","
 fi
 
 if [[ "$INC_SHOPIFY" =~ ^[Yy]$ ]]; then
     echo "🛍️ Downloading Shopify AI Tooling..."
     mkdir -p addons/shopify
-    curl -sL "https://raw.githubusercontent.com/Jamickin/friedjs/main/addons/shopify/shopify-injector.js" -o addons/shopify/shopify-injector.js
-    curl -sL "https://raw.githubusercontent.com/Jamickin/friedjs/main/addons/shopify/shopify-patcher.js" -o addons/shopify/shopify-patcher.js
-    curl -sL "https://raw.githubusercontent.com/Jamickin/friedjs/main/addons/shopify/shopify-map.js" -o addons/shopify/shopify-map.js
-    curl -sL "https://raw.githubusercontent.com/Jamickin/friedjs/main/addons/shopify/CLAUDE-SHOPIFY.md" -o addons/shopify/CLAUDE-SHOPIFY.md
-    curl -sL "https://raw.githubusercontent.com/Jamickin/friedjs/main/addons/shopify/THEME-DB-TEMPLATE.md" -o addons/shopify/THEME-DB-TEMPLATE.md
-    curl -sL "https://raw.githubusercontent.com/Jamickin/friedjs/main/addons/shopify/ai-setup.js" -o addons/shopify/ai-setup.js
+    fetch addons/shopify/shopify-injector.js
+    fetch addons/shopify/shopify-patcher.js
+    fetch addons/shopify/shopify-map.js
+    fetch addons/shopify/CLAUDE-SHOPIFY.md
+    fetch addons/shopify/THEME-DB-TEMPLATE.md
+    fetch addons/shopify/ai-setup.js
+    PACKAGES="$PACKAGES \"glob\": \"^13.0.6\","
     
     echo "📄 Generating Master AI Knowledge Database..."
     cp addons/shopify/THEME-DB-TEMPLATE.md SHOPIFY-MASTER-KNOWLEDGE.md
@@ -155,6 +168,11 @@ if [[ "$INC_SHOPIFY" =~ ^[Yy]$ ]]; then
 KNOWLEDGE_EOF
 fi
 
+# What the AI tools need, for npm install (the app itself needs nothing).
+if [ -n "$PACKAGES" ]; then
+    echo "{ \"name\": \"my-fried-app\", \"private\": true, \"type\": \"module\", \"dependencies\": {${PACKAGES%,} } }" > package.json
+fi
+
 # Clean up empty directories if modules weren't included
 rmdir addons 2>/dev/null
 rmdir tooling 2>/dev/null
@@ -162,4 +180,5 @@ rmdir tooling 2>/dev/null
 echo ""
 echo "✅ Done! Your app is ready."
 echo "cd $PROJECT_NAME"
+[ -n "$PACKAGES" ] && echo "npm install     (for the AI tools)"
 echo "npx serve .  (or python3 -m http.server 8080)"
