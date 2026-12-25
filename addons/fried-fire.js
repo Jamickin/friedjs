@@ -41,6 +41,8 @@ import { mixColor } from "./fried-grid.js";
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 const mod = (a, n) => ((a % n) + n) % n;
+// A setting, or `other` where it is missing or not a number (one NaN put the fire out for good).
+const num = (v, other) => (v === null || v === undefined || Number.isNaN(+v) ? other : +v);
 
 /** A small seeded random number generator (mulberry32): the same seed, the same numbers. */
 export function seeded(seed = 1) {
@@ -108,11 +110,11 @@ export function createFire(cols, rows, opts = {}) {
   const seed = opts.seed ?? 1;
   const rand = seeded(seed);
   let sources = [];
-  let height = opts.height ?? Math.max(2, rows * 0.75);
-  let rate = opts.rate ?? 24;
-  let turbulence = clamp(opts.turbulence ?? 0.55, 0, 1);
-  let wind = clamp(opts.wind ?? 0, -1, 1);
-  let flicker = clamp(opts.flicker ?? 0.35, 0, 1);
+  let height = num(opts.height, Math.max(2, rows * 0.75));
+  let rate = num(opts.rate, 24);
+  let turbulence = clamp(num(opts.turbulence, 0.55), 0, 1);
+  let wind = clamp(num(opts.wind, 0), -1, 1);
+  let flicker = clamp(num(opts.flicker, 0.35), 0, 1);
   let heat = new Float32Array(cols * rows);
   let next = new Float32Array(cols * rows);
   let fuel = new Uint8Array(rows);            // rows that hold fuel this step
@@ -128,9 +130,10 @@ export function createFire(cols, rows, opts = {}) {
     // Blur it twice so the bumps are a few cells across: tongues, not salt.
     const b = new Float32Array(a.length);
     for (let pass = 0; pass < 3; pass++) {
-      for (let y = 0; y < coolRows; y++) for (let x = 0; x < cols; x++) {
-        const at = (xx, yy) => a[mod(yy, coolRows) * cols + mod(xx, cols)];
-        b[y * cols + x] = (at(x, y) * 2 + at(x - 1, y) + at(x + 1, y) + at(x, y - 1) + at(x, y + 1)) / 6;
+      for (let y = 0; y < coolRows; y++) {
+        // (It wraps round both ways, so it can scroll for ever.)
+        const row = y * cols, up = (y > 0 ? y - 1 : coolRows - 1) * cols, down = (y < coolRows - 1 ? y + 1 : 0) * cols;
+        for (let x = 0; x < cols; x++) b[row + x] = (a[row + x] * 2 + a[row + (x > 0 ? x - 1 : cols - 1)] + a[row + (x < cols - 1 ? x + 1 : 0)] + a[up + x] + a[down + x]) / 6;
       }
       a.set(b);
     }
@@ -164,20 +167,20 @@ export function createFire(cols, rows, opts = {}) {
     const lean = wind;
     for (let y = 0; y < rows; y++) {
       if (fuel[y]) continue;
-      const row = y * cols;
+      // (Every cell of the fire, every step: no functions and nothing made in here.)
+      const row = y * cols, from = heat, chill = mod(y + scroll, coolRows) * cols;
+      const b1 = y + 1 < rows ? (y + 1) * cols : -1, b2 = y + 2 < rows ? (y + 2) * cols : -1;
+      // Right over the fuel there is nothing two rows down to draw from: the fuel row alone.
+      const near = b2 < 0 || fuel[y + 1] === 1;
       for (let x = 0; x < cols; x++) {
         let sx = x - lean;
         // Lean by whole columns, the remainder by chance, so a light wind still shows.
         const base = Math.floor(sx), f = sx - base;
         sx = f > 0 && rand() < f ? base + 1 : base;
-        const b1 = y + 1 < rows ? (y + 1) * cols : -1;
-        const b2 = y + 2 < rows ? (y + 2) * cols : -1;
-        const at = (bi, xx) => (bi < 0 || xx < 0 || xx >= cols ? 0 : heat[bi + xx]);
-        // Right over the fuel there is nothing two rows down to draw from: the fuel row alone.
-        const up = b2 < 0 || fuel[y + 1]
-          ? (at(b1, sx - 1) + 2 * at(b1, sx) + at(b1, sx + 1)) / 4
-          : (at(b1, sx - 1) + 2 * at(b1, sx) + at(b1, sx + 1) + 1.2 * at(b2, sx)) / 5.2;
-        const c = cool[mod(y + scroll, coolRows) * cols + x] * k / breathe;
+        const mid = sx >= 0 && sx < cols;
+        const l = b1 >= 0 && sx >= 1 && sx <= cols ? from[b1 + sx - 1] : 0, m = b1 >= 0 && mid ? from[b1 + sx] : 0, r = b1 >= 0 && sx >= -1 && sx < cols - 1 ? from[b1 + sx + 1] : 0;
+        const up = near ? (l + 2 * m + r) / 4 : (l + 2 * m + r + 1.2 * (mid ? from[b2 + sx] : 0)) / 5.2;
+        const c = cool[chill + x] * k / breathe;
         next[row + x] = up > c ? up - c : 0;
       }
     }
@@ -200,6 +203,9 @@ export function createFire(cols, rows, opts = {}) {
   }
 
   function resize(c, r) {
+    c = Math.floor(c); r = Math.floor(r);
+    if (!(c >= 1 && r >= 2)) return fire;       // (a page not laid out yet is no size at all: it keeps the one it has)
+    if (c === cols && r === rows) return fire;
     cols = c; rows = r;
     heat = new Float32Array(cols * rows);
     next = new Float32Array(cols * rows);
@@ -221,11 +227,12 @@ export function createFire(cols, rows, opts = {}) {
     setSources,
     /** Changes how the fire burns from the next step: { height, rate, turbulence, wind, flicker }. */
     set(o = {}) {
-      if (o.height !== undefined) height = Math.max(1, o.height);
-      if (o.rate !== undefined) rate = Math.max(0, o.rate);
-      if (o.wind !== undefined) wind = clamp(o.wind, -1, 1);
-      if (o.flicker !== undefined) flicker = clamp(o.flicker, 0, 1);
-      if (o.turbulence !== undefined && o.turbulence !== turbulence) { turbulence = clamp(o.turbulence, 0, 1); makeCooling(); }
+      height = Math.max(1, num(o.height, height));
+      rate = Math.max(0, num(o.rate, rate));
+      wind = clamp(num(o.wind, wind), -1, 1);
+      flicker = clamp(num(o.flicker, flicker), 0, 1);
+      const ragged = clamp(num(o.turbulence, turbulence), 0, 1);
+      if (ragged !== turbulence) { turbulence = ragged; makeCooling(); }
       return fire;
     },
     /** Takes `n` steps now. */
@@ -381,13 +388,13 @@ export function createSparks({ max = 240, seed = 7 } = {}) {
         };
       });
     },
-    /** The particles drawn into the cells they are in (the youngest on top). Returns how many. */
-    draw(grid) {
+    /** The particles drawn into the cells they are in (the youngest on top), fading into `ground` (black; give the paper's colour on paper). Returns how many. */
+    draw(grid, ground = 0) {
       let n = 0;
       for (const s of sparks.sprites().reverse()) {
         const x = Math.floor(s.x), y = Math.floor(s.y);
         if (x < 0 || y < 0 || x >= grid.cols || y >= grid.rows) continue;
-        grid.set(x, y, s.ch, s.alpha < 1 ? mixColor(0, s.color, s.alpha) : s.color);
+        grid.set(x, y, s.ch, s.alpha < 1 ? mixColor(ground, s.color, s.alpha) : s.color);
         n++;
       }
       return n;
