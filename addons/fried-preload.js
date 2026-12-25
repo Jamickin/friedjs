@@ -43,7 +43,11 @@ export function preload(loaders, { concurrency = 4, retries = 1, onProgress = un
         results[i] = await list[i]();
         field = "loaded";
       } catch (err) {
-        if (tries >= retries) field = "failed";
+        if (tries >= retries) {
+          field = "failed";
+          const how = typeof list[i] === "function" ? "" : " It isn't a function: write () => import(\"./part.js\"), not import(\"./part.js\").";
+          console.error(`fried-preload: part ${i + 1} of ${list.length} didn't load.${how}`, err);
+        }
       }
     }
     bump(field);
