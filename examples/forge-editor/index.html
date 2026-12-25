@@ -28,7 +28,7 @@
 
     .preview { display: flex; flex-direction: column }
     .ptools { display: flex; gap: 4px 6px; align-items: center; padding: 6px 10px }
-    .pagesel { flex: 1 1 90px; min-height: 36px !important; padding: 6px 26px 6px 8px !important }
+    .pagesel { flex: 1 1 90px; padding: 6px 26px 6px 8px !important }
     .pframe { height: 34dvh; min-height: 170px; overflow: auto; background: var(--raise); display: flex; justify-content: center }
     .closed .pframe { display: none }
     .frame { height: 100%; border: 0; background: #fff; display: block; max-width: none; flex: none }
@@ -59,7 +59,7 @@
     .b:active:not(:disabled) { background: var(--select) }
     .b:focus-visible, .in:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
     .b:disabled { opacity: .4; cursor: default }
-    .b.sm { padding: 6px 8px; min-height: 36px }
+    .b.sm { padding: 6px 8px; min-width: 40px; text-align: center }
     .b.on { color: var(--accent); border-color: var(--accent) }
     .b.primary { background: var(--accent); color: var(--ground); border-color: var(--accent); font-weight: 700 }
     .b.danger { color: var(--danger) }
@@ -84,7 +84,9 @@
     .hint { margin: 0 0 8px }
     .foot { margin-top: 24px; font-size: 11px }
     .small { font-size: 12px }
-    .note { border: 1px dashed var(--accent); padding: 8px 10px; margin-bottom: 8px; color: var(--accent) }
+    /* News sits at the bottom of the screen, seen wherever the page is scrolled to. */
+    .note { position: fixed; left: 10px; right: 10px; bottom: 10px; z-index: 11; max-width: 480px; background: var(--ground); border: 1px dashed var(--accent); padding: 8px 10px; color: var(--accent) }
+    .info.wrong { color: var(--danger); overflow-wrap: anywhere }
 
     .list { border-top: 1px solid var(--faint) }
     .row { display: flex; align-items: center; border-bottom: 1px solid var(--faint) }
@@ -127,7 +129,7 @@
     .code { max-height: 240px; overflow: auto }
     .warn { border: 1px solid var(--danger); color: var(--danger); padding: 8px 10px; margin: 0 0 10px }
     .proto { border-left: 3px solid var(--accent); padding-left: 8px; color: var(--dim) }
-    .src summary { cursor: pointer; color: var(--accent); margin-bottom: 8px; min-height: 32px }
+    .src summary { cursor: pointer; color: var(--accent); margin-bottom: 8px; min-height: 40px; line-height: 40px }
   </style>
 </head>
 <body>

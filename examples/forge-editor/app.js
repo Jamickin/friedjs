@@ -4,13 +4,16 @@
 // beside it is the real site, ordinary HTML and CSS. Phones get the preview
 // on top and the settings under it; a computer gets them side by side.
 //
-// Save draft keeps your changes in this browser. Publish shows what changed,
+// Save draft keeps your changes in this browser (store.js), pictures too. Publish shows what changed,
 // asks once more, and hands the site's files to a commit function. Here that
 // function only pretends (memoryCommit): nothing leaves the page. Pointed at
 // a real repo (gitHubCommit, run on a small server that holds the token),
 // the commit lands in Git and Netlify builds the site from it.
 import { mount, state, action, ui, onRender } from "../../fried.js";
-import { createForge, memoryCommit, safeImage } from "../../addons/fried-forge.js";
+import { createForge, memoryCommit, safeImage, slugify } from "../../addons/fried-forge.js";
+import { openStore, localStore } from "./store.js";
+import { createHistory } from "./history.js";
+import { preparePicture } from "./picture.js";
 import { SECTIONS, SNIPPETS, THEME, SITE_CSS, SAMPLE_PICTURES, demoSite } from "./sections.js";
 
 const forge = createForge({ sections: SECTIONS, snippets: SNIPPETS, themeSettings: THEME, css: SITE_CSS });
@@ -18,66 +21,91 @@ const forge = createForge({ sections: SECTIONS, snippets: SNIPPETS, themeSetting
 // ------------------------------------------------------------ storage
 
 const KEY = { draft: "fried-forge:draft", live: "fried-forge:live", log: "fried-forge:commits", look: "fried-forge:look" };
-const store = {
-  get(k) { try { const v = localStorage.getItem(k); return v == null ? null : JSON.parse(v); } catch { return null; } },
-  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); return true; } catch { return false; } },
-  drop(k) { try { localStorage.removeItem(k); } catch { /* no storage here */ } },
-};
-const loadOr = (k, make) => { const v = store.get(k); try { return v ? forge.loadSite(v) : make(); } catch { return make(); } };
+let store = null;                                // opened by start()
+const local = localStore();                      // only for the editor's look, which the first paint needs
+// A site as it was stored, cleaned; null when there is none or it can't be read.
+const readSite = (v) => { try { const s = v ? forge.loadSite(v) : null; return s?.pages.length ? s : null; } catch { return null; } };
 
-const site = state(loadOr(KEY.draft, () => demoSite(forge)));
-const savedJson = state(store.get(KEY.draft) ? JSON.stringify(site.value) : null);
-const live = state(store.get(KEY.live) ? loadOr(KEY.live, () => null) : null);
-const commits = state(store.get(KEY.log) ?? []);
-const pageId = state(site.value.pages[0].id);
+const site = state(null);
+const saved = state(null);                       // the site as it was last stored for sure
+const live = state(null);                        // the site as this editor last published or opened it
+let liveKept = true;                             // the browser stored `live` too
+const commits = state([]);
+const publishing = state(false);
+const pageId = state("");
 const view = state({ kind: "page" });            // page | section | block | add | theme | pages
 const modal = state(null);                       // { kind: "publish" | "published" | "confirm", ... }
 const note = state("");
-const look = state(store.get(KEY.look) === "paper" ? "paper" : "ink");
+const look = state(local?.getItem(KEY.look)?.includes("paper") ? "paper" : "ink");
 const previewOpen = state(true);
 const previewMode = state("draft");              // draft | live
 const device = state("fit");                     // fit | 390 | 360 | 280
-const history = [];                              // older sites, for Undo
-const future = [];                               // sites undone, for Redo
+const history = createHistory();
 const reorder = state(false);                    // the section list shows move buttons
-let lastEdit = { key: "", at: 0 };
+const slugTyped = state(null);                   // what is typed as an address when it can't be one
 
 const page = () => site.value.pages.find((p) => p.id === pageId.value) ?? site.value.pages[0];
-const dirty = () => JSON.stringify(site.value) !== savedJson.value;
+// Equal data, quickly: edits share what they don't touch, so most of it is the same object.
+function same(a, b) {
+  if (a === b) return true;
+  if (!a || !b || typeof a !== "object" || typeof b !== "object") return false;
+  const ka = Object.keys(a), kb = Object.keys(b);
+  return ka.length === kb.length && ka.every((k) => same(a[k], b[k]));
+}
+// Remembers the last answer: the editor asks at every render.
+const lately = (fn) => { let a, b, out; return (x, y) => { if (x !== a || y !== b || out === undefined) { a = x; b = y; out = fn(x, y); } return out; }; };
+const sameSite = lately(same);
+const isLive = lately((l, s) => !!l && !forge.diffSites(l, s).changed);
+const dirty = () => !sameSite(saved.value, site.value);
 const typeName = (type) => forge.sectionType(type).name;
-const say = (text) => { note.value = text; clearTimeout(say.t); say.t = setTimeout(() => { note.value = ""; }, 4000); };
+const LONG = 12000;                              // for news that must not be missed
+const say = (text, ms = 4000) => { note.value = text; clearTimeout(say.t); say.t = setTimeout(() => { note.value = ""; }, ms); };
 
-// Every edit goes through here: it keeps an Undo step (typing in one field
-// counts as one step) and shows forge's own message when an edit is refused.
-function edit(key, fn) {
+// Every edit goes through here: it keeps an Undo step (`typing` names the
+// field while someone types in it, and a run of typing is one step) and
+// shows forge's own message when an edit is refused.
+function edit(typing, fn) {
   try {
     const next = fn(site.value);
-    if (next === site.value) return;
-    const now = Date.now();
-    if (key !== lastEdit.key || now - lastEdit.at > 1200) { history.push(site.value); if (history.length > 60) history.shift(); }
-    lastEdit = { key, at: now };
-    future.length = 0;
+    if (next === site.value) return true;
+    history.record(site.value, typing);
     site.value = next;
-  } catch (e) { say(String(e.message).replace(/^fried-forge: /, "")); }
+    return true;
+  } catch (e) { say(String(e.message).replace(/^fried-forge: /, "")); return false; }
 }
-const editPage = (key, fn) => edit(key, (s) => forge.putPage(s, fn(page())));
+const editPage = (typing, fn) => edit(typing, (s) => forge.putPage(s, fn(page())));
+// A section may be on another page by the time a picture has been read.
+const editSection = (typing, sid, fn) => {
+  const p = site.value.pages.find((x) => x.sections.some((sec) => sec.id === sid));
+  if (!p) { say("That section isn't there any more."); return false; }
+  return edit(typing, (s) => forge.putPage(s, fn(p)));
+};
 
 // -------------------------------------------------------------- actions
 
-// Undo and Redo move whole sites between the two stacks. A view that
-// points at something no longer there falls back to the page.
+// Undo and Redo put a whole site back. A view that points at something no
+// longer there falls back to the page.
 function settle() {
-  lastEdit = { key: "", at: 0 };
   if (!site.value.pages.some((p) => p.id === pageId.value)) pageId.value = site.value.pages[0].id;
   const v = view.value, secs = page().sections;
   if (v.sid && !secs.some((x) => x.id === v.sid && (!v.bid || x.blocks.some((b) => b.id === v.bid)))) view.value = { kind: "page" };
 }
-const undo = action("undo", () => { if (history.length) { future.push(site.value); site.value = history.pop(); settle(); say("Undone."); } });
-const redo = action("redo", () => { if (future.length) { history.push(site.value); site.value = future.pop(); settle(); say("Redone."); } });
-const saveDraft = action("saveDraft", () => {
-  const ok = store.set(KEY.draft, site.value);
-  savedJson.value = JSON.stringify(site.value);
-  say(ok ? "Draft saved in this browser. The live site hasn't changed." : "Draft kept for now, but this browser won't store it: it is lost when the page closes.");
+function step(back) {
+  const s = back ? history.undo(site.value) : history.redo(site.value);
+  if (!s) return;
+  document.activeElement?.blur?.(); // a field being typed in keeps its text; let it show the old one
+  site.value = s;
+  settle();
+  say(back ? "Undone." : "Redone.");
+}
+const undo = action("undo", () => step(true));
+const redo = action("redo", () => step(false));
+const saveDraft = action("saveDraft", async () => {
+  const s = site.value;
+  const ok = await store.set(KEY.draft, s);
+  if (ok) saved.value = s;
+  if (ok) say("Draft saved in this browser. The live site hasn't changed.");
+  else say(store.kind === "none" ? "NOT saved: this browser doesn't let the page keep anything. Your changes are lost when you close it." : "NOT saved: there is no room left in this browser. Photos take the most: remove one and save again. Until then your changes are lost when you close this page.", LONG);
 });
 const go = action("go", (v) => { view.value = v; if (v.sid) scrollPreviewTo(v.bid ?? v.sid); toEditorTop(); });
 // After the panel changes, show its top: on a phone the page may be scrolled far down the last one.
@@ -92,7 +120,7 @@ function toEditorTop() {
 }
 const pickPage = action("pickPage", (id) => { pageId.value = id; view.value = { kind: "page" }; });
 const toggleReorder = action("toggleReorder", () => { reorder.value = !reorder.value; });
-const toggleLook = action("toggleLook", () => { look.value = look.value === "ink" ? "paper" : "ink"; store.set(KEY.look, look.value); });
+const toggleLook = action("toggleLook", () => { look.value = look.value === "ink" ? "paper" : "ink"; try { local?.setItem(KEY.look, look.value); } catch { /* it is only a look */ } });
 
 // Where a new section goes: after the one it was asked from, else at the
 // end of the page but above a footer.
@@ -105,88 +133,129 @@ function addPlace(p, after) {
 const addSectionAt = action("addSection", (type, after) => {
   const p = page();
   const at = type === "footer" && !after ? p.sections.length : addPlace(p, after);
-  editPage("add", (pg) => forge.addSection(pg, type, at));
+  editPage(null, (pg) => forge.addSection(pg, type, at));
   const sid = page().sections[at]?.id;
   view.value = sid ? { kind: "section", sid } : { kind: "page" };
   if (sid) scrollPreviewTo(sid);
   toEditorTop();
 });
-const setSetting = action("setSetting", (sid, id, value) => editPage(`s:${sid}:${id}`, (pg) => forge.setSetting(pg, sid, id, value)));
-const setBlockSetting = action("setBlockSetting", (sid, bid, id, value) => editPage(`b:${bid}:${id}`, (pg) => forge.setBlockSetting(pg, sid, bid, id, value)));
-const toggleHidden = action("toggleHidden", (sid) => { const s = page().sections.find((x) => x.id === sid); editPage("hide", (pg) => forge.setHidden(pg, sid, !s.hidden)); });
-const moveSection = action("moveSection", (sid, by) => { editPage(`move:${sid}`, (pg) => forge.moveSection(pg, sid, by)); scrollPreviewTo(sid); });
-const copySection = action("copySection", (sid) => editPage("copy", (pg) => forge.duplicateSection(pg, sid)));
+const setSetting = action("setSetting", (sid, id, value, typing) => editSection(typing ? `s:${sid}:${id}` : null, sid, (pg) => forge.setSetting(pg, sid, id, value)));
+const setBlockSetting = action("setBlockSetting", (sid, bid, id, value, typing) => editSection(typing ? `b:${bid}:${id}` : null, sid, (pg) => forge.setBlockSetting(pg, sid, bid, id, value)));
+const toggleHidden = action("toggleHidden", (sid) => editSection(null, sid, (pg) => forge.setHidden(pg, sid, !pg.sections.find((x) => x.id === sid).hidden)));
+const moveSection = action("moveSection", (sid, by) => { editSection(null, sid, (pg) => forge.moveSection(pg, sid, by)); scrollPreviewTo(sid); });
+const copySection = action("copySection", (sid) => editSection(null, sid, (pg) => forge.duplicateSection(pg, sid)));
 const addBlock = action("addBlock", (sid, kind) => {
-  editPage("addBlock", (pg) => forge.addBlock(pg, sid, kind));
+  editSection(null, sid, (pg) => forge.addBlock(pg, sid, kind));
   const s = page().sections.find((x) => x.id === sid);
   const b = s.blocks[s.blocks.length - 1];
   if (b) { view.value = { kind: "block", sid, bid: b.id }; scrollPreviewTo(b.id); }
 });
-const moveBlock = action("moveBlock", (sid, bid, by) => editPage("moveBlock", (pg) => forge.moveBlock(pg, sid, bid, by)));
-const setTheme = action("setTheme", (id, value) => edit(`t:${id}`, (s) => forge.setTheme(s, id, value)));
-const setSiteName = action("setSiteName", (name) => edit("name", (s) => ({ ...s, name: String(name).slice(0, 120) })));
-const setPageInfo = action("setPageInfo", (info) => editPage(`p:${Object.keys(info)[0]}`, (pg) => forge.setPageInfo(pg, info)));
+const moveBlock = action("moveBlock", (sid, bid, by) => editSection(null, sid, (pg) => forge.moveBlock(pg, sid, bid, by)));
+const setTheme = action("setTheme", (id, value, typing) => edit(typing ? `t:${id}` : null, (s) => forge.setTheme(s, id, value)));
+const setSiteName = action("setSiteName", (name, typing) => edit(typing ? "name" : null, (s) => ({ ...s, name: String(name).slice(0, 120) })));
+const setTitle = action("setTitle", (title, typing) => editPage(typing ? `p:${pageId.value}:title` : null, (pg) => forge.setPageInfo(pg, { title })));
+// An address that comes out empty isn't taken (the page keeps the one it has); say so while it is typed.
+const setSlug = action("setSlug", (slug, typing) => {
+  slugTyped.value = slugify(slug) ? null : { text: slug };
+  return editPage(typing ? `p:${pageId.value}:slug` : null, (pg) => forge.setPageInfo(pg, { slug }));
+});
 const addPage = action("addPage", () => {
   const taken = new Set(site.value.pages.map((p) => p.slug));
   let n = 1, slug = "new-page";
   while (taken.has(slug)) slug = `new-page-${++n}`;
   const p = forge.newPage({ title: n > 1 ? `New page ${n}` : "New page", slug, sections: ["header", "text", "footer"] });
-  edit("addPage", (s) => forge.putPage(s, p));
+  edit(null, (s) => forge.putPage(s, p));
   pageId.value = p.id;
   view.value = { kind: "pages" };
 });
 
 // Removing asks first, in the editor's own box.
 const ask = action("ask", (text, yes, label) => { modal.value = { kind: "confirm", text, yes, label }; });
-const closeModal = action("closeModal", () => { modal.value = null; });
-const removeSection = (sid) => ask(`Remove the ${typeName(page().sections.find((s) => s.id === sid).type)} section from "${page().title}"? Undo brings it back.`, () => { editPage("remove", (pg) => forge.removeSection(pg, sid)); view.value = { kind: "page" }; }, "Remove section");
-const removeBlock = (sid, bid) => ask("Remove this block? Undo brings it back.", () => { editPage("removeBlock", (pg) => forge.removeBlock(pg, sid, bid)); view.value = { kind: "section", sid }; }, "Remove block");
+const closeModal = action("closeModal", () => {
+  if (modal.value?.kind === "publish" && publishing.value) say("Still publishing: closing the box doesn't stop it. The result shows here.", 60000);
+  modal.value = null;
+});
+const removeSection = (sid) => ask(`Remove the ${typeName(page().sections.find((s) => s.id === sid).type)} section from "${page().title}"? Undo brings it back.`, () => { editSection(null, sid, (pg) => forge.removeSection(pg, sid)); view.value = { kind: "page" }; }, "Remove section");
+const removeBlock = (sid, bid) => ask("Remove this block? Undo brings it back.", () => { editSection(null, sid, (pg) => forge.removeBlock(pg, sid, bid)); view.value = { kind: "section", sid }; }, "Remove block");
 const removePage = () => {
   const p = page();
   if (p.slug === "") return say("The home page can't be removed.");
-  ask(`Remove the page "${p.title}" (/${p.slug}/)? Undo brings it back.`, () => { edit("removePage", (s) => forge.removePage(s, p.id)); pageId.value = site.value.pages[0].id; view.value = { kind: "pages" }; }, "Remove page");
+  ask(`Remove the page "${p.title}" (/${p.slug}/)? Undo brings it back.`, () => { edit(null, (s) => forge.removePage(s, p.id)); pageId.value = site.value.pages[0].id; view.value = { kind: "pages" }; }, "Remove page");
 };
-const startOver = () => ask("Throw away your draft and start again from the demo shop? The published version stays as it is.", () => {
-  history.push(site.value);
-  site.value = demoSite(forge); pageId.value = site.value.pages[0].id; view.value = { kind: "page" };
+const startOver = () => ask("Throw away your draft and start again from the demo shop? The published version stays as it is, and Undo brings the draft back.", () => {
+  edit(null, () => demoSite(forge)); pageId.value = site.value.pages[0].id; view.value = { kind: "page" };
 }, "Start over");
 const confirmYes = action("confirmYes", () => { const m = modal.value; modal.value = null; m?.yes?.(); });
 
-// Publishing: a confirm box that shows what changes, then the commit.
-const commit = (() => {
-  const c = memoryCommit();
-  return async (args) => {
-    const r = await c(args);
-    commits.value = [{ id: r.id, message: r.message, at: r.at, files: r.files.length, deleted: r.deleted.length }, ...commits.value].slice(0, 20);
-    store.set(KEY.log, commits.value);
-    return r;
-  };
-})();
+// Publishing: a confirm box that shows what changes, then the commit. The
+// repo here is a pretend one: it holds what this browser last published,
+// from whichever tab, so a tab that is behind is refused as it would be by a
+// real one. (With a real one, keep the `base` that publish returns and pass
+// it to the next publish.)
+async function commit(change) {
+  const there = liveKept ? readSite(await store.get(KEY.live)) : live.value;
+  const r = await memoryCommit({ files: there ? forge.exportSite(there).files : {} })(change);
+  commits.value = [{ id: r.id, message: r.message, at: r.at, files: r.files.length, deleted: r.deleted.length }, ...commits.value].slice(0, 20);
+  await store.set(KEY.log, commits.value);
+  return r;
+}
 const openPublish = action("openPublish", () => {
-  const diff = forge.diffSites(live.value, site.value);
-  modal.value = { kind: "publish", diff, problems: forge.check(site.value), message: forge.describeChanges(diff), files: Object.keys(forge.exportSite(site.value).files).sort(), busy: false };
+  if (publishing.value) return say("Still publishing. The result shows here.", 60000);
+  const diff = forge.diffSites(live.value, site.value), { files, problems } = forge.exportSite(site.value);
+  modal.value = { kind: "publish", diff, problems, message: forge.describeChanges(diff), files: Object.keys(files).sort() };
 });
 const setMessage = action("setMessage", (v) => { modal.value = { ...modal.value, message: v }; });
 const doPublish = action("doPublish", async () => {
   const m = modal.value;
-  if (!m || m.busy) return;
-  modal.value = { ...m, busy: true };
+  if (m?.kind !== "publish" || publishing.value) return;
+  // The site as it is now. What is changed while this goes through isn't published, so it isn't called live or saved.
+  const s = site.value, savedBefore = saved.value;
+  publishing.value = true;
+  let r = null, refused = "", kept = true;
   try {
-    const r = await forge.publish(site.value, live.value, { commit, message: m.message });
-    if (!r.ok) { modal.value = { ...m, busy: false, refused: r.reason }; return; }
-    live.value = site.value;
-    store.set(KEY.live, site.value);
-    store.set(KEY.draft, site.value);
-    savedJson.value = JSON.stringify(site.value);
-    modal.value = { kind: "published", result: r };
-  } catch (e) { modal.value = { ...m, busy: false, refused: String(e.message) }; }
-  render();
+    r = await forge.publish(s, live.value, { commit, message: m.message });
+    if (!r.ok) refused = r.reason === "stale" ? r.message : r.reason === "unchanged" ? "Nothing changed, so nothing was published." : "The site has problems to fix first.";
+  } catch (e) { refused = `Publishing went wrong (${String(e.message).replace(/^fried-forge: /, "")}). Look at the live site before you try again.`; }
+  if (r?.ok) {
+    live.value = s;
+    liveKept = kept = await store.set(KEY.live, s);
+    // The draft is now the same as the live version, so a word is enough. A draft saved in the meantime is newer: leave it.
+    if (saved.value === savedBefore) {
+      if (await store.set(KEY.draft, kept ? "live" : s)) saved.value = s; else kept = false;
+    }
+  }
+  publishing.value = false;
+  // The box may have been closed while this went on: then the news comes as a note.
+  const open = modal.value?.kind === "publish";
+  const lost = " This browser has no room to keep a copy, though: the editor forgets it when the page closes.";
+  if (r?.ok && open) modal.value = { kind: "published", result: r, lost: kept ? "" : lost };
+  else if (r?.ok) say(`Published (pretend): ${r.message.replace(/^Publish: /, "")}.${kept ? "" : lost}`, LONG);
+  else if (open) modal.value = { ...modal.value, refused, stale: r?.reason === "stale" };
+  else say(`Not published. ${refused}`, LONG);
+});
+// After "stale": what someone else published becomes the draft, with this
+// editor's own hidden sections put back (they are never in what is published).
+const openLive = action("openLive", async () => {
+  const there = readSite(await store.get(KEY.live));
+  if (!there) return say("The live version couldn't be opened.", LONG);
+  const { site: s, missing } = forge.openPublished(forge.exportSite(there).files["forge/site.json"], site.value, there);
+  edit(null, () => s);
+  live.value = there;
+  modal.value = null;
+  settle();
+  say(`This is the live version now. Undo brings your own draft back.${missing ? ` ${missing} hidden section${missing > 1 ? "s are" : " is"} only in the browser that hid ${missing > 1 ? "them" : "it"}.` : ""}`, LONG);
 });
 const render = action("render", () => {});
 
 // ------------------------------------------------------------ preview
 
-let frame = null, shape = "", shown = new Map(), picked = "", pickedDoc = null;
+let frame = null, written = null, shape = "", shown = new Map(), picked = "", pickedDoc = null;
+let liveSeen = null, liveCount = 0;              // counts live versions, so a new one is noticed
+// One function for good: a new one at each render would make fried call it
+// again, and the whole preview would be written anew at every letter typed.
+function frameRef(el) { frame = el; written = null; shape = ""; if (el) setTimeout(updatePreview, 0); }
+// Some browsers swap an empty frame's document after it is first written to.
+function frameLoaded() { if (frame && frame.contentDocument !== written) { shape = ""; updatePreview(); } }
 // The editor's marks in the preview: a dashed edge on hover, and on the
 // section or block being edited a frame with its name on a tab, drawn over
 // the section (an outline would sit under the section's own backgrounds).
@@ -215,9 +284,10 @@ function updatePreview() {
   const showLive = previewMode.value === "live";
   const src = showLive ? live.value : s;
   if (!doc) return;
+  if (live.value !== liveSeen) { liveSeen = live.value; liveCount++; }
   const lp = src && (src.pages.find((x) => x.id === p.id) ?? src.pages.find((x) => x.slug === p.slug));
   const now = showLive
-    ? `live|${lp?.id}|${JSON.stringify(src ?? null).length}|${commits.value[0]?.id}`
+    ? `live|${lp?.id}|${liveCount}`
     : JSON.stringify([p.id, p.sections.map((x) => [x.id, x.hidden]), s.theme, s.name, p.title]);
   if (now !== shape || !doc.body || doc.body.childElementCount === 0 && p.sections.length) {
     const samePage = shape.includes(p.id) && shape.startsWith(showLive ? "live" : "[");
@@ -226,6 +296,7 @@ function updatePreview() {
       ? (lp ? forge.renderPage(src, lp.id) : `<!doctype html><body style="font:16px system-ui;padding:24px;color:#555"><p>${src ? "This page isn't live yet. Publish to put it on the site." : "Nothing is published yet."}</p></body>`)
       : forge.renderPage(s, p.id, { preview: true, extraHead: PREVIEW_HEAD });
     doc.open(); doc.write(out); doc.close();
+    written = doc;
     doc.addEventListener("click", onPreviewClick, true);
     if (y) doc.defaultView.scrollTo(0, y);
     shape = now;
@@ -268,13 +339,22 @@ const bar = (value, min, max, width = 12) => {
 };
 const pad2 = (n) => String(n).padStart(2, "0");
 
-// One setting as a field. `set(value)` stores it.
+// One setting as a field. `set(value, typing)` stores it: `typing` is true
+// for each letter or slider move, so that Undo takes them together.
 function field(def, value, set, key) {
   if (def.type === "header") return ui("div", { class: "sub", key }, [def.label]);
   const f = control(def, value, set, key);
-  if (!f || !def.info) return f;
-  return ui("div", { class: "fwrap", key: key + "-w" }, [f, ui("p", { class: "info", key: key + "-i" }, [def.info])]);
+  const wrong = def.type === "url" ? forge.checkLink(site.value, page(), value) : def.wrong;
+  // A field that may get a warning is always wrapped: wrapping it only then would replace the box being typed in.
+  if (!f || !(def.info || def.type === "url" || "wrong" in def)) return f;
+  return ui("div", { class: "fwrap", key: key + "-w" }, [
+    f,
+    wrong ? ui("p", { class: "info wrong", key: key + "-e" }, ["! " + wrong]) : null,
+    def.info ? ui("p", { class: "info", key: key + "-i" }, [def.info]) : null,
+  ]);
 }
+// Leaving a text field shows what was stored: www.example.com as https://www.example.com.
+const showStored = (value) => (e) => { if (e.target.value !== String(value)) e.target.value = value; slugTyped.value = null; };
 
 function control(def, value, set, key) {
   const label = ui("label", { class: "fl", for: key }, [def.label]);
@@ -283,10 +363,10 @@ function control(def, value, set, key) {
       return ui("div", { class: "f", key }, [label, ui("input", {
         id: key, class: "in", type: def.type === "number" ? "number" : "text", value, inputmode: def.type === "url" ? "url" : undefined,
         placeholder: def.type === "url" ? "/page/ or https://…" : "", autocomplete: "off", spellcheck: def.type === "text" ? "true" : "false",
-        oninput: (e) => set(e.target.value),
+        oninput: (e) => set(e.target.value, true), onblur: showStored(value),
       })]);
     case "textarea":
-      return ui("div", { class: "f", key }, [label, ui("textarea", { id: key, class: "in", rows: 4, value, oninput: (e) => set(e.target.value) })]);
+      return ui("div", { class: "f", key }, [label, ui("textarea", { id: key, class: "in", rows: 4, value, oninput: (e) => set(e.target.value, true) })]);
     case "checkbox":
       return ui("div", { class: "f", key }, [ui("button", { type: "button", class: "b check", role: "switch", "aria-checked": value ? "true" : "false", onclick: () => set(!value) }, [`[${value ? "x" : " "}] ${def.label}`])]);
     case "select":
@@ -300,34 +380,36 @@ function control(def, value, set, key) {
         ui("span", { class: "meter", "aria-hidden": "true" }, [bar(value, def.min, def.max, 10)]),
         btn(key + "+", "[+]", () => set(value + (def.step ?? 1)), "sm", { "aria-label": `More ${def.label}` }),
         ui("span", { class: "num" }, [`${value}${def.unit ?? ""}`]),
-      ]), ui("input", { id: key, class: "slider", type: "range", min: def.min, max: def.max, step: def.step ?? 1, value, oninput: (e) => set(Number(e.target.value)) })]);
+      ]), ui("input", { id: key, class: "slider", type: "range", min: def.min, max: def.max, step: def.step ?? 1, value, oninput: (e) => set(Number(e.target.value), true) })]);
     case "colour":
       return ui("div", { class: "f", key }, [label, ui("div", { class: "colour" }, [
-        ui("label", { class: "swatch", style: `color:${value}`, title: "Pick a colour" }, ["███", ui("input", { type: "color", value, "aria-label": `${def.label} colour`, oninput: (e) => set(e.target.value) })]),
-        ui("input", { id: key, class: "in hex", type: "text", value, maxlength: 7, autocomplete: "off", spellcheck: "false", oninput: (e) => { if (/^#[0-9a-f]{6}$/i.test(e.target.value)) set(e.target.value); } }),
+        ui("label", { class: "swatch", style: `color:${value}`, title: "Pick a colour" }, ["███", ui("input", { type: "color", value, "aria-label": `${def.label} colour`, oninput: (e) => set(e.target.value, true) })]),
+        ui("input", { id: key, class: "in hex", type: "text", value, maxlength: 7, autocomplete: "off", spellcheck: "false", oninput: (e) => { if (/^#[0-9a-f]{6}$/i.test(e.target.value)) set(e.target.value, true); }, onblur: showStored(value) }),
       ])]);
     case "image":
       return ui("div", { class: "f", key }, [label, ui("div", { class: "img" }, [
         safeImage(value) ? ui("img", { class: "thumb", src: value, alt: "" }) : ui("div", { class: "thumb empty" }, ["no picture"]),
         ui("div", { class: "pics" }, [
           ...SAMPLE_PICTURES.map((p) => btn(`${key}-${p.id}`, p.name, () => set(p.src), `sm ${p.src === value ? "on" : ""}`)),
-          ui("label", { class: "b sm file" }, ["Your own…", ui("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/gif", onchange: (e) => readPicture(e.target, set) })]),
+          ui("label", { class: "b sm file" }, ["Your own…", ui("input", { type: "file", accept: "image/png,image/jpeg,image/webp,image/gif", onchange: (e) => pickPicture(e.target, set) })]),
           value ? btn(`${key}-x`, "Remove", () => set(""), "sm") : null,
         ].filter(Boolean)),
-      ]), ui("input", { class: "in", type: "text", value: value.startsWith("data:") ? "" : value, placeholder: "or a picture's address (https://…)", inputmode: "url", autocomplete: "off", "aria-label": `${def.label} address`, oninput: (e) => set(e.target.value) })]);
+      ]), ui("input", { class: "in", type: "text", value: value.startsWith("data:") ? "" : value, placeholder: "or a picture's address (https://…)", inputmode: "url", autocomplete: "off", "aria-label": `${def.label} address`, oninput: (e) => set(e.target.value, true), onblur: showStored(value.startsWith("data:") ? "" : value) })]);
     default:
       return null;
   }
 }
 
-function readPicture(input, set) {
+async function pickPicture(input, set) {
   const f = input.files?.[0];
   input.value = "";
   if (!f) return;
-  if (f.size > 1_500_000) return say("That picture is over 1.5 MB. Pick a smaller one: drafts are kept in this browser, which has little room.");
-  const r = new FileReader();
-  r.onload = () => { set(String(r.result)); render(); };
-  r.readAsDataURL(f);
+  say("Getting the picture ready…", 60000);
+  try {
+    const p = await preparePicture(f);
+    if (set(p.src) === false) return;
+    say(p.shrunk ? `Picture added, made smaller for the web: ${p.was.width}x${p.was.height} to ${p.width}x${p.height}.` : "Picture added.");
+  } catch (e) { say(String(e.message), LONG); }
 }
 
 // --------------------------------------------------------------- panels
@@ -379,7 +461,7 @@ function sectionPanel(sid) {
   return [
     btn("back", "< Sections", () => go({ kind: "page" }), "back"),
     rule(t.name.toUpperCase(), "r-sec"),
-    ...t.settings.map((d) => field(d, s.settings[d.id], (v) => setSetting(sid, d.id, v), `f-${sid}-${d.id}`)),
+    ...t.settings.map((d) => field(d, s.settings[d.id], (v, typing) => setSetting(sid, d.id, v, typing), `f-${sid}-${d.id}`)),
     kinds.length ? rule(`BLOCKS · ${s.blocks.length}${t.blocks.max !== Infinity && t.blocks.max ? "/" + t.blocks.max : ""}`, "r-blocks") : null,
     kinds.length ? ui("div", { class: "list", key: "blocks" }, s.blocks.map((b, j) => {
       const bd = t.blocks.types[b.type];
@@ -411,7 +493,7 @@ function blockPanel(sid, bid) {
   return [
     btn("back", `< ${typeName(s.type)}`, () => go({ kind: "section", sid }), "back"),
     rule(`${bd.name.toUpperCase()} ${j + 1} OF ${s.blocks.length}`, "r-block"),
-    ...bd.settings.map((d) => field(d, b.settings[d.id], (v) => setBlockSetting(sid, bid, d.id, v), `f-${bid}-${d.id}`)),
+    ...bd.settings.map((d) => field(d, b.settings[d.id], (v, typing) => setBlockSetting(sid, bid, d.id, v, typing), `f-${bid}-${d.id}`)),
     ui("div", { class: "acts", key: "bacts" }, [
       btn("bup", "[^] Up", () => moveBlock(sid, bid, -1), "", { disabled: j === 0 }),
       btn("bdn", "[v] Down", () => moveBlock(sid, bid, 1), "", { disabled: j === s.blocks.length - 1 }),
@@ -425,13 +507,20 @@ function themePanel() {
     rule("SITE", "r-site"),
     field({ id: "name", type: "text", label: "Site name" }, site.value.name, setSiteName, "f-site-name"),
     rule("THEME · EVERY PAGE", "r-theme"),
-    ...THEME.map((d) => field(d, site.value.theme[d.id], (v) => setTheme(d.id, v), `f-theme-${d.id}`)),
+    ...THEME.map((d) => field(d, site.value.theme[d.id], (v, typing) => setTheme(d.id, v, typing), `f-theme-${d.id}`)),
     rule("EDITOR", "r-editor"),
     ui("div", { class: "acts", key: "eacts" }, [
       btn("look", look.value === "ink" ? "Editor on paper" : "Editor on ink", toggleLook),
       btn("over", "Start over", startOver, "danger"),
     ]),
   ];
+}
+
+function slugWrong(p) {
+  const t = slugTyped.value;
+  if (t) return `${t.text.trim() ? "An address needs letters a-z or digits" : "Only the home page has an empty address"}. This page stays at /${p.slug}/ until you type another.`;
+  const other = site.value.pages.find((x) => x.id !== p.id && x.slug === p.slug);
+  return other ? `"${other.title}" has this address too. Change one of them before you publish.` : "";
 }
 
 function pagesPanel() {
@@ -443,10 +532,10 @@ function pagesPanel() {
     ]))),
     btn("addp", "[ + Add page ]", addPage, "wide"),
     rule(`THIS PAGE · ${p.title.toUpperCase()}`, "r-this"),
-    field({ id: "title", type: "text", label: "Title" }, p.title, (v) => setPageInfo({ title: v }), `f-${p.id}-title`),
+    field({ id: "title", type: "text", label: "Title" }, p.title, setTitle, `f-${p.id}-title`),
     p.slug === ""
       ? ui("p", { class: "hint", key: "h-home" }, ["This is the home page: its address is the site's own (/)."])
-      : field({ id: "slug", type: "text", label: "Address (after the /)" }, p.slug, (v) => setPageInfo({ slug: v }), `f-${p.id}-slug`),
+      : field({ id: "slug", type: "text", label: "Address (after the /)", wrong: slugWrong(p) }, p.slug, setSlug, `f-${p.id}-slug`),
     p.slug === "" ? null : btn("rmp", "[x] Remove this page", removePage, "danger wide"),
   ];
 }
@@ -477,6 +566,7 @@ function modalBox() {
   } else if (m.kind === "publish") {
     const errors = m.problems.filter((p) => p.level === "error"), warns = m.problems.filter((p) => p.level === "warn");
     const d = m.diff;
+    const hiddenCount = site.value.pages.reduce((n, p) => n + p.sections.filter((s) => s.hidden).length, 0);
     const lines = [
       ...(d.name ? ["~ site name"] : []),
       ...(d.theme.length ? [`~ theme: ${d.theme.join(", ")}`] : []),
@@ -493,26 +583,30 @@ function modalBox() {
       d.changed ? ui("pre", { class: "diff" }, [lines.join("\n")]) : null,
       warns.length ? ui("div", { class: "dim" }, warns.map((w) => ui("div", {}, ["· " + w.message]))) : null,
       d.changed && !errors.length ? ui("label", { class: "fl", for: "msg" }, ["Note for the change history"]) : null,
-      d.changed && !errors.length ? ui("input", { id: "msg", class: "in", type: "text", value: m.message, oninput: (e) => setMessage(e.target.value) }) : null,
+      d.changed && !errors.length ? ui("input", { id: "msg", class: "in", type: "text", value: m.message, disabled: publishing.value, oninput: (e) => setMessage(e.target.value) }) : null,
       d.changed && !errors.length ? ui("p", { class: "dim small" }, [`${m.files.length} files go into one commit: ${m.files.join(", ")}. ${dirty() ? "Publishing saves your draft too." : ""}`]) : null,
+      hiddenCount ? ui("p", { class: "dim small" }, [`${hiddenCount} hidden section${hiddenCount > 1 ? "s stay" : " stays"} in this browser and ${hiddenCount > 1 ? "aren't" : "isn't"} published: nobody can read ${hiddenCount > 1 ? "them" : "it"} on the site.`]) : null,
       ui("p", { class: "proto small" }, ["Prototype: this only pretends. Nothing leaves this page. The real Forge commits these files to the site's Git repo and Netlify builds the site from it."]),
-      m.refused ? ui("div", { class: "warn" }, [m.refused === "unchanged" ? "Nothing changed, so nothing was published." : m.refused === "problems" ? "The site has problems to fix first." : m.refused]) : null,
+      m.refused ? ui("div", { class: "warn", role: "alert" }, [m.refused]) : null,
+      publishing.value ? ui("p", { class: "small" }, ["Publishing. It can't be called back now: closing this box doesn't stop it."]) : null,
       ui("div", { class: "acts end" }, [
-        btn("cancel", "Cancel", closeModal),
-        d.changed && !errors.length ? btn("go", m.busy ? "Publishing…" : "Publish now", doPublish, "primary", { disabled: m.busy }) : null,
+        btn("cancel", publishing.value || m.stale ? "Close" : "Cancel", closeModal),
+        m.stale ? btn("theirs", "Open the live version", openLive, "primary")
+          : d.changed && !errors.length ? btn("go", publishing.value ? "Publishing…" : "Publish now", doPublish, "primary", { disabled: publishing.value }) : null,
       ].filter(Boolean)),
     ];
   } else if (m.kind === "published") {
     const r = m.result;
     body = [
       ui("h2", {}, ["Published (pretend)"]),
+      m.lost ? ui("div", { class: "warn" }, [m.lost.trim()]) : null,
       ui("pre", { class: "diff" }, [`commit ${r.commit.id}\n${r.message}\n\n${r.commit.files.map((f) => "  " + f).join("\n")}${r.deleted.length ? "\n" + r.deleted.map((f) => "- " + f).join("\n") : ""}`]),
       ui("p", {}, ["The real Forge would now have this commit in the site's repo, and Netlify would build it. Switch the preview to Live to see the published page, plain HTML with nothing of the editor in it."]),
       ui("details", { class: "src" }, [ui("summary", {}, ["Show index.html"]), ui("pre", { class: "code" }, [r.files["index.html"].slice(0, 6000) + (r.files["index.html"].length > 6000 ? "\n…" : "")])]),
       ui("div", { class: "acts end" }, [btn("seeLive", "See it live", () => { modal.value = null; previewMode.value = "live"; previewOpen.value = true; }), btn("done", "Done", closeModal, "primary")]),
     ];
   }
-  return ui("div", { key: "modal", class: "veil", role: "presentation", tabIndex: -1, onclick: (e) => { if (e.target === e.currentTarget && !m.busy) closeModal(); } }, [
+  return ui("div", { key: "modal", class: "veil", role: "presentation", tabIndex: -1, onclick: (e) => { if (e.target === e.currentTarget) closeModal(); } }, [
     ui("div", { class: "box", role: "dialog", "aria-modal": "true", "aria-label": m.kind === "publish" ? "Publish" : m.kind === "published" ? "Published" : "Confirm" }, body),
   ]);
 }
@@ -521,7 +615,7 @@ function modalBox() {
 
 function App() {
   const isDirty = dirty();
-  const differs = !live.value || forge.diffSites(live.value, site.value).changed;
+  const differs = !isLive(live.value, site.value);
   const w = device.value === "fit" ? "100%" : `${device.value}px`;
   const draft = previewMode.value === "draft";
   document.documentElement.dataset.look = look.value;
@@ -532,8 +626,8 @@ function App() {
         ui("div", { class: "brand", key: "brand" }, [ui("span", { class: "wide-only" }, ["╔ "]), "FORGE", ui("span", { class: "wide-only" }, [" ╗"])]),
         ui("div", { class: `status ${isDirty ? "unsaved" : ""}`, key: "status", "aria-live": "polite", title: isDirty ? "Changes not saved" : differs ? "Saved, not published" : "Published" }, [isDirty ? "●" : differs ? "○" : "✓", ui("span", { class: "wide-only" }, [isDirty ? " unsaved" : differs ? " not live" : " live"])]),
         ui("div", { class: "barbtns", key: "barbtns" }, [
-          btn("undo", "Undo", undo, "sm", { disabled: !history.length, title: "Undo (Ctrl+Z)" }),
-          btn("redo", "Redo", redo, "sm wide-only", { disabled: !future.length, title: "Redo (Ctrl+Shift+Z)" }),
+          btn("undo", "Undo", undo, "sm", { disabled: !history.canUndo, title: "Undo (Ctrl+Z)" }),
+          btn("redo", "Redo", redo, "sm wide-only", { disabled: !history.canRedo, title: "Redo (Ctrl+Shift+Z)" }),
           btn("save", ui("span", {}, ["Save", ui("span", { class: "wide-only" }, [" draft"])]), saveDraft, "", { disabled: !isDirty, title: "Save draft (Ctrl+S)" }),
           btn("publish", "Publish…", openPublish, "primary"),
         ]),
@@ -550,29 +644,47 @@ function App() {
           btn("ptoggle", ui("span", {}, [previewOpen.value ? "▴" : "▾", ui("span", { class: "wide-only" }, [previewOpen.value ? " Hide" : " Show"])]), () => { previewOpen.value = !previewOpen.value; }, "sm ptoggle", { "aria-expanded": previewOpen.value ? "true" : "false", "aria-label": previewOpen.value ? "Hide the preview" : "Show the preview" }),
         ]),
         ui("div", { class: "pframe", key: "pframe" }, [
-          ui("iframe", { key: "frame", title: "Preview of the site", class: "frame", style: `width:${w}`, ref: (el) => { frame = el; shape = ""; if (el) setTimeout(updatePreview, 0); } }),
+          ui("iframe", { key: "frame", title: "Preview of the site", class: "frame", style: `width:${w}`, ref: frameRef, onload: frameLoaded }),
         ]),
       ]),
     ]),
     ui("main", { class: "editor", key: "editor" }, [
       ui("nav", { class: "tabs", key: "tabs", "aria-label": "Editor" }, [tab("page", "Sections"), tab("pages", "Pages"), tab("theme", "Theme")]),
-      note.value ? ui("div", { class: "note", key: "note", role: "status" }, [note.value]) : null,
       ui("div", { class: "panel", key: `panel-${view.value.kind}` }, panel()),
-      ui("p", { class: "foot", key: "foot" }, ["fried-forge · drafts stay in this browser · publishing is pretend here"]),
+      ui("p", { class: "foot", key: "foot" }, [`fried-forge · ${{ big: "drafts stay in this browser", small: "drafts stay in this browser, which has little room for photos", none: "this browser keeps no drafts" }[store.kind]} · publishing is pretend here`]),
     ]),
+    note.value ? ui("div", { class: "note", key: "note", role: "status" }, [note.value]) : null,
     modalBox(),
   ]);
 }
 
-mount(App, document.getElementById("root"));
-
-addEventListener("keydown", (e) => {
-  if (e.key === "Escape" && modal.value && !modal.value.busy) { modal.value = null; render(); }
+function onKey(e) {
+  if (e.key === "Escape" && modal.value) { closeModal(); render(); }
   const mod = e.ctrlKey || e.metaKey, k = e.key.toLowerCase();
   if (mod && k === "s") { e.preventDefault(); if (dirty()) saveDraft(); }
   // Undo and Redo, but not while typing: there the field's own undo works.
   const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName ?? "");
   if (mod && k === "z" && !typing && !modal.value) { e.preventDefault(); if (e.shiftKey) redo(); else undo(); }
   if (mod && k === "y" && !typing && !modal.value) { e.preventDefault(); redo(); }
-});
-addEventListener("beforeunload", (e) => { if (dirty()) { e.preventDefault(); e.returnValue = ""; } });
+}
+
+// Opens the draft, else the version published from here, else the demo shop.
+async function start() {
+  store = await openStore();
+  const [d, l, log] = [await store.get(KEY.draft), readSite(await store.get(KEY.live)), await store.get(KEY.log)];
+  const draft = d === "live" ? l : readSite(d);   // "live": nothing was changed since it was published
+  live.value = l;
+  site.value = draft ?? l ?? demoSite(forge);
+  saved.value = site.value;
+  commits.value = Array.isArray(log) ? log : [];
+  pageId.value = site.value.pages[0].id;
+  if (d && !draft) say(`Your saved draft couldn't be read. This is ${l ? "the published version" : "the demo shop"}.`, LONG);
+  else if (store.kind === "none") say("This browser doesn't let the page keep anything: your changes are lost when you close it.", LONG);
+  else if (store.kind === "small") say("This browser gives the editor little room (about 5 MB): drafts with many photos may not fit.", LONG);
+  const root = document.getElementById("root");
+  root.textContent = "";
+  mount(App, root);
+  addEventListener("keydown", onKey);
+  addEventListener("beforeunload", (e) => { if (dirty() || publishing.value) { e.preventDefault(); e.returnValue = ""; } });
+}
+start();
