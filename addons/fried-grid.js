@@ -296,9 +296,11 @@ export function spriteView({ x = 0, y = 0, w, h, grow = 1, min = 0, max = Infini
   return {
     kx, ky, size,
     place(s, out = { x: 0, y: 0, scale: 1 }) {
-      out.x = step((s.x + 0.5 - x) * kx) - 0.5;
-      out.y = step((s.y + 0.5 - y) * ky) - 0.5;
-      out.scale = (s.scale || 1) * size;
+      // (Snapped after the half cell comes off: a step is a cell's middle, not
+      // the corner where four cells meet.)
+      out.x = step((s.x + 0.5 - x) * kx - 0.5);
+      out.y = step((s.y + 0.5 - y) * ky - 0.5);
+      out.scale = (s.scale ?? 1) * size;
       return out;
     },
     back(cx, cy) { return { x: x + cx / kx - 0.5, y: y + cy / ky - 0.5 }; },
@@ -551,8 +553,8 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     const v = view ? spriteView(view, cols, rows) : null, at = { x: 0, y: 0, scale: 1 };
     let lastFont = "", drawn = 0;
     for (const s of list) {
-      if (s.alpha !== undefined && s.alpha <= 0) continue;
-      const p = v ? v.place(s, at) : s, scale = p.scale || 1;
+      if ((s.alpha !== undefined && s.alpha <= 0) || s.scale <= 0) continue;
+      const p = v ? v.place(s, at) : s, scale = p.scale ?? 1;
       // (One that lies wholly off the grid, as far as its glyph reaches, is not drawn.)
       const reach = scale * 0.5 + 1;
       if (v && (p.x + 0.5 < -reach || p.y + 0.5 < -reach || p.x + 0.5 > cols + reach || p.y + 0.5 > rows + reach)) continue;

@@ -57,10 +57,12 @@ test("spriteView: snap puts sprites on steps and sizes on quarter steps", () => 
   assert.equal(v.size, 3.75);
   for (let x = 0; x < 3; x += 0.1) {
     const p = v.place({ x, y: x });
-    assert.equal(p.x + 0.5, Math.round(p.x + 0.5), "on a whole cell: " + p.x);
+    assert.equal(p.x, Math.round(p.x), "in the middle of a cell: " + p.x);
   }
+  const same = spriteView({ w: 10, h: 10, snap: 1 }, 10, 10).place({ x: 5, y: 3 });
+  assert.deepEqual([same.x, same.y], [5, 3], "a view that changes nothing leaves whole cells where they are");
   const half = spriteView({ w: 10, h: 10, snap: 2 }, 37, 37).place({ x: 1.3, y: 0 });
-  assert.equal((half.x + 0.5) * 2, Math.round((half.x + 0.5) * 2));
+  assert.equal(half.x * 2, Math.round(half.x * 2));
   assert.equal(spriteView({ w: 100, h: 100, snap: 1 }, 10, 10).size, 0.25, "never snapped to nothing");
   assert.equal(spriteView({ w: 10, h: 10, grow: 0.7, min: 1, max: 2.2, snap: 1 }, 200, 200).size, 2, "a quarter step that would pass max stays under it");
   assert.equal(spriteView({ w: 10, h: 10, min: 1.1, snap: 1 }, 1, 1).size, 1.25, "nor falls short of min");
@@ -92,6 +94,9 @@ test("fried-grid: sprites through a view are drawn where their cells are, grown,
   assert.equal(b.x, 200); assert.equal(font(b), Math.round(base * 1), "scale 0.5 times a zoom of 2");
   // A glyph whose middle is just off the edge but which reaches in is still drawn.
   assert.equal(r.sprites([{ x: -0.9, y: 4, ch: "f", color: 0xffffff, scale: 2 }], view), 1);
+  // A sprite shrunk to nothing is gone, not back at full size.
+  assert.equal(r.sprites([{ x: 1, y: 1, ch: "g", color: 0xffffff, scale: 0 }], view), 0);
+  assert.equal(r.sprites([{ x: 1, y: 1, ch: "g", color: 0xffffff, scale: 0 }]), 0);
   // Without an overlay there is nowhere to draw.
   const lone = createGridRenderer({ canvas: recordingCanvas(), makeCanvas: recordingCanvas, fonts: null });
   lone.resize(4, 4, 40, 40, 1);

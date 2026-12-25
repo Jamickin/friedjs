@@ -97,6 +97,10 @@ what came from where and why, and it's short.
   picture can cycle: `readIndexedPng` reads a palette PNG,
   `ditherToPalette` stipples any other picture into a palette, and
   `cycle.paint` marks its pixels. `examples/palette-picture/` uses them.
+- `addons/fried-fire.js` -- optional: fire that is alive, in character
+  cells: a heat field that rises from its fuel and breaks into tongues
+  (`createFire`), drawn thin at the tips and dense at the heart, in layers
+  for depth; and sparks, embers and smoke that rise off it (`createSparks`).
 - `addons/fried-mesh.js` -- optional: 3D models made of triangles (STL
   files, read and written) drawn in the grid: lit faces, outlines at the
   rim and along sharp folds, a camera that circles a model and turns it a
@@ -134,7 +138,8 @@ what came from where and why, and it's short.
 - `stress.js` and `benchmark.js` -- correctness at scale and timings
   (`npm run stress`, `npm run bench`). Compare against
   `evolution/baseline.md` (25% tolerance) after touching `fried.js` or
-  `tooling/patcher.js`.
+  `tooling/patcher.js`. `npm run baseline` (`tooling/baseline.mjs`)
+  prints fresh baseline tables when the machine or Node version changes.
 - `CHANGELOG.md` and `fried.js`'s `VERSION` export -- kept equal to
   `package.json`'s version (`tests/version.test.js` checks it).
 - `evolution/` -- the log of why FriedJS changed (`evolution/EVOLUTION.md`),
@@ -229,8 +234,9 @@ say so rather than force-fitting the patch API.
 **Don't invent new framework functions.** `state`, `action`, `ui`, `uid`,
 `mount`, `css`, `cssVar`, `onRender`, `nextTick`, and (if persisting data)
 `createDatabase` are the entire API an app needs. (`fried.js` also exports
-the conveniences `store`, `derived`, `render` and `VERSION`; see
-`docs/framework-api.md`.) Everything else -- lists,
+the conveniences `store`, `derived`, `render` and `VERSION`, and, for an
+app too large to redraw whole on every change, the scoped roots
+`createRoot`, `island` and `effect`; see `docs/framework-api.md`.) Everything else -- lists,
 conditionals, event handling, timers -- is just plain JavaScript, exactly
 as you'd already write it.
 
