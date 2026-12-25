@@ -12,15 +12,21 @@ import { sampleBrain } from "./samples.js";
 const token = new URLSearchParams(location.search).get("token"); // null: this page isn't the server's
 const mode = state("");
 const setMode = action("brainSetMode", (text) => { mode.value = text; });
+const away = state(false);
+const setAway = action("brainSetAway", (now) => { away.value = now; });
 let trouble = (text) => { console.error(text); };
 
 async function fromServer() {
-  const here = "Saved to the brain file on the computer that serves this page. Sessions read the same file.";
-  const remote = await openRemoteBrain({
+  const here = () => "Saved to the brain file on the computer that serves this page. Sessions read the same file."
+    + (remote?.bad ? ` ${remote.bad} line${remote.bad === 1 ? "" : "s"} in that file could not be read, so what ${remote.bad === 1 ? "it" : "they"} held isn't shown; nothing was taken out of the file.` : "");
+  /** @type {any} */
+  let remote = null;
+  remote = await openRemoteBrain({
     key: token,
-    onStatus: (away) => setMode(away ? "No answer from the brain's server just now: this may be behind, and nothing can be saved until it is back." : here),
+    onStatus: setAway,
   });
-  setMode(here);
+  await remote.pull();
+  setMode(here());
   // What this page writes goes to the file; what sessions write comes back every 15 s.
   setInterval(remote.pull, 15000);
   document.addEventListener("visibilitychange", () => { if (!document.hidden) remote.pull(); });
@@ -72,6 +78,7 @@ async function start(kept = {}) {
   } else started = await inBrowser();
   const app = createBrainApp(started.brain, {
     mode: () => mode.value,
+    away: () => away.value,
     store: started.store,
     copy,
     // A hosted preview's frame refuses downloads: there, Copy log alone.

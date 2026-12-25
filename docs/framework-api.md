@@ -1396,7 +1396,9 @@ HTTP and as an MCP server. Plain data: runs in the browser or Node.
     to those it has. A project first named by a whole folder path is called
     by its last folder. `findProject(ref)` by slug, name or alias;
     `projectFor(cwd)` by the longest registered path a working folder ends
-    in or sits under. `projects()` lists each with its entry count, open
+    in or sits under; `need(ref)` by any of these, and throws, naming the
+    projects there are, when there is none. A folder nobody registered
+    stands for the project of the same name when that one has no paths. `projects()` lists each with its entry count, open
     tasks, latest handoff and last activity, most recently active first.
     `overview({ days = 30, maxChars = 3000 })` is one line a project
     active in that time.
@@ -1416,23 +1418,30 @@ HTTP and as an MCP server. Plain data: runs in the browser or Node.
     term must be found: words match the start of a word, stemmed (so
     "handoffs" finds "handoff"), joined words also by their parts
     ("fried-db" by "db"), and a "quoted phrase" as written. Title hits
-    count most, then tags, then the body; newer entries edge ahead. When
-    nothing has every term, entries with half of them come back marked
-    `partial`.
-  - `context(ref, { maxChars = 6000, sessions = 8, notes = 5 })` -> `{
-    project, text, ids, chars, tokens, truncated }`: the briefing to read
-    before starting on a project, in markdown: the latest handoff (up to
-    60% of the room), open tasks (doing first), decisions and gotchas,
-    work since the handoff, notes. Each section gives way to the ones
-    before it, and what is left out is counted with the call that reads
-    it, or in a "No room for" line when a whole section is; `text` is never
-    longer than `maxChars` (400 at least). `ref` may
-    be a working folder.
+    count most, then tags, then the body; a word that few entries have
+    counts more than a common one; newer entries edge ahead. When nothing
+    has every term, those with the most and rarest of them come back marked
+    `partial`, so a question in whole sentences works too.
+  - `context(ref, { maxChars = 6000, sessions = 8, notes = 5, tools })` ->
+    `{ project, text, ids, chars, tokens, truncated }`: the briefing to read
+    before starting on a project, in markdown: the latest handoff, the titles
+    of others from the two days before it (sessions side by side), open tasks
+    (doing first), decisions and gotchas, work since the handoff, notes. The
+    handoff may take half the room and the others have a share each; what one
+    leaves goes to the rest in that order, so nothing is crowded out and no
+    room is wasted. A handoff too long for it keeps its start and its end
+    (put what's next last). When all of it fits, more of each text is shown.
+    What is left out is counted with the call that reads it, or in a "No room
+    for" line when a whole part is; `text` is never longer than `maxChars`
+    (400 at least). Those calls are the functions here, or the tools
+    (`brain_show { id }`) with `tools: true`; `overview` takes it too.
+    `ref` may be a working folder.
   - `changesSince(cursor)` -> `{ entries, projects, cursor }`: what came
     into this brain after the cursor, oldest first: changes made here, and
     merged records, which carry the time they were `taken` beside their own
     times. Pass the cursor back next time.
-  - `load({ projects, entries })` replaces everything (no listeners told);
+  - `load({ projects, entries })` replaces everything (no listeners told;
+    tags written as one text or a time as a number are put right);
     `merge({ projects, entries })` takes each record that is new here or
     later than ours and tells the listeners, returning how many; when one
     has something wrong with it, it throws and takes none;
@@ -1445,9 +1454,14 @@ HTTP and as an MCP server. Plain data: runs in the browser or Node.
   run }` for fried-tools' `createToolRegistry`: `brain_projects`,
   `brain_overview`, `brain_context` (a project or `cwd`, `max_chars`),
   `brain_search`, `brain_list`, `brain_show`, `brain_changes`, and unless
-  `write` is false `brain_add`, `brain_update`, `brain_project`.
-- `readBrainLog(text)` -> `{ projects, entries, bad, badLines, lines }`: an
-  append-only log read back; the last line for an id wins, a removal takes
+  `write` is false `brain_add`, `brain_update`, `brain_project`. Their
+  answers are kept short: bodies over 300 characters are cut in lists
+  (`brain_show` has them whole), `brain_changes` gives 50 at a time (`more`
+  says how many are left for the next cursor). An argument a tool doesn't
+  take, or a project there is none of, is an error that says what to send.
+- `readBrainLog(text, before?)` -> `{ projects, entries, bad, badLines,
+  lines }`: an append-only log read back (`before`: what it gave for the
+  lines ahead of these, to read only what was added); the last line for an id wins, a removal takes
   it away, and a line that is not a record (a write cut short) is counted
   in `bad`, kept in `badLines` and skipped. `brainLine(record)` is one record
   as a line. `brainProblem(record)` is what is wrong with a record from

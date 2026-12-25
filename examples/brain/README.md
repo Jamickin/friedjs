@@ -37,12 +37,14 @@ that on a network you trust. The token is made once and kept beside the file in 
 
 ## What keeps the file safe
 
-- A write takes a lock (`brain.jsonl.lock`), reads what others wrote, then
+- Opening and reading never write to it. If the file goes away while a
+  session or the server has it open, the next write puts all of it back.
+- A write takes a lock (`brain.jsonl.lock`), reads what others added, then
   adds its lines in one go. A lock whose process has gone, or older than 30
   seconds, is taken over. Copies of `store.mjs` from before this don't take
   the lock: restart every session and server that uses the file.
-- A line cut short by a crash is counted and skipped, and the next write
-  starts on a new line. Compacting moves such lines to `brain.jsonl.unreadable`.
+- A line cut short by a crash is counted and skipped, the page and the
+  sessions are told, and the next write starts on a new line. Compacting moves such lines to `brain.jsonl.unreadable`.
 - The page sends only the fields it changed. When someone changed the same
   one meanwhile, nothing is overwritten: the page says so and shows theirs.
 - An import with one bad record takes nothing, and says which.
@@ -53,18 +55,27 @@ that on a network you trust. The token is made once and kept beside the file in 
 claude mcp add brain -- node /path/to/friedjs/examples/brain/mcp.mjs
 ```
 
+A session only writes when it
+is told to; a line in the project's CLAUDE.md does it: "Call brain_context
+with this folder before you start, and brain_add a session and a handoff
+before you stop."
+
 The session gets `brain_context` (pass the project or its working folder),
 `brain_search`, `brain_list`, `brain_show`, `brain_overview`,
 `brain_projects`, `brain_changes`, and `brain_add`, `brain_update`,
 `brain_project` to write. `BRAIN_READ_ONLY=1` leaves out the three that
-write. It reads the file again before each call when another process has
-added to it, so the page's server and any number of sessions can share one
-file.
+write. A project first logged from its folder is found from that folder; to
+have it found from others (another computer, a folder inside it), register
+the end of the path once: `brain_project { project: "barter", paths:
+["GitHub/barter"] }`. What another process has added to the file is read
+before each call, so the page's server and any number of sessions can share
+one file. With 100,000 lines in it a session starts in about 0.4 seconds
+and a call after someone else's write takes less than a tenth of one.
 
 ## What it doesn't do yet
 
-- The page served by `server.mjs` picks up what sessions wrote every 15
-  seconds, but not an entry a session deleted until the page is reloaded.
+- The page served by `server.mjs` picks up what others wrote every 15
+  seconds, not at once.
 - The page shows an entry's text as written; markdown isn't drawn.
 - Pivot's brain (its `pivot_brain_*` tools) keeps the same five kinds of
   entry with the same fields, so a JSONL export of its entries should read

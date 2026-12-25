@@ -3,7 +3,7 @@
 // the same network. Each test is a way the brain once lost or hid something.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, writeFileSync, appendFileSync, existsSync, rmSync, utimesSync, readdirSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync, appendFileSync, existsSync, rmSync, symlinkSync, utimesSync, readdirSync } from "node:fs";
 import { spawn, spawnSync } from "node:child_process";
 import { request } from "node:http";
 import { hostname, tmpdir, networkInterfaces } from "node:os";
@@ -41,6 +41,41 @@ test("brain file: compacting moves lines it can't read beside the file, and leav
   assert.equal(openBrainFile(file).bad, 0);
   assert.match(readFileSync(file + ".unreadable", "utf8"), /from a later version/);
   assert.deepEqual(readdirSync(d).sort(), ["brain.jsonl", "brain.jsonl.unreadable"]);
+}));
+
+test("brain file: what another process adds is read on from where the last read ended; a file written anew is read whole", () => withDir((file) => {
+  const a = openBrainFile(file), b = openBrainFile(file);
+  const same = (what) => { b.refresh(); assert.deepEqual(b.brain.toJSONL(), openBrainFile(file).brain.toJSONL(), what); assert.equal(b.lines, readFileSync(file, "utf8").split("\n").filter(Boolean).length, what); };
+  const kept = a.brain.note("p", "first"); same("made");
+  for (let i = 0; i < 30; i++) {
+    if (i % 3 === 0) a.brain.update(kept.id, { body: "é".repeat(i) }); else if (i % 7 === 0) a.brain.remove(a.brain.note("q", "gone").id); else a.brain.note("p", "n" + i);
+    if (i % 4 === 0) b.brain.note("p", "from b " + i);
+    same("step " + i);
+  }
+  appendFileSync(file, '{"id":"n-cut","ty\n'); same("a bad line"); assert.equal(b.bad, 1);
+  appendFileSync(file, '{"id":"n-half"'); same("half a line"); a.brain.note("p", "after it"); same("and one after it"); assert.equal(b.bad, 2);
+  // Edited by hand in place: longer, but not only at its end.
+  writeFileSync(file, readFileSync(file, "utf8").replaceAll('"title":"first"', '"title":"first, by hand"')); same("edited");
+  assert.equal(b.brain.get(kept.id).title, "first, by hand");
+  a.compact(); same("compacted"); a.brain.note("p", "last"); same("and written to again");
+}));
+
+test("brain file: opening and reading never write; a file taken away while it is open comes back whole with the next write", () => withDir((file, d) => {
+  openBrainFile(file); assert.deepEqual(readdirSync(d), []);
+  const s = openBrainFile(file);
+  for (let i = 0; i < 5; i++) s.brain.note("p", "n" + i);
+  const before = readFileSync(file, "utf8");
+  const r = openBrainFile(file); r.brain.search("n1"); r.brain.context("p"); r.refresh();
+  assert.equal(readFileSync(file, "utf8"), before);
+  rmSync(file);
+  s.brain.note("p", "after"); // wrote this one alone, and the rest went with the process
+  assert.equal(openBrainFile(file).brain.entries.length, 6);
+}));
+
+test("brain tools start through a link to the folder", { skip: process.platform === "win32" && "links need rights there" }, () => withDir((file, d) => {
+  symlinkSync(new URL("..", import.meta.url).pathname, join(d, "fried"));
+  const r = spawnSync(process.execPath, [join(d, "fried", "examples/brain/mcp.mjs")], { input: '{"jsonrpc":"2.0","id":1,"method":"ping"}\n', env: { ...process.env, BRAIN_FILE: file }, timeout: 20_000 });
+  assert.match(String(r.stdout), /"id":1,"result"/); // ended at once, without a word
 }));
 
 const WORKER = `
@@ -103,7 +138,7 @@ test("brain file: what is written while the file is being read is not missed", (
   s.brain.note("p", "one");
   // Another process writes right after this one has read the text and before it is done with it.
   const line = JSON.stringify({ id: "n-between", type: "note", project: "p", title: "between", ts: "2026-12-01T00:00:00.000Z", updated: "2026-12-01T00:00:00.000Z" }) + "\n";
-  appendFileSync(file, "\n");
+  appendFileSync(file, line.replace("n-between", "n-other"));
   const parse = JSON.parse;
   let done = false;
   JSON.parse = (...a) => { if (!done) { done = true; appendFileSync(file, line); } return parse(...a); };
@@ -253,6 +288,26 @@ test("brain page: what a session or an import adds comes with the next look", ()
   const got = readBrainLog(JSON.stringify({ id: "n-imp", type: "note", project: "p", title: "from a file", ts: "2026-02-01" }));
   assert.equal(await far.store.importLog(got), 1);
   assert.equal(s.brain.get("n-imp").title, "from a file");
+}));
+
+test("brain page: an entry deleted elsewhere goes, a line that can't be read is told of, and an empty brain says how to start", () => served(async (s, url) => {
+  const far = await remote(url);
+  const app = page.createBrainApp(far.brain, { store: far.store, away: () => away });
+  let away = false;
+  assert.match(textOf(byKey(app.view(), "newBrain")), /Nothing in this brain yet/);
+  byKey(app.view(), "firstEntry").props.onclick();
+  assert.equal(app.state.tab.value, "add");
+  assert.equal(byKey(app.view(), "away"), undefined);
+  away = true;
+  assert.match(textOf(byKey(app.view(), "away")), /nothing can be saved until it is back/);
+  const gone = s.brain.note("p", "to go"); s.brain.note("p", "to stay");
+  await far.pull();
+  assert.equal(far.brain.entries.length, 2);
+  s.brain.remove(gone.id); // (stayed on the page until it was reloaded)
+  appendFileSync(s.file, '{"id":"n-cut","ty\n');
+  await far.pull();
+  assert.deepEqual(far.brain.entries.map((e) => e.title), ["to stay"]);
+  assert.equal(far.bad, 1);
 }));
 
 test("brain page: a wrong key asks for the right one", () => served(async (s, url) => {

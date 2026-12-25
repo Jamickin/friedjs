@@ -314,6 +314,106 @@ test("fried-brain: context stays inside its budget however much there is, and sa
   assert.match(empty.context("bare").text, /No handoff yet/);
 });
 
+test("fried-brain: a briefing leaves no room unused, keeps a handoff's end, and lets nothing crowd the rest out", () => {
+  const { brain } = brainAt();
+  // Alone, a handoff was cut at 60% of an otherwise empty page, and its end (what's next) was what went.
+  brain.handoff("solo", "Only a handoff", "word ".repeat(1150) + "\n## Next\nTHE NEXT STEP");
+  assert.match(brain.context("solo").text, /THE NEXT STEP/);
+  assert.equal(brain.context("solo").truncated, false);
+  const cut = brain.context("solo", { maxChars: 2000 });
+  assert.match(cut.text, /^word[^]*cut; brain\.get\("h-[^]*THE NEXT STEP/m, "its start and its end");
+  assert.equal(cut.truncated, true);
+  // Ninety open tasks left no room for the decisions at all.
+  for (let i = 0; i < 9; i++) brain.decide("busy", "Decision " + i, "because of this");
+  for (let i = 0; i < 90; i++) brain.task("busy", `Task ${i} with a normal sort of title in it`);
+  brain.handoff("busy", "h", "short");
+  const busy = brain.context("busy").text;
+  assert.match(busy, /## Decisions and gotchas \(9\)\n\n- \*\*Decision 8/);
+  assert.match(busy, /## Open tasks \(90\)\n\n- \[ \] Task 89/);
+  assert.ok(busy.length > 5700, busy.length + " of 6000 used");
+  // With room to spare, the texts are there; a task being done always has its own.
+  brain.task("small", "Buy screws", "Galvanised, 40 mm.");
+  assert.match(brain.context("small").text, /Buy screws: Galvanised, 40 mm\./);
+});
+
+test("fried-brain: a session that handed off beside another one isn't forgotten", () => {
+  const { brain } = brainAt("2026-12-10T09:00:00Z");
+  brain.handoff("p", "Long ago", "", { ts: "2026-11-01T00:00:00Z" });
+  const a = brain.handoff("p", "Login fixed on Safari", "");
+  brain.handoff("p", "Prices moved to cents", "");
+  const { text } = brain.context("p");
+  assert.match(text, /## Latest handoff, 2026-12-10: Prices moved to cents/);
+  assert.match(text, new RegExp(`## Other handoffs just before it \\(1\\)\\n\\n- 2026-12-10 Login fixed on Safari \\[${a.id}\\]`));
+});
+
+test("fried-brain: a question in whole sentences finds the entry; a rare word counts more than a common one", () => {
+  const { brain } = brainAt();
+  const d = brain.decide("p", "Prices in whole cents", "Floats lost a cent in the basket total.");
+  for (let i = 0; i < 20; i++) brain.log("p", `Work on the shop page ${i}`, "keep the page and the shop in step");
+  const r = brain.search("why do we keep all our prices in cents");
+  assert.equal(r[0].id, d.id);
+  assert.equal(brain.search("shop cents")[0].id, d.id, "partial: the rarer word first");
+  const q = brain.note("p", "Slow queries", "the reel was running and it stopped");
+  for (const word of ["query", "run", "stop", "queries"]) assert.equal(brain.search(word)[0]?.id, q.id, word);
+  brain.note("p", "dbase notes"); const db = brain.note("p", "the db");
+  assert.equal(brain.search("db")[0].id, db.id, "the word itself before one that starts with it");
+});
+
+test("fried-brain: a folder called what a project is called is that project; one that is unknown says what to do", () => {
+  const { brain } = brainAt();
+  assert.throws(() => brain.context("x"), /There are none yet: the first entry starts one/);
+  assert.throws(() => brain.context(/** @type {any} */ (undefined)), /say which project/);
+  brain.note("barter", "one");
+  assert.equal(brain.note("D:\\work\\barter", "two").project, "barter", "not split over two projects");
+  assert.equal(brain.context("/home/j/barter").project, "barter");
+  assert.throws(() => brain.context("C:\\GitHub\\barter\\src"), /There is one called barter: .*paths: \["GitHub\/barter"\]/);
+  assert.throws(() => brain.context("brater"), /no project "brater"\. There is: barter\./);
+  brain.project("barter", { paths: ["GitHub/barter"] });
+  assert.equal(brain.projectFor("C:\\GitHub\\barter\\src").id, "barter");
+  assert.notEqual(brain.note("/clients/x/barter", "another one").project, "barter", "it has folders of its own now");
+  // A long id made from a path isn't what a session has to type.
+  const p = brain.note("C:\\Users\\James\\Documents\\GitHub\\bsforge", "x").project;
+  assert.match(brain.context(p, { tools: true }).text, /brain_search \{ query: "<words>", project: "bsforge" \}/);
+});
+
+test("fried-brain: a log written by hand or by another program is read, and its odd parts are put right in memory", () => {
+  const { brain } = brainAt();
+  brain.load(readBrainLog(['{"id":"n-1","type":"note","project":"p","title":"tags as text","tags":"a, b","ts":"2026-12-01T00:00:00.000Z"}',
+    '{"id":"n-2","type":"note"}', '{"id":"t-3","type":"task","project":"p","title":7,"ts":1764547200000,"tags":null}',
+    '{"id":"n-4","type":"note","project":"p","title":"when?","ts":"last week"}', '{"kind":"project","id":"p"}', '{"kind":"project","id":"q","aliases":"x, y"}'].join("\n")));
+  assert.deepEqual(brain.search("text").map((r) => r.id), ["n-1"]); // threw: flatMap is not a function
+  assert.deepEqual(brain.list({ tag: "a" }).map((e) => e.id), ["n-1"]);
+  assert.equal(brain.findProject("x").id, "q");
+  assert.deepEqual(brain.list().map((e) => e.id).slice(0, 2), ["n-1", "t-3"]);
+  assert.match(brain.context("p").text, /tags as text/);
+  assert.match(brain.toJSONL(), /last week/, "what it said is still there");
+  assert.throws(() => brain.list({ since: "yesterday" }), /can't read the time "yesterday"; write it like 2026-12-25/);
+});
+
+test("fried-brain: the tools name the tools, keep answers short, and refuse what they would have dropped", async () => {
+  const { brain } = brainAt();
+  const reg = createToolRegistry("brain", { agent: brainTools(brain) });
+  const call = (name, args) => reg.call("agent", name, args, {});
+  for (let i = 0; i < 70; i++) brain.note("p", "note " + i, "long ".repeat(300));
+  const c = await call("brain_context", { project: "p", max_chars: 800 });
+  assert.match(c.text, /brain_list \{ project: "p", type: "note" \}/);
+  assert.doesNotMatch(c.text, /brain\./);
+  const l = await call("brain_list", { project: "p", limit: 50 });
+  assert.ok(JSON.stringify(l).length < 30_000, "50 long entries: their starts");
+  assert.match(l[0].body, /cut: brain_show \{ id: "n-/);
+  const first = await call("brain_changes", {});
+  assert.deepEqual([first.entries.length, first.earlier, first.entries.at(-1).title], [50, 20, "note 69"], "the latest, not everything");
+  for (let i = 0; i < 70; i++) brain.note("p", "new " + i);
+  const a = await call("brain_changes", { cursor: first.cursor }), b = await call("brain_changes", { cursor: a.cursor });
+  assert.deepEqual([a.entries.length, a.more, b.entries.length, b.more], [50, 20, 20, undefined], "none missed");
+  await assert.rejects(call("brain_add", { type: "note", project: "p", title: "t", content: "the point of it" }), /brain_add has no "content"; it takes type, project, title, body/);
+  await assert.rejects(call("brain_search", { query: "x", project: "pp" }), /no project "pp"\. There is: p\./);
+  assert.match((await call("brain_add", { type: "note", project: "typo", title: "t" })).new_project, /"typo" is new.*\(p\)/);
+  assert.equal((await call("brain_add", { type: "note", project: "p", title: "t" })).new_project, undefined);
+  assert.match((await call("brain_update", { id: l[0].id })).error, /nothing to change/);
+  assert.ok(!reg.listForRole("agent").find((t) => t.name === "brain_add").inputSchema.properties.status.enum.includes("active"), "not a status a task can have");
+});
+
 test("fried-brain: projects and overview, most recently active first", () => {
   const { brain, clock } = brainAt("2026-12-20T00:00:00Z");
   brain.project("quiet");

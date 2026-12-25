@@ -5,7 +5,8 @@
 //
 // No DOM here, only fried's virtual nodes, so tests can build the page in
 // Node. app.js mounts it and passes `env` (copy, download, readFile, mode,
-// and `store`: where writes go when that is not the brain itself).
+// `away`: the server doesn't answer just now, and `store`: where writes go
+// when that is not the brain itself).
 import { state, action, ui } from "../../fried.js";
 import { BRAIN_TYPES, readBrainLog, projectTitle } from "../../addons/fried-brain.js";
 
@@ -60,7 +61,7 @@ export function createDoor({ why, onKey, onRetry }) {
 
 /**
  * @param {ReturnType<typeof import("../../addons/fried-brain.js").createBrain>} brain
- * @param {{ mode?: string | (() => string), store?: { add: (f: any) => any, update: (e: any, set: any) => any, remove: (e: any) => any, importLog: (got: any) => any }, copy?: (t: string) => Promise<any> | any, download?: (name: string, t: string) => void, readFile?: (f: any) => Promise<string> }} [env]
+ * @param {{ mode?: string | (() => string), away?: () => boolean, store?: { add: (f: any) => any, update: (e: any, set: any) => any, remove: (e: any) => any, importLog: (got: any) => any }, copy?: (t: string) => Promise<any> | any, download?: (name: string, t: string) => void, readFile?: (f: any) => Promise<string> }} [env]
  */
 export function createBrainApp(brain, env = {}) {
   const s = {
@@ -162,8 +163,12 @@ export function createBrainApp(brain, env = {}) {
   }
 
   function briefTab() {
+    if (!brain.entries.length && !brain.projectList.length) return ui("section", { key: "brief", class: "pane" }, [
+      ui("p", { key: "newBrain", class: "hint" }, ["Nothing in this brain yet. Write the first entry, bring one in with Import log below, or let a session start it: it writes here through the brain's tools (examples/brain/README.md says how to connect them)."]),
+      ui("button", { key: "firstEntry", class: "btn primary", onclick: () => a.setTab("add") }, ["Add the first entry"]),
+    ]);
     const all = !s.project.value;
-    const out = all ? brain.overview({ days: 365, maxChars: s.budget.value }) : brain.context(s.project.value, { maxChars: s.budget.value });
+    const out = all ? brain.overview({ days: 365, maxChars: s.budget.value, tools: true }) : brain.context(s.project.value, { maxChars: s.budget.value, tools: true });
     const pct = Math.min(100, Math.round((out.chars / s.budget.value) * 100));
     return ui("section", { key: "brief", class: "pane" }, [
       ui("p", { key: "briefWhat", class: "hint" }, [all
@@ -242,7 +247,7 @@ export function createBrainApp(brain, env = {}) {
       ]),
       !q.trim() ? ui("p", { key: "qHint", class: "dim small" }, ["Titles count most, then tags, then the text. Every word must be there."])
         : results.length ? ui("div", { key: "res", class: "results" }, [
-          results[0].partial ? ui("p", { key: "partial", class: "warn small" }, ["Nothing has every word; these have most of them."]) : null,
+          results[0].partial ? ui("p", { key: "partial", class: "warn small" }, ["Nothing has every word; these come closest."]) : null,
           ui("ul", { key: "found", class: "entries" }, results.map((r) => entryRow(brain.get(r.id) || r, r.snippet))),
         ])
         : ui("p", { key: "nothing", class: "dim empty" }, ["Nothing found."]),
@@ -295,8 +300,9 @@ export function createBrainApp(brain, env = {}) {
     return ui("div", { key: "app", class: "app" }, [
       ui("header", { key: "bar", class: "bar" }, [
         ui("h1", { key: "name" }, ["▚ brain"]),
-        ui("span", { key: "count", class: "dim small" }, [`${n(total)} entries · ${n(projects)} project${projects === 1 ? "" : "s"}`]),
+        ui("span", { key: "count", class: "dim small" }, [`${n(total)} entr${total === 1 ? "y" : "ies"} · ${n(projects)} project${projects === 1 ? "" : "s"}`]),
       ]),
+      env.away?.() ? ui("p", { key: "away", class: "warn small", role: "status" }, ["No answer from the brain's server: this may be behind, and nothing can be saved until it is back."]) : null,
       projectBar(),
       tabs(),
       ui("main", { key: "main" }, [body]),
