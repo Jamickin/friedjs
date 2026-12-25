@@ -68,6 +68,8 @@ test("two siblings with one key: said once, and nothing left behind", async () =
     assert.equal(words(await d.again()), "b a");
     list = ["a", "b", "a"];
     assert.equal(words(await d.again()), "a b a");
+    list = ["c", "a", "a"];
+    assert.equal(words(await d.again()), "c a a");
   } finally { console.error = was; }
   assert.match(said.join(), /Duplicate key/);
 });

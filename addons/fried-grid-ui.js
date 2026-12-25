@@ -72,6 +72,8 @@ export function createGridUi(theme = {}) {
   };
   let grid = null, ptr = { x: -1, y: -1, down: false }, muted = false, modal = null;
   let taps = [], wheels = [], keys = [];
+  let press = null, wasDown = false;               // where the press in progress began (null: none)
+  const pulled = new Map();                        // lists being dragged: id -> where the finger and the list were
   let regions = [], lastRegions = [];
   const scroll = new Map();
   let fields = new Set();                          // the text fields drawn this frame
@@ -80,7 +82,13 @@ export function createGridUi(theme = {}) {
   const left = (r) => r.clicked && (!r.tap || !r.tap.button);
   const inside = (r, x, y) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 
-  ui.begin = (g, pointer = ptr) => { grid = g; ptr = pointer; regions = []; ui.hot = null; muted = false; modal = null; fields = new Set(); };
+  ui.begin = (g, pointer = ptr) => {
+    grid = g; ptr = pointer;
+    if (ptr.down && !wasDown) press = { x: ptr.x, y: ptr.y };
+    if (!ptr.down) { press = null; pulled.clear(); }
+    wasDown = !!ptr.down;
+    regions = []; ui.hot = null; muted = false; modal = null; fields = new Set();
+  };
   ui.mute = (on = true) => { muted = !!on; };
   // A modal at (x, y, w, h) for the rest of this frame: only widgets wholly
   // inside it feel the pointer. Taps and wheel turns outside it are taken
@@ -173,6 +181,7 @@ export function createGridUi(theme = {}) {
 
   // A line of text you can click. opts: { w (pad to this width), fg, on (drawn as selected) }.
   ui.button = (id, x, y, label, opts = {}) => {
+    label = String(label);
     const t = ui.theme, w = opts.w || len(label), r = ui.region(id, x, y, w, 1), on = opts.on || r.hot;
     const bg = on ? t.select : opts.bg;
     if (bg !== undefined) grid.fill(x, y, w, 1, " ", t.ink, bg);
@@ -183,6 +192,7 @@ export function createGridUi(theme = {}) {
   // A row in a menu: a label on the left, a value on the right. Returns
   // -1 or +1 when it is clicked on its left or right half, 0 otherwise.
   ui.row = (id, x, y, w, label, value = "", opts = {}) => {
+    value = value == null ? "" : String(value);
     const t = ui.theme, r = ui.region(id, x, y, w, 1), on = opts.on || r.hot, bg = on ? t.select : opts.bg === undefined ? t.ground : opts.bg;
     grid.fill(x, y, w, 1, " ", t.ink, bg);
     grid.put(x + 1, y, (on ? "▸ " : "  ") + label, on ? t.accent : t.ink, bg, true);
@@ -196,7 +206,10 @@ export function createGridUi(theme = {}) {
   ui.slider = (id, x, y, w, value, opts = {}) => {
     const t = ui.theme, r = ui.region(id, x, y, w, 1), inner = Math.max(0, w - 2);
     let v = Math.max(0, Math.min(1, value));
-    if (left(r) || (r.hot && ptr.down)) v = Math.max(0, Math.min(1, (ptr.x - x - 1) / Math.max(1, inner - 1)));
+    // (A tap's own place: a finger has left by the time the frame runs. And a
+    // press moves the slider only if it began on it, not one swiping past.)
+    const held = r.hot && ptr.down && press && inside({ x, y, w, h: 1 }, press.x, press.y);
+    if (left(r) || held) v = Math.max(0, Math.min(1, ((left(r) && r.tap ? r.tap.x : ptr.x) - x - 1) / Math.max(1, inner - 1)));
     v = Math.max(0, Math.min(1, v + (r.wheel ? -Math.sign(r.wheel) * 0.05 : 0)));
     const k = Math.round(v * inner);
     grid.put(x, y, "[" + "=".repeat(k) + "-".repeat(inner - k) + "]", r.hot ? t.accent : (opts.fg === undefined ? t.dim : opts.fg), opts.bg, opts.bg !== undefined);
@@ -250,10 +263,19 @@ export function createGridUi(theme = {}) {
   // first line shown (it keeps its own scroll position, moved by the wheel);
   // draws a scroll bar in the last column when the list does not fit. It
   // takes no taps, so rows and buttons drawn in it after it get theirs.
+  // opts: { end (start at the end), stick (stay at the end as lines arrive),
+  // drag (a press that begins on it pulls it, for a finger: give ui.begin a
+  // pointer whose `down` is true while one is) }.
   ui.scroll = (id, x, y, w, h, total, opts = {}) => {
     const r = ui.region(id, x, y, w, h, { taps: false }), most = Math.max(0, total - h);
     let off = scroll.has(id) ? scroll.get(id) : (opts.end ? most : 0);
     if (opts.stick && scroll.get(id + ":total") !== total && off >= (scroll.get(id + ":most") || 0)) off = most;   // was at the end: stay there
+    // A finger pulls the list: the line under it stays under it.
+    if (opts.drag && ptr.down && press && inside({ x, y, w, h }, press.x, press.y) && !muted) {
+      if (!pulled.has(id)) pulled.set(id, { y: press.y, off });
+      const from = pulled.get(id);
+      off = Math.round(from.off + from.y - ptr.y);
+    }
     off = Math.max(0, Math.min(most, off + Math.sign(r.wheel) * 2));
     scroll.set(id, off); scroll.set(id + ":total", total); scroll.set(id + ":most", most);
     if (most > 0) {
@@ -274,6 +296,7 @@ export function createGridUi(theme = {}) {
     let v = String(value == null ? "" : value);
     if (ui.focus === id) {
       for (const k of keys) {
+        if (ui.focus !== id) break;                // (Enter or Escape left it: the rest isn't for this field)
         if (k.key === "Enter" && h === 1) ui.focus = null;
         else if (k.key === "Enter") v += "\n";
         else if (k.key === "Escape") ui.focus = null;
