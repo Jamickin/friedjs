@@ -323,3 +323,23 @@ test("fried-fire: sparks drawn into cells fade into the ground they are given", 
   const ink = g.fg[10 * 20 + 10];
   assert.ok((ink >> 16) > 0xb0 && (ink & 255) > 0x80, "nearly the paper: " + ink.toString(16));
 });
+
+test("fried-fire: wind leans the flames up to two columns a row, and a change climbs the flame", () => {
+  const middle = (f, y0, y1) => {
+    let sum = 0, w = 0;
+    for (let y = y0; y < y1; y++) for (let x = 0; x < f.cols; x++) { const h = f.heat(x, y); sum += x * h; w += h; }
+    return w ? sum / w : NaN;
+  };
+  const make = (wind) => createFire(120, 30, { sources: [{ x: 50, y: 28, width: 20 }], height: 22, wind, seed: 4 }).tick(60);
+  const straight = make(0), one = make(1), two = make(2), more = make(5);
+  const top = (f) => middle(f, 8, 18);
+  assert.ok(top(one) > top(straight) + 3, "wind 1 leans it");
+  assert.ok(top(two) > top(one) + 3, "wind 2 leans it further");
+  assert.ok(Math.abs(top(more) - top(two)) < 1e-9, "no further than 2");
+  assert.ok(top(make(-2)) < top(straight) - 6, "and the other way");
+  // Turned from straight to a lean, the base gets there first and the tips after.
+  const f = make(0);
+  f.set({ wind: 2 }).tick(3);
+  const share = (y0, y1) => (middle(f, y0, y1) - middle(straight, y0, y1)) / (middle(two, y0, y1) - middle(straight, y0, y1));
+  assert.ok(share(22, 28) > share(8, 14) + 0.2, "the base leans before the tips");
+});

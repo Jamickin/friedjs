@@ -1,6 +1,6 @@
 {
   "name": "friedjs-lib",
-  "version": "0.33.0",
+  "version": "0.33.1",
   "type": "module",
   "types": "types/fried.d.ts",
   "scripts": {
