@@ -1570,6 +1570,48 @@ with `tooling/fried-sync.mjs`: a `targets` entry with `"flat": true` in
 the consumer's fried.json puts `addons/server/fried-score.js` at
 `<dest>/fried-score.js`.
 
+All of them together, a page and an AI working on the same notes
+(`server.mjs`):
+
+```js
+import { createScore, token } from "./addons/server/fried-score.js";
+import { createAppServer, createSseHandler } from "./addons/server/fried-serve.js";
+import { createToolRegistry, createToolHttpHandlers, str, obj } from "./addons/server/fried-tools.js";
+
+const score = createScore({ dir: "state", initialState: () => ({ notes: [] }) });
+const agent = {
+  add_note: {
+    description: "Write a note down.",
+    input: obj({ text: str("the note") }, ["text"]),
+    run: ({ text }) => { score.state.notes.push(text); return score.emit("note", text); },
+  },
+};
+const tools = createToolHttpHandlers(createToolRegistry("notes", { agent }));
+
+const key = process.env.NOTES_TOKEN || token();
+const app = createAppServer({
+  port: 7777,
+  auth: (sent) => (sent === key ? { role: "agent" } : null), // a role the registry has
+  staticDirs: [{ prefix: "/", dir: "public" }],              // open to anyone who can reach the port
+  routes: {                                                  // all under /api/, so all need the token
+    "GET /api/tools": tools.handleList,
+    "POST /api/call": tools.handleCall,
+    "GET /api/events": createSseHandler(score),              // new EventSource("/api/events?token=...")
+  },
+});
+const { url } = await app.listen();
+console.log(`${url}/?token=${key}`);
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { score.flush(); process.exit(); });
+```
+
+and the same tools for an MCP client, a second file the client starts
+itself (`claude mcp add notes -- node mcp.mjs`), with the same token:
+
+```js
+import { createMcpStdioServer } from "./addons/server/fried-tools.js";
+createMcpStdioServer({ url: "http://127.0.0.1:7777", token: process.env.NOTES_TOKEN, serverInfo: { name: "notes", version: "1.0.0" } });
+```
+
 ## fried-score.js — one JSON file of state plus an event log
 
 ```js
@@ -1581,19 +1623,30 @@ import { createScore, id, token } from "./addons/server/fried-score.js";
   scoreFile = "score.json", eventsFile = "events.jsonl", logsDir = "logs",
   ringSize = 3000, debounceMs = 150, skipLogTypes = ["log"], initialState }`.
   Reads score.json back on start (or calls `initialState()`) and reloads
-  the newest `ringSize` events, skipping a corrupt line.
-  - `state`: the live object; mutate it, then call `save()`.
+  the newest `ringSize` events, skipping a corrupt line. It throws, naming
+  the file, when score.json can't be read; it never starts over by itself.
+  - `state`: the live object; mutate it, then call `save()` (`emit` saves
+    too). `score.state = other` works, but a `state` taken out before then
+    is the old object.
   - `save()` writes it after `debounceMs` (one write for many changes);
-    `flush()` writes it now. Both write a `.tmp` file and rename it, so a
-    crash never leaves half a file.
+    `flush()` writes it now: call it before `process.exit()`, or the last
+    changes are lost. Both write a `.tmp` file and rename it, so a crash
+    never leaves half a file.
   - `emit(type, text, extra?)` -> the event `{ seq, at, type, text,
     ...extra }`: appended to the events file (unless its type is in
-    `skipLogTypes`), kept in the ring, passed to every subscriber.
+    `skipLogTypes`), kept in the ring, passed to every subscriber. An event
+    that can't be JSON throws and is not kept; a subscriber that throws is
+    printed, and the others still get theirs.
   - `since(seq)` -> the ring's events after `seq`; `subscribe(fn)` -> an
     unsubscribe function.
   - `taskLog(id, line)` / `readTaskLog(id, tail = 200)`: one text log per id
     under `logsDir`.
-- `id(prefix)` -> `"<prefix>-<base-36 time><4 hex>"`.
+  - One process may use a folder. A second one loses the first's changes, and
+    is told so once on the console.
+  - events.jsonl is never cut: only its end is read at the start, so its size
+    costs disk space, not time. Move it away while the process is stopped.
+- `id(prefix)` -> `"<prefix>-<base-36 time><4 hex>"`, never twice the same
+  from one process.
 - `token(bytes = 24)` -> a random hex string (48 characters by default).
 
 ## fried-serve.js — a localhost HTTP server with routes, auth and SSE
@@ -1605,16 +1658,33 @@ import { createAppServer, serveStaticDir, createSseHandler, readJsonBody } from 
 - `createAppServer({ host = "127.0.0.1", port = 7777, allowedHosts, routes,
   staticFiles, staticDirs, auth, unauthError, maxBodyBytes, notFound })` -> `{ server,
   listen, close, send, readJsonBody }`. A request whose `Host` header isn't
-  allowed gets 403 (a DNS-rebinding guard). The token comes from
-  `Authorization: Bearer ...` or `?token=`; `auth(token, req, url)` returns
-  the caller (`who`) or nothing. `routes` keys are `"GET /api/state"` or a
+  allowed gets 403 (a DNS-rebinding guard): localhost, 127.0.0.1 and `host`
+  itself are, on this port, unless `allowedHosts` names others instead
+  (`"my-pc.local"`, or with a port `"my-pc.local:7777"`). To open it on a
+  phone, use `host: "0.0.0.0"` and put this computer's address on the
+  network, which is what the phone asks for, in `allowedHosts`, beside
+  "localhost" if that should go on working. The token
+  comes from `Authorization: Bearer ...` or `?token=` (`null` when none was
+  sent); `auth(token, req, url)` returns the caller (`who`, an object whose
+  `role` the routes and tools go by) or nothing. `routes` keys are `"GET /api/state"` or a
   bare `"/api/health"`; a value is a handler or `{ handler, auth, role,
   unauthError }`. Paths starting with "/api/" need a caller unless `auth: false`
-  (401), and `role` limits a route to those roles (403). A handler gets
+  (401), other paths only with `auth: true`, and `role` limits a route to
+  those roles (403). A route that needs no caller can be posted to by any
+  website open in the same browser: keep what changes something behind the
+  token. A handler gets
   `{ req, res, url, path, query, who, body, send }` (`await body()` parses
-  the JSON body) and may return a value to send as JSON with 200. A thrown
-  error is a 400 with its message. `listen()` resolves `{ port, url }`
-  (port 0 picks a free port).
+  the JSON body) and must answer: return a value to send as JSON with 200,
+  call `send`, or write to `res`. A thrown error is a 400 with its message (a
+  `TypeError` or `ReferenceError` is printed on the console as well, with its
+  place). `listen()` resolves `{ port, url }` (port 0 picks a free port) and
+  rejects when the port is taken.
+  - `staticFiles` is `{ "/app.js": { file, type?, transform? } }`, one file
+    an address; `transform(text)` changes it on the way out. `staticDirs` is
+    a list of `serveStaticDir` options, below. Both are open to anyone who
+    can reach the port, with no token. A route or a file declared at an
+    address wins over a folder that covers it, so a folder may be served at
+    "/" beside the routes.
   - `ctx.send` is bound to the request's response (0.5.0):
     `send(code, data, type?, headers?)`, which is the `ctx.send(code,
     data)` that `createToolHttpHandlers` calls, so its handlers plug
@@ -1628,18 +1698,25 @@ import { createAppServer, serveStaticDir, createSseHandler, readJsonBody } from 
     unknown path without a token and runs the handler with one. Without
     it an unknown path is a 404 `{ error: "not found" }`, as before.
 - `serveStaticDir({ prefix, dir, types, cacheControl })` -> `(req, res,
-  pathname) => boolean`: serves files under `dir` for GET/HEAD, only with
-  an extension listed in `types`, and answers 404 for anything that
+  pathname) => boolean`: serves files under `dir` for GET/HEAD (index.html
+  for an address that ends in "/"), only with an extension listed in `types`
+  (`{ ".html": "text/html; charset=utf-8" }`; left out, the usual page,
+  script, style, picture and font files, but not .json), and answers 404 for anything that
   escapes `dir` (`..`, encoded slashes, symlinks out). A raw URL that
   starts with `prefix` but whose dot segments normalise out of it (a
   request for `/ui/../api/health` under the prefix "/ui/") is an escape too and
   gets the 404 (0.5.0); before, it returned `false` and the normalised
   path reached the routes.
 - `createSseHandler({ since, subscribe, pingMs = 20000 })` -> a route
-  handler streaming server-sent events: first every event after `?since=`,
-  then live ones. Plugs straight into a `createScore` store.
+  handler streaming server-sent events: first every event after `?since=`
+  (or after the last one the browser got, when it reconnects), then live
+  ones. `subscribe(fn)` must return a function that unsubscribes. Plugs
+  straight into a `createScore` store. A page that has read nothing for 30
+  seconds is let go; it reconnects by itself and gets what it missed, as far
+  back as the store's ring goes.
 - `readJsonBody(req, maxBytes)` -> the parsed body (`{}` when empty);
-  throws past `maxBytes`.
+  throws past `maxBytes` (2,000,000 by default; `maxBodyBytes` in
+  `createAppServer`).
 
 ## fried-tools.js — one tool declaration for HTTP, MCP and docs
 
@@ -1647,8 +1724,11 @@ import { createAppServer, serveStaticDir, createSseHandler, readJsonBody } from 
 import { createToolRegistry, createToolHttpHandlers, createMcpStdioServer, str, num, bool, arr, obj } from "./addons/server/fried-tools.js";
 ```
 
-A tool is `{ description, input, run }` (`input` is a JSON schema, `run(args,
-caller)` may be async). Declare tools grouped by role, as plain object
+A tool is `{ description, input, run }` (`input` is a JSON schema of type
+"object", so `obj({...})`, not the bare properties; `run(args, caller)` may
+be async). `input` tells the AI what to send; nothing checks it, so `run`
+must cope with an argument that is missing or of another type. When it fails
+on a missing required one, the error names it. Declare tools grouped by role, as plain object
 literals (`const master = { roll_call: { ... } }`), so `npm run map` lists
 them and `addTool`/`setToolDescription`/`setToolInput` (Patch API below)
 can edit them by name.
@@ -1680,7 +1760,10 @@ can edit them by name.
 - `createMcpStdioServer({ url, token, serverInfo, instructions, ... })`
   -> `{ handleMessage, close }`: an MCP server over stdio (newline JSON-RPC)
   that answers `tools/list` and `tools/call` by asking that HTTP server,
-  so it holds no tool logic and always shows the current tools.
+  so it holds no tool logic and always shows the current tools. Nothing else
+  in that process may print to stdout: log with `console.error`. When that
+  server is down, the list holds one tool, `composer_status`, whose
+  description says why, and the client is told to ask again once it is up.
 - `str(description)`, `num(description)`, `bool(description)`,
   `arr(description, items?)`, `obj(properties, required?)`: JSON-schema
   shorthands for `input`.
@@ -1698,24 +1781,29 @@ import { spawnLineProcess, killTree, lineReader, limitHit, resetTime, sanitizeOu
   failed resume when `resumeId` is set, calls its callback and kills the
   process tree. `onClose` gets `{ code, limit, resumeFailed, badResume,
   startError, spoke, sessionId, finalText }`. A callback that throws never
-  breaks the run.
+  breaks the run; its error is printed once.
+  - `env` replaces the child's environment, PATH included: pass
+    `{ ...process.env, MINE: "1" }`. There is no time limit; set your own:
+    `setTimeout(run.kill, 60_000)`. `kill()` asks the child to end, and makes
+    it end 10 seconds later.
   - `onParsedLine(line, stream, { flushed })`: the adapter parser's
     non-blank lines as they stream, with `{ flushed: false }`, then on
     close whatever `parser.flush()` returns, unfiltered, with `{ flushed:
     true }` (the third argument is new in 0.5.0, so a caller can cap
     streamed lines without also capping the flushed ones; two-argument
     callbacks keep working).
-- `killTree(child, { sync, signal }?)`: ends a child and everything it
-  started (`taskkill /T /F` on Windows). `sync: true` blocks until it's
-  done, for a timeout.
+- `killTree(child, { sync, signal }?)`: ends a child and, on Windows,
+  everything it started (`taskkill /T /F`). `sync: true` blocks there until
+  it's done; elsewhere it sends SIGKILL to the child's process group, which
+  is everything it started when it was spawned with `detached: true`.
 - `lineReader(stream, onLine)`: UTF-8 lines, keeping a partial line until
-  its newline arrives.
+  its newline arrives (or the stream ends).
 - `limitHit(adapter, line, obj, stream)` -> `true` when an output line
   reports a usage limit (an adapter may supply its own test); `RATE_LIMIT`
   is the default pattern.
 - `resetTime(line, now?, defaultMinutes = 30)` -> a `Date`: when that
   limit resets, read from the error text ("try again in 3h 20m", "resets
-  at 14:30"), else `defaultMinutes` from now.
+  at 14:30", "retry-after: 90", a full date), else `defaultMinutes` from now.
 - `sanitizeOutput(text)` strips ANSI/OSC sequences, `\r` redraws and
   control characters; `tailOutput(text, { maxLines = 60, maxBytes = 4096
   }?)` -> the sanitized last lines.

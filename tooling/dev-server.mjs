@@ -16,6 +16,17 @@ export const MIME_TYPES = {
   ".woff2": "font/woff2", ".epub": "application/epub+zip", ".stl": "model/stl",
 };
 
+/** Listens, and says in a line what to do when it can't. `name` is the environment variable that sets the port. */
+export function listen(server, name, usual, ready) {
+  const port = Number(process.env[name] || usual);
+  const stop = (text) => { console.error(text); process.exit(1); };
+  if (!Number.isInteger(port) || port < 0 || port > 65535) return stop(`${name}=${process.env[name]} is not a port: use a number from 0 to 65535.`);
+  server.on("error", (err) => stop(err.code === "EADDRINUSE"
+    ? `Port ${port} is taken, perhaps by another copy of this server. Stop that one, or use another port: ${name}=${port + 1}`
+    : `The server can't start: ${err.message}`));
+  server.listen(port, HOST, () => ready(server.address().port));
+}
+
 // The file under `root` a request's address names, or null: nothing above
 // the folder ("/../../secret"), and nothing hidden (.git, .env).
 export function fileFor(root, url) {
