@@ -280,16 +280,6 @@ import { createDatabase } from "./addons/fried-db.js";
   items were added, so they come back in that order. A collection added to
   a database that already exists is made the next time it opens.
 
-- `.insert` and `.put` return the item (now with its `id`). Assigning
-  `.value` changes memory only, not what is saved: use the methods.
-
-```js
-const db = createDatabase("my-app", ["notes"], { onError: (e) => { problem.value = "Not saved: " + e.message; } });
-const notes = db.collections.notes;
-mount(() => ui("ul", {}, notes.value.map((n) => ui("li", { key: n.id }, [n.text]))), document.getElementById("app"));
-db.init(); // the page draws empty, then again with what was saved
-```
-
 Only reach for this when an app needs data to survive a page reload.
 Transient UI state (a form's current input, a toggle) should stay a plain
 `state()`, not a collection.
@@ -1615,12 +1605,7 @@ import { createAppServer, serveStaticDir, createSseHandler, readJsonBody } from 
   listen, close, send, readJsonBody }`. A request whose `Host` header isn't
   allowed gets 403 (a DNS-rebinding guard). The token comes from
   `Authorization: Bearer ...` or `?token=`; `auth(token, req, url)` returns
-  the caller (`who`, an object with a `role`: `createToolHttpHandlers` picks
-  tools by it) or nothing. `staticFiles` is `{ "/": { file, type, transform? }
-  }`, one entry a path; `staticDirs` a list of `{ prefix, dir, types,
-  cacheControl? }`, the options of `serveStaticDir` below, not what it
-  returns. Only the extensions in `types` (`{ ".js": "text/javascript" }`)
-  are served, so without it everything there is a 404. `routes` keys are `"GET /api/state"` or a
+  the caller (`who`) or nothing. `routes` keys are `"GET /api/state"` or a
   bare `"/api/health"`; a value is a handler or `{ handler, auth, role,
   unauthError }`. Paths starting with "/api/" need a caller unless `auth: false`
   (401), and `role` limits a route to those roles (403). A handler gets
@@ -1649,8 +1634,7 @@ import { createAppServer, serveStaticDir, createSseHandler, readJsonBody } from 
   gets the 404 (0.5.0); before, it returned `false` and the normalised
   path reached the routes.
 - `createSseHandler({ since, subscribe, pingMs = 20000 })` -> a route
-  handler (a browser's `EventSource` can't send a header: give it the token
-  as `?token=`) streaming server-sent events: first every event after `?since=`,
+  handler streaming server-sent events: first every event after `?since=`,
   then live ones. Plugs straight into a `createScore` store.
 - `readJsonBody(req, maxBytes)` -> the parsed body (`{}` when empty);
   throws past `maxBytes`.
@@ -1661,9 +1645,8 @@ import { createAppServer, serveStaticDir, createSseHandler, readJsonBody } from 
 import { createToolRegistry, createToolHttpHandlers, createMcpStdioServer, str, num, bool, arr, obj } from "./addons/server/fried-tools.js";
 ```
 
-A tool is `{ description, input, run }` (`input` is a JSON schema, which tells
-the caller what to send and is not checked: check the arguments in `run`;
-`run(args, caller)` may be async). Declare tools grouped by role, as plain object
+A tool is `{ description, input, run }` (`input` is a JSON schema, `run(args,
+caller)` may be async). Declare tools grouped by role, as plain object
 literals (`const master = { roll_call: { ... } }`), so `npm run map` lists
 them and `addTool`/`setToolDescription`/`setToolInput` (Patch API below)
 can edit them by name.
@@ -1726,13 +1709,10 @@ import { spawnLineProcess, killTree, lineReader, limitHit, resetTime, sanitizeOu
 - `lineReader(stream, onLine)`: UTF-8 lines, keeping a partial line until
   its newline arrives.
 - `limitHit(adapter, line, obj, stream)` -> `true` when an output line
-  reports a usage limit (`stream` is `"out"` or `"err"`; plain text counts
-  only from `"err"`, JSON only when it names an error; an adapter may
-  supply its own test); `RATE_LIMIT`
+  reports a usage limit (an adapter may supply its own test); `RATE_LIMIT`
   is the default pattern.
 - `resetTime(line, now?, defaultMinutes = 30)` -> a `Date`: when that
-  limit resets (a wait gets half a minute more), read from the error text
-  ("try again in 3h 20m", "resets
+  limit resets, read from the error text ("try again in 3h 20m", "resets
   at 14:30"), else `defaultMinutes` from now.
 - `sanitizeOutput(text)` strips ANSI/OSC sequences, `\r` redraws and
   control characters; `tailOutput(text, { maxLines = 60, maxBytes = 4096
