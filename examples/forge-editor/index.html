@@ -22,7 +22,7 @@
     .brand { color: var(--accent); font-weight: 700; white-space: nowrap }
     .status { color: var(--dim); white-space: nowrap; font-size: 11px; overflow: hidden; text-overflow: ellipsis }
     .status.unsaved { color: var(--accent) }
-    .ptools .seg { flex-wrap: nowrap }
+    .ptools .seg { flex-wrap: nowrap; flex: none }
     .barbtns { display: flex; gap: 4px; margin-left: auto; flex: none }
     .wide-only { display: none }
 
@@ -39,20 +39,25 @@
     .tab { border: 0 !important; background: none !important; padding: 10px 6px !important; color: var(--dim) }
     .tab.on { color: var(--accent) }
 
+    .word { display: none }
+    @media (min-width: 340px) { .word { display: inline } }
     @media (min-width: 420px) { .wide-only { display: inline } .status { font-size: 12px } }
-    @media (min-width: 860px) {
-      .app { display: grid; grid-template-areas: "bar bar" "editor preview"; grid-template-columns: minmax(340px, 400px) 1fr; grid-template-rows: auto 1fr; height: 100dvh }
+    /* Side by side on a computer, and on a phone held sideways, where a preview on top would leave no room. */
+    @media (min-width: 860px), (min-width: 600px) and (max-height: 500px) {
+      .app { display: grid; grid-template-areas: "bar bar" "editor preview"; grid-template-columns: minmax(300px, 400px) 1fr; grid-template-rows: auto 1fr; height: 100dvh }
       .top { display: contents }
       .bar { grid-area: bar; padding: 8px 12px }
       .preview { grid-area: preview; min-height: 0 }
       .editor { grid-area: editor; overflow: auto; border-right: 1px solid var(--faint) }
       .pframe { height: auto; flex: 1 }
-      .seg.devices { display: flex }
       .ptoggle { display: none }
       .closed .pframe { display: flex }
       .pagesel { flex: 0 1 220px }
       .tabs { position: sticky; top: 0; background: var(--ground); z-index: 2 }
     }
+    @media (min-width: 860px) { .app { grid-template-columns: minmax(340px, 400px) 1fr } .seg.devices { display: flex } }
+    /* An iPhone zooms the whole page in when a field's letters are smaller than this. */
+    @media (pointer: coarse) { .in { font-size: 16px } }
 
     .b { background: var(--raise); border: 1px solid var(--faint); border-radius: 0; padding: 8px 10px; min-height: 40px; cursor: pointer; white-space: nowrap; text-align: left }
     .b:hover:not(:disabled) { border-color: var(--dim) }
@@ -99,6 +104,8 @@
     .f { margin: 0 0 12px }
     .fl { display: block; color: var(--dim); margin: 0 0 4px }
     .in { width: 100%; background: var(--raise); border: 1px solid var(--faint); border-radius: 0; padding: 9px 10px; min-height: 40px }
+    .this-page { scroll-margin-bottom: 110px }
+    .pick { margin-bottom: 4px }
     textarea.in { resize: vertical; min-height: 88px }
     select.in { appearance: none; text-overflow: ellipsis; background-image: none; padding-right: 26px; background: var(--raise) url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='10' height='6'><path d='M0 0h10L5 6z' fill='%238a8069'/></svg>") no-repeat right 10px center }
     .check { width: 100%; border: 0; background: none; padding-left: 0; white-space: normal }
@@ -119,7 +126,8 @@
     .file { position: relative; overflow: hidden; display: inline-flex; align-items: center }
     .file input { position: absolute; inset: 0; opacity: 0; cursor: pointer }
     .acts { display: flex; flex-wrap: wrap; gap: 6px }
-    .acts.end { justify-content: flex-end; margin-top: 14px }
+    /* A box's buttons stay in sight when it is longer than the screen. */
+    .acts.end { justify-content: flex-end; margin: 14px -14px -14px; padding: 8px 14px 14px; position: sticky; bottom: -14px; background: var(--ground) }
 
     .veil { position: fixed; inset: 0; background: rgba(0,0,0,.6); display: flex; align-items: center; justify-content: center; padding: 10px; z-index: 10 }
     .box { background: var(--ground); border: 3px double var(--accent); padding: 14px; width: min(560px, 100%); max-height: calc(100dvh - 20px); overflow: auto }

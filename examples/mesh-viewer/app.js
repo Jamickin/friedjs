@@ -12,7 +12,7 @@ const COLOURS = { d20: 0xd0a040, rook: 0xb8a890, ring: 0x6aa0c8, file: 0xc89060 
 
 const modelName = state(SAMPLES[0].name);
 const lookId = state("colour");
-const turning = state(true);
+const turning = state(!window.matchMedia("(prefers-reduced-motion: reduce)").matches);      // (still, until asked, where less motion is wanted)
 const facts = state("");
 const problem = state("");
 
@@ -21,12 +21,15 @@ let mesh = null, info = null, colour = COLOURS.d20, look = createLook(lookId.val
 let yaw = 30, pitch = 20, turnFrom = 0, grid = null, renderer = null, meshR = createMeshRenderer(), lastKey = "", canvasEl = null, stageEl = null;
 
 function setModel(bytes, name, key) {
+  let read;
   try {
-    mesh = readStl(bytes);
+    read = readStl(bytes);
   } catch (e) {
-    problem.value = "fried couldn't read that file as an STL.";
+    problem.value = /cut short/.test(e.message) ? "That STL is cut short: only part of the file is there." : "fried couldn't read that file as an STL.";
     return;
   }
+  if (!read.triangles) { problem.value = "That STL has no triangles in it."; return; }      // (and the model shown stays)
+  mesh = read;
   info = meshInfo(mesh);
   colour = COLOURS[key] || COLOURS.file;
   modelName.value = name;

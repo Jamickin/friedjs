@@ -216,7 +216,7 @@ test("forge editor: typing draws one section again, not the whole preview", asyn
   for (const s of ["a", "ab", "abc"]) await app.type("-heading", s);
   assert.equal(app.doc.writes, writes, "the page isn't written again");
   assert.equal(app.doc.patches, patches + 3);
-  assert.match(app.doc.last, /<h2>abc<\/h2>/);
+  assert.match(app.doc.last, /<h2 class="lo-title">abc<\/h2>/);
 });
 
 test("forge editor: two quick taps are two Undo steps, and Start over leaves nothing to Redo", async (t) => {
@@ -229,8 +229,8 @@ test("forge editor: two quick taps are two Undo steps, and Start over leaves not
   await app.press("Undo");
   assert.equal(app.hidden(), 1);
   assert.equal(app.button("Redo").attrs.disabled, undefined);
-  await app.press("Theme");
-  await app.press("Start over");
+  await app.press("Site");
+  await app.press("Demo shop");
   [...app.root.all()].filter((e) => e.textContent === "Start over" && e.tagName === "BUTTON").pop().fire("click");
   await settle();
   assert.notEqual(app.button("Redo").attrs.disabled, undefined, "Redo is off");
@@ -297,16 +297,102 @@ test("forge editor: an emptied address keeps the old one and says so; a link to 
   assert.match(app.text(), /needs letters a-z or digits/);
   app.field("-slug").fire("blur"); await settle(2);
   assert.equal(app.field("-slug").value, "our-story");
-  await app.type("-slug", "about");
+  // On its way to /faqs/ the address is /faq/ for a letter: that page's own links must not come along.
+  for (const t of ["f", "faq", "faqs"]) await app.type("-slug", t);
+  await app.press("Sections");
+  await app.press("Header");
+  await app.press("03 FAQ");
+  assert.equal(app.field("-url").value, "/faq/");
+  await app.press("< Header");
+  await app.press("02 Our story");
+  assert.equal(app.field("-url").value, "/faqs/", "the menu follows a page's new address");
+  await app.type("-url", "/our-story/");
   await app.press("Publish…");
   assert.match(app.text(), /No page has the address \/our-story\/ \(linked from Header on "Home"/);
   await app.press("Cancel");
-  await app.press("Sections");
-  await app.press("Header");
-  await app.press("02 Our story");
   assert.match(app.text(), /! No page has the address \/our-story\//);
   await app.type("-url", "www.example.com");
   app.field("-url").fire("blur");
   assert.equal(app.field("-url").value, "https://www.example.com");
   assert.doesNotMatch(app.text(), /! No page/);
+});
+
+test("forge editor: a new page takes the site's header, its address follows its title, and it goes in the menu", async (t) => {
+  const app = await openEditor(fakeIdb());
+  t.after(() => app.close());
+  await app.press("Header");
+  await app.type("-shop", "Two Dice");
+  await app.press("Pages");
+  await app.press("Add page");
+  assert.match(app.doc.page, /Two Dice/);
+  await app.type("-title", "FAQ");
+  assert.equal(app.field("-slug").value, "faq-2", "not the address another page has");
+  await app.type("-title", "Contact us");
+  assert.equal(app.field("-slug").value, "contact-us");
+  await app.press("Put it in the menu");
+  assert.equal(app.button("Put it in the menu"), undefined);
+  await app.press("Home");
+  assert.match(app.doc.page, /href="\.\/contact-us\/">Contact us</);
+  await app.press("Contact us");
+  await app.type("-slug", "write");
+  await app.type("-title", "Write to us");
+  assert.equal(app.field("-slug").value, "write", "an address of its own stays");
+});
+
+test("forge editor: another tab's saved draft isn't written over without a word", async (t) => {
+  const idb = fakeIdb();
+  const app = await openEditor(idb);
+  t.after(() => app.close());
+  await app.press("Hero banner");
+  await app.type("-heading", "Mine");
+  await app.press("Save draft");
+  const theirs = structuredClone(idb.data.get("fried-forge:draft"));
+  theirs.value.pages[0].sections.find((s) => s.type === "hero").settings.heading = "Theirs";
+  idb.data.set("fried-forge:draft", theirs);
+  await app.type("-heading", "Mine again");
+  await app.press("Save draft");
+  const stored = () => idb.data.get("fried-forge:draft").value.pages[0].sections.find((s) => s.type === "hero").settings.heading;
+  assert.match(app.text(), /Another tab or window/);
+  assert.equal(stored(), "Theirs");
+  await app.press("Open the other one");
+  assert.equal(app.field("-heading").value, "Theirs");
+  assert.equal(app.status(), "Saved, not published");
+  await app.press("Undo");
+  assert.equal(app.field("-heading").value, "Mine again");
+  await app.press("Save draft");
+  assert.equal(stored(), "Mine again", "after that choice this tab's draft is the newer one");
+});
+
+test("forge editor: picking what is already picked is no Undo step, and a copy opens", async (t) => {
+  const app = await openEditor(fakeIdb());
+  t.after(() => app.close());
+  await app.press("Hero banner");
+  await app.press("(•) Left");
+  assert.notEqual(app.button("Undo").attrs.disabled, undefined, "nothing to undo");
+  await app.press("Sections");
+  await app.press("Product grid");
+  await app.press("01 Oathsworn knight");
+  await app.press("Copy");
+  assert.match(app.text(), /PRODUCT 2 OF 4/);
+});
+
+test("forge editor: where the browser keeps the preview apart, it is sent as text and spoken to by message", async (t) => {
+  const app = await openEditor(fakeIdb());
+  t.after(() => app.close());
+  const frame = [...app.root.all()].find((e) => e.tagName === "IFRAME"), sent = [];
+  frame.contentWindow = { postMessage: (m) => sent.push(m) };
+  app.doc.open = () => { throw new Error("SecurityError"); };
+  await app.press("(o)");
+  assert.match(frame.srcdoc, /data-forge-section=/);
+  const n = Number(frame.srcdoc.match(/forge: (\d+),/)[1]);
+  const up = (m, from = frame.contentWindow) => app.heard.message({ source: from, data: { forge: n, ...m } });
+  up({ ready: true });
+  const hero = frame.srcdoc.match(/data-forge-section="([^"]+)" data-forge-name="Hero banner"/)[1];
+  up({ tap: [hero, ""] }, {});
+  await settle();
+  assert.equal(app.field("-heading"), undefined, "a message from anywhere else is not listened to");
+  up({ tap: [hero, ""] });
+  await settle();
+  await app.type("-heading", "Far away");
+  assert.ok(sent.some((m) => m.forge === n && m.do[0] === "swap" && m.do[1] === hero && /Far away/.test(m.do[2])));
 });

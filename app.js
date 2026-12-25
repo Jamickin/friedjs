@@ -1341,7 +1341,7 @@ function renderDatabaseCard() {
 
     ui("div", { key: "db-table-wrap", style: "position: relative; border: 1px solid var(--border); border-radius: 4px;" }, [
       // Table Header (Sticky mock)
-      ui("div", { key: "db-th", style: "display: flex; background: var(--surface); padding: 8px; font-weight: bold; font-size: 0.85rem; border-bottom: 2px solid var(--border);" }, [
+      ui("div", { key: "db-th", style: "display: flex; align-items: center; background: var(--surface); padding: 8px; font-weight: bold; font-size: 0.85rem; border-bottom: 2px solid var(--border);" }, [
         ui("div", { class: "db-c-id db-sort", onclick: () => toggleDbSort("id") }, ["ID" + sortIcon("id")]),
         ui("div", { class: "db-c-name db-sort", onclick: () => toggleDbSort("name") }, ["Name" + sortIcon("name")]),
         ui("div", { class: "db-c-role db-sort", onclick: () => toggleDbSort("role") }, ["Role" + sortIcon("role")]),

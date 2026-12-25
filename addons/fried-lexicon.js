@@ -27,8 +27,16 @@
 // using that have no entry yet: the ones worth writing an entry for.
 // Plain data, runs in Node.
 
-const LETTER = /[\p{L}\p{N}]/u;
-const isLetter = (ch) => ch !== undefined && LETTER.test(ch);
+// What a name can't stand against: a letter, a digit, an accent. (Not a raised
+// one: "Queen²" is the Queen, with a footnote.) The answers are kept, since a
+// whole book is asked about, letter by letter.
+const LETTER = /[\p{L}\p{M}\p{Nd}]/u, letters = new Map();
+function isLetter(ch) {
+  if (ch === undefined) return false;
+  let is = letters.get(ch);
+  if (is === undefined) letters.set(ch, (is = LETTER.test(ch)));
+  return is;
+}
 
 /** Compare two positions ([chapter, paragraph, char?]): negative, 0 or positive. */
 export function comparePos(a, b) {
@@ -42,6 +50,8 @@ export function comparePos(a, b) {
 const slug = (s) => s.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "entry";
 // Straight and curly apostrophes are one character for matching ("Queen's" and "Queen’s").
 const fold = (s) => s.replace(/[’‘`]/g, "'");
+// Lower case, letter for letter: a few letters grow when they are lowered ("İ"), which would move every place after them.
+const lowered = (s) => { const low = s.toLowerCase(); return low.length === s.length ? low : s.replace(/[^]/g, (c) => { const l = c.toLowerCase(); return l.length === 1 ? l : c; }); };
 
 /**
  * A set of entries and the names that find them. Each entry:
@@ -57,6 +67,7 @@ const fold = (s) => s.replace(/[’‘`]/g, "'");
 export function createLexicon(entries = []) {
   const byId = new Map();
   let terms = null;                         // built on first find after a change: [{ term, folded, id, caseless }] longest first
+  let starts = null, lows = null;           // the same, by their first letter: those whose case matters, and those whose doesn't
 
   function build() {
     terms = [];
@@ -64,10 +75,12 @@ export function createLexicon(entries = []) {
       for (const t of [e.name, ...(e.aliases || [])]) {
         if (!t || !String(t).trim()) continue;
         const term = String(t).trim();
-        terms.push({ term, folded: e.caseless ? fold(term).toLowerCase() : fold(term), id: e.id, caseless: !!e.caseless });
+        terms.push({ term, folded: e.caseless ? lowered(fold(term)) : fold(term), id: e.id, caseless: !!e.caseless });
       }
     }
     terms.sort((a, b) => b.term.length - a.term.length);
+    starts = new Map(); lows = new Map();
+    for (const t of terms) { const m = t.caseless ? lows : starts, k = t.folded[0], l = m.get(k); if (l) l.push(t); else m.set(k, [t]); }
   }
 
   const lex = {
@@ -87,7 +100,7 @@ export function createLexicon(entries = []) {
     idFor(term) {
       if (!terms) build();
       const f = fold(String(term).trim());
-      for (const t of terms) if ((t.caseless ? f.toLowerCase() : f) === t.folded) return t.id;
+      for (const t of terms) if ((t.caseless ? lowered(f) : f) === t.folded) return t.id;
       return null;
     },
     /**
@@ -99,17 +112,16 @@ export function createLexicon(entries = []) {
       if (!terms) build();
       const out = [];
       if (!terms.length || !text) return out;
-      const src = fold(String(text)), low = src.toLowerCase();
+      const src = fold(String(text)), low = lows.size ? lowered(src) : src;
+      const fits = (t, i, hay) => hay.startsWith(t.folded, i) && !(isLetter(src[i + t.folded.length]) && isLetter(src[i + t.folded.length - 1]));
       for (let i = 0; i < src.length; i++) {
-        if (isLetter(src[i - 1]) || !isLetter(src[i])) continue;      // a name starts a word
-        for (const t of terms) {
-          const L = t.folded.length, hay = t.caseless ? low : src;
-          if (hay.startsWith(t.folded, i) && !isLetter(src[i + L])) {
-            out.push({ start: i, end: i + L, id: t.id, term: text.slice(i, i + L) });
-            i += L - 1;
-            break;
-          }
-        }
+        const a = starts.get(src[i]), b = lows.size ? lows.get(low[i]) : undefined;
+        if ((!a && !b) || (isLetter(src[i]) && isLetter(src[i - 1]))) continue;      // a name starts a word
+        const x = a && a.find((t) => fits(t, i, src)), y = b && b.find((t) => fits(t, i, low));
+        const t = x && y ? (y.term.length > x.term.length ? y : x) : x || y;
+        if (!t) continue;
+        out.push({ start: i, end: i + t.folded.length, id: t.id, term: String(text).slice(i, i + t.folded.length) });
+        i += t.folded.length - 1;
       }
       return out;
     },
@@ -159,31 +171,40 @@ const NOT_NAMES = new Set(("I I'm I'll I've I'd A An The This That These Those T
   "And But Or Nor For So Yet If When Where What Who Whom Whose Why How Which While Whilst Though Although As At By In On Of To Up From With Without Into Upon Over Under After Before " +
   "Oh O Ah Ay Aye Yes No Nay Not Well Now Here Just Only Even Still Why Do Does Did Don't Can Can't Could Would Should Shall Will Won't May Might Must Is Was Were Are Am Be Been Have Has Had " +
   "Let Come Go Look See Sir Madam Mr Mrs Miss Ms Dr St Chapter Part Book Section Volume Contents Illustration Picture One Two Three Four Five Six Seven Eight Nine Ten All Some Any Every Each No None Much Many More Most " +
-  "Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April June July August September October November December God Lord Lady").split(/\s+/));
+  "Christmas Easter English French German Dutch Italian Spanish Russian Greek Roman Latin Irish Scotch Scottish Welsh American European African Christian Jewish " +
+  "Monday Tuesday Wednesday Thursday Friday Saturday Sunday January February March April June July August September October November December God Lord Lady Majesty Highness Excellency").split(/\s+/));
+
+// "Mr. Bennet": this full stop ends no sentence. (Nor does one after an initial: "J. Silver".)
+const SHORT = /^(Mr|Mrs|Ms|Mme|Mlle|Dr|St|Messrs|Prof|Rev|Hon|Capt|Cap’n|Col|Gen|Lt|Lieut|Sgt|Maj|\p{Lu})$/u;
+// In German every noun has a capital, so a word that keeps having an article before it is no name there.
+const ARTICLE = /^(der|die|das|dem|den|ein|eine|einen|einem|einer|eines|des|zum|zur)$/;
+// A word all in capitals is shouted, or a heading, or a number ("XIV"); two or three letters can still be a name ("Oz" as "OZ").
+const SHOUT = /^(?:\p{Lu}[\p{Lu}'’-]{3,}|[IVXLC]{2,})$/u;
 
 /**
  * The names a book keeps using that `lex` has no entry for: runs of one to
  * three capitalised words (with "of", "of the" and the like between them:
  * "Queen of Hearts", "Witch of the West") found at least `min` times (3) somewhere other than the start of a
  * sentence, and not a common word that is only capitalised for that reason
- * (one in the list of such words, or a single word the book uses more often
- * in lower case).
+ * (one in the list of such words, a word in capitals throughout, a single
+ * word the book uses more often in lower case, or one that keeps following a
+ * German article). A line of verse starts like a sentence.
  * Returns [{ name, count, first }] (count: every time it is found; first:
  * [chapter, paragraph]), most named first, at most `max` (60). A name that is
  * part of a longer one counts only where it stands alone.
  */
 export function findCandidates(chapters, { lexicon = null, min = 3, max = 60 } = {}) {
   const seen = new Map(), lower = new Map();
-  const word = /[\p{Lu}][\p{L}'’-]*/u;
+  const isCap = (w) => !!w && /^\p{Lu}/u.test(w) && !SHOUT.test(w);
+  const names = (w) => NOT_NAMES.has(w.replace(/’/g, "'"));
   chapters.forEach((ch, c) => (ch.paragraphs || []).forEach((para, p) => {
-    const toks = para.match(/[\p{L}'’-]+|[^\s\p{L}'’-]+/gu) || [];
+    const toks = para.match(/[\p{L}\p{M}'’-]+|\n|[^\s\p{L}\p{M}'’-]+/gu) || [];
     let start = true;                                      // the next word starts a sentence
     for (let i = 0; i < toks.length; i++) {
       const t = toks[i];
-      if (!/\p{L}/u.test(t)) { if (/[.!?:;“"‘(—]/.test(t) || /^['’]$/.test(t)) start = start || /[.!?“"‘(]/.test(t); continue; }
-      if (!word.test(t) || t[0] !== t[0].toUpperCase() || t[0] === t[0].toLowerCase()) { lower.set(t, (lower.get(t) || 0) + 1); start = false; continue; }
+      if (!/\p{L}/u.test(t)) { start = start || (/[!?…“"‘(«„‹\n]/.test(t) || (t.includes(".") && !(t === "." && i > 0 && SHORT.test(toks[i - 1])))); continue; }
+      if (!isCap(t)) { if (t === t.toLowerCase()) lower.set(t, (lower.get(t) || 0) + 1); start = false; continue; }
       // a run of capitalised words, allowing "of", "the" (or both) inside
-      const isCap = (w) => w && word.test(w) && w[0] !== w[0].toLowerCase();
       const run = [t.replace(/['’]s$/, "")];
       let j = i + 1, caps = 1;
       while (j < toks.length && caps < 3) {
@@ -191,18 +212,19 @@ export function findCandidates(chapters, { lexicon = null, min = 3, max = 60 } =
         const glue = [];
         while (k < toks.length && glue.length < 2 && GLUE.test(toks[k])) glue.push(toks[k++]);
         if (glue.length === 1 && glue[0] === "the") break;     // "Kansas the Witch" is two names
-        if (isCap(toks[k]) && !NOT_NAMES.has(toks[k])) { run.push(...glue, toks[k].replace(/['’]s$/, "")); caps++; j = k + 1; continue; }
+        if (isCap(toks[k]) && !names(toks[k])) { run.push(...glue, toks[k].replace(/['’]s$/, "")); caps++; j = k + 1; continue; }
         break;
       }
       let lead = false;
-      while (run.length && NOT_NAMES.has(run[0].replace(/['’]/g, "'"))) { run.shift(); lead = true; }
+      while (run.length && names(run[0])) { run.shift(); lead = true; }
       while (run.length && GLUE.test(run[0])) run.shift();
       if (lead) start = false;                             // "The Witch": the name itself is not where the sentence starts
-      const name = run.join(" ").replace(/[-'’]+$/, "");
-      if (name && name.length > 1 && !NOT_NAMES.has(name)) {
+      const name = run.join(" ").replace(/^[-'’]+|[-'’]+$/g, "");
+      if (name && name.length > 1 && !names(name)) {
         let s = seen.get(name);
-        if (!s) seen.set(name, (s = { name, count: 0, mid: 0, first: [c, p] }));
+        if (!s) seen.set(name, (s = { name, count: 0, mid: 0, article: 0, first: [c, p] }));
         s.count++;
+        if (i > 0 && ARTICLE.test(toks[i - 1])) s.article++;
         if (!start) s.mid++;
       }
       start = false;
@@ -212,7 +234,7 @@ export function findCandidates(chapters, { lexicon = null, min = 3, max = 60 } =
   const known = (n) => lexicon && lexicon.idFor(n) !== null;
   return [...seen.values()]
     // a single word used more often in lower case ("Soup", "Time") is an ordinary word, capitalised for effect
-    .filter((s) => s.mid >= min && !known(s.name) && (s.name.includes(" ") || (lower.get(s.name.toLowerCase()) || 0) < s.mid))
+    .filter((s) => s.mid >= min && !known(s.name) && (s.name.includes(" ") || ((lower.get(s.name.toLowerCase()) || 0) < s.mid && s.article * 4 < s.count)))
     .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name))
     .slice(0, max)
     .map(({ name, count, first }) => ({ name, count, first }));
@@ -221,7 +243,8 @@ export function findCandidates(chapters, { lexicon = null, min = 3, max = 60 } =
 /**
  * Wrap paragraphs to `width` cells, keeping the names marked. `find(text)`
  * returns marks for one paragraph ([{ start, end, id }], as lexicon.find).
- * Returns lines: [{ text, para, first (the paragraph's first line), marks:
+ * Returns lines: [{ text, para, first (the paragraph's first line), end (how
+ * far into the paragraph the line goes: a UTF-16 offset), marks:
  * [{ x, len, id }] }]; a name broken over two lines is marked on both, with
  * the same id. opts: { indent (2: the first line of a paragraph is pushed in),
  * gap (0: blank lines between paragraphs) }. A "\n" inside a paragraph (a
@@ -230,49 +253,46 @@ export function findCandidates(chapters, { lexicon = null, min = 3, max = 60 } =
 export function wrapMarked(paragraphs, width, find = (_text) => [], { indent = 2, gap = 0 } = {}) {
   const lines = [];
   const W = Math.max(1, width | 0);
+  // A character is a cell, so one written as two units (an emoji) counts once.
+  const pairs = /[\ud800-\udfff]/;
+  const cells = (s) => (pairs.test(s) ? [...s].length : s.length);
   paragraphs.forEach((para, pi) => {
-    if (pi > 0) for (let g = 0; g < gap; g++) lines.push({ text: "", para: pi, first: false, marks: [] });
+    if (pi > 0) for (let g = 0; g < gap; g++) lines.push({ text: "", para: pi, first: false, end: 0, marks: [] });
     const marks = find(para) || [];
-    // the paragraph's characters (code points), each with its offset in the string
-    const chars = [];
-    for (let i = 0; i < para.length;) { const cp = para.codePointAt(i); const s = String.fromCodePoint(cp); chars.push({ s, at: i }); i += s.length; }
-    let line = [], col = 0, firstLine = true;
-    const startCol = () => (firstLine ? Math.min(indent, W - 1) : 0);
+    let lead = Math.min(indent, W - 1), first = true;
+    let text = " ".repeat(lead), col = lead, bits = [];         // the line so far; its words: { t, at (in the paragraph), x (its cell) }
+    let end = 0;
     const push = () => {
-      const lead = startCol();
-      const text = " ".repeat(lead) + line.map((c) => c.s).join("");
       const out = [];
-      for (const m of marks) {
+      if (bits.length) for (const m of marks) {
+        if (m.end <= bits[0].at || m.start >= end) continue;
         let x0 = -1, x1 = -1;
-        line.forEach((c, k) => { if (c.at >= m.start && c.at < m.end && c.s !== " ") { if (x0 < 0) x0 = k; x1 = k; } });
-        if (x0 >= 0) out.push({ x: lead + x0, len: x1 - x0 + 1, id: m.id });
+        for (const b of bits) {
+          const s = Math.max(m.start, b.at) - b.at, e = Math.min(m.end, b.at + b.t.length) - b.at;
+          if (s >= e) continue;
+          const x = b.x + cells(b.t.slice(0, s));
+          if (x0 < 0) x0 = x;
+          x1 = x + cells(b.t.slice(s, e));
+        }
+        if (x0 >= 0) out.push({ x: x0, len: x1 - x0, id: m.id });
       }
-      lines.push({ text, para: pi, first: firstLine, marks: out });
-      line = []; col = 0; firstLine = false;
+      lines.push({ text, para: pi, first, end, marks: out });
+      text = ""; col = lead = 0; bits = []; first = false;
     };
-    // words, kept with their offsets; "\n" breaks the line
-    let k = 0;
-    const words = [];
-    while (k < chars.length) {
-      if (chars[k].s === "\n") { words.push("\n"); k++; continue; }
-      if (/\s/.test(chars[k].s)) { k++; continue; }
-      const w = [];
-      while (k < chars.length && !/\s/.test(chars[k].s)) w.push(chars[k++]);
-      words.push(w);
-    }
-    for (const w of words) {
-      if (w === "\n") { push(); continue; }
-      const room = W - startCol();
-      if (col && col + 1 + w.length > room) push();
-      if (col) { line.push({ s: " ", at: -1 }); col++; }
-      let rest = w;
-      while (rest.length > W - startCol() - col) {               // a word too long for any line
-        const fit = Math.max(1, W - startCol() - col);
-        line.push(...rest.slice(0, fit)); col += fit; rest = rest.slice(fit); push();
+    const add = (t, at) => { bits.push({ t, at, x: col }); text += t; col += cells(t); end = at + t.length; };
+    for (const m of para.matchAll(/\n|\S+/g)) {
+      let t = m[0], at = m.index;
+      if (t === "\n") { end = at + 1; push(); continue; }
+      const n = cells(t);
+      if (bits.length && col + 1 + n > W) push();
+      if (bits.length) { text += " "; col++; }
+      while (cells(t) > W - col) {                              // a word too long for any line
+        const fit = [...t].slice(0, Math.max(1, W - col)).join("");
+        add(fit, at); at += fit.length; t = t.slice(fit.length); push();
       }
-      line.push(...rest); col += rest.length;
+      if (t) add(t, at);
     }
-    if (line.length || firstLine) push();
+    if (bits.length || first) push();
   });
   return lines;
 }

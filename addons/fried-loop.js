@@ -30,6 +30,9 @@
 // than `maxSteps` steps after a stall (it drops the time instead).
 
 export function createLoop({ update = null, render = null, step = 1 / 60, maxSteps = 5, raf = null, caf = null, now = null, doc = null } = {}) {
+  // (A step of 0 never ends its first frame, and one of NaN never updates.)
+  if (!(step > 0)) throw new RangeError(`createLoop: step is ${step}; it is how many seconds one update covers, more than 0: 1 / 60 for sixty updates a second, 1 / 8 for eight.`);
+  if (step > 5) console.warn(`fried-loop: step is ${step} seconds between updates. For ${step} updates a second write step: 1 / ${step}.`);
   const requestFrame = raf || ((fn) => requestAnimationFrame(fn));
   const cancelFrame = caf || ((id) => cancelAnimationFrame(id));
   const clock = now || (() => performance.now());

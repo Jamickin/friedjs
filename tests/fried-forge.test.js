@@ -4,7 +4,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   html, raw, esc, safeUrl, safeImage, safeColour, slugify, cleanSetting, cleanSettings,
-  defineSection, createForge, memoryCommit, gitHubCommit, publishedMark, SETTING_TYPES, THEME_SETTINGS,
+  defineSection, createForge, memoryCommit, gitHubCommit, publishedMark, contrast, SETTING_TYPES, THEME_SETTINGS,
 } from "../addons/fried-forge.js";
 
 const hero = defineSection({
@@ -179,7 +179,7 @@ test("forge: a site exports as files, one folder a page, with its data beside th
   const forge = make();
   const site = forge.newSite({ name: "Shop", pages: [{ title: "Home", slug: "", sections: ["hero"] }, { title: "Our story", sections: ["cards"] }] });
   const { files, problems } = forge.exportSite(site);
-  assert.deepEqual(Object.keys(files).sort(), ["forge/site.json", "index.html", "our-story/index.html"]);
+  assert.deepEqual(Object.keys(files).sort(), ["404.html", "forge/site.json", "index.html", "our-story/index.html"]);
   assert.deepEqual(problems.map((p) => p.level), ["warn"], "only a warning: the hero's button links to /shop, which isn't a page here");
   assert.match(files["our-story/index.html"], /<title>Our story \| Shop<\/title>/);
   assert.equal(forge.pageHref(site.pages[1], ""), "../");
@@ -232,7 +232,7 @@ test("forge: publish checks, refuses no change, commits the files and removes go
   const first = await forge.publish(site, null, { commit });
   assert.equal(first.ok, true);
   assert.equal(first.message, "Publish: add home, add /sale");
-  assert.deepEqual(commit.log[0].files, ["forge/site.json", "index.html", "sale/index.html"]);
+  assert.deepEqual(commit.log[0].files, ["404.html", "forge/site.json", "index.html", "sale/index.html"]);
   assert.match(first.commit.id, /^[0-9a-f]{8}$/);
   assert.equal(commit.log[0].at, "2026-12-22T12:00:00Z");
   const same = await forge.publish(site, site, { commit });
@@ -243,7 +243,7 @@ test("forge: publish checks, refuses no change, commits the files and removes go
   assert.equal(second.ok, true);
   assert.equal(second.message, "Sale is over");
   assert.deepEqual(second.deleted, ["sale/index.html"]);
-  assert.deepEqual(Object.keys(commit.files).sort(), ["forge/site.json", "index.html"]);
+  assert.deepEqual(Object.keys(commit.files).sort(), ["404.html", "forge/site.json", "index.html"]);
   assert.notEqual(commit.log[1].id, commit.log[0].id);
   const broken = forge.putPage(site, forge.newPage({ title: "Home again", slug: "", sections: ["hero"] }));
   const bad = await forge.publish(broken, site, { commit });
@@ -288,7 +288,7 @@ test("forge: the editor's demo shop renders every page, and every section type t
   // Every type on one page, then each rendered with every setting at its default and its preset blocks.
   site = forge.putPage(site, forge.newPage({ title: "All", sections: SECTIONS.map((s) => s.type) }));
   const { files } = forge.exportSite(site);
-  assert.deepEqual(Object.keys(files).sort(), ["all/index.html", "faq/index.html", "forge/site.json", "index.html", "our-story/index.html"]);
+  assert.deepEqual(Object.keys(files).sort(), ["404.html", "all/index.html", "faq/index.html", "forge/site.json", "index.html", "our-story/index.html"]);
   for (const [path, text] of Object.entries(files)) {
     if (!path.endsWith(".html")) continue;
     assert.doesNotMatch(text, /<script|data-forge|undefined|\[object Object\]/, path);
@@ -339,9 +339,10 @@ function fakeGitHub(files = {}) {
       }
       return ok({ tree: [...out.values()] });
     }
+    if (path === "/git/blobs") { const id = "b" + ++n; blobs[id] = "photo:" + body.content; return ok({ sha: id }); }
     if (path === "/git/trees") {
       const t = { ...trees[body.base_tree] };
-      for (const e of body.tree) { if (e.sha === null) { if (!(e.path in t)) return no(422); delete t[e.path]; } else t[e.path] = e.content; }
+      for (const e of body.tree) { if (e.sha === null) { if (!(e.path in t)) return no(422); delete t[e.path]; } else t[e.path] = e.sha ? blobs[e.sha] : e.content; }
       const id = "t" + ++n; trees[id] = t; return ok({ sha: id });
     }
     if (path === "/git/commits") { const id = "c" + ++n; commits[id] = body; return ok({ sha: id }); }
@@ -390,7 +391,7 @@ test("forge: gitHubCommit looks again when the branch moves under it, and skips 
   hub.beforePatch(() => hub.push({ "README.md": "hello" }));
   const r = await forge.publish(less, site, { commit });
   assert.equal(r.ok, true);
-  assert.deepEqual(Object.keys(hub.files()).sort(), ["README.md", "forge/site.json", "index.html"]);
+  assert.deepEqual(Object.keys(hub.files()).sort(), ["404.html", "README.md", "forge/site.json", "index.html"]);
   // The other one's publish lands between the look and the commit: still refused.
   const mine = forge.setTheme(less, "colour_text", "#000000"), theirs = forge.setTheme(less, "colour_text", "#ffffff");
   hub.beforePatch(() => hub.push(forge.exportSite(theirs).files));
@@ -500,4 +501,200 @@ test("forge: a range never steps past its maximum, and a select takes its option
   assert.equal(range({ min: 0, max: 80, step: 8 }, 80), 80);
   assert.equal(range({ min: 0, step: 5 }, 13), 15);
   assert.equal(cleanSetting({ id: "a", type: "select", options: [{ value: 1 }, { value: 2 }] }, "2"), 2);
+});
+
+// What a warning said while `fn` ran.
+function warnings(fn) {
+  const was = console.warn, out = [];
+  console.warn = (t) => out.push(String(t));
+  try { fn(); } finally { console.warn = was; }
+  return out;
+}
+const menu = defineSection({
+  type: "menu", shared: true, settings: [{ id: "name", type: "text", label: "Name", default: "Shop" }],
+  blocks: { types: { link: { settings: [{ id: "url", type: "url" }] } } },
+  render: (s, ctx) => html`<a class="home" href="${ctx.href("/")}">${s.name}</a>${ctx.blocks.map((b) => html`<a href="${b.settings.url}">x</a>`)}`,
+});
+const PNG = "data:image/png;base64,iVBORw0KGgo=";
+
+test("forge: links between pages are relative, so the site works in a folder; other links stay as they are", () => {
+  const forge = createForge({ sections: [menu] });
+  const link = (url) => ({ type: "link", settings: { url } });
+  const blocks = ["/", "/our/story/#top", "/faq", "/nowhere/", "https://x.example/", "#top"].map(link);
+  const site = forge.newSite({ pages: [{ title: "Home", slug: "", sections: [{ type: "menu", blocks }] }, { title: "Story", slug: "our/story", sections: ["menu"] }, { title: "FAQ", sections: [] }] });
+  const hrefs = (text) => [...text.matchAll(/<a[^>]* href="([^"]*)"/g)].map((m) => m[1]);
+  assert.deepEqual(hrefs(forge.renderPage(site, "")), ["./", "./", "./our/story/#top", "./faq/", "/nowhere/", "https://x.example/", "#top"]);
+  assert.deepEqual(hrefs(forge.renderPage(site, "our/story")).slice(0, 4), ["../../", "../../", "../../our/story/#top", "../../faq/"]);
+  // 404.html is shown at any address, so its links start from the site's own.
+  assert.deepEqual(hrefs(forge.exportSite(site).files["404.html"]).slice(0, 4), ["/", "/", "/our/story/#top", "/faq/"]);
+  assert.deepEqual(hrefs(forge.exportSite(forge.setSiteInfo(site, { url: "https://x.example/shop" })).files["404.html"]).slice(0, 3), ["/shop/", "/shop/", "/shop/our/story/#top"]);
+});
+
+test("forge: a page that doesn't exist gets a page with the site's header, or the site's own 404 page", () => {
+  const forge = createForge({ sections: [menu, cards] });
+  let site = forge.newSite({ name: "Shop", pages: [{ title: "Home", slug: "", sections: ["menu", "cards"] }] });
+  const lost = forge.exportSite(site).files["404.html"];
+  assert.match(lost, /class="home"[\s\S]*<h1>Page not found<\/h1>/);
+  assert.doesNotMatch(lost, /Rook/);
+  site = forge.putPage(site, forge.newPage({ title: "Lost", slug: "404", sections: ["cards"] }));
+  assert.match(forge.exportSite(site).files["404.html"], /<title>Lost \| Shop<\/title>[\s\S]*Rook/);
+});
+
+test("forge: a photo becomes a file of its own, once, and a shared link shows it", async () => {
+  const forge = make();
+  let site = forge.newSite({ name: "Shop", url: "example.com/shop", pages: [{ title: "Home", slug: "", description: "Minis.", sections: [{ type: "hero", settings: { image: PNG, link: "/" } }] }, { title: "Sale", sections: [{ type: "hero", settings: { image: PNG, link: "/" } }] }] });
+  assert.equal(site.url, "https://example.com/shop/");
+  const { files } = forge.exportSite(site), photos = Object.keys(files).filter((f) => f.startsWith("forge/pictures/"));
+  assert.equal(photos.length, 1);
+  assert.deepEqual(files[photos[0]], { base64: "iVBORw0KGgo=" });
+  assert.ok(files["index.html"].includes(`<img src="${photos[0]}"`));
+  assert.ok(files["sale/index.html"].includes(`<img src="../${photos[0]}"`));
+  assert.ok(files["sale/index.html"].includes(`<meta property="og:image" content="https://example.com/shop/${photos[0]}">`));
+  assert.match(files["index.html"], /<meta name="description" content="Minis\.">/);
+  assert.match(files["index.html"], /<link rel="canonical" href="https:\/\/example\.com\/shop\/">/);
+  assert.match(files["index.html"], /<link rel="icon" href="data:image\/svg\+xml,/);
+  assert.ok(files["forge/site.json"].includes(PNG), "an editor gets the picture back");
+  assert.ok(forge.renderPage(site, "").includes(PNG), "a page on its own keeps it inside");
+  // An SVG as a file of its own could run a script on the site, so it stays in the page.
+  site = forge.putPage(site, forge.setSetting(site.pages[0], site.pages[0].sections[0].id, "image", "data:image/svg+xml;utf8,<svg/>"));
+  assert.match(forge.exportSite(site).files["index.html"], /<img src="data:image\/svg\+xml/);
+  // Sent to GitHub as a blob, and not again when it is there; gone once nothing uses it.
+  const f = fakeGitHub({}), sent = [];
+  const spy = (url, init) => { if (init.method === "POST" && url.endsWith("/git/blobs")) sent.push(JSON.parse(init.body).content); return f(url, init); };
+  const commit = gitHubCommit({ owner: "a", repo: "b", token: "t", fetch: spy });
+  const one = await forge.publish(site, null, { commit });
+  assert.deepEqual([one.ok, sent], [true, ["iVBORw0KGgo="]]);
+  const two = forge.setSiteInfo(site, { name: "Shop 2" });
+  await forge.publish(two, site, { commit, base: one.base });
+  assert.equal(sent.length, 1);
+  const three = forge.removePage(two, two.pages[1].id);
+  const r = await forge.publish(three, two, { commit });
+  assert.deepEqual(r.deleted.sort(), [photos[0], "sale/index.html"].sort());
+  assert.ok(!(photos[0] in f.files()));
+});
+
+test("forge: a shared section is the same on every page, and a new page starts with the site's", () => {
+  const forge = createForge({ sections: [menu, cards] });
+  let site = forge.newSite({ pages: [{ title: "Home", slug: "", sections: [{ type: "menu", settings: { name: "Mine" } }, "cards"] }, { title: "B", sections: ["menu"] }] });
+  const name = (i) => site.pages[i].sections[0].settings.name;
+  assert.equal(name(1), "Mine");
+  const id = site.pages[1].sections[0].id;
+  site = forge.putPage(site, forge.setSetting(site.pages[1], id, "name", "Ours"));
+  site = forge.putPage(site, forge.addBlock(site.pages[1], id, "link", 0, { url: "/b/" }));
+  assert.deepEqual([name(0), site.pages[0].sections[0].blocks[0].settings.url], ["Ours", "/b/"]);
+  assert.notEqual(site.pages[0].sections[0].blocks[0].id, site.pages[1].sections[0].blocks[0].id);
+  site = forge.putPage(site, forge.newPage({ title: "C", sections: ["menu"] }));
+  assert.equal(name(2), "Ours", "not the section type's own default");
+  site = forge.putPage(site, forge.setHidden(site.pages[2], site.pages[2].sections[0].id, true));
+  assert.equal(site.pages[0].sections[0].hidden, false, "hidden is up to each page");
+  assert.deepEqual(forge.loadSite(JSON.stringify(site)), site);
+});
+
+test("forge: a page's new address takes the links to it along", () => {
+  const forge = make();
+  let site = startSite(forge);
+  const [home, sale] = site.pages;
+  site = forge.putPage(site, forge.setSetting(home, home.sections[0].id, "link", "/sale/#new"));
+  site = forge.setPageAddress(site, sale.id, "Big sale");
+  assert.equal(site.pages[1].slug, "big-sale");
+  assert.equal(site.pages[0].sections[0].settings.link, "/big-sale/#new");
+  assert.deepEqual(forge.check(site), []);
+  assert.equal(forge.setPageAddress(site, sale.id, ""), site);
+});
+
+test("forge: an edit that changes nothing gives back the very same page or site", () => {
+  const forge = make();
+  const site = startSite(forge), page = site.pages[0], [h, c] = page.sections;
+  assert.equal(forge.setSetting(page, h.id, "align", "left"), page);
+  assert.equal(forge.setBlockSetting(page, c.id, c.blocks[0].id, "name", "Rook"), page);
+  assert.equal(forge.setHidden(page, h.id, false), page);
+  assert.equal(forge.moveBlock(page, c.id, c.blocks[0].id, -1), page);
+  assert.equal(forge.setPageInfo(page, { title: "Home" }), page);
+  assert.equal(forge.putPage(site, page), site);
+  assert.equal(forge.setTheme(site, "page_width", 1120), site);
+  assert.equal(forge.setSiteInfo(site, { name: "Shop", url: "nonsense" }), site);
+});
+
+test("forge: a block is copied below itself, within the limit", () => {
+  const forge = make();
+  let page = startSite(forge).pages[1];
+  const s = page.sections[0], b = s.blocks[0];
+  page = forge.duplicateBlock(page, s.id, b.id);
+  assert.deepEqual(page.sections[0].blocks.map((x) => x.settings.name), ["Rook", "Rook", "Knight"]);
+  assert.equal(new Set(page.sections[0].blocks.map((x) => x.id)).size, 3);
+  assert.throws(() => forge.duplicateBlock(page, s.id, b.id), /at most 3 blocks/);
+});
+
+test("forge: a site from a stranger can't name a block after something every object has", () => {
+  const forge = make();
+  const page = { slug: "", sections: [{ type: "cards", settings: null, blocks: [{ type: "constructor" }, { type: "__proto__" }, { type: "card", settings: null }] }] };
+  const site = forge.loadSite({ name: { a: 1 }, pages: [page] });
+  assert.equal(site.name, "My site");
+  assert.deepEqual(site.pages[0].sections[0].blocks.map((b) => b.type), ["card"]);
+  assert.deepEqual(cleanSettings([{ id: "constructor", type: "text", default: "d" }], {}), { constructor: "d" });
+  assert.equal(slugify("a".repeat(5000)).length, 80, "a folder's name has a limit");
+  assert.throws(() => forge.loadSite("<html>"), /isn't a site: it isn't JSON/);
+});
+
+test("forge: colours that can't be read on each other are warned about", () => {
+  assert.equal(Math.round(contrast("#000000", "#ffffff")), 21);
+  assert.equal(contrast("#777777", "#777777"), 1);
+  const band = defineSection({ type: "band", name: "Band", settings: [{ id: "bg", type: "colour", label: "Background", default: "#222222" }, { id: "fg", type: "colour", label: "Text", default: "#eeeeee", on: "bg" }], render: () => "" });
+  const forge = createForge({ sections: [band] });
+  let site = forge.newSite({ pages: [{ title: "Home", slug: "", sections: ["band"] }] });
+  assert.deepEqual(forge.check(site), []);
+  site = forge.putPage(site, forge.setSetting(site.pages[0], site.pages[0].sections[0].id, "fg", "#333333"));
+  site = forge.setTheme(site, "colour_text", "#eeeeee");
+  assert.deepEqual(forge.check(site).map((p) => p.message), ["Theme: Text (#eeeeee) is hard to read on Background (#f6f2ea)", `Text (#333333) is hard to read on Background (#222222) (Band on "Home").`]);
+  assert.throws(() => defineSection({ type: "x", settings: [{ id: "fg", type: "colour", on: "bg" }], render() {} }), /"fg" is on "bg", which isn't a colour setting here/);
+});
+
+test("forge: a mistake in a section type says what to write", () => {
+  const def = (more) => () => defineSection({ type: "x", render: () => "", ...more });
+  assert.throws(() => createForge({ sections: [{ type: "x", settings: [{ id: "a", type: "color" }], render: () => "" }] }), /type "color"; use one of/, "a plain object is checked too");
+  assert.throws(def({ blocks: { link: { settings: [] } } }), /blocks is \{ types: /);
+  assert.throws(def({ settings: { a: "text" } }), /settings is a list/);
+  assert.throws(def({ settings: [{ id: "a", type: "select", options: ["s", "m"] }] }), /option "s"; write \{ value, label \}/);
+  assert.throws(def({ blocks: { types: { a: {} } }, preset: { blocks: [{ type: "b" }] } }), /a block of the kind "b"; it has a/);
+  assert.match(warnings(def({ settings: [{ id: "title", type: "text" }], preset: { settings: { tilte: "Hi" } } }))[0], /no setting "tilte", so it is left out; it has title/);
+  assert.match(warnings(def({ settings: [{ id: "size", type: "select", default: "xl", options: [{ value: "s" }] }] }))[0], /default of "size", "xl"/);
+  const text = createForge({ sections: [defineSection({ type: "plain", render: () => "<p>hi</p>" }), defineSection({ type: "boom", render: (s) => s.a.b }), defineSection({ type: "later", render: async () => "" })] });
+  const draw = (type, o) => { const site = text.newSite({ pages: [{ title: "Home", slug: "", sections: [type] }] }); return text.renderPage(site, "", o); };
+  assert.match(warnings(() => draw("plain"))[0], /section "plain": render returned plain text with tags/);
+  assert.throws(() => draw("boom"), /section "boom" on page "Home": Cannot read/);
+  assert.throws(() => draw("later"), /render can't be async/);
+  assert.match(draw("boom", { preview: true }), /data-forge-section="[^"]+"[^>]*><p[^>]*>This section can&#39;t be drawn|This section can't be drawn/);
+  const page = text.newPage({ sections: ["plain"] });
+  assert.throws(() => text.setSetting(page, page.sections[0].id, "size", 1), /no setting "size"; it has none/);
+  assert.throws(() => text.addBlock(page, page.sections[0].id, "card"), /no block called "card"; it has none/);
+});
+
+test("forge: every page of the demo shop has one h1, and pictures say what they show", async () => {
+  const { SECTIONS, SNIPPETS, THEME, SITE_CSS, demoSite, emptySite } = await import("../examples/forge-editor/sections.js");
+  const forge = createForge({ sections: SECTIONS, snippets: SNIPPETS, themeSettings: THEME, css: SITE_CSS });
+  const { files } = forge.exportSite(demoSite(forge));
+  for (const f of Object.keys(files).filter((x) => x.endsWith(".html"))) {
+    assert.equal(files[f].match(/<h1/g)?.length, 1, f);
+    assert.doesNotMatch(files[f].split("</head>")[1], /<style|<img(?![^>]* alt=)|<h\d[^>]*><\/h/, f);
+  }
+  const empty = emptySite(forge);
+  assert.deepEqual(forge.check(empty), []);
+  assert.doesNotMatch(forge.renderPage(forge.setSiteInfo(empty, { name: "Two Dice" }), ""), /Lantern|My shop/);
+});
+
+test("forge: a section made different on a page stays so, a hidden one's words stay there, and a long address is kept", () => {
+  const forge = createForge({ sections: [menu, cards] });
+  const old = { forge: 1, name: "x", pages: [["", "Mine"], ["b", "Other"], ["c", "Mine"]].map(([slug, name], i) => ({ id: "p-" + i, title: "P" + i, slug, sections: [{ id: "s-" + i, type: "menu", hidden: false, settings: { name }, blocks: [] }] })) };
+  let site = forge.loadSite(old);
+  const names = () => site.pages.map((p) => p.sections[0].settings.name);
+  assert.deepEqual(forge.sharedWith(site, "s-0").map((p) => p.id), ["p-2"]);
+  site = forge.putPage(site, forge.setSetting(site.pages[0], "s-0", "name", "New"));
+  assert.deepEqual(names(), ["New", "Other", "New"]);
+  site = forge.putPage(site, forge.setHidden(site.pages[0], "s-0", true));
+  site = forge.putPage(site, forge.setSetting(site.pages[0], "s-0", "name", "Not yet"));
+  assert.deepEqual(names(), ["Not yet", "Other", "New"]);
+  const long = "painting-".repeat(12) + "guide";
+  assert.equal(forge.loadSite({ ...old, pages: [old.pages[0], { ...old.pages[1], slug: long }] }).pages[1].slug, long);
+  const made = forge.newPage({ title: "a".repeat(79) + " b" }).slug;
+  assert.doesNotMatch(made, /-$/);
 });

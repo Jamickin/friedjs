@@ -13,6 +13,7 @@ export interface MiniNode {
   getAttribute(name: string): string | null;
   hasAttribute(name: string): boolean;
   appendChild<T extends MiniNode>(child: T): T;
+  append(...children: (MiniNode | string)[]): void;
   focus(): void;
   blur(): void;
   dispatch(type: string, extra?: Record<string, unknown>): { defaultPrevented: boolean };

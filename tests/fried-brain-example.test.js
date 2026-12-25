@@ -91,7 +91,7 @@ test("brain example: the server serves the page and the brain, and needs the tok
     assert.ok(tools.tools.some((t) => t.name === "brain_context"));
     const call = await (await fetch(url + "/api/call", { method: "POST", headers: H, body: JSON.stringify({ tool: "brain_context", args: { project: "friedjs", max_chars: 2000 } }) })).json();
     assert.match(call.result.text, /main is 0\.26\.0/);
-    assert.ok(call.result.chars <= 2000);
+    assert.ok(call.result.text.length <= 2000);
     const compacted = await (await fetch(url + "/api/compact", { method: "POST", headers: H })).json();
     assert.ok(compacted.after <= compacted.before);
   } finally { await s.close(); rmSync(d, { recursive: true, force: true }); }
@@ -114,7 +114,7 @@ test("brain example: the MCP server lists and calls the brain tools on the file"
     assert.equal(page.brain.list()[0].title, "From a session", "written to the file");
     page.brain.task("friedjs", "Added elsewhere");
     await mcp.handleMessage({ jsonrpc: "2.0", id: 4, method: "tools/call", params: { name: "brain_context", arguments: { project: "friedjs" } } });
-    assert.match(JSON.parse(out[3].result.content[0].text).text, /Added elsewhere/, "it reads the file again first");
+    assert.match(out[3].result.content[0].text, /^# .*\n[^]*Added elsewhere/, "it reads the file again first, and the briefing comes as words, not as JSON");
     await mcp.handleMessage({ jsonrpc: "2.0", id: 5, method: "tools/call", params: { name: "brain_add", arguments: { type: "memo", project: "x", title: "y" } } });
     assert.equal(out[4].result.isError, true);
     const ro = startBrainMcp({ file, readOnly: true, stdin: null, stdout });

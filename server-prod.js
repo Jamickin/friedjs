@@ -4,10 +4,9 @@ import fs from "node:fs";
 import path from "node:path";
 import zlib from "node:zlib";
 import { fileURLToPath } from "node:url";
-import { HOST, MIME_TYPES, fileFor, telemetry } from "./tooling/dev-server.mjs";
+import { MIME_TYPES, fileFor, listen, telemetry } from "./tooling/dev-server.mjs";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
-const PORT = Number(process.env.PROD_PORT || 8080);
 const DIST_DIR = path.join(ROOT, "dist");
 
 const server = http.createServer((req, res) => {
@@ -29,6 +28,4 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(PORT, HOST, () => {
-  console.log(`\n🚀 PRODUCTION PREVIEW SERVER: http://localhost:${/** @type {any} */ (server.address()).port}/\n   Serving optimized, gzipped dist/ assets.\n`);
-});
+listen(server, "PROD_PORT", 8080, (port) => console.log(`\n🚀 PRODUCTION PREVIEW SERVER: http://localhost:${port}/\n   Serving optimized, gzipped dist/ assets.\n`));

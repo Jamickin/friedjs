@@ -4,10 +4,9 @@ import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { HOST, MIME_TYPES, fileFor, telemetry } from "./tooling/dev-server.mjs";
+import { MIME_TYPES, fileFor, listen, telemetry } from "./tooling/dev-server.mjs";
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
-const PORT = Number(process.env.PORT || 3000);
 
 const server = http.createServer((req, res) => {
   if (telemetry(req, res, path.join(ROOT, "audit-logs"))) return;
@@ -21,6 +20,4 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(PORT, HOST, () => {
-  console.log(`\n🚀 Fried.js tester server running at http://localhost:${/** @type {any} */ (server.address()).port}/\n`);
-});
+listen(server, "PORT", 3000, (port) => console.log(`\n🚀 Fried.js tester server running at http://localhost:${port}/\n`));

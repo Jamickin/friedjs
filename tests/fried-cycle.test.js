@@ -271,3 +271,14 @@ test("fried-cycle: the palette-picture example builds in both modes, moves only 
     assert.ok(box.width <= w - 24 && box.height <= h - 24 - 140 && box.cell >= 4, `fits ${w} x ${h} with cells of ${box.cell.toFixed(1)} px`);
   }
 });
+
+test("fried-cycle: apply with no time is the first step, not every cell in the first colour", () => {
+  const g = createGrid(4, 1), cyc = createCycle(4, 1, { palette: [A, B, C, D], ranges: [{ from: 0, to: 3, rate: 4 }] });
+  for (let x = 0; x < 4; x++) cyc.set(x, 0, x);
+  cyc.apply(g, undefined); assert.deepEqual([...g.fg], [A, B, C, D]);
+  cyc.apply(g, NaN); assert.deepEqual([...g.fg], [A, B, C, D]);
+});
+
+test("fried-cycle: ditherToPalette given an image rather than its pixels says what to do", () => {
+  assert.throws(() => ditherToPalette({ width: 2, height: 2 }, [A]), /getImageData/);
+});

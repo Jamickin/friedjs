@@ -42,3 +42,30 @@ test("fried-reel: skipped, it ends at once and its onDone runs once; skipping a 
   assert.equal(n, 1); assert.equal(r.playing, false);
   r.play(); r.step(10); assert.equal(r.playing, false, "no onDone: it simply ends");
 });
+
+test("fried-reel: a shot with no length is refused (it made a reel that never ended)", () => {
+  assert.throws(() => createReel([{ id: "a", dur: 1 }, { id: "b" }]), /shot 1 needs dur/);
+});
+
+test("fried-reel: cues fire in the order they come, however they are listed; a bad one is said, not swallowed", () => {
+  const got = [], real = console.warn, said = []; console.warn = (m) => said.push(m);
+  try {
+    const r = createReel([{ dur: 1, cues: [[0.9, "late"], [0.1, "early"], "bell"] }], { onCue: (n) => got.push(n) });
+    r.play(); r.step(2);
+  } finally { console.warn = real; }
+  assert.deepEqual(got, ["early", "late"]);
+  assert.equal(said.length, 1); assert.match(said[0], /bell/);
+});
+
+test("fried-reel: a clock that goes back or is not a number stands still, and it still ends once", () => {
+  let done = 0;
+  const r = createReel([{ dur: 1 }]);
+  r.play(() => done++); r.step(-1); r.step(NaN);
+  assert.equal(r.playing, true); assert.equal(r.time, 0);
+  r.step(1); assert.equal(done, 1);
+});
+
+test("fried-reel: with no shots it says so quietly and ends at once", () => {
+  let done = 0; const r = createReel([]);
+  assert.equal(r.at().shot, null); r.play(() => done++); r.step(0); assert.equal(done, 1);
+});

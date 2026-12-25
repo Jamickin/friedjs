@@ -7,7 +7,8 @@
 // exist to target -- which action to reference, which key to address,
 // which const to remove. Reading the whole file to find out defeats the
 // purpose of patching instead of rewriting. This gives it that answer in
-// a handful of tokens instead.
+// a handful of tokens instead (for the 692-line Forge editor: 1.5 KB of map
+// for 45 KB of source).
 //
 // This is a companion to check-keys.mjs, not a replacement: check-keys
 // prints a full, line-numbered, human-readable report on key
@@ -26,10 +27,10 @@ import { fileURLToPath } from "url";
  * Builds the map from source text (pure, no filesystem access -- this is
  * the part tests exercise directly). Returns
  * { state, actions, keys, consts, funcs, templates, dynamicKeyCount,
- *   duplicateKeys, crossTemplateKeys }.
+ *   duplicateKeys, crossTemplateKeys, imports, inside }.
  */
 export function buildFriedMap(source) {
-  const ast = parse(source, { ecmaVersion: "latest", sourceType: "module" });
+  const ast = parse(source, { ecmaVersion: "latest", sourceType: "module", allowHashBang: true });
 
   const state = [];
   const actions = [];
@@ -203,6 +204,7 @@ export function buildFriedMap(source) {
   // top level) -- these are exactly what patcher.js's `within` param
   // resolves; a duplicate confined to a single scope isn't (renaming one
   // of them is the only real fix), so it's left out of this list.
+  const keyLines = new Map(duplicateKeys.map(([k]) => [k, foundKeys.filter((f) => f.key === k).map((f) => lineOf(source, f.start))]));
   const crossTemplateKeys = [...keyOccurrences.entries()]
     .filter(([, owners]) => owners.length > 1 && new Set(owners).size > 1)
     .map(([k, owners]) => [k, owners.map((o) => o ?? "(top level)")]);
@@ -211,9 +213,49 @@ export function buildFriedMap(source) {
     state, actions, keys: staticKeys, consts, funcs, exportedFuncs,
     templates: [...templates],
     templateNesting: [...templateNesting.entries()].map(([outer, nested]) => [outer, nested]),
-    cssVars, dynamicKeyCount, duplicateKeys, crossTemplateKeys,
+    cssVars, dynamicKeyCount, duplicateKeys, crossTemplateKeys, keyLines,
+    imports: ast.body.filter((n) => n.type === "ImportDeclaration").map((n) => [n.source.value, n.specifiers.map((x) => (x.type === "ImportNamespaceSpecifier" ? `* as ${x.local.name}` : x.local.name))]),
+    inside: buildInside(ast),
     ...buildServerMap(ast),
   };
+}
+
+const lineOf = (source, pos) => source.slice(0, pos).split("\n").length;
+
+// What is inside each top-level function: an app built by one function
+// (`createBrainApp(brain)`) has its views, actions and state in there, and the
+// patcher reaches them by name as it does the file's own. Functions that make
+// elements, and declared ones; actions by their label; state by where it is
+// kept (`s.tab` for `const s = { tab: state("") }`).
+function buildInside(ast) {
+  const out = [];
+  for (const outer of ast.body) {
+    const node = outer.type === "ExportNamedDeclaration" ? outer.declaration : outer;
+    const own = node?.type === "FunctionDeclaration" ? [[node.id?.name, node]]
+      : node?.type === "VariableDeclaration" ? node.declarations.map((d) => [d.id.name, d.init]) : [];
+    for (const [name, fn] of own) {
+      if (!name || !/^(FunctionDeclaration|FunctionExpression|ArrowFunctionExpression)$/.test(fn?.type)) continue;
+      const funcs = [], actions = [], state = [];
+      const called = (n, what) => n?.type === "CallExpression" && n.callee.type === "Identifier" && n.callee.name === what;
+      const makes = (f) => { let ui = false; walk.simple(f, { CallExpression(c) { if (called(c, "ui")) ui = true; } }); return ui; };
+      const see = (label, value, at) => {
+        if (called(value, "state")) state.push(label);
+        else if (called(value, "action")) { const l = value.arguments[0]; actions.push([l?.type === "Literal" ? l.value : label, at]); }
+        else if (/^(Arrow)?Function(Expression)?$/.test(value?.type) && makes(value)) funcs.push([label, at]);
+      };
+      walk.ancestor(fn.body, {
+        FunctionDeclaration(f) { if (f.id) funcs.push([f.id.name, f.start]); },
+        VariableDeclarator(d) { if (d.id.type === "Identifier") see(d.id.name, d.init, d.start); },
+        Property(p, _state, ancestors) {
+          const holder = ancestors[ancestors.length - 3];
+          if (keyName(p) && !p.method && (called(p.value, "state") || called(p.value, "action"))) see(holder?.type === "VariableDeclarator" && holder.id.type === "Identifier" ? `${holder.id.name}.${keyName(p)}` : keyName(p), p.value, p.start);
+        },
+      });
+      const sorted = (list) => [...new Set(list.sort((a, b) => a[1] - b[1]).map(([n]) => n))];
+      if (funcs.length || actions.length || state.length) out.push({ name, funcs: sorted(funcs), actions: sorted(actions), state });
+    }
+  }
+  return out;
 }
 
 // -- Server files (addons/server/) ------------------------------------
@@ -367,6 +409,8 @@ function buildServerMap(ast) {
 /** Formats the map as the compact multi-line text an AI reads directly. */
 export function formatFriedMap(map) {
   const lines = [];
+  // (Relative files and packages, with the names taken: what is there to use, and what addImport adds to.)
+  if (map.imports?.length) lines.push(`I: ${map.imports.map(([from, names]) => `${from}(${names.join(" ")})`).join(" ")}`);
   if (map.state.length) lines.push(`S: ${map.state.join(" ")}`);
   if (map.actions.length) lines.push(`A: ${map.actions.join(" ")}`);
   if (map.keys.length) lines.push(`K: ${map.keys.join(" ")}`);
@@ -374,6 +418,10 @@ export function formatFriedMap(map) {
   if (map.funcs.length) {
     const exported = new Set(map.exportedFuncs ?? []);
     lines.push(`F: ${map.funcs.map((name) => exported.has(name) ? `${name}(exported)` : name).join(" ")}`);
+  }
+  for (const { name, funcs, actions, state } of map.inside ?? []) {
+    const parts = [["S", state], ["A", actions], ["F", funcs]].filter(([, l]) => l.length).map(([t, l]) => `${t}: ${l.join(" ")}`);
+    lines.push(`in ${name}: ${parts.join(" | ")}`);
   }
   if (map.templates.length) {
     // Named .map() render templates -- not addressable by key (their own
@@ -420,38 +468,24 @@ export function formatFriedMap(map) {
     lines.push(`(+ ${map.dynamicKeyCount} dynamic-keyed list item${map.dynamicKeyCount === 1 ? "" : "s"}, not individually patchable -- see check-keys)`);
   }
   if (map.duplicateKeys.length) {
-    // A real correctness hazard, not just a style note: patcher.js finds
-    // a key via a Map (last one wins), so a duplicate key silently makes
-    // one of those ui() nodes unreachable by the patcher -- worth
-    // surfacing here rather than letting it fail confusingly later.
-    const dupText = map.duplicateKeys.map(([k, n]) => `${k}(${n}x)`).join(" ");
-    lines.push(`! duplicate keys, patcher only reaches the last one: ${dupText}`);
-  }
-  if (map.crossTemplateKeys.length) {
-    // The subset of duplicateKeys that IS fixable without a rename: pass
-    // within: "<template fn name>" to setProp/setChildText/addChild/
-    // removeChild/replaceChild to pick the right one.
-    const text = map.crossTemplateKeys.map(([k, owners]) => `${k}(${owners.join(", ")})`).join(" ");
-    lines.push(`! same key used by different templates, disambiguate with within: "<fn>": ${text}`);
+    // Worth knowing before a patch: a key on several elements finds the last
+    // of them (the patcher says so when it happens), unless `within` names
+    // the function, or the key of the element, that the right one is in.
+    const dupText = map.duplicateKeys.map(([k, n]) => `${k}(${n}x${map.keyLines?.has(k) ? `, lines ${map.keyLines.get(k).join(" ")}` : ""})`).join(" ");
+    lines.push(`! duplicate keys, a patch goes to the last one unless within: "<function or key round it>" says which: ${dupText}`);
   }
   return lines.join("\n");
 }
 
-// CLI entry point -- only runs when this file is executed directly, not
-// when buildFriedMap/formatFriedMap are imported (by tests, or anything
-// else that wants the map programmatically). Comparing decoded filesystem
-// paths (via fileURLToPath) rather than raw strings against a hand-built
-// `file://${...}` URL matters here specifically: a path containing a
-// space or other reserved character (this folder is literally named
-// "fried-app copy") gets percent-encoded in import.meta.url but not in
-// process.argv[1], so a naive string comparison silently never matches --
-// found by actually running this on the real folder, not a clean tmp path.
+// CLI entry point -- only runs when this file is executed directly. Decoded
+// paths are compared, not `file://` strings: a folder with a space in its name
+// is percent-encoded in import.meta.url and not in process.argv[1].
 if (path.resolve(process.argv[1] || "") === fileURLToPath(import.meta.url)) {
   const target = process.argv[2] || "app.js";
-  if (!fs.existsSync(target)) {
-    console.error(`No such file: ${target}`);
+  try {
+    console.log(formatFriedMap(buildFriedMap(fs.readFileSync(target, "utf8"))) || `${target}: nothing in it a patch could name`);
+  } catch (err) {
+    console.error(err.code === "ENOENT" ? `No such file: ${target}` : err.code ? `Couldn't read ${target}: ${err.message}` : `${target} doesn't parse: ${err.message}`);
     process.exit(1);
   }
-  const source = fs.readFileSync(target, "utf8");
-  console.log(formatFriedMap(buildFriedMap(source)));
 }

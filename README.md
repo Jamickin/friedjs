@@ -1,22 +1,28 @@
 # Fried.js 🍟
 
-**Fried.js** is a blazingly fast, zero-build-step, AI-native Virtual DOM framework.
+**Fried.js** is a small JavaScript UI framework with no build step, made for apps that AI sessions build and change. You write ordinary JavaScript and the browser runs it as it is: no Vite, no Webpack, nothing to install.
 
-It operates at the physical speed limits of the browser's JavaScript engine by combining lightweight Virtual DOM trees with an `O(n)` reconciler, a two-ended prefix/suffix trimming algorithm, and single-pass Garbage Collection. 
+```js
+import { mount, state, ui } from "./fried.js";
 
-There is no Vite, no Webpack, and no build step required. You write standard JavaScript, and it renders instantly.
+const count = state(0);
+mount(() => ui("button", { onclick: () => { count.value++; } }, ["Pressed " + count.value]), document.getElementById("app"));
+```
+
+`docs/starters.md` has three whole programs to copy: an app that keeps its data, a game drawn in characters, and a local server with tools for an AI.
 
 ## Features
-* **Zero Build Step:** Import `fried.js` directly in the browser via `<script type="module">`.
-* **Microtask Batching:** Multiple synchronous state updates are automatically coalesced into a single render pass.
-* **Inline CSS-in-JS:** Co-locate your styles effortlessly. `css({ btn: "color: red;" })` generates and dedupes classes automatically.
-* **AI-Native Patcher:** Includes `tooling/patcher.js`, an AST-based surgical editor that allows AI agents (Claude, Cursor, Antigravity) to modify your components reliably without relying on fragile regex text diffs.
+* **No build step:** import `fried.js` from a `<script type="module">`.
+* **Changes only what differs:** a view describes the page and fried works out the difference, so a field keeps its focus and a list its elements. Several changes in one go draw once.
+* **CSS beside the code:** `css({ btn: "color: red;", "btn:hover": "color: blue;" })` gives you class names.
+* **Small edits by name:** `tooling/patcher.js` changes one prop, child, function or CSS rule in a file and leaves the rest as it was, so an AI doesn't rewrite the file.
 
 ## The Modules
-The core framework (`fried.js`) is fiercely protected from bloat. Advanced features are shipped as optional add-on modules:
-* `fried-db.js`: A synchronous, memory-first reactive database backed by IndexedDB.
-* `fried-virtual.js`: A windowed Virtual Scroller for rendering 100,000+ items without freezing the DOM.
-* `fried-router.js`: A lightweight Hash Router for building SPAs on zero-config static servers, with `:param` routes (`/plans/:id`) and query strings.
+`fried.js` is the whole core. Everything else is an add-on you copy only if you use it:
+* `fried-db.js`: Data that survives a reload: collections read straight from memory and saved to IndexedDB in the background.
+* `fried-virtual.js`: Long lists: only the rows on the screen are drawn.
+* `fried-router.js`: Screens with addresses, with `:param` routes (`/plans/:id`) and query strings: `#/` addresses that work on any static server, or real ones.
+* `fried-preload.js`: Loads every part of an app up front, with progress for a loading screen.
 * `fried-grid.js`: A character grid for real-time drawing: typed-array cells, per-cell light, Braille sub-cell dots, and a canvas renderer that redraws only the cells that changed.
 * `fried-raster.js`: Shapes in character cells (lines, ellipses, polygons, fat lines), so a figure can be drawn at any grid resolution.
 * `fried-light.js`: Lighting for a character grid: heights, normals, point lights that cast shadows, a glyph for a brightness, and a kept light that works out again only what a moved thing changed.

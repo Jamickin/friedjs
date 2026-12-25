@@ -36,17 +36,20 @@ import { state } from "../fried.js";
  *   fast scrolling doesn't flash empty space before the next render
  *   catches up (default 6).
  * opts.viewportHeight: px height of the scrolling container, if known
- *   up front. Omit it and it's read from the container's own
- *   `clientHeight` the first time `attach()` sees it.
+ *   up front, for the first draw. From when `attach()` sees the container
+ *   its own `clientHeight` counts, and is followed as it changes.
  *
  * Returns { attach(scrollEl), slice(items) }.
  */
 export function createVirtualList(opts) {
   const itemHeight = opts.itemHeight;
-  if (!itemHeight) throw new Error("createVirtualList: opts.itemHeight is required");
+  if (!(itemHeight > 0)) throw new Error("createVirtualList: opts.itemHeight is the height of one row in px, as a number (24, not \"24px\")");
   const overscan = opts.overscan ?? 6;
 
-  const scrollTop = state(0);
+  // The first row in view, not the scroll position: a scroll that stays inside
+  // one row changes nothing to draw, so it draws nothing.
+  const firstRow = state(0);
+  const readScroll = () => { if (el) firstRow.value = Math.floor((el.scrollTop || 0) / itemHeight); };
   const viewportH = state(opts.viewportHeight || 0);
   let el = null;
   let ticking = false;
@@ -57,15 +60,15 @@ export function createVirtualList(opts) {
     ticking = true;
     requestAnimationFrame(() => {
       ticking = false;
-      if (el) scrollTop.value = el.scrollTop;
+      readScroll();
     });
   }
 
   /**
-   * Call every render (e.g. right after building the scroll container's
-   * ui() node, or from an onRender hook) with the actual scrolling
-   * element — the one you gave a fixed height and `overflow: auto` to in
-   * your own markup. No-ops if it's the same element as last time, so
+   * Give it to the scrolling element as its ref: `ref: list.attach` (the one
+   * with a fixed height and `overflow: auto` in your own markup). Calling it
+   * yourself at every render, from an onRender hook, works too, but onRender
+   * only hears of mount()'s draws, not of a createRoot's. No-ops if it's the same element as last time, so
    * calling it every render is cheap and is the intended usage (fried.js
    * keyed reconciliation reuses the same real DOM node across renders as
    * long as the key doesn't change, but this doesn't assume that; it just
@@ -79,14 +82,21 @@ export function createVirtualList(opts) {
     if (!el) return;
     el.addEventListener("scroll", onScroll, { passive: true });
     // (A new element starts where it is scrolled to, not where the last was.)
-    scrollTop.value = el.scrollTop || 0;
-    if (!opts.viewportHeight) {
-      viewportH.value = el.clientHeight;
-      // Its height changes: a phone turned, a keyboard opened, a tab shown.
-      if (typeof ResizeObserver !== "undefined") {
-        sized = new ResizeObserver(() => { if (el) viewportH.value = el.clientHeight; });
-        sized.observe(el);
-      }
+    readScroll();
+    // Measured even when a height was given: one that turns out taller than
+    // that would stay empty at the bottom. It changes too: a phone turned, a
+    // keyboard opened, a tab shown.
+    // (A box with no height of its own is as tall as all its rows: then the
+    // height that was given counts, or every row would be drawn.)
+    const measure = () => {
+      if (!el) return;
+      const h = el.clientHeight, loose = opts.viewportHeight && h > (globalThis.innerHeight || Infinity) && el.scrollHeight <= h;
+      viewportH.value = (loose ? 0 : h) || opts.viewportHeight || 0;
+    };
+    measure();
+    if (typeof ResizeObserver !== "undefined") {
+      sized = new ResizeObserver(measure);
+      sized.observe(el);
     }
   }
 
@@ -106,7 +116,7 @@ export function createVirtualList(opts) {
     // The window never starts past the end: a list filtered down to a few rows
     // while scrolled far down shows its last ones, not nothing.
     const span = visibleCount + overscan * 2;
-    const start = Math.max(0, Math.min(Math.floor(scrollTop.value / itemHeight) - overscan, total - span));
+    const start = Math.max(0, Math.min(firstRow.value - overscan, total - span));
     const end = Math.min(total, start + span);
     return {
       start,

@@ -11,15 +11,22 @@
 //     onTap(p, press) {}, onHold(p, press) {},
 //     onDragStart(p, press) {}, onDrag(p, press) {}, onDragEnd(p, press) {},
 //     onWheel(p, deltaY, event) {},
+//     onPinch(p, by, event) {},     // two fingers: zoom by `by` round p
 //   });
-//   ui("canvas", { key: "view", style: "touch-action: none", ...ptr.props })
+//   ui("canvas", { key: "view", style: "touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none", ...ptr.props })
 //
 // touch-action is what makes a drag work with a finger: without it the
 // browser takes the touch for scrolling after a few pixels and cancels the
 // press. "none" gives you every direction; "pan-y" lets the page still
-// scroll up and down under a thing that is only dragged sideways.
+// scroll up and down under a thing that is only dragged sideways. (The other
+// three stop an iPhone selecting text or showing a menu on a long press.)
 //
-// One pointer at a time: while a finger is down, a second one is ignored.
+// One pointer at a time: while a finger is down, a second one is ignored, and
+// so is a palm that lands while a pen draws. With onPinch given, a second
+// finger ends the first one's press (no tap) and the two are a pinch until
+// both are up: onPinch(p, by) with p midway between them and `by` how much
+// further apart they are than at the last call (1.1: a tenth further). On a
+// laptop's touchpad a pinch arrives as a wheel whose event.ctrlKey is true.
 //
 // p is whatever toLocal returned (default: { x, y } in client pixels).
 // press is { button, start, at, t0, pointerType, moved, held, dragging, data } -- `data` is
@@ -69,8 +76,14 @@ export function createPointer(opts = {}) {
   // The pointer (finger, pen, mouse) whose presses these are. Every finger
   // says it is button 0, so without this a second one (a thumb resting on the
   // screen) ended the first one's drag and then pulled it about.
-  let owner;
+  let owner, ownerType = "";
   const other = (e) => presses.size > 0 && !!e && e.pointerId !== undefined && owner !== undefined && e.pointerId !== owner;
+  // (A palm comes down beside a pen, and each says it is the first of its kind.)
+  // (A pen that has said nothing for three seconds has gone: its end was lost.)
+  let penAt = 0;
+  const palm = (e) => ownerType === "pen" && e.pointerType === "touch" && Date.now() - penAt < 3000;
+  let pinch = null;                                  // the two fingers of one: their ids, where each is, how far apart
+  const reach = () => Math.max(1, Math.hypot(pinch.x[0] - pinch.x[1], pinch.y[0] - pinch.y[1]));
   const afterHold = (press) => (typeof dragAfterHold === "function" ? !!dragAfterHold(press) : !!dragAfterHold);
   const BIT = [1, 4, 2, 8, 16];                     // e.button -> its bit in e.buttons
   // A press that is over, however it ended: no tap.
@@ -92,21 +105,49 @@ export function createPointer(opts = {}) {
     return !!(t && el && t !== el && t.closest && t.closest(CONTROLS));
   }
 
+  function capture(e) {
+    const el = e.currentTarget || e.target;
+    if (el && el.setPointerCapture && e.pointerId !== undefined) { try { el.setPointerCapture(e.pointerId); } catch (_) {} }
+  }
+
+  // After a finger's tap the browser sends a click to whatever is under it by
+  // then: a page that the tap itself opened over this element had one of its
+  // buttons pressed. That one click, when it is not for us, is dropped.
+  function dropClick(e) {
+    const el = e.currentTarget || e.target, win = el && el.ownerDocument && el.ownerDocument.defaultView;
+    if (e.pointerType !== "touch" || !win) return;
+    const done = (ev) => {
+      if (ev.type === "click" && ev.detail === 0) return;          // (pressed from a keyboard)
+      win.removeEventListener("click", done, true); win.removeEventListener("pointerdown", done, true);
+      if (ev.type === "click" && !el.contains(ev.target)) { ev.preventDefault(); ev.stopPropagation(); }
+    };
+    win.addEventListener("click", done, true); win.addEventListener("pointerdown", done, true);
+  }
+
   function down(e) {
     if (onControl(e)) return;
+    if (pinch) { if (!e.isPrimary) return; pinch = null; }
     if (other(e)) {
-      if (!e.isPrimary) return;                     // a second finger: not ours
+      const first = [...presses.values()][0];
+      if (palm(e)) return;
+      if (!e.isPrimary) {                           // a second finger: not ours, unless it makes a pinch
+        if (!opts.onPinch || e.pointerType !== "touch" || first.pointerType !== "touch") return;
+        capture(e);
+        pinch = { ids: [owner, e.pointerId], x: [first.cx, e.clientX], y: [first.cy, e.clientY], d: 1 };
+        pinch.d = reach();
+        cancel();
+        return;
+      }
       cancel();                                     // a new first finger: the old press's end never reached us
     }
-    owner = e.pointerId;
+    owner = e.pointerId; ownerType = e.pointerType || ""; penAt = Date.now();
     const p = local(e);
     ptr.at = p; ptr.inside = true;
     const old = presses.get(e.button);
     if (old) end(old, old.at, null);                // its release never reached us: finish it first
-    const press = { button: e.button, start: p, at: p, px: e.clientX, py: e.clientY, t0: now(), pointerType: e.pointerType || "", moved: false, held: false, dragging: false, data: null, timer: 0 };
+    const press = { button: e.button, start: p, at: p, px: e.clientX, py: e.clientY, cx: e.clientX, cy: e.clientY, t0: now(), pointerType: e.pointerType || "", moved: false, held: false, dragging: false, data: null, timer: 0 };
     presses.set(e.button, press);
-    const el = e.currentTarget || e.target;
-    if (el && el.setPointerCapture && e.pointerId !== undefined) { try { el.setPointerCapture(e.pointerId); } catch (_) {} }
+    capture(e);
     call("onDown", p, press, e);
     press.timer = setTimer(() => {
       if (presses.get(press.button) !== press || press.moved) return;
@@ -116,7 +157,20 @@ export function createPointer(opts = {}) {
   }
 
   function move(e) {
+    if (e.pointerType === "pen") penAt = Date.now();
+    if (pinch) {
+      const k = pinch.ids.indexOf(e.pointerId);
+      if (k < 0 || pinch.over) return;
+      pinch.x[k] = e.clientX; pinch.y[k] = e.clientY;
+      const was = pinch.d;
+      pinch.d = reach();
+      call("onPinch", toLocal((pinch.x[0] + pinch.x[1]) / 2, (pinch.y[0] + pinch.y[1]) / 2, e.currentTarget || e.target), pinch.d / was, e);
+      return;
+    }
     if (other(e)) return;
+    // No button is down, yet a press is open: its release went elsewhere (a
+    // dialog the press opened), and the thing dragged would stick to the mouse.
+    if (e.buttons === 0 && e.button === -1 && presses.size && e.pointerType !== "touch") { const p0 = local(e); for (const press of [...presses.values()]) end(press, p0, e); }
     // Another button went down or came up while one was held.
     if (e.button >= 0 && e.buttons !== undefined && BIT[e.button]) {
       const isDown = (e.buttons & BIT[e.button]) !== 0;
@@ -126,7 +180,7 @@ export function createPointer(opts = {}) {
     const p = local(e);
     ptr.at = p; ptr.inside = true;
     for (const press of presses.values()) {
-      press.at = p;
+      press.at = p; press.cx = e.clientX; press.cy = e.clientY;
       if (!press.moved && Math.hypot(e.clientX - press.px, e.clientY - press.py) > slop(press)) {
         press.moved = true;
         clearTimer(press.timer);
@@ -137,8 +191,15 @@ export function createPointer(opts = {}) {
     call("onMove", p, e);
   }
 
+  // A finger of a pinch lifted: the other one does nothing until it lifts too.
+  function unpinch(e) {
+    if (!pinch || !pinch.ids.includes(e.pointerId)) return false;
+    if (pinch.over) pinch = null; else { pinch.over = true; pinch.ids = pinch.ids.filter((id) => id !== e.pointerId); }
+    return true;
+  }
+
   function up(e) {
-    if (other(e)) return;
+    if (unpinch(e) || other(e)) return;
     const p = local(e);
     ptr.at = p;
     const press = presses.get(e.button);
@@ -147,7 +208,7 @@ export function createPointer(opts = {}) {
     clearTimer(press.timer);
     press.at = p;
     if (press.dragging) call("onDragEnd", p, press, e);
-    else if (!press.held && !press.moved) call("onTap", p, press, e);
+    else if (!press.held && !press.moved) { dropClick(e); call("onTap", p, press, e); }
     call("onUp", p, press, e);
     // No button is down any more: whatever press is still open missed its release.
     if (e.buttons === 0) for (const left of [...presses.values()]) end(left, p, e);
@@ -163,8 +224,8 @@ export function createPointer(opts = {}) {
     onpointerdown: down,
     onpointermove: move,
     onpointerup: up,
-    onpointercancel: (e) => { if (!other(e)) cancel(); },
-    onlostpointercapture: (e) => { if (presses.size && !other(e)) cancel(); },
+    onpointercancel: (e) => { if (!unpinch(e) && !other(e)) cancel(); },
+    onlostpointercapture: (e) => { if (!pinch && presses.size && !other(e)) cancel(); },
     onpointerleave: () => { ptr.inside = false; call("onLeave"); },
     oncontextmenu: (e) => { if (preventContextMenu && e.preventDefault) e.preventDefault(); },
     onwheel: (e) => { call("onWheel", local(e), e.deltaY, e); },

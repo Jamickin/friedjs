@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createGrid } from "../addons/fried-grid.js";
 import { createMarcher, createCamera, ellipsoid, capsule, box, cylinder, plane, distance, local, pickLit } from "../addons/fried-march.js";
+import { createLook } from "../addons/fried-look.js";
 
 const near = (a, b, eps = 1e-9) => Math.abs(a - b) <= eps;
 const RAMP = [..." .:-=+*#%@"].map((c) => c.codePointAt(0));
@@ -177,4 +178,64 @@ test("fried-march: createCamera is render()'s camera both ways: a point lands on
   assert.ok(cam.scaleAt([0, 0, -0.5]) < cam.scaleAt([0, 0, 0.3]), "farther is smaller");
   assert.equal(cam.project([0, 0.6, 1.0]), null, "behind the eye: nowhere");
   assert.equal(cam.unproject(32, 23, { n: [0, 1, 0], offset: 5 }), null, "a sight that never meets the plane (a ceiling above the eye, looking down): nowhere");
+});
+
+test("fried-march: a camera low over a floor sees it to the horizon, and things on it down to their feet", () => {
+  const scene = { camera: { pos: [0, 0.1, 1.2], look: [0, 0.05, 0], fov: 40 }, planes: [plane([0, 1, 0], 0, { id: 7 })], shapes: [cylinder([0, 0, 0], 0.05, 0.2, { id: 8 })], surface };
+  const g = createGrid(70, 16), m = createMarcher();
+  m.render(g, scene);
+  const cam = createCamera(scene.camera, { cols: 70, rows: 16 });
+  for (let y = 0; y < 16; y++) for (const x of [2, 60]) {
+    const hit = cam.unproject(x + 0.5, y + 0.5, { n: [0, 1, 0], offset: 0 }), far = hit ? Math.hypot(hit[0], hit[1] - 0.1, hit[2] - 1.2) : Infinity;
+    if (far < 100) { assert.equal(m.ids[y * 70 + x], 7, `row ${y}: the floor, ${far.toFixed(1)} away`); assert.ok(Math.abs(m.depth[y * 70 + x] - far) < far * 0.03 + 0.03); }
+    else assert.equal(m.ids[y * 70 + x], 0, "row " + y + ": sky");
+  }
+  const post = []; for (let y = 0; y < 16; y++) if (m.ids[y * 70 + 35] === 8) post.push(y);
+  assert.equal(post.length, post[post.length - 1] - post[0] + 1, "the post is whole");
+  assert.equal(m.ids[(post[post.length - 1] + 1) * 70 + 35], 7, "and stands on the floor");
+});
+
+test("fried-march: fried-look's ramps, a string ramp, and colours on the shapes themselves", () => {
+  const draw = (over) => { const g = createGrid(40, 16); createMarcher().render(g, { ...ballScene({ lights: [{ p: [1, 2, 3], power: 2, r: 4 }] }), ...over }); return g; };
+  const codes = draw({ surface: () => ({ ramp: RAMP, color: 0xffffff }) });
+  assert.deepEqual([...draw({ surface: () => ({ ramp: RAMP.map((c) => String.fromCodePoint(c)), color: 0xffffff }) }).ch], [...codes.ch], "a list of strings, as RAMPS holds");
+  assert.deepEqual([...draw({ surface: () => ({ ramp: " .:-=+*#%@", color: 0xffffff }) }).ch], [...codes.ch], "a string");
+  const own = { ramp: " .:-=+*#%@", color: 0xffffff };
+  const g = draw({ surface: undefined, shapes: [ellipsoid([0, 0, 0], [0.5, 0.5, 0.5], own)], planes: BACK.map((p) => ({ ...p, ...own })) });
+  assert.deepEqual([...g.ch], [...codes.ch], "with no surface, what is on the shapes");
+});
+
+test("fried-march: names for ids are told apart; a light with only a place is a light; a colour may be 0xRRGGBB", () => {
+  const g = createGrid(40, 16), m = createMarcher();
+  m.render(g, ballScene({ shapes: [ellipsoid([-0.25, 0, 0], [0.4, 0.4, 0.4], { id: "a" }), ellipsoid([0.3, 0, -0.8], [0.4, 0.4, 0.4], { id: "b" })] }));
+  const names = new Set([...m.ids].filter((v) => v > 1000));
+  assert.equal(names.size, 2, "two names, two things");
+  const lit = (light) => { const h = createGrid(40, 16); createMarcher().render(h, ballScene({ ambient: [0, 0, 0], lights: [light] }), { pick: toneDigit }); return h; };
+  assert.deepEqual([...lit({ p: [1, 2, 3] }).ch], [...lit({ p: [1, 2, 3], col: [1, 1, 1], power: 1, r: 1 }).ch]);
+  assert.ok([...lit({ p: [1, 2, 3], power: 5, r: 3 }).ch].some((c) => c > 0x33), "and it lights");
+  assert.deepEqual([...lit({ p: [1, 2, 3], col: 0xff0000, power: 3 }).ch], [...lit({ p: [1, 2, 3], col: [1, 0, 0], power: 3 }).ch]);
+  assert.throws(() => lit({ x: 1, y: 2, z: 3 }), /light 0 needs p: \[x, y, z\]/);
+  assert.throws(() => createMarcher().render(g, { shapes: [] }), /needs camera/);
+});
+
+test("fried-march: a plane whose normal is not of length 1 is the same plane", () => {
+  const a = createGrid(40, 16), b = createGrid(40, 16);
+  createMarcher().render(a, ballScene({ planes: [plane([0, 3, 4], -2)] })); createMarcher().render(b, ballScene({ planes: [plane([0, 0.6, 0.8], -0.4)] }));
+  assert.deepEqual([...a.ch], [...b.ch]);
+});
+
+test("fried-march: in one of fried's looks, on its ground", () => {
+  const g = createGrid(40, 16), look = createLook("colour");
+  createMarcher().render(g, ballScene({ lights: [{ p: [1, 2, 3], power: 2, r: 4 }] }), { look });
+  assert.ok(g.bg.every((c) => c === look.ground));
+  assert.ok([...g.ch].filter((c) => c !== 32).length > 500, "on paper nothing is left bare");
+});
+
+test("fried-march: a scene too far away for its rays says so, once", () => {
+  const real = console.warn, said = []; console.warn = (m) => said.push(m);
+  try {
+    const far = ballScene({ camera: { pos: [0, 0, 400], look: [0, 0, 0] }, planes: [] }), m = createMarcher(), g = createGrid(20, 8);
+    m.render(g, far); m.render(g, far);
+  } finally { console.warn = real; }
+  assert.equal(said.length, 1); assert.match(said[0], /maxT/);
 });

@@ -1,4 +1,4 @@
-import { state, action } from "../fried.js";
+import { state, action, nextTick } from "../fried.js";
 
 /**
  * A lightweight router for Fried.js.
@@ -24,6 +24,22 @@ const fromPath = () => {
   if (base && (p === base || p.startsWith(base + "/"))) p = p.slice(base.length) || "/";
   return p + (loc.search || "");
 };
+
+// A route as the address bar will give it back: "/café" is "/caf%C3%A9" there.
+// navigate() stores that form at once, so currentRoute doesn't change a
+// second time when the browser reports it. (So compare with href's or a
+// matched route's params, which are decoded, not with a name typed by hand.)
+function asAddress(path) {
+  let p = path == null || path === "" ? "/" : String(path);
+  try {
+    if (mode === "hash") return new URL("#" + (p.startsWith("#") ? p.slice(1) || "/" : p), "http://x").hash.slice(1);
+    // ("?tab=2" and "#team" are of the page you are on.)
+    const here = currentRoute.value;
+    if (p[0] === "#") p = here + p; else if (p[0] === "?") p = here.split("?")[0] + p; else if (p[0] !== "/") p = "/" + p;
+    const url = new URL("http://x" + base + p);
+    return url.pathname.slice(base.length) + url.search + url.hash;
+  } catch (_) { return p; }
+}
 
 // The reactive state driving the router
 export const currentRoute = state(fromHash());
@@ -52,34 +68,43 @@ export function href(path) {
 
 // Programmatic navigation (call this from button clicks).
 // navigate(path, { replace: true }) swaps the current history entry instead
-// of adding one (real addresses only; a hash route always adds one).
+// of adding one: for a redirect, so that Back doesn't land on it again.
 export const navigate = action("navigate", (path, opts) => {
-  if (currentRoute.value === path) return;
+  const full = asAddress(path);
+  const replace = opts && opts.replace;
   if (mode === "hash") {
-    window.location.hash = path;
-  } else {
-    const url = base + path;
-    if (opts && opts.replace) window.history.replaceState(null, "", url);
-    else window.history.pushState(null, "", url);
-    if (typeof window.scrollTo === "function" && !(opts && opts.keepScroll)) window.scrollTo(0, 0);
+    if (currentRoute.value === full) return;
+    if (replace && window.history && window.history.replaceState) window.history.replaceState(null, "", "#" + full);
+    else window.location.hash = full;
+    currentRoute.value = full;
+    return;
   }
-  currentRoute.value = path;
+  // "/about#team" is the route "/about", scrolled to the element "team".
+  const cut = full.indexOf("#"), route = cut < 0 ? full : full.slice(0, cut), part = cut < 0 ? "" : full.slice(cut + 1);
+  if (currentRoute.value === route && !part) return;
+  if (replace) window.history.replaceState(null, "", base + full);
+  else window.history.pushState(null, "", base + full);
+  if (typeof window.scrollTo === "function" && !(opts && opts.keepScroll)) window.scrollTo(0, 0);
+  currentRoute.value = route;
+  if (part) nextTick(() => { const el = document.getElementById(decode(part)); if (el) el.scrollIntoView(); });
 });
 
 // Which clicks on a link the router takes over: a plain left click, no
 // modifier keys, not already handled, no target or download, and an
-// address on this site under `base`. Returns the route, or null.
+// address on this site under `base`. Returns the route, or null. (A link to
+// a part of the page it is on, "#team", is the browser's.)
 export function linkRoute(event, anchor, origin) {
   if (!anchor || event.defaultPrevented) return null;
   if (event.button !== undefined && event.button !== 0) return null;
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return null;
   const target = anchor.getAttribute("target");
   if (target && target !== "_self") return null;
-  if (anchor.hasAttribute("download") || anchor.getAttribute("rel") === "external") return null;
+  if (anchor.hasAttribute("download") || /(^|\s)external(\s|$)/.test(anchor.getAttribute("rel") || "")) return null;
   const raw = anchor.getAttribute("href");
-  if (raw == null || raw === "" || raw.startsWith("#") || /^[a-z][a-z0-9+.-]*:/i.test(raw) && !raw.startsWith(origin)) return null;
+  if (raw == null || raw === "" || raw.startsWith("#")) return null;
+  // "?tab=2" and "team" are relative to the page, as the browser reads them.
   let url;
-  try { url = new URL(raw, origin + "/"); } catch (_) { return null; }
+  try { url = new URL(raw, anchor.baseURI || origin + "/"); } catch (_) { return null; }
   if (url.origin !== origin) return null;
   let p = url.pathname;
   if (base) {
@@ -95,6 +120,7 @@ export function linkRoute(event, anchor, origin) {
 export function routeByPath(opts) {
   mode = "path";
   base = (opts && opts.base ? String(opts.base) : "").replace(/\/+$/, "");
+  if (base && !base.startsWith("/")) base = "/" + base;
   const now = fromPath();
   if (currentRoute.value !== now) currentRoute.value = now;
   if (typeof document !== "undefined" && document.addEventListener) {
@@ -103,8 +129,10 @@ export function routeByPath(opts) {
       const anchor = t && t.closest ? t.closest("a[href]") : null;
       const route = linkRoute(event, anchor, window.location.origin);
       if (route == null) return;
+      const part = anchor.hash || "";
+      if (part && currentRoute.value === route) return; // a part of this page: the browser scrolls to it
       event.preventDefault();
-      navigate(route);
+      navigate(route + part);
     });
   }
 }
@@ -139,6 +167,13 @@ function segmentsOf(path) {
   return trimmed.split("/");
 }
 
+// Patterns other routers have and this one doesn't: said once.
+const looked = new Set();
+function lookAtPattern(pattern) {
+  looked.add(pattern);
+  if (/:[^/]*[?*+(]|\*./.test(pattern) || /[^/]\/\*$|^\/\*$/.test(pattern)) console.warn(`fried-router: "${pattern}" matches only itself: a route is made of plain segments and ":name", and "*" alone is the page for everything else. Write each length as a route of its own.`);
+}
+
 const own = (routes, key) =>
   Object.prototype.hasOwnProperty.call(routes, key) && typeof routes[key] === "function";
 
@@ -157,10 +192,11 @@ export function matchRoute(routes, path) {
   if (own(routes, full)) return hit(full, {});
   if (own(routes, parsed.path)) return hit(parsed.path, {});
 
-  const segs = segmentsOf(parsed.path);
+  const segs = segmentsOf(parsed.path), plain = segs.map(decode);
   let best = null, bestLiterals = -1;
   for (const pattern of Object.keys(routes)) {
     if (pattern === "*" || typeof routes[pattern] !== "function") continue;
+    if (!looked.has(pattern)) lookAtPattern(pattern);
     const pats = segmentsOf(pattern);
     if (pats.length !== segs.length) continue;
     let literals = 0, params = {}, ok = true;
@@ -168,8 +204,8 @@ export function matchRoute(routes, path) {
       const p = pats[i];
       if (p.length > 1 && p[0] === ":") {
         if (segs[i] === "") ok = false;
-        else Object.defineProperty(params, p.slice(1), { value: decode(segs[i]), enumerable: true, writable: true, configurable: true });
-      } else if (p === segs[i]) literals++;
+        else Object.defineProperty(params, p.slice(1), { value: plain[i], enumerable: true, writable: true, configurable: true });
+      } else if (p === segs[i] || p === plain[i]) literals++; // "/café" is "/caf%C3%A9" in the address bar
       else ok = false;
     }
     if (ok && literals > bestLiterals) { best = hit(pattern, params); bestLiterals = literals; }

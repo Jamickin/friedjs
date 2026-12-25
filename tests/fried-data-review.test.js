@@ -4,6 +4,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { deflateRawSync } from "node:zlib";
+import { withDb, opened, settle } from "./helpers/fake-idb.js";
 import { createDatabase } from "../addons/fried-db.js";
 import { createVirtualList } from "../addons/fried-virtual.js";
 import { readEpub, decodeEntities, joinPath, xhtmlBlocks } from "../addons/fried-epub.js";
@@ -13,52 +14,6 @@ import { createReel } from "../addons/fried-reel.js";
 import { createTapeWriter } from "../addons/fried-tape.js";
 import { createFire } from "../addons/fried-fire.js";
 import { createGrid } from "../addons/fried-grid.js";
-
-// -- fried-db, on an IndexedDB that has versions, sorted keys, transactions
-// that can be made to fail, and connections that close --
-function fakeIndexedDB() {
-  const dbs = new Map(), later = (fn) => setTimeout(fn, 1);
-  const fake = {
-    dbs, failWrites: null, failReads: false, open: null, connections: [],
-  };
-  fake.open = (name, version) => {
-    const req = {};
-    later(() => {
-      let db = dbs.get(name);
-      const from = db ? db.version : 0, to = version || from || 1;
-      if (!db) { db = { version: 0, stores: new Map() }; dbs.set(name, db); }
-      const conn = {
-        closed: false, get version() { return db.version; },
-        close() { conn.closed = true; },
-        objectStoreNames: { contains: (s) => db.stores.has(s) },
-        createObjectStore: (s) => db.stores.set(s, new Map()),
-        transaction(s, mode) {
-          if (conn.closed) { const e = new Error("closing"); e.name = "InvalidStateError"; throw e; }
-          if (!db.stores.has(s)) { const e = new Error("no store " + s); e.name = "NotFoundError"; throw e; }
-          const st = db.stores.get(s), tx = {}, ops = [];
-          if (mode === "readwrite") later(() => { if (fake.failWrites) { tx.error = new Error(fake.failWrites); tx.onabort && tx.onabort(); } else for (const op of ops) op(); });
-          tx.objectStore = () => ({
-            put: (item) => ops.push(() => st.set(item.id, structuredClone(item))), delete: (id) => ops.push(() => st.delete(id)), clear: () => ops.push(() => st.clear()),
-            getAll() { const r = {}; later(() => { if (fake.failReads) { tx.error = new Error("read failed"); tx.onabort && tx.onabort(); return; } r.result = [...st.keys()].sort().map((k) => structuredClone(st.get(k))); r.onsuccess(); }); return r; },
-          });
-          return tx;
-        },
-      };
-      fake.connections.push(conn);
-      req.result = conn;
-      if (to > from) { for (const c of fake.connections) if (c !== conn && !c.closed && c.onversionchange) c.onversionchange(); db.version = to; req.onupgradeneeded({ target: req }); }
-      req.onsuccess();
-    });
-    return req;
-  };
-  return fake;
-}
-const settle = () => new Promise((r) => setTimeout(r, 20));
-async function withDb(run) {
-  const before = globalThis.indexedDB, fake = globalThis.indexedDB = fakeIndexedDB();
-  try { await run(fake); } finally { globalThis.indexedDB = before; }
-}
-const opened = async (name, cols, opts) => { const d = createDatabase(name, cols, opts); await d.init(); return d.collections; };
 
 test("fried-db: a list comes back in the order it was made", () => withDb(async () => {
   const a = await opened("todo", ["items"]);

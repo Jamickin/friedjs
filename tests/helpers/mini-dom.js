@@ -22,6 +22,7 @@ class Node {
     return false;
   }
   appendChild(c) { return this.insertBefore(c, null); }
+  append(...all) { for (const c of all) this.appendChild(typeof c === "string" ? new Text(c) : c); }
   insertBefore(c, ref) {
     if (c.parentNode) c.parentNode._drop(c);
     const i = ref ? this.childNodes.indexOf(ref) : -1;
@@ -35,11 +36,13 @@ class Node {
     // A focused element taken out of the page loses focus, quietly, as in a browser.
     for (let n = globalThis.document?.activeElement; n; n = n.parentNode) if (n === c) { globalThis.document.activeElement = null; break; }
   }
+  contains(n) { for (; n; n = n.parentNode) if (n === this) return true; return false; }
   remove() { if (this.parentNode) this.parentNode._drop(this); }
   replaceWith(n) { const p = this.parentNode; if (!p) return; p.insertBefore(n, this); p._drop(this); }
   addEventListener(type, fn) { (this._listeners[type] ??= []).push(fn); }
   dispatch(type, extra = {}) {
-    const event = { type, target: this, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, ...extra };
+    // (Events don't bubble here: dispatch on the element that has the handler.)
+    const event = { type, target: this, currentTarget: this, defaultPrevented: false, preventDefault() { this.defaultPrevented = true; }, stopPropagation() {}, stopImmediatePropagation() {}, ...extra };
     for (const fn of this._listeners[type] || []) fn(event);
     return event;
   }
@@ -60,6 +63,7 @@ class Element extends Node {
     this.className = "";
     this.checked = false;
     this._value = "";
+    this.style = {}; // for a ref that writes el.style.width
     this.selectionStart = 0;
     this.selectionEnd = 0;
     // A <style> fried's css() writes rules into.
@@ -69,6 +73,7 @@ class Element extends Node {
   // (a bare one, with no options, just keeps what it is given); a range holds
   // its value between min and max as they are at that moment.
   get options() { return this.tagName === "SELECT" ? this.childNodes.filter((c) => c.tagName === "OPTION") : undefined; }
+  get multiple() { return this.hasAttribute("multiple"); }
   get value() {
     const options = this.options;
     if (!options || !options.length) return this._value;
@@ -96,6 +101,7 @@ class Element extends Node {
     if (was && was.dispatch) was.dispatch("blur");
     this.dispatch("focus");
   }
+  click() { this.dispatch("click"); }
   blur() {
     if (globalThis.document.activeElement !== this) return;
     globalThis.document.activeElement = null;
@@ -116,36 +122,52 @@ export function installMiniDom() {
     createElementNS: (ns, tag) => new Element(tag, ns),
     createTextNode: (text) => new Text(text),
     head: { childNodes: [], appendChild(c) { this.childNodes.push(c); return c; }, prepend(c) { this.childNodes.unshift(c); } },
-    documentElement: { style: { setProperty() {} } },
+    documentElement: { style: { _vars: {}, setProperty(k, v) { this._vars[k] = v; }, getPropertyValue(k) { return this._vars[k] ?? ""; } } },
     _listeners: {},
     addEventListener(type, fn) { (this._listeners[type] ??= []).push(fn); },
   };
   document.body = new Element("body");
   globalThis.document = document;
+  globalThis.getComputedStyle ??= (el) => el.style; // cssVar("--x") reads it
   return document;
 }
 
 // A window at `url` with working history: pushState/replaceState move the
-// address, back() goes back and fires popstate. Returns the window.
+// address, back() goes back and fires popstate, and setting location.hash
+// moves it and fires hashchange, a moment later. Returns the window.
 export function installMiniWindow(url = "https://example.test/") {
   const listeners = {};
-  const at = (href) => {
-    const u = new URL(href, window.location.href || undefined);
-    Object.assign(window.location, { href: u.href, origin: u.origin, pathname: u.pathname, search: u.search, hash: u.hash });
-  };
+  const fire = (type) => { for (const fn of listeners[type] || []) fn({ type }); };
+  let here = new URL(url);
   const stack = [];
   const window = {
-    location: { href: "", origin: "", pathname: "/", search: "", hash: "" },
+    location: {
+      get href() { return here.href; }, get origin() { return here.origin; }, get pathname() { return here.pathname; },
+      get search() { return here.search; }, get hash() { return here.hash; },
+      set hash(h) {
+        const next = new URL("#" + String(h).replace(/^#/, ""), here);
+        if (next.href === here.href) return;
+        stack.push(here); here = next;
+        setTimeout(() => fire("hashchange"), 0);
+      },
+    },
     addEventListener(type, fn) { (listeners[type] ??= []).push(fn); },
     history: {
-      pushState(_s, _t, href) { stack.push(window.location.href); at(href); },
-      replaceState(_s, _t, href) { at(href); },
-      back() { const prev = stack.pop(); if (prev) { at(prev); for (const fn of listeners.popstate || []) fn({ type: "popstate" }); } },
+      get length() { return stack.length + 1; },
+      pushState(_s, _t, href) { stack.push(here); here = new URL(href, here); },
+      replaceState(_s, _t, href) { here = new URL(href, here); },
+      back() {
+        const prev = stack.pop();
+        if (!prev) return;
+        const hash = here.hash;
+        here = prev;
+        fire("popstate");
+        if (here.hash !== hash) fire("hashchange");
+      },
     },
     scrollTo() {},
   };
   globalThis.window = window;
-  at(url);
   return window;
 }
 

@@ -1,17 +1,54 @@
-# fried.js — API reference for an AI writing or patching an app
+# fried.js — API reference
 
-This is the entire framework. It is plain JavaScript; nothing here is new
-syntax. An AI writing an app with it needs only this page (plus
-`fried-db.js` below if the app persists data), not a grammar.
+Plain JavaScript, no new syntax, no build step. Read "The core" below, then
+only the sections of the modules you use: each has a `## <file name>`
+heading, so `sed -n '/^## fried-db.js/,/^## /p' docs/framework-api.md`
+prints one. Whole programs to copy are in `docs/starters.md`. Import paths
+are written as from an app beside `fried.js` and the `addons/` folder.
 
-> This runtime is a merge of two independently-evolved iterations of
-> fried.js -- see `docs/MERGE.md` for exactly what came from where and
-> why. The public API below (`mount`, `state`, `action`, `ui`, `uid`,
-> `css`, `cssVar`, `onRender`, `nextTick`) is unchanged either way; what
-> changed is what's happening *underneath* it (`ui()` now returns a
-> lightweight virtual node rather than a real DOM element right away),
-> plus new capabilities (SVG, a couple of small auto-accessibility
-> defaults) folded in below.
+## Contents
+
+| Module | Reach for it when |
+| --- | --- |
+| **Pages** | |
+| `fried.js` | always: `state`, `ui`, `mount`, `action`, `css` (The core; Traps; More fried.js exports) |
+| `createRoot`, `island`, `effect` (Scoped roots) | the page is big enough that redrawing all of it on every keystroke is slow |
+| `fried-db.js` | something must still be there after a reload |
+| `fried-virtual.js` | one list has a few hundred rows or more |
+| `fried-router.js` | the app has more than one screen, or Back should work |
+| `fried-preload.js` | screens are loaded with `import()` and should all be in before the first tap |
+| **Screens made of characters** | |
+| `fried-grid.js` | always, for these: the cells, and the canvas that shows them |
+| `fried-loop.js` | something moves by itself |
+| `fried-pointer.js` | taps, holds and drags on a canvas |
+| `fried-look.js` | always, unless the owner asks for another style: which glyph and ink a thing gets |
+| `fried-grid-ui.js` | words, buttons, menus and fields in the grid |
+| `fried-raster.js` | shapes: lines, ellipses, polygons, at any size |
+| `fried-light.js` | lamps, lit sides and shadows |
+| `fried-cycle.js` | water, rain, a glow: colours that flow through a still drawing |
+| `fried-fire.js` | fire, sparks, embers, smoke |
+| `fried-march.js` | a 3D scene made of simple shapes, seen from any angle |
+| `fried-mesh.js` | a 3D model from an STL file |
+| `fried-reel.js` | a cut scene or title sequence: timed shots, skippable |
+| `fried-tape.js` | a cut scene too dear to work out live: recorded, then played back |
+| **Text, sites and records** | |
+| `fried-epub.js` | reading an EPUB book as plain paragraphs |
+| `fried-lexicon.js` | names in a text that can be tapped, a note for each |
+| `fried-forge.js` | building an ordinary website from sections with settings |
+| `fried-brain.js` | a work log that AI sessions write and read back |
+| **A local server (Node only)** | |
+| `fried-score.js` | state in one JSON file, and an event log |
+| `fried-serve.js` | an HTTP server with a token, routes and live events |
+| `fried-tools.js` | tools for a page and for an AI (MCP), written once |
+| `fried-proc.js` | running an AI CLI or a check, line by line |
+| **Working on an app** | |
+| `patcher.js` (Patch API) | a small edit to a file you'd rather not rewrite |
+| `fried-map.mjs` (fried.map) | what a file holds, without reading it all |
+| `fried-sync.mjs` (Copying fried into an app) | an app in another folder needs fried, or a newer one |
+| `fried-probe.js` | testing a grid app with no browser: a mouse, a clock, the screen as text |
+| `tests/helpers/mini-dom.js` (Scoped roots) | testing a `ui(...)` page with no browser |
+
+## The core
 
 ```js
 import { mount, state, action, ui, uid, css, cssVar, onRender } from "./fried.js";
@@ -52,8 +89,16 @@ import { mount, state, action, ui, uid, css, cssVar, onRender } from "./fried.js
   `props.ref`, if given, is a function called with the real element once
   it's created; if a later render passes a different `ref` function, the
   old one is called with `null` and the new one with the element, and
-  removing the prop calls the old one with `null`.
-  `children` is an array of strings, numbers, or other `ui(...)` results.
+  removing the prop calls the old one with `null`. (An arrow written in
+  the view is a different function on every render, so it is called on
+  every render.) Keep the element there, and measure it once the page has
+  been drawn: after `mount()` returns, in `nextTick` or in an `onRender` hook.
+  `children` is an array of strings, numbers and other `ui(...)` results;
+  a list inside it is flattened, and `null`, `undefined`, `true` and
+  `false` draw nothing, so `items.map(renderItem)` and `wrong && ui(...)`
+  both go straight in.
+  An attribute whose value is `false`, `null` or `undefined` is left off
+  (`disabled: !ready`).
 - `uid()` -> a random id string, handy for giving list items a stable key.
 - `mount(rootFn, element)` -> calls `rootFn()` to build the (virtual) tree,
   materializes and appends it into `element` on the first call, and on
@@ -63,7 +108,8 @@ import { mount, state, action, ui, uid, css, cssVar, onRender } from "./fried.js
   full keyed-Map pass for a genuine reorder) instead of rebuilding from
   scratch -- only the parts that actually changed get a real DOM
   operation.
-- `onRender(fn)` -> registers a hook called after every render with timing
+- `onRender(fn)` -> registers a hook called after every render of the
+  `mount()` page (not of a scoped root) with timing
   info: `{ tTree, tHydrate, tTotal, timestamp }` (`tTree` = time to build
   the new element tree, `tHydrate` = time to diff it into the live DOM).
   Returns an unsubscribe function. Useful for perf instrumentation, not
@@ -94,6 +140,33 @@ That's the whole API you need to write an app. Everything else in an app --
 arithmetic, `.filter()`, `.map()`, `.sort()`, ternaries, template literals --
 is just JavaScript the model already knows fluently, not something this
 framework has to define.
+
+## Traps
+
+Mistakes that draw something wrong rather than stop. Look in the console
+too: some are said there.
+
+- **Props always come second.** `ui("p", ["Hello"])` draws an empty
+  paragraph; write `ui("p", {}, ["Hello"])`.
+- **A view returns one node**, not an array. Wrap it in a `div`.
+- **Attributes have their HTML names**: `class`, `for`, `aria-label`,
+  `tabindex`, never `className` or `htmlFor`.
+- **`style` is a string** (`"height: 40px"`). An object is written as
+  `[object Object]`.
+- **A clickable `div` is only nearly a button.** Tab reaches it and Enter
+  and Space press it, but it can't be `disabled` or send a form. Use a real
+  `button`.
+- **`0 && ...` draws a 0.** Write `items.value.length > 0 && ui(...)`.
+- **`state` sees reassignment only.** `list.value.push(x)` in an `action`
+  does redraw a `mount()` page, but no scoped root and no `derived`; write
+  `list.value = [...list.value, x]` and it always works.
+- **`"name:hover"` in `css` needs `name`** as a key of the same call,
+  or the rule is dropped.
+- **Every submit button submits.** A button in a form that isn't the one that
+  sends it needs `type: "button"`, and `onsubmit` needs
+  `e.preventDefault()`, or the page reloads.
+- **An iPhone zooms into a field whose text is under 16px.** Give inputs
+  `font-size: 16px`.
 
 ## More fried.js exports -- conveniences, not required
 
@@ -184,31 +257,71 @@ are in `types/mini-dom.d.ts`.
 ## fried-db.js — optional persisted, reactive collections
 
 ```js
-import { createDatabase } from "./fried-db.js";
+import { createDatabase } from "./addons/fried-db.js";
 ```
 
-- `createDatabase(name, collectionNames, { onError }?)` -> `{ init, collections }`.
-  `init()` opens IndexedDB (creating one object store per collection,
-  keyed by `id`, on first use) and returns a promise that resolves once
-  each collection's initial data has loaded into memory.
+```js
+const db = createDatabase("shopping", ["items"], {
+  onError: () => { trouble.value = "Not saved: this phone's storage is full."; },
+});
+const items = db.collections.items;
+await db.init();                                 // read what was saved
+if (!items.value.length) items.insert({ name: "Milk", done: false });
+// in a view: items.value.map(renderItem); in a handler:
+items.update(item.id, { done: true });
+```
+
+- `createDatabase(name, collectionNames, { onError }?)` -> `{ init, saved,
+  collections }`. `init()` opens IndexedDB (creating one object store per
+  collection, keyed by `id`, on first use) and returns a promise that
+  resolves once each collection's data has loaded into memory. Until then
+  every collection reads as empty, so wait for it before you take "empty" to
+  mean "a first visit". It rejects where the browser keeps storage from the
+  page; the collections then work in memory only, and calling `init()`
+  again tries again.
 - `collections[name]` -> a reactive array-backed store: `.value` (current
   array, synchronous, no `await`), `.insert(item)`, `.update(id, changes)`,
   `.put(item)`, `.remove(id)`, `.bulkInsert(items)`, `.clear()`.
-  `.update` changes an item that is there and does nothing when none has
-  that id; `.put` saves under the item's id either way: it replaces the one
-  with that id (whole, not merged) or adds the item when there is none, so
-  a single saved document (a game's save, a setting kept by name) needs no
-  "is it there yet?" check. Every mutator is an
-  `action` under the hood (auto-generated name like `db.notes.insert`) --
-  it updates the in-memory `state` instantly (triggering a re-render) and
-  flushes to IndexedDB in the background. Nothing waits for that write, so
-  pass `onError(error, collectionName)` to hear of one the browser refused
-  (its storage full, `error.name === "QuotaExceededError"`, is the usual
-  one) and tell the person; without it the error goes to the console. A
+  `.update` changes the fields you give and returns the changed item, or
+  does nothing and returns `undefined` when none has that id; `.put` saves
+  under the item's id either way: it replaces the one with that id (whole,
+  not merged) or adds the item when there is none, so a single saved
+  document (a game's save, a setting kept by name) needs no "is it there
+  yet?" check. `.insert` and `.put` return the item, with its id. Every
+  mutator is an `action` under the hood (auto-generated name like
+  `db.notes.insert`): it updates the in-memory `state` instantly
+  (triggering a re-render) and flushes to IndexedDB in the background. A
   write made before `init()` is kept and sent once the database is open.
+- **Only these calls save.** Changing an item in place
+  (`items.value[0].done = true`, `item.tags.push("x")`) or assigning
+  `items.value = [...]` changes what is in memory, redraws nothing or only
+  that, and is gone after a reload. Write `items.update(id, { tags:
+  [...item.tags, "x"] })`.
+- **Saved or not.** `await db.saved()` is `true` once everything written so
+  far is on the disk, and `false` when something was refused; it tries what
+  was refused once more, so it is also what a "Try again" button calls.
+  `onError(error, collectionName, item)` hears of each refusal as it
+  happens: storage full (`error.name === "QuotaExceededError"`), an item
+  holding something that can't be stored, such as a function
+  (`"DataCloneError"`; the others written with it are saved), or storage
+  that never opened (said once). `item` is there when it was about one item.
+  Without `onError` it goes to the console.
+- **What an item may hold:** anything a browser can clone: dates, `Map`s,
+  `Blob`s and `undefined` come back as they were; functions and DOM
+  elements are refused. An id is a string or a number, and `5` and `"5"`
+  are two ids: one read from the page's address or a `data-` attribute is a
+  string.
 - IDs are generated client-side if not supplied on insert, in the order the
-  items were added, so they come back in that order. A collection added to
-  a database that already exists is made the next time it opens.
+  items were added, so they come back in that order. Items with ids of your
+  own come back sorted by id (numbers before strings), so sort by a field
+  when order matters. A collection added to a database that already exists is
+  made the next time it opens.
+- **Two tabs.** Each keeps its own copy and shows only its own changes until
+  it is reloaded. `.update` puts its fields on top of what the other tab
+  saved, so two tabs changing different fields of an item keep both; for one
+  field, and for `.put`, the last write wins. (Two writes to one item within
+  a few milliseconds of each other can still overwrite; so can browsers
+  without `BroadcastChannel`.)
 
 Only reach for this when an app needs data to survive a page reload.
 Transient UI state (a form's current input, a toggle) should stay a plain
@@ -217,7 +330,7 @@ Transient UI state (a form's current input, a toggle) should stay a plain
 ## fried-virtual.js — optional windowed rendering for large lists
 
 ```js
-import { createVirtualList } from "./fried-virtual.js";
+import { createVirtualList } from "./addons/fried-virtual.js";
 ```
 
 fried.js has no component boundaries: any state change reruns the whole
@@ -257,7 +370,7 @@ cost is the thing making the app feel slow.
 
 ```js
 import { mount, state, ui, onRender } from "./fried.js";
-import { createVirtualList } from "./fried-virtual.js";
+import { createVirtualList } from "./addons/fried-virtual.js";
 
 const items = state(bigArray); // thousands of rows, fine
 const vlist = createVirtualList({ itemHeight: 24, viewportHeight: 400 });
@@ -378,8 +491,34 @@ them all now, so the first tap on each part doesn't wait (0.28.0).
 ## fried-grid.js — optional character grid for real-time drawing
 
 ```js
-import { createGrid, createLight, shade, createDots, createGridRenderer } from "./fried-grid.js";
+import { createGrid, createLight, shade, createDots, createGridRenderer } from "./addons/fried-grid.js";
 ```
+
+A whole page of it, sharp on any screen (the cell is worked out in the
+screen's own pixels first, then as many as fit):
+
+```js
+const canvas = document.querySelector("canvas"), renderer = createGridRenderer({ canvas });
+let grid;
+function fit() {
+  const dpr = devicePixelRatio || 1, w = innerWidth, h = innerHeight;
+  const cw = Math.max(1, Math.floor(w * dpr / 40)) / dpr;            // about 40 cells across
+  const cols = Math.floor(w / cw + 1e-6), rows = Math.floor(h / (cw * 2));
+  grid = createGrid(cols, rows);
+  renderer.resize(cols, rows, cols * cw, rows * cw * 2, dpr);
+  paint();
+}
+function paint() {                                                   // call it whenever something changed
+  grid.clear(" ", 0, 0x070605);
+  grid.put(1, 1, "hello", 0xe0a458);
+  renderer.draw(grid);
+}
+fit(); addEventListener("resize", fit);
+```
+
+A canvas is one picture to a screen reader: give it `role="img"` and an
+`aria-label` that says what it shows. For buttons and fields drawn in it
+see `ui.attach` in `fried-grid-ui.js`.
 
 The virtual DOM is the wrong tool for a full-screen grid of cells that all
 change sixty times a second: thousands of vnodes built and diffed per frame
@@ -394,8 +533,18 @@ integers.
 - `createGrid(cols, rows)` -> a cell buffer: typed arrays `ch` (code
   points), `fg`, `bg`, and the methods `set(x, y, ch, fg, bg?)` (leaving
   `bg` out keeps the cell's paper), `put(x, y, text, fg, bg?)` (a string
-  along a row; its spaces are skipped), `fill`, `clear`, `copyFrom`,
-  `inside`, `index`. Writes off the grid are ignored.
+  along a row; its spaces are skipped), `fill(x, y, w, h, ch, fg, bg?)`,
+  `clear(ch?, fg?, bg?)`, `copyFrom(grid)`, `inside(x, y)`, `index(x, y)`.
+  A glyph is a string or a code point. Writes off the grid are ignored. A
+  colour is a number:
+  left out it is 0, black, and a text ("#ffcc00") is black too, with a
+  warning on the console; `hex("#ffcc00")` makes it a number.
+- `cellsOf(text)` -> the text as `put` lays it out, an array of one
+  character a cell; its `length` is how wide the text is. An accent typed
+  apart from its letter is joined to it, and what has no width (a joiner, a
+  soft hyphen, the U+FE0F after an emoji) gets no cell. An emoji or a
+  Chinese character has one cell like any other, and is drawn small enough
+  to fit it.
 - `countDirty(a, b)` -> how many cells differ between two grids.
 - `createLight(cols, rows, aspect = 2)` -> one RGB float triple per cell
   (`r`, `g`, `b`), with `clear`, `add`, `point(x, y, radius, [r, g, b],
@@ -428,8 +577,14 @@ integers.
   `size` (the zoom's share) are on it too. `renderer.sprites(list, view)`
   takes the same object and does this itself; `glow` stays in CSS pixels.
 - `createGridRenderer({ canvas, overlay?, font?, weight?, alpha?, pixels? })` -> draws
-  grids on a canvas. `resize(cols, rows, cssWidth, cssHeight, dpr)` fits
-  whole device pixels per cell; `draw(grid)` redraws changed cells and
+  grids on a canvas. (Take the size from the canvas's parent
+  (`clientWidth`), not from `innerWidth`: a canvas is 300 px wide until it
+  is sized, and on a 280 px phone that makes the window say 300 too.)
+  `resize(cols, rows, cssWidth, cssHeight, dpr)` fits
+  whole device pixels per cell (leave `dpr` out and it is 1: blurred on a
+  phone), keeping the old picture on the canvas until the next `draw`; an
+  offset that puts the canvas on half a device pixel blurs every glyph, so
+  centre it with a rounded `left`, not `translateX(-50%)`; `draw(grid)` redraws changed cells and
   returns how many; `sprites(list, view?)` draws loose glyphs at fractional cell
   positions on the `overlay` canvas (`{ x, y, ch, color, alpha?, scale?,
   add?, glow? }`), so smooth motion never dirties the cell layer, and
@@ -440,15 +595,21 @@ integers.
   the kept glyphs, for a canvas that leaves the page), `invalidate()` (pass `{ atlas: true }` to
   draw every glyph afresh too), `stats`. Whenever a font finishes loading
   (`document.fonts`, or the `fonts` you pass; `null` for none) it draws
-  every glyph afresh by itself: a web font arrives when it is first asked
+  every glyph afresh by itself, and what is on the canvas with them (so does
+  a canvas the browser wiped, `contextrestored`: an app that draws only when
+  something changes need not listen for either): a web font arrives when it is first asked
   for, after the first glyphs were drawn in its stand-in, and a glyph is
   drawn once and kept. `setFont(font, weight?)` draws in another font from
   then on (every glyph afresh, the whole grid redrawn; the cell size stays as
   `resize` set it), for a settings menu that offers fonts; `font` is the one
   it draws in now (with no `font` given, `fried-look`'s plain type, which
   falls back to `monospace`). Each glyph in each
-  colour is drawn once into an atlas and blitted from then on; Braille and
-  block characters are drawn as rectangles, so they tile whatever the font.
+  colour is drawn once into an atlas and blitted from then on; Braille,
+  block characters (`█▀▄▌▐░▒▓`, `▁` to `▇`, `▏` to `▉`) and the light border
+  lines (`─│┌┐└┘├┤┬┴┼`) are drawn as rectangles, so they tile whatever the
+  font. A grid that does not match the last `resize`, sprites with no
+  `overlay` and a canvas too big for a phone to draw (16.7 million pixels)
+  draw nothing, and each says so once on the console.
   With `pixels: true` nothing is blitted: each glyph is kept as a mask (how
   much ink each pixel of a cell gets), a changed cell is written straight
   into one `ImageData`, and each band of changed rows goes to the canvas in
@@ -475,7 +636,7 @@ integers.
 ## fried-loop.js — optional frame loop with a fixed simulation step
 
 ```js
-import { createLoop } from "./fried-loop.js";
+import { createLoop } from "./addons/fried-loop.js";
 ```
 
 - `createLoop({ update, render, step = 1/60, maxSteps = 5 })` -> `{ start,
@@ -485,29 +646,36 @@ import { createLoop } from "./fried-loop.js";
   `render(alpha, frameDt)` runs once per animation frame. The loop pauses
   while the page is hidden and, after a stall, drops time rather than
   running more than `maxSteps` steps. `tick(ms)` runs one frame by hand
-  (tests, stepping while paused). `stats` has smoothed `fps`, `updateMs`,
-  `renderMs`. A frame that throws does not stop the loop: the next frame
+  (tests, stepping while paused). `stats` has smoothed `fps`, `frameMs`, `updateMs`,
+  `renderMs`, and `dropped` (seconds left out after stalls). A frame that throws does not stop the loop: the next frame
   is asked for all the same.
 
 Everything `update` and `render` do happens inside one animation-frame
 callback, and FriedJS flushes its render in the microtask right after it,
 so any number of `state()` writes in a frame make at most one virtual-DOM
-render, before the browser paints. Drive the loop with plain functions,
+render, before the browser paints. `step` is in seconds (`1 / 8` for motion
+that goes in eight steps a second, 8-bit); 0 or less is refused. Drive the loop with plain functions,
 not `action()` (an action schedules a render on every call), and set a
 `state()` cell only when its value differs.
 
 ## fried-pointer.js — optional pointer and drag helpers
 
 ```js
-import { createPointer } from "./fried-pointer.js";
+import { createPointer } from "./addons/fried-pointer.js";
 ```
 
 - `createPointer(options)` -> `{ props, at, inside, presses, cancel }`.
   Spread `props` onto the element: `ui("canvas", { key: "view", style:
-  "touch-action: none", ...ptr.props })`. Without `touch-action` a phone
-  takes a finger's drag for scrolling and cancels the press (`pan-y` lets
-  the page still scroll up and down). One pointer at a time: a second
-  finger is ignored while the first is down. Per mouse button, a press becomes a tap (`onTap`), a
+  "touch-action: none; user-select: none; -webkit-user-select: none;
+  -webkit-touch-callout: none", ...ptr.props })`. Without `touch-action` a
+  phone takes a finger's drag for scrolling and cancels the press (`pan-y`
+  lets the page still scroll up and down); the others keep an iPhone's long
+  press for you. One pointer at a time: a second finger is ignored while the
+  first is down, and so is a palm beside a pen. With `onPinch(p, by, event)`
+  given, two fingers are a pinch: the first one's press ends with no tap, and
+  each move calls it with `p` midway between them and `by`, how much further
+  apart they are than at the last call (`zoom *= by`); a laptop's touchpad
+  sends a pinch as a wheel whose `event.ctrlKey` is true. Per mouse button, a press becomes a tap (`onTap`), a
   hold (`onHold`, after `holdMs`, 450 by default, without moving) or a
   drag (`onDragStart`, `onDrag`, `onDragEnd`, past `dragPx`: 4 pixels for a
   mouse and 12 for a finger unless you say, a number of
@@ -516,9 +684,9 @@ import { createPointer } from "./fried-pointer.js";
   `Infinity` for a button that never drags, and no wobble of the mouse
   costs it its tap or hold; return more for a press meant to be held than
   for one meant to be dragged); `onDown`,
-  `onMove`, `onUp`, `onWheel` and `onLeave` are also called. `toLocal(
+  `onMove(p)`, `onUp`, `onWheel(p, deltaY)` and `onLeave()` are also called. `toLocal(
   clientX, clientY, element)` converts positions once for every callback
-  (to grid cells, say). Each callback gets the position and the press
+  (to grid cells, say). The press callbacks get the position and the press
   (`{ button, pointerType, start, at, moved, held, dragging, data }`; `data`
   is yours).
   The pointer is captured for the length of a press. A press that starts
@@ -528,7 +696,10 @@ import { createPointer } from "./fried-pointer.js";
   once are two presses: a mouse reports only its first button down and its
   last button up as down and up events (the ones between arrive as moves
   that name the button), and those are turned back into a down and an up
-  here, so no press is left open. Losing the pointer capture ends every
+  here, so no press is left open. A press whose release went to a dialog it
+  opened ends at the next move. When a finger's `onTap` puts something else
+  over the element (a page, a menu), the click the browser sends after the
+  tap does not press it. Losing the pointer capture ends every
   press, as `cancel()` does. A hold is final by default (moved afterwards,
   it is no drag); `dragAfterHold` (`true`, or a function of the press,
   which can read the `data` set in `onDown`) lets a held press become a drag
@@ -538,7 +709,7 @@ import { createPointer } from "./fried-pointer.js";
 ## fried-raster.js — optional shapes in character cells
 
 ```js
-import { strokeLine, strokePath, strokeEllipse, strokePoly, fillEllipse, fillPoly, fillRect, fillCapsule, hull, edgeGlyph, createSpace } from "./fried-raster.js";
+import { strokeLine, strokePath, strokeEllipse, strokePoly, fillEllipse, fillPoly, fillRect, fillCapsule, hull, edgeGlyph, createSpace } from "./addons/fried-raster.js";
 ```
 
 A figure drawn as a fixed block of characters is a fixed number of cells
@@ -590,7 +761,7 @@ nothing.
 ## fried-light.js — optional lighting for a character grid
 
 ```js
-import { createLighting, toneGlyph } from "./fried-light.js";
+import { createLighting, toneGlyph } from "./addons/fried-light.js";
 ```
 
 `fried-grid`'s `createLight` is a flat field: it knows where light falls,
@@ -599,18 +770,70 @@ so surfaces have normals (a lit side and a dark side) and things throw
 shadows; and brightness can be carried by which GLYPH a cell gets, with no
 cell background colour at all.
 
+From a scene to the screen, lit, twelve pictures a second: a whole page
+(put it beside `addons/` and serve it), for any phone or window.
+
+```html
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A lamp over some stones</title>
+<style>html, body { margin: 0; height: 100%; background: #070605 } canvas { position: fixed; inset: 0; margin: auto }</style>
+<canvas id="view" role="img" aria-label="A lamp swinging over three stones"></canvas>
+<script type="module">
+import { createGrid, createGridRenderer } from "./addons/fried-grid.js";
+import { createLighting } from "./addons/fried-light.js";
+import { createLook, RAMPS, toneOf } from "./addons/fried-look.js";
+import { createLoop } from "./addons/fried-loop.js";
+
+const look = createLook("scratch"), renderer = createGridRenderer({ canvas: document.getElementById("view") });
+const STONES = [[0.3, 0.55, 5, 2.5], [0.52, 0.4, 3, 3.5], [0.72, 0.62, 6, 2]];     // x, y (parts of the screen), radius, height (rows)
+let grid, L;
+
+function size() {
+  const w = innerWidth, h = innerHeight, cols = Math.max(20, Math.floor(w / 8)), rows = Math.max(12, Math.floor(h / 16));
+  grid = createGrid(cols, rows);
+  L = createLighting(cols, rows, { aspect: 2 });                                   // cells twice as tall as wide
+  for (const [sx, sy, r, tall] of STONES) for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const u = (x + 0.5 - sx * cols) / 2 / r, v = (y + 0.5 - sy * rows) / r, d = u * u + v * v;
+    if (d < 1) L.height[y * cols + x] = tall * Math.sqrt(1 - d);                   // how high the thing in each cell stands
+  }
+  renderer.resize(cols, rows, w, h, devicePixelRatio);
+}
+
+function draw(time) {
+  const { cols, rows } = grid, lamp = { x: cols * (0.5 + 0.35 * Math.sin(time)), y: rows * 0.25, h: 6, radius: rows, color: 0xffc880, power: 1.2 };
+  L.relight({ ambient: 0.05, lights: [lamp] });                                     // works out only what moved
+  L.restore().finish();
+  for (let i = 0; i < grid.n; i++) {
+    const stone = L.height[i] > 0, light = [L.r[i], L.g[i], L.b[i]];
+    const { ch, fg } = look.bare(stone ? RAMPS.stone : RAMPS.floor, stone ? 0xc8c0b0 : 0x8a7050, toneOf(L.lum[i]), 0, light);
+    grid.ch[i] = ch; grid.fg[i] = fg; grid.bg[i] = look.ground;
+  }
+  renderer.draw(grid);                                                             // only the cells that changed
+}
+
+// Twelve pictures a second, each held: the clock ticks in twelfths, and a frame with no tick draws nothing.
+const loop = createLoop({ step: 1 / 12, render() { if (loop.stats.steps) draw(loop.time); } });
+addEventListener("resize", () => { size(); draw(loop.time); });
+size(); draw(0);
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) loop.start();
+</script>
+```
+
 - `createLighting(cols, rows, { aspect? })` -> `{ height, nx, ny, nz, r, g,
   b, lum, shade, maxHeight, clearHeights, normals, ambient, addField, point,
   relight, restore, kept, spill, finish }`. Each frame: write `height` (in rows), call `normals()`, then
   `ambient(r, g, b)`, any `addField(lightField, k)` (a `createLight`
-  field worked out some other way: moonlight), one `point({ x, y, h,
-  radius, color, power, shadows })` per lamp (x, y in cells; h and radius
-  in rows), `spill(emissive, k, radius)` for whatever shines by itself,
-  and `finish()`, which fills `lum`. `shade` (0.22) is how much
+  field of the same size, worked out some other way: moonlight), one `point({ x, y, h,
+  radius, color, power, shadows })` per lamp (x, y in cells; h, 6 by default, and radius, 20,
+  in rows; `color` `[r, g, b]`, 1 for full, or `0xRRGGBB`; `y0`, `y1` keep
+  it to those rows), with `h` above the top of whatever it is to light, `spill(emissive, k, radius)` for whatever shines by itself,
+  and `finish()`, which fills `lum` (a brightness from 0 up: give it to
+  `fried-look`'s `toneOf`). `shade` (0.22) is how much
   of a lamp still reaches a shadowed cell. Shadows are a sweep: outward
   from the lamp along a ray to every cell on the edge of its reach,
   keeping the horizon, so every cell on a ray is visited and a thing one
-  cell wide throws a whole shadow. `shadows: false` casts none;
+  cell wide, a slanting wall too, throws a whole shadow. `shadows: false` casts none;
   `shadows: "walk"` is the older way (from each cell a walk toward the
   lamp of at most 24 steps: about three times dearer, and it can step
   over a thing narrower than its stride). For `spill(emissive, k = 1,
@@ -641,6 +864,9 @@ cell background colour at all.
   `b`, so a frame's quick lights (`point` with `shadows: false`, `spill`)
   go on top and `finish()` ends it. Do not call `normals()` or `ambient()`
   as well: `relight` does both.
+  It is made for one size: after a resize make another. A field of another
+  size, or a light with a place or power that is not a number, is left out
+  and said once in the console.
 - `toneGlyph(chars, t, jitter?, bands?)` -- the glyph for a brightness
   from a ramp of characters (nothing to dense); `jitter` (-0.5..0.5, a
   stable hash of the cell) roughens the band edges, `bands` snaps to hard
@@ -649,7 +875,7 @@ cell background colour at all.
 ## fried-look.js — optional: the look fried games are drawn in
 
 ```js
-import { createLook, LOOKS, DEFAULT_LOOK, RAMPS, FONTS, toneOf, amber, pixelsToCells, shadePixels, fineGlyph, paletteRows, paintCells } from "./fried-look.js";
+import { createLook, LOOKS, DEFAULT_LOOK, RAMPS, FONTS, toneOf, amber, pixelsToCells, shadePixels, fineGlyph, paletteRows, paintCells } from "./addons/fried-look.js";
 ```
 
 FriedJS's own style, taken from the first game built on it (Spellcraft's
@@ -726,7 +952,7 @@ is already in this look.
 ## fried-cycle.js — optional colour cycling
 
 ```js
-import { createCycle, cycleRamp, readIndexedPng, ditherToPalette } from "./fried-cycle.js";
+import { createCycle, cycleRamp, readIndexedPng, ditherToPalette } from "./addons/fried-cycle.js";
 ```
 
 Colour cycling (palette cycling), the old pixel-art trick for water, fire
@@ -771,7 +997,7 @@ cyc.apply(grid, loop.time);                   // before shade() or r.draw(grid)
   `palette`, `ranges`.
 - `cycleRamp(stops, n, { back? })` -> `n` colours in even steps through
   `stops`, the colours of one range; with `back: true` they come back down
-  again without repeating either end, so the range glows and fades rather
+  again without repeating either end (`2n - 2` colours in all), so the range glows and fades rather
   than jumping from its last colour to its first.
 - A palette entry of `null` is see-through: a cell showing it is left as
   the grid has it, so the scene under it shows (and `palette` reads it back
@@ -817,7 +1043,7 @@ picture you open.
 ## fried-fire.js — optional fire, sparks, embers and smoke in character cells
 
 ```js
-import { createFire, createSparks, createUpright, floatingSources, FIRE_GLYPHS, FIRE_GLYPHS_THIN, PARTICLE_KINDS, seeded, stepAngle, upFrom, uprightAngle } from "./fried-fire.js";
+import { createFire, createSparks, createUpright, floatingSources, FIRE_GLYPHS, FIRE_GLYPHS_THIN, PARTICLE_KINDS, seeded, stepAngle, upFrom, uprightAngle } from "./addons/fried-fire.js";
 ```
 
 A fire that is alive: a field of heat over the grid, stepped a fixed
@@ -852,8 +1078,9 @@ renderer.sprites(sparks.sprites());                                          // 
   middle); the flames rise from that row and nothing burns below it.
   `height` is about how many rows a full flame reaches (default three
   quarters of `rows`), `rate` steps a second (default 24: more is
-  livelier), `turbulence` 0..1 how ragged the tongues are, `wind` -1..1
-  how far they lean a row, `flicker` 0..1 how much the whole fire breathes,
+  livelier), `turbulence` 0..1 how ragged the tongues are (0.55), `wind`
+  -1..1 how far they lean a row (0), `flicker` 0..1 how much the whole fire
+  breathes (0.35),
   `warm` steps run at once so the first picture already burns (default
   48). The fire has `update(time)` (steps on to a loop's clock at `rate`, at
   most 6 at once so a page that slept wakes to a fire, not a fast-forward;
@@ -865,7 +1092,7 @@ renderer.sprites(sparks.sprites());                                          // 
   one after another lie in layers; returns the cells drawn), `heat(x, y)`,
   `top(x0?, x1?, min?)` (the highest row that hot between two columns, for
   where sparks start; -1 for none), `setSources(list)`, `set({ height,
-  rate, turbulence, wind, flicker })`, `resize(cols, rows)`, `clear()`,
+  rate, turbulence, wind, flicker })`, `resize(cols, rows)` (the size it has, or none yet, changes nothing), `clear()`,
   `cols`, `rows`, `ticks`, `sources`. Mistakes (no size, a source with no
   width, no colours) throw and say which.
 - `FIRE_GLYPHS` -> the bands a fire is drawn in by default, coolest first;
@@ -879,7 +1106,8 @@ renderer.sprites(sparks.sprites());                                          // 
   hard they are carried up), `drag`, `flutter` (sideways wobble),
   `glyphs` and `colors` (by age, young first), `scale`, `add`. Then
   `update(time)`, `sprites()` (`{ x, y, ch, color, alpha, scale, add }`
-  for fried-grid's `r.sprites`), `draw(grid)` (into the cells they are in),
+  for fried-grid's `r.sprites`), `draw(grid, ground?)` (into the cells they are in, fading into
+  `ground`, black unless you give the paper's colour),
   `clear()`, `count`.
 - `PARTICLE_KINDS` -> the settings of `spark`, `ember` and `smoke`.
 - `seeded(seed)` -> a small seeded random number function (0..1), the
@@ -928,7 +1156,7 @@ stones) first and the fire over it. Types for TypeScript consumers are in
 ## fried-grid-ui.js — optional user interface drawn in character cells
 
 ```js
-import { createGridUi, wrapText } from "./fried-grid-ui.js";
+import { createGridUi, wrapText } from "./addons/fried-grid-ui.js";
 ```
 
 When the whole screen is characters, the words, panels, menus and buttons
@@ -937,7 +1165,7 @@ This is an immediate-mode UI: every frame you say what is on screen; each
 call both draws into a `fried-grid` buffer and answers what happened to it.
 Widgets are known by the id you pass.
 
-- `createGridUi(theme?)` -> `{ begin, end, tap, wheel, key, over, nearest, mute, modal,
+- `createGridUi(theme?)` -> `{ begin, end, tap, wheel, key, over, nearest, attach, mute, modal,
   region, text, wrap, fill, box, button, row, slider, steps, tip, scroll,
   scrollTo, input, marks, theme, focus, hot }`. Per frame: `begin(grid, { x, y, down })`
   (the pointer, in this grid's cells), the widgets, `end()`. From your
@@ -946,7 +1174,11 @@ Widgets are known by the id you pass.
   before the game behind it uses it. A button is one row tall and a
   fingertip two or three: `nearest(x, y, { rows, cols })` gives the spot a
   tap was meant for (the same one when something is under it, else the
-  nearest thing within 2 rows and 3 columns), to pass to `tap`. `button(id, x, y, label)` returns
+  nearest thing within 2 rows and 3 columns), to pass to `tap`. A finger that
+  has lifted is still at its last place, and what it tapped stays lit: give
+  `begin` the pointer only while it is there (`ptr.inside ? { ...ptr.at,
+  down: ptr.presses.size > 0 } : { x: -1, y: -1, down: false }`, with
+  `fried-pointer`). `button(id, x, y, label)` returns
   true when clicked; `row(id, x, y, w, label, value)` returns -1 / +1 for
   a click on the left / right of its value; `slider` returns the new
   value; `scroll(id, x, y, w, h, total, { end, stick, drag })` returns the first
@@ -985,14 +1217,49 @@ Widgets are known by the id you pass.
   `slider`, `input`) answer to the left button only; a region of your own
   hears every button and can tell which. A text field that was being typed in and
   is no longer drawn lets go of the keyboard at `end()`.
-  `theme` holds the colours; `ground` may be `fried-grid`'s `TRANSPARENT`.
+  The rest: `text(x, y, text, fg?, bg?)` (returns its width);
+  `wrap(x, y, w, text, { fg, bg, max, from })` (returns the rows used);
+  `fill(x, y, w, h, bg?, ch?, fg?)`; `box(x, y, w, h, { title, titleFg, border,
+  fg, bg, id })`, a filled panel (`border: BOX_PLAIN` for ASCII, `null` for
+  none); `button`'s last argument is `{ w, fg, bg, on }`; `row`'s `{ on, bg }`.
+  `theme` holds the colours (`ink`, `dim`, `faint`, `accent`, `ground`,
+  `select`; a look's `ui` is one); `ground` may be `fried-grid`'s `TRANSPARENT`.
+- On a phone, and for Tab and screen readers: `ui.attach(canvas, changed?)`
+  -> `detach()`. Call it once, on any page a
+  phone will open. What is drawn in a canvas is a picture: a phone shows no
+  keyboard for `input`, Tab finds no button and a screen reader reads
+  nothing. This lays a real, unseen element over each widget, out of the
+  pointer's way. Tapping a text field then opens the keyboard, and paste,
+  autocorrect, dictation and Chinese or Japanese typing all work; Tab goes
+  from widget to widget (drawn as if the pointer were on it), Enter or Space
+  presses, the arrow keys move a `slider`, `steps`, `row` or `scroll`; a
+  screen reader reads each by its label. Names come from what the widget
+  shows; pass `label` in the options of `button` (for a sign: `"×"`, `{
+  label: "Close" }`), `slider`, `steps`, `scroll` and `input`, or of a
+  `region` of your own. `input` also takes `inputMode` (`"numeric"`,
+  `"decimal"`, `"email"`: which keyboard). Two rules: call `ui.tap` inside
+  the pointer's handler (`onTap`), not later in the frame, since a phone
+  opens its keyboard only then; and if the app draws only when something
+  changes, pass `changed`, which is called when it should draw again. Go on
+  passing keys to `ui.key`: nothing is typed twice, and Enter still reaches
+  you.
+
+```js
+const gui = createGridUi();
+const ptr = createPointer({
+  toLocal: (x, y) => { const p = renderer.cellAt(x, y); return { x: Math.floor(p.x), y: Math.floor(p.y) }; },
+  onTap(p) { const at = gui.nearest(p.x, p.y); gui.tap(at.x, at.y); redraw(); },
+});
+gui.attach(canvas, redraw);
+```
+
 - `wrapText(text, width)` -> lines no wider than `width` cells.
 - `BOX` and `BOX_PLAIN` -- border glyph sets for `box`.
 
 ## fried-epub.js — optional: an EPUB book read into plain paragraphs
 
 ```js
-import { readEpub, unzip, xhtmlBlocks, decodeEntities, joinPath, firstStoryChapter } from "./fried-epub.js";
+import { readEpub, unzip, xhtmlBlocks, decodeEntities, joinPath, firstStoryChapter } from "./addons/fried-epub.js";
 ```
 
 A reader drawn in characters wants a book's words, not its HTML: a title,
@@ -1001,20 +1268,34 @@ to wrap at whatever width the grid has. No dependencies: the zip is read
 here, deflate goes through the platform's `DecompressionStream` (every
 current browser, Node 18 and later), and the XHTML through a small tag
 reader, not a DOM, so it runs in Node. No CSS, no pictures (a picture's alt
-text is kept as `[picture: ...]`), and nothing in the book is run.
+text is kept as `[picture: ...]`, or `[picture]` when it only says
+"Illustration"), and nothing in the book is run. What the look would have said
+is said in characters: a scene break (`<hr>` between two paragraphs) is a
+paragraph `* * *`, a list item starts with `• ` or its number, a table's row
+is one paragraph with ` · ` between its cells, and a footnote's number is
+raised (`the king¹`) so it doesn't run into the word.
 
 - `readEpub(bytes)` -> a promise of `{ title, author, language, chapters:
   [{ id, href, title, kind, linear, paragraphs }] }` (an `ArrayBuffer` or
   `Uint8Array`, EPUB 2 or 3): one chapter per spine item with any words, in
-  reading order. A chapter's `title` comes from the table of contents (the
-  EPUB 3 nav or EPUB 2 `toc.ncx`), else its first heading, else "Section n";
+  reading order, or several where the contents name several places in one
+  file, as Project Gutenberg's and many converted books do (the `href` and
+  `id` of those after the first end in `#` and the place). A section inside
+  a chapter doesn't cut it. A chapter's `title` comes from the table of
+  contents (the EPUB 3 nav or EPUB 2 `toc.ncx`), else its first heading, else
+  "Section n", or "... (continued)" for the rest of a chapter that a
+  converter cut in two;
   the heading is not repeated in `paragraphs`. A `<br>` stays as `"\n"` in
-  a paragraph (verse), zero-width joiners and soft hyphens are dropped.
+  a paragraph (verse; also the lines of a `<pre>`); zero-width joiners, soft
+  hyphens and direction marks are dropped, and an accent written apart from
+  its letter is joined to it, so that a character is a cell.
   `kind` is the `epub:type` of its section or body (`"chapter"`,
-  `"titlepage"`, ...), or `""`.
+  `"titlepage"`, ...), `"bodymatter"` where the book's landmarks or guide say
+  the story starts, or `""`.
 - `firstStoryChapter(book)` -> the index of the first chapter whose `kind`
-  says it is the story (`bodymatter` or `chapter`), else 0: where to open a
-  book that starts with a title page, an imprint and a dedication.
+  says it is the story (`bodymatter` or `chapter`), else the first titled as
+  a first chapter ("Chapter I", "Part One", "Prologue"), else 0: where to open
+  a book that starts with a title page, an imprint and a dedication.
 - `unzip(bytes)` -> `{ names, has(name), bytes(name), text(name) }` (the
   last two promises; an entry is unpacked only when asked for). Stored and
   deflated entries; an encrypted one, or another method, throws.
@@ -1025,7 +1306,7 @@ text is kept as `[picture: ...]`), and nothing in the book is run.
 ## fried-lexicon.js — optional: names in a text, each with one entry
 
 ```js
-import { createLexicon, scanMentions, findCandidates, wrapMarked, comparePos } from "./fried-lexicon.js";
+import { createLexicon, scanMentions, findCandidates, wrapMarked, comparePos } from "./addons/fried-lexicon.js";
 ```
 
 For a reader that lights up the people, places and things in a book and
@@ -1040,6 +1321,7 @@ data, runs in Node.
   from the name when there is none and replaces an entry with the same id.
   `find(text)` -> every place a name stands as a whole word, longest name
   first, never overlapping: `[{ start, end, id, term }]` (UTF-16 offsets).
+  A footnote's raised number after a name ("Queen²") doesn't hide it.
   Case matters unless the entry is `caseless`; straight and curly
   apostrophes match each other. `idFor(term)` -> the id a name finds, or
   null. `notes` are `[{ at, text }]`: `notesUpTo(id, pos)` gives the ones
@@ -1053,12 +1335,18 @@ data, runs in Node.
   count, first }]`: the names a book keeps using that have no entry (in
   `lexicon`): runs of up to three capitalised words, with "of", "of the"
   and the like inside ("Witch of the West"), found at least `min` times
-  away from the start of a sentence, leaving out words only capitalised for
-  that reason and a single word the book uses more often in lower case.
+  away from the start of a sentence (a line of verse starts one, "Mr." doesn't
+  end one), leaving out words only capitalised for that reason, words in
+  capitals throughout, days, months and nationalities, a single word the book
+  uses more often in lower case, and German nouns (ones that keep following
+  an article).
 - `wrapMarked(paragraphs, width, find?, { indent = 2, gap = 0 })` -> lines
-  `[{ text, para, first, marks: [{ x, len, id }] }]`: paragraphs wrapped to
+  `[{ text, para, first, end, marks: [{ x, len, id }] }]`: paragraphs wrapped to
   `width` cells with what `find(text)` marks (as `find` above) still marked
-  on each line, a name broken over two lines on both. A `"\n"` in a
+  on each line, a name broken over two lines on both. `end` is how far into
+  the paragraph the line goes (a UTF-16 offset): what has been read when the
+  page ends there, the third number of a position for `notesUpTo` and
+  `count`. A `"\n"` in a
   paragraph starts a new line; a word longer than the width is cut. Hand a
   line to `fried-grid-ui`'s `marks` to draw it with its names tappable.
 - `comparePos(a, b)` -> negative, 0 or positive.
@@ -1066,7 +1354,7 @@ data, runs in Node.
 ## fried-march.js — optional 3D scenes drawn in character cells
 
 ```js
-import { createMarcher, createCamera, ellipsoid, capsule, box, cylinder, plane, distance, local, pickLit } from "./fried-march.js";
+import { createMarcher, createCamera, ellipsoid, capsule, box, cylinder, plane, distance, local, pickLit, lightOf, tint } from "./addons/fried-march.js";
 ```
 
 `fried-raster` draws flat figures and `fried-light` lights a height field:
@@ -1079,16 +1367,44 @@ from any angle. Then it is lit, fades with distance, is outlined where one
 thing stands in front of another, and becomes a glyph and an ink. Plain
 data and arithmetic: runs in Node.
 
+For a whole page, take the one under `fried-light` and put this in place of
+everything from `STONES` to the end of `draw` (importing `createMarcher`,
+`box`, `cylinder` and `ellipsoid` instead of `createLighting`):
+
+```js
+let grid;
+const camera = { pos: [0, 0.5, 1.1], look: [0, 0.06, 0], fov: 40 };                 // metres; y is up
+const table = box([0, -0.03, 0], [0.6, 0.03, 0.4], { color: 0x8a5a30, ramp: RAMPS.wood });
+const cup = cylinder([-0.15, 0, 0], 0.06, 0.12, { color: 0xb0c4d8, ramp: RAMPS.metal });
+const apple = ellipsoid([0.12, 0.05, 0.05], [0.055, 0.05, 0.055], { color: 0xc04030, ramp: RAMPS.dense });
+const marcher = createMarcher();
+
+function size() {
+  const w = innerWidth, h = innerHeight, cols = Math.min(90, Math.floor(w / 6)), rows = Math.max(12, Math.floor(h / (w / cols * 2)));
+  camera.fov = w < h ? 68 : 40;                                                    // it is the angle from top to bottom: a tall phone needs more
+  grid = createGrid(cols, rows);
+  renderer.resize(cols, rows, w, h, devicePixelRatio);
+}
+function draw(time) {
+  const lamp = { p: [0.5 * Math.sin(time), 0.45, 0.3], col: 0xffd8a0, power: 2.5, r: 0.5, shadows: true };
+  marcher.render(grid, { camera, shapes: [table, cup, apple], lights: [lamp] }, { look, aspect: renderer.cell.h / renderer.cell.w });
+  renderer.draw(grid);
+}
+```
+
 - `ellipsoid(c, [rx, ry, rz], data?)`, `capsule(a, b, r, data?)`,
   `box(c, [hx, hy, hz], data?)`, `cylinder(base, r, h, data?)` -> a shape.
   `data` is kept on it and handed back on a hit (`material`, a mark to
-  draw on it...). Read from it: `yaw` (ellipsoid, box) turns it about the
+  draw on it...). Read from it: `color` and `ramp` (what it is drawn in when
+  the scene has no `surface`), `yaw` (ellipsoid, box) turns it about the
   vertical, `pitch` (box) tips it about its own x (a lid on a hinge),
-  `round` rounds a box's edges; `id`: shapes sharing one are one thing to
-  the outlines (the parts of a hand); `shadow: false` for something that
+  `round` rounds a box's edges; `id` (a number or a name): shapes sharing
+  one are one thing to the outlines (the parts of a hand); `shadow: false` for something that
   shines and must not darken what it lights (a flame).
 - `plane(n, offset, data?)` -> an endless flat surface `n . p = offset`
   facing along `n` (a wall, a floor).
+  Units are yours, with things about 0.01 to 100 of them in size: metres for
+  a table or a room, not millimetres (a ray stops 0.0003 short of a surface).
 - `distance(shape, x, y, z)` -> how far the point is from its surface
   (negative inside). `local(shape, p)` -> the point in the shape's own
   frame (its middle at 0, its yaw and pitch undone): to find a mark on it.
@@ -1103,20 +1419,27 @@ data and arithmetic: runs in Node.
   `ray(x, y)` -> the unit direction. `scaleAt(p)` -> cells across per unit
   at `p` (farther is smaller). `aspect` defaults to render()'s 2.1.
 - `createMarcher(defaults?)` -> `{ render, project, visible, loose, depth,
-  ids }`. `render(grid, scene, { top, rows, aspect, fade, pick, edgeInk,
-  ground, grain, steps, shadowSteps, maxT })` draws rows `top..top+rows`
-  of `grid` and returns `{ cells, hits }`. `scene` is `{ camera: { pos,
+  ids }`. `render(grid, scene, { top, rows, aspect, look, fade, pick,
+  edgeInk, ground, grain, steps, shadowSteps, maxT })` draws rows `top..top+rows`
+  of `grid` and returns `{ cells, hits }` (defaults: `aspect` 2.1, `fov`
+  40 degrees, `steps` 72, `shadowSteps` 16). `scene` is `{ camera: { pos,
   look, fov }, shapes, planes, top, lights, sun, ambient, fog, vignette,
-  outline, surface }`: `lights` are points `{ p, col: [r, g, b], power,
-  r, wrap, shadows }` (`wrap` lets light reach a little round the side;
+  outline, surface }` (only `camera` is a must): `look` (a `createLook`)
+  draws in that look on its ground, as fried-mesh does; `aspect` is a cell's
+  height over its width (`renderer.cell.h / renderer.cell.w`); a ray gives up
+  `maxT` (100) away. `lights` are points `{ p, col, power, r, wrap, shadows }`
+  (`p` is where; `col` `[r, g, b]` or `0xRRGGBB`, white if left out; `power`
+  and `r`, about how far it reaches, 1 if left out; `wrap` lets light reach a little round the side;
   `shadows` gives soft shadows), `sun` a distant light `{ dir, col,
   power }`, `fog` `{ from, k }` (farther than `from`, fainter by `k`),
   `vignette` how much the picture's edges darken, `top` an optional flat
   top `{ shape, y, x0, x1, z0, z1 }` (a table: met where a ray crosses its
   plane instead of in ever smaller steps when a low camera skims it).
-  `surface(hit)` says what a surface looks like: `hit = { p, n, shape,
+  `surface(hit)` says what a surface looks like (left out, the `color` and
+  `ramp` on the shape or plane): `hit = { p, n, shape,
   plane, t, x, y }`; return `{ ramp, color }` (a ramp of glyphs from dark
-  to dense, as code points, and the thing's colour), `{ ch, color }` (a
+  to dense, one of fried-look's `RAMPS`, a string or code points, and the
+  thing's colour), `{ ch, color }` (a
   fixed glyph, lit), or `{ ch, emit }` (it shines: drawn as bright as it
   is); `own: k` mixes k of its own colour into its lit ink. `pick(cell)`
   replaces how a glyph and ink are chosen (cell: `{ x, y, tone, light,
@@ -1130,16 +1453,20 @@ data and arithmetic: runs in Node.
   `depth` (the distance each character's ray went; Infinity for nothing)
   and `ids` (which thing it shows) are the last render's, row by row.
   A ray only looks at the shapes whose bounding spheres it passes, and a
-  soft shadow is shared by neighbouring characters on one thing: a few
-  thousand characters cost a few tens of milliseconds, so draw it thirty
-  times a second, not sixty, if it fills the screen.
+  soft shadow is shared by neighbouring characters on one thing. Measured in
+  Node, two shadowed lights and 25 shapes: 60 x 40 characters in about 6 ms,
+  90 x 60 in about 12. A phone takes several times that: draw it twelve times
+  a second, not sixty.
+- `lightOf(light, i)`, `tint(col)` -> a light with its left-out parts filled
+  in, and a colour as `[r, g, b]`: what `render` does to yours (fried-mesh
+  uses them too).
 - `pickLit(cell)` -> the default `pick`: light picked out of a dark
   ground in the light's own colour, grain only where there is light.
 
 ## fried-mesh.js — optional 3D models (STL files) drawn in character cells
 
 ```js
-import { readStl, writeStl, createMesh, meshInfo, orbitCamera, stepAngle, createMeshRenderer } from "./fried-mesh.js";
+import { readStl, writeStl, createMesh, meshInfo, orbitCamera, stepAngle, createMeshRenderer } from "./addons/fried-mesh.js";
 ```
 
 `fried-march` builds a scene from signed distance shapes. A model made in a
@@ -1158,9 +1485,11 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   file's Z becomes Y here, a quarter turn that keeps the winding; `"y"`
   leaves the corners as they are. A binary file is known by its size
   (84 bytes plus 50 a triangle), so one whose header starts `solid` still
-  reads. Anything else throws an `Error` saying why.
+  reads. Anything else throws an `Error` saying why; a text file with no
+  `endsolid` at its end is read, with a warning that it may be cut short.
 - `writeStl(mesh, { up, name })` -> a binary STL as a `Uint8Array`, back
-  to Z up unless `up: "y"`.
+  to Z up unless `up: "y"`. The name in its header is kept to plain letters
+  and never starts `solid`, which many programs take for the text kind.
 - `createMesh(positions, { name })` -> a mesh from nine numbers a triangle,
   already Y up: a model made in code.
 - `meshInfo(mesh)` -> `{ triangles, min, max, size, centre, radius,
@@ -1169,11 +1498,12 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   (cubic and square millimetres for a print) and whether it is closed
   (every edge shared by exactly two triangles, corners matched to a
   millionth of its size). The volume is only right for a closed model.
-  The closed check is skipped (false) above 400,000 triangles.
+  The closed check is skipped (false) above 1,000,000 triangles. Measured
+  in Node: 400,000 triangles in about 0.15 seconds.
 - `orbitCamera(info, { yaw, pitch, fov, margin, cols, rows, aspect })` ->
   a camera `{ pos, look, fov }` circling the model's middle: `yaw` degrees
   round it (0 from the front, +Z; 90 from the right, +X), `pitch` degrees
-  above it (kept within 85), far enough back that the whole model fits a
+  above it (25; kept within 85), `fov` 35, far enough back that the whole model fits a
   `cols` x `rows` picture from every side with `margin` (1.06) to spare.
 - `stepAngle(seconds, { step, fps })` -> the angle reached after `seconds`
   turning `step` degrees (15) a step, `fps` steps (4) a second, within
@@ -1187,20 +1517,21 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   (`orbitCamera` makes one); `meshes` a list of `{ mesh, color, ramp, id,
   emit }` (`id` for `ids`, default its place plus one; `emit` draws it as
   shining); `sun` `{ dir, col, power }` (default: from the viewer's upper
-  left), `lights` points `{ p, col, power, r }`, `ambient` `[r, g, b]`;
+  left), `lights` points `{ p, col, power, r }` as fried-march takes them, `ambient` `[r, g, b]`;
   `outline: false` draws no lines; `creases` the angle in degrees between
   two faces that makes their fold a line (40; 0 for none), its glyph
   picked by which way the fold runs on screen. Every triangle goes onto
   the characters whose middles it covers, the nearest kept (exactly, under
-  perspective); a face is lit as one (facets) and from either side, so a
+  perspective; one that runs past the eye is cut off there, so a camera can
+  stand inside a model); a face is lit as one (facets) and from either side, so a
   model wound the wrong way still shows. `cull: true` skips faces turned
   away from the eye. `look` (a `createLook`) picks glyphs, inks and the
   ground in that look; without it, `pick` and `edgeInk` work as
   fried-march's do (default `pickLit`). `depth` (how far along the line of
   sight each character's surface lies; Infinity for nothing) and `ids`
   (which model it shows; 0 for nothing) are the last render's, row by
-  row. Measured in Node: 200,000 triangles at 140 x 60 in about 10 ms,
-  60 x 40 in about 19 ms; draw only when the angle or the model changes.
+  row. Measured in Node at 90 x 60: 20,000 triangles in about 2 ms, 400,000
+  in about 18; draw only when the angle or the model changes.
 
 `examples/mesh-viewer/` is a page that uses it: three models made in code
 (`samples.js`), or an STL you open, turned in steps by a button or a drag,
@@ -1210,7 +1541,35 @@ in its own `dist` folder (or at a path you give it).
 ## fried-forge.js — optional: the Forge, a site builder
 
 ```js
-import { defineSection, createForge, html, raw, esc, memoryCommit, gitHubCommit } from "./fried-forge.js";
+import { defineSection, createForge, html, raw, esc, contrast, memoryCommit, gitHubCommit } from "./addons/fried-forge.js";
+
+const forge = createForge({
+  sections: [
+    defineSection({
+      type: "menu", name: "Menu", shared: true,          // the same on every page
+      settings: [{ id: "shop", type: "text", label: "Shop name", default: "My shop" }],
+      blocks: { max: 6, types: { link: { name: "Link", settings: [
+        { id: "label", type: "text", label: "Label" }, { id: "url", type: "url", label: "Link" },
+      ] } } },
+      css: ".forge-menu a{padding:9px}",
+      render: (s, ctx) => html`<a href="${ctx.href("/")}">${s.shop}</a>
+        ${ctx.blocks.map((b) => html`<a${b.attrs} href="${b.settings.url}">${b.settings.label}</a>`)}`,
+    }),
+    defineSection({
+      type: "words", name: "Words",
+      settings: [{ id: "heading", type: "text", label: "Heading", default: "Hello" }],
+      render: (s) => html`<div class="forge-wrap"><h1>${s.heading}</h1></div>`,
+    }),
+  ],
+});
+let site = forge.newSite({ name: "Two Dice", pages: [
+  { title: "Home", slug: "", sections: [{ type: "menu", blocks: [{ type: "link", settings: { label: "About", url: "/about/" } }] }, "words"] },
+  { title: "About", sections: ["menu", { type: "words", settings: { heading: "About us" } }] },
+] });
+let page = site.pages[0];
+page = forge.setSetting(page, page.sections[1].id, "heading", "Painted by hand");
+site = forge.putPage(site, page);
+const { files, problems } = forge.exportSite(site);      // files["index.html"], files["about/index.html"], ...
 ```
 
 A site builder in the spirit of a shop theme editor: a site is plain data
@@ -1229,41 +1588,74 @@ link. Plain data: runs in Node and the browser.
   `select` takes `options: [{ value, label }]`, `range` and `number`
   take `min`, `max`, `step` and `unit`; `{ type: "header", label }`
   holds no value, a heading an editor shows between groups; `info` is a
-  line of help shown under a setting); `description` a line an editor
+  line of help shown under a setting; a `colour` that is the text on
+  another one names it in `on`, an id or a list of them, so that `check`
+  can warn when it can't be read; with no `label` the id is shown); `description` a line an editor
   shows when adding the section; `blocks` `{ types: { kind: {
   name, settings } }, max }`; `preset` `{ settings, blocks: [{ type,
-  settings }] }`, what a new section starts with; `css` added to a page
-  that uses the section; `render(settings, ctx)` returns `html`, with
-  `ctx` `{ blocks, snippet(name, props), site, page, section, theme,
-  html, esc, raw }` (each block `{ id, type, settings, attrs }`: put
-  `attrs` on the block's element so an editor can find it). Throws on a
-  bad type, a repeated or bad setting id, or a select with no options.
+  settings }] }`, what a new section starts with; `shared: true` for a
+  header or footer, which `putPage` keeps the same on the
+  pages where it is the same; `css`
+  added to a page that uses the section (its wrapper is `<section
+  class="forge-section forge-TYPE">`; `.forge-wrap` holds the page's
+  width); `render(settings, ctx)` returns `html`, not a plain string
+  (that is shown as text) and not a promise, with `ctx` `{ blocks,
+  snippet(name, props), href(link), site, page, section, theme, html,
+  esc, raw }` (each block `{ id, type, settings, attrs }`: put `attrs` on
+  the block's element so an editor can find it). A `url` setting that
+  leads to a page of the site (`"/about/"`) reaches `render` relative to the
+  page (`"../about/"`), so the site works in a folder; put a link of your
+  own through `ctx.href`. Throws on a bad type, a repeated or bad setting
+  id, a select without `{ value, label }` options, `blocks` without
+  `types`, or a preset block it doesn't have; warns once in the console
+  about a preset setting it doesn't have or a default its setting can't
+  hold.
 - `createForge({ sections, snippets, themeSettings, css, lang })` -> a
   forge. `snippets` are `(props, ctx) => html` pieces sections share;
   `themeSettings` (default `THEME_SETTINGS`) become CSS variables on
   `:root` (`colour_accent` is `--colour-accent`; a `select` option's
-  `css`; a range with `unit: "px"`). On the forge: `newSection`,
-  `newBlock`, `newPage({ title, slug, sections })`, `newSite({ name,
-  pages, theme })` and `loadSite(json)` (cleaned; unknown sections and
-  blocks dropped); edits `addSection(page, type, at?, settings?)`,
+  `css`; a range with `unit: "px"`). On the forge: `newSection(type,
+  settings?, blocks?)` (`blocks` in place of the preset's),
+  `newBlock(type, kind, settings?)`, `newPage({ title, slug, description,
+  sections })` (each section a type, or `{ type, settings, blocks }`),
+  `newSite({ name, url, icon, picture, pages, theme })` and
+  `loadSite(json)` (cleaned; unknown sections and blocks dropped; throws
+  when it isn't a site); edits, each giving back the very same object when
+  nothing changed: `addSection(page, type, at?, settings?, blocks?)`,
   `removeSection`, `moveSection(page, id, by)`, `duplicateSection`,
   `setHidden`, `setSetting(page, sectionId, key, value)`, `addBlock`
   (refused past the type's `max`), `removeBlock`, `moveBlock`,
-  `setBlockSetting`, `putPage(site, page)`, `removePage`, `setPageInfo`
-  (an address that comes out empty isn't taken: only the home page has an
+  `duplicateBlock(page, sectionId, blockId)` (the same limit),
+  `setBlockSetting(page, sectionId, blockId, key, value)`,
+  `putPage(site, page)` (a `shared` section changed on it changes on
+  every page that has the same one, unless it is hidden; one that is new on
+  it starts as the site has it), `sharedWith(site, sectionId)` (the pages
+  such a change goes to),
+  `removePage(site, pageId)`, `setPageInfo(page, { title, slug,
+  description })` (an address that comes out empty isn't taken: only the home page has an
   empty one, and a title such as "О нас" gives a new page an address made
-  from its id), `setTheme`; `check(site)` (`{ level, message }`: errors for
+  from its id), `setPageAddress(site, pageId, slug)` (the address, and
+  every link to it), `setSiteInfo(site, { name, url, icon, picture })`
+  (`url` is where it will be live, which the picture of a shared link
+  needs; `picture` is that picture, else the first photo on the page;
+  `icon` the browser tab's, else the name's first letter), `setTheme(site,
+  key, value)`; `check(site)` (`{ level, message }`: errors for
   no home page, two pages at one address, a page in the site's own forge
-  folder; warnings for no sections and for links to pages that don't
-  exist); `checkLink(site, page, url)` (what is wrong with one link, or "");
+  folder; warnings for no sections or title, for links to pages that don't
+  exist and for colours that can't be read); `sectionTypes()` (what an editor's Add menu lists) and
+  `sectionType(type)` (one of them; an unknown type throws); `checkLink(site, page, url)` (what is wrong with one link, or "");
   `renderSection(site, page, section, { preview })`;
   `renderPage(site, pageId, { preview, extraHead })` (a whole document;
   `preview` keeps hidden sections, hidden, and marks sections and blocks
   with `data-forge-section` / `data-forge-block` and their names with
-  `data-forge-name`); `pageHref`;
+  `data-forge-name`, and shows an error in a `render` in its place, where
+  otherwise it is thrown with the section's name); `pageHref`;
   `exportSite(site)` (`{ files, problems }`: `index.html`,
-  `<slug>/index.html`, and the site's data as forge/site.json; all of it
-  is public, so a hidden section isn't in any of it, only its id);
+  `<slug>/index.html`, `"404.html"` (the page with the address `404`, else a
+  plain one between the home page's shared sections), each photo once in
+  forge/pictures/ as `{ base64 }` where the other files are text, and the
+  site's data as forge/site.json; all of it is public, so a hidden section
+  isn't in any of it, only its id);
   `openPublished(data, ...copies)` (forge/site.json opened again, with the
   hidden sections put back from sites this editor has, such as its draft:
   `{ site, missing }`, `missing` counting hidden sections none of them has);
@@ -1289,6 +1681,8 @@ link. Plain data: runs in Node and the browser.
 - `safeImage(value, fallback)` -> what `safeUrl` allows (not mailto or
   tel) plus `data:image/...`.
 - `safeColour(value, fallback)` -> `#rrggbb`, from `#rgb` too.
+- `contrast(a, b)` -> how well one `#rrggbb` reads on another, 1 to 21;
+  text needs 4.5.
 - `slugify(text)` -> a page address: lower case, dashes, `/` between parts.
 - `cleanSetting(def, value)` and `cleanSettings(defs, values)` -> values
   cleaned to their settings (a missing or bad one takes the default).
@@ -1301,7 +1695,8 @@ link. Plain data: runs in Node and the browser.
   nothing: for tests and a pretend Publish.
 - `gitHubCommit({ owner, repo, branch, token, fetch, api, author })` -> a
   commit function that makes one commit on `branch` through GitHub's REST
-  API (ref, tree with the files and deletions, commit, ref moved). Given a
+  API (ref, the photos that aren't there yet, tree with the files and
+  deletions, commit, ref moved). Given a
   `base`, it first compares the branch's own forge/site.json with it and
   throws an error whose `code` is `"stale"` when another version is there
   (a server in the middle must pass that on, for `publish` to report). The
@@ -1317,10 +1712,18 @@ preview opens it and frames it there with its name. On a phone the
 preview stays at the top while the settings scroll under it. Sections are
 added below the one you are on or above the footer, moved in a Move mode,
 copied, hidden and removed; Undo and Redo cover every edit, one action at
-a time. A photo is made smaller in the browser (1600 px on the long side).
+a time. The header, footer and announcement are the same on every page; a
+new page starts with them, its address follows its title until it is live,
+and a button puts it in the menu. A link is picked from the site's pages
+or typed, and follows when a page's address changes. The Site tab has the
+name, colours and type, what search engines and shared links show, the
+whole site saved to a file or opened from one, and an empty site to start
+from. A photo is made smaller in the browser (1600 px on the long side).
 Save draft keeps the draft, pictures and all, in the browser's IndexedDB
-(or localStorage, with less room, where there is none) and says so when it
-can't. Publish lists what changed and asks before it commits (with
+(or localStorage, with less room, where there is none), says so when it
+can't, and asks when another tab has saved a different draft since. Inside
+a sandboxed frame, where the browser keeps the preview's page apart, the
+two talk by message instead. Publish lists what changed and asks before it commits (with
 `memoryCommit`: it only pretends). Hidden sections stay in that browser:
 they come back when the site is opened there, and nobody else gets them.
 `node examples/forge-editor/build.mjs`
@@ -1330,7 +1733,7 @@ it).
 ## fried-brain.js — optional work log across projects, read back by an AI
 
 ```js
-import { createBrain, brainTools, readBrainLog, brainLine, brainProblem, brainId, projectTitle, estimateTokens, slugify, BRAIN_TYPES } from "./fried-brain.js";
+import { createBrain, brainTools, readBrainLog, brainLine, brainProblem, brainId, projectTitle, estimateTokens, slugify, BRAIN_TYPES } from "./addons/fried-brain.js";
 ```
 
 A record of what's happening across projects that a new AI session reads
@@ -1356,7 +1759,9 @@ HTTP and as an MCP server. Plain data: runs in the browser or Node.
     to those it has. A project first named by a whole folder path is called
     by its last folder. `findProject(ref)` by slug, name or alias;
     `projectFor(cwd)` by the longest registered path a working folder ends
-    in or sits under. `projects()` lists each with its entry count, open
+    in or sits under; `need(ref)` by any of these, and throws, naming the
+    projects there are, when there is none. A folder nobody registered
+    stands for the project of the same name when that one has no paths. `projects()` lists each with its entry count, open
     tasks, latest handoff and last activity, most recently active first.
     `overview({ days = 30, maxChars = 3000 })` is one line a project
     active in that time.
@@ -1376,23 +1781,30 @@ HTTP and as an MCP server. Plain data: runs in the browser or Node.
     term must be found: words match the start of a word, stemmed (so
     "handoffs" finds "handoff"), joined words also by their parts
     ("fried-db" by "db"), and a "quoted phrase" as written. Title hits
-    count most, then tags, then the body; newer entries edge ahead. When
-    nothing has every term, entries with half of them come back marked
-    `partial`.
-  - `context(ref, { maxChars = 6000, sessions = 8, notes = 5 })` -> `{
-    project, text, ids, chars, tokens, truncated }`: the briefing to read
-    before starting on a project, in markdown: the latest handoff (up to
-    60% of the room), open tasks (doing first), decisions and gotchas,
-    work since the handoff, notes. Each section gives way to the ones
-    before it, and what is left out is counted with the call that reads
-    it, or in a "No room for" line when a whole section is; `text` is never
-    longer than `maxChars` (400 at least). `ref` may
-    be a working folder.
+    count most, then tags, then the body; a word that few entries have
+    counts more than a common one; newer entries edge ahead. When nothing
+    has every term, those with the most and rarest of them come back marked
+    `partial`, so a question in whole sentences works too.
+  - `context(ref, { maxChars = 6000, sessions = 8, notes = 5, tools })` ->
+    `{ project, text, ids, chars, tokens, truncated }`: the briefing to read
+    before starting on a project, in markdown: the latest handoff, the titles
+    of others from the two days before it (sessions side by side), open tasks
+    (doing first), decisions and gotchas, work since the handoff, notes. The
+    handoff may take half the room and the others have a share each; what one
+    leaves goes to the rest in that order, so nothing is crowded out and no
+    room is wasted. A handoff too long for it keeps its start and its end
+    (put what's next last). When all of it fits, more of each text is shown.
+    What is left out is counted with the call that reads it, or in a "No room
+    for" line when a whole part is; `text` is never longer than `maxChars`
+    (400 at least). Those calls are the functions here, or the tools
+    (`brain_show { id }`) with `tools: true`; `overview` takes it too.
+    `ref` may be a working folder.
   - `changesSince(cursor)` -> `{ entries, projects, cursor }`: what came
     into this brain after the cursor, oldest first: changes made here, and
     merged records, which carry the time they were `taken` beside their own
     times. Pass the cursor back next time.
-  - `load({ projects, entries })` replaces everything (no listeners told);
+  - `load({ projects, entries })` replaces everything (no listeners told;
+    tags written as one text or a time as a number are put right);
     `merge({ projects, entries })` takes each record that is new here or
     later than ours and tells the listeners, returning how many; when one
     has something wrong with it, it throws and takes none;
@@ -1405,9 +1817,14 @@ HTTP and as an MCP server. Plain data: runs in the browser or Node.
   run }` for fried-tools' `createToolRegistry`: `brain_projects`,
   `brain_overview`, `brain_context` (a project or `cwd`, `max_chars`),
   `brain_search`, `brain_list`, `brain_show`, `brain_changes`, and unless
-  `write` is false `brain_add`, `brain_update`, `brain_project`.
-- `readBrainLog(text)` -> `{ projects, entries, bad, badLines, lines }`: an
-  append-only log read back; the last line for an id wins, a removal takes
+  `write` is false `brain_add`, `brain_update`, `brain_project`. Their
+  answers are kept short: bodies over 300 characters are cut in lists
+  (`brain_show` has them whole), `brain_changes` gives 50 at a time (`more`
+  says how many are left for the next cursor). An argument a tool doesn't
+  take, or a project there is none of, is an error that says what to send.
+- `readBrainLog(text, before?)` -> `{ projects, entries, bad, badLines,
+  lines }`: an append-only log read back (`before`: what it gave for the
+  lines ahead of these, to read only what was added); the last line for an id wins, a removal takes
   it away, and a line that is not a record (a write cut short) is counted
   in `bad`, kept in `badLines` and skipped. `brainLine(record)` is one record
   as a line. `brainProblem(record)` is what is wrong with a record from
@@ -1423,7 +1840,7 @@ HTTP and as an MCP server. Plain data: runs in the browser or Node.
 ## fried-reel.js — optional runs of timed shots
 
 ```js
-import { createReel } from "./fried-reel.js";
+import { createReel } from "./addons/fried-reel.js";
 ```
 
 A cut scene, a title sequence, a tutorial that plays itself: moments that
@@ -1433,18 +1850,19 @@ step it from your loop and ask it where it is. Plain data: runs in Node.
 
 - `createReel(shots, { onCue, tail })` -> `{ play, skip, step, at,
   playing, time, length }`. `shots` are `{ dur, cues: [[u, name], ...] }`
-  (anything else on a shot is yours), a cue at `u` of the way through its
-  shot. `play(onDone?)` starts from the beginning; `step(dt)` moves it on,
+  (anything else on a shot is yours): `dur` in seconds, a must; a cue at `u`
+  (0..1) of the way through its shot. `play(onDone?)` starts from the beginning; `step(dt)` moves it on,
   firing `onCue(name, shot, index)` once for every cue it passes, in
   order, and ends it `tail` seconds after the last shot; `skip()` ends it
   now; `onDone` runs once either way. `at(time?)` -> `{ index, shot, u,
   local, start }`: which shot, how far through it (0..1), how many seconds
-  into it, and when it starts.
+  into it, and when it starts. (Once it is over, or before it has begun,
+  `at()` is the first shot's start: draw it only while `playing`.)
 
 ## fried-tape.js — optional grid frames recorded once, played back cheaply
 
 ```js
-import { createTapeWriter, readTape, gzip, gunzip } from "./fried-tape.js";
+import { createTapeWriter, readTape, gzip, gunzip } from "./addons/fried-tape.js";
 ```
 
 Some pictures cost more to work out than a frame allows (a `fried-march`
@@ -1454,8 +1872,8 @@ fineness and frame rate you like, and play the recording: a frame is the
 cells that changed, written into a `fried-grid` buffer, and the renderer
 draws only those. Plain data: runs in Node.
 
-- `createTapeWriter({ cols, rows, fps, bits, keyEvery })` -> `{ add,
-  finish, frames }`. `add(grid, x?, y?)` records the `cols` x `rows`
+- `createTapeWriter({ cols, rows, fps = 30, bits = 5, keyEvery = 30 })` ->
+  `{ add, finish, frames }`. `add(grid, x?, y?)` records the `cols` x `rows`
   region of a buffer whose top left is at (x, y) as the next frame (cells
   past the buffer's edge are blank); `finish()` returns the tape as bytes.
   Each cell's glyph and ink are kept (not its paper), inks to `bits` a
@@ -1468,9 +1886,11 @@ draws only those. Plain data: runs in Node.
   x?, y?, paper?)` writes that frame with its top left at (x, y), on the
   paper given (or leaving each cell's), going on from the frame drawn last
   or from the nearest whole frame at or before it. It throws on bytes
-  that are not a tape, a tape cut short, or another version.
+  that are not a tape, a tape cut short or still gzipped, or another version.
 - `gzip(bytes)`, `gunzip(bytes)` -> promises of bytes, over the
   CompressionStream every browser and Node 18+ has: a tape for the wire.
+  `gunzip` gives bytes that are not gzipped back as they are (a server may
+  have had the browser unpack a `.gz` file on the way).
 
 ## Server addons (addons/server/) -- Node only
 
@@ -1485,6 +1905,48 @@ with `tooling/fried-sync.mjs`: a `targets` entry with `"flat": true` in
 the consumer's fried.json puts `addons/server/fried-score.js` at
 `<dest>/fried-score.js`.
 
+All of them together, a page and an AI working on the same notes
+(`server.mjs`):
+
+```js
+import { createScore, token } from "./addons/server/fried-score.js";
+import { createAppServer, createSseHandler } from "./addons/server/fried-serve.js";
+import { createToolRegistry, createToolHttpHandlers, str, obj } from "./addons/server/fried-tools.js";
+
+const score = createScore({ dir: "state", initialState: () => ({ notes: [] }) });
+const agent = {
+  add_note: {
+    description: "Write a note down.",
+    input: obj({ text: str("the note") }, ["text"]),
+    run: ({ text }) => { score.state.notes.push(text); return score.emit("note", text); },
+  },
+};
+const tools = createToolHttpHandlers(createToolRegistry("notes", { agent }));
+
+const key = process.env.NOTES_TOKEN || token();
+const app = createAppServer({
+  port: 7777,
+  auth: (sent) => (sent === key ? { role: "agent" } : null), // a role the registry has
+  staticDirs: [{ prefix: "/", dir: "public" }],              // open to anyone who can reach the port
+  routes: {                                                  // all under /api/, so all need the token
+    "GET /api/tools": tools.handleList,
+    "POST /api/call": tools.handleCall,
+    "GET /api/events": createSseHandler(score),              // new EventSource("/api/events?token=...")
+  },
+});
+const { url } = await app.listen();
+console.log(`${url}/?token=${key}`);
+for (const signal of ["SIGINT", "SIGTERM"]) process.on(signal, () => { score.flush(); process.exit(); });
+```
+
+and the same tools for an MCP client, a second file the client starts
+itself (`claude mcp add notes -- node mcp.mjs`), with the same token:
+
+```js
+import { createMcpStdioServer } from "./addons/server/fried-tools.js";
+createMcpStdioServer({ url: "http://127.0.0.1:7777", token: process.env.NOTES_TOKEN, serverInfo: { name: "notes", version: "1.0.0" } });
+```
+
 ## fried-score.js — one JSON file of state plus an event log
 
 ```js
@@ -1496,19 +1958,30 @@ import { createScore, id, token } from "./addons/server/fried-score.js";
   scoreFile = "score.json", eventsFile = "events.jsonl", logsDir = "logs",
   ringSize = 3000, debounceMs = 150, skipLogTypes = ["log"], initialState }`.
   Reads score.json back on start (or calls `initialState()`) and reloads
-  the newest `ringSize` events, skipping a corrupt line.
-  - `state`: the live object; mutate it, then call `save()`.
+  the newest `ringSize` events, skipping a corrupt line. It throws, naming
+  the file, when score.json can't be read; it never starts over by itself.
+  - `state`: the live object; mutate it, then call `save()` (`emit` saves
+    too). `score.state = other` works, but a `state` taken out before then
+    is the old object.
   - `save()` writes it after `debounceMs` (one write for many changes);
-    `flush()` writes it now. Both write a `.tmp` file and rename it, so a
-    crash never leaves half a file.
+    `flush()` writes it now: call it before `process.exit()`, or the last
+    changes are lost. Both write a `.tmp` file and rename it, so a crash
+    never leaves half a file.
   - `emit(type, text, extra?)` -> the event `{ seq, at, type, text,
     ...extra }`: appended to the events file (unless its type is in
-    `skipLogTypes`), kept in the ring, passed to every subscriber.
+    `skipLogTypes`), kept in the ring, passed to every subscriber. An event
+    that can't be JSON throws and is not kept; a subscriber that throws is
+    printed, and the others still get theirs.
   - `since(seq)` -> the ring's events after `seq`; `subscribe(fn)` -> an
     unsubscribe function.
   - `taskLog(id, line)` / `readTaskLog(id, tail = 200)`: one text log per id
     under `logsDir`.
-- `id(prefix)` -> `"<prefix>-<base-36 time><4 hex>"`.
+  - One process may use a folder. A second one loses the first's changes, and
+    is told so once on the console.
+  - events.jsonl is never cut: only its end is read at the start, so its size
+    costs disk space, not time. Move it away while the process is stopped.
+- `id(prefix)` -> `"<prefix>-<base-36 time><4 hex>"`, never twice the same
+  from one process.
 - `token(bytes = 24)` -> a random hex string (48 characters by default).
 
 ## fried-serve.js — a localhost HTTP server with routes, auth and SSE
@@ -1520,16 +1993,33 @@ import { createAppServer, serveStaticDir, createSseHandler, readJsonBody } from 
 - `createAppServer({ host = "127.0.0.1", port = 7777, allowedHosts, routes,
   staticFiles, staticDirs, auth, unauthError, maxBodyBytes, notFound })` -> `{ server,
   listen, close, send, readJsonBody }`. A request whose `Host` header isn't
-  allowed gets 403 (a DNS-rebinding guard). The token comes from
-  `Authorization: Bearer ...` or `?token=`; `auth(token, req, url)` returns
-  the caller (`who`) or nothing. `routes` keys are `"GET /api/state"` or a
+  allowed gets 403 (a DNS-rebinding guard): localhost, 127.0.0.1 and `host`
+  itself are, on this port, unless `allowedHosts` names others instead
+  (`"my-pc.local"`, or with a port `"my-pc.local:7777"`). To open it on a
+  phone, use `host: "0.0.0.0"` and put this computer's address on the
+  network, which is what the phone asks for, in `allowedHosts`, beside
+  "localhost" if that should go on working. The token
+  comes from `Authorization: Bearer ...` or `?token=` (`null` when none was
+  sent); `auth(token, req, url)` returns the caller (`who`, an object whose
+  `role` the routes and tools go by) or nothing. `routes` keys are `"GET /api/state"` or a
   bare `"/api/health"`; a value is a handler or `{ handler, auth, role,
   unauthError }`. Paths starting with "/api/" need a caller unless `auth: false`
-  (401), and `role` limits a route to those roles (403). A handler gets
+  (401), other paths only with `auth: true`, and `role` limits a route to
+  those roles (403). A route that needs no caller can be posted to by any
+  website open in the same browser: keep what changes something behind the
+  token. A handler gets
   `{ req, res, url, path, query, who, body, send }` (`await body()` parses
-  the JSON body) and may return a value to send as JSON with 200. A thrown
-  error is a 400 with its message. `listen()` resolves `{ port, url }`
-  (port 0 picks a free port).
+  the JSON body) and must answer: return a value to send as JSON with 200,
+  call `send`, or write to `res`. A thrown error is a 400 with its message (a
+  `TypeError` or `ReferenceError` is printed on the console as well, with its
+  place). `listen()` resolves `{ port, url }` (port 0 picks a free port) and
+  rejects when the port is taken.
+  - `staticFiles` is `{ "/app.js": { file, type?, transform? } }`, one file
+    an address; `transform(text)` changes it on the way out. `staticDirs` is
+    a list of `serveStaticDir` options, below. Both are open to anyone who
+    can reach the port, with no token. A route or a file declared at an
+    address wins over a folder that covers it, so a folder may be served at
+    "/" beside the routes.
   - `ctx.send` is bound to the request's response (0.5.0):
     `send(code, data, type?, headers?)`, which is the `ctx.send(code,
     data)` that `createToolHttpHandlers` calls, so its handlers plug
@@ -1543,18 +2033,25 @@ import { createAppServer, serveStaticDir, createSseHandler, readJsonBody } from 
     unknown path without a token and runs the handler with one. Without
     it an unknown path is a 404 `{ error: "not found" }`, as before.
 - `serveStaticDir({ prefix, dir, types, cacheControl })` -> `(req, res,
-  pathname) => boolean`: serves files under `dir` for GET/HEAD, only with
-  an extension listed in `types`, and answers 404 for anything that
+  pathname) => boolean`: serves files under `dir` for GET/HEAD (index.html
+  for an address that ends in "/"), only with an extension listed in `types`
+  (`{ ".html": "text/html; charset=utf-8" }`; left out, the usual page,
+  script, style, picture and font files, but not .json), and answers 404 for anything that
   escapes `dir` (`..`, encoded slashes, symlinks out). A raw URL that
   starts with `prefix` but whose dot segments normalise out of it (a
   request for `/ui/../api/health` under the prefix "/ui/") is an escape too and
   gets the 404 (0.5.0); before, it returned `false` and the normalised
   path reached the routes.
 - `createSseHandler({ since, subscribe, pingMs = 20000 })` -> a route
-  handler streaming server-sent events: first every event after `?since=`,
-  then live ones. Plugs straight into a `createScore` store.
+  handler streaming server-sent events: first every event after `?since=`
+  (or after the last one the browser got, when it reconnects), then live
+  ones. `subscribe(fn)` must return a function that unsubscribes. Plugs
+  straight into a `createScore` store. A page that has read nothing for 30
+  seconds is let go; it reconnects by itself and gets what it missed, as far
+  back as the store's ring goes.
 - `readJsonBody(req, maxBytes)` -> the parsed body (`{}` when empty);
-  throws past `maxBytes`.
+  throws past `maxBytes` (6,000,000 by default; `maxBodyBytes` in
+  `createAppServer`).
 
 ## fried-tools.js — one tool declaration for HTTP, MCP and docs
 
@@ -1562,8 +2059,13 @@ import { createAppServer, serveStaticDir, createSseHandler, readJsonBody } from 
 import { createToolRegistry, createToolHttpHandlers, createMcpStdioServer, str, num, bool, arr, obj } from "./addons/server/fried-tools.js";
 ```
 
-A tool is `{ description, input, run }` (`input` is a JSON schema, `run(args,
-caller)` may be async). Declare tools grouped by role, as plain object
+A tool is `{ description, input, run }` (`input` is a JSON schema of type
+"object", so `obj({...})`, not the bare properties; `run(args, caller)` may
+be async). `input` tells the AI what to send; nothing checks it, so `run`
+must cope with an argument that is missing or of another type. When it fails
+on a missing required one, the error names it. An answer goes over MCP as
+JSON; for one that is words to read, add `asText: (result) => result.text`
+and the AI gets them as they are, without `\n` and quotes. Declare tools grouped by role, as plain object
 literals (`const master = { roll_call: { ... } }`), so `npm run map` lists
 them and `addTool`/`setToolDescription`/`setToolInput` (Patch API below)
 can edit them by name.
@@ -1595,7 +2097,10 @@ can edit them by name.
 - `createMcpStdioServer({ url, token, serverInfo, instructions, ... })`
   -> `{ handleMessage, close }`: an MCP server over stdio (newline JSON-RPC)
   that answers `tools/list` and `tools/call` by asking that HTTP server,
-  so it holds no tool logic and always shows the current tools.
+  so it holds no tool logic and always shows the current tools. Nothing else
+  in that process may print to stdout: log with `console.error`. When that
+  server is down, the list holds one tool, `composer_status`, whose
+  description says why, and the client is told to ask again once it is up.
 - `str(description)`, `num(description)`, `bool(description)`,
   `arr(description, items?)`, `obj(properties, required?)`: JSON-schema
   shorthands for `input`.
@@ -1613,24 +2118,29 @@ import { spawnLineProcess, killTree, lineReader, limitHit, resetTime, sanitizeOu
   failed resume when `resumeId` is set, calls its callback and kills the
   process tree. `onClose` gets `{ code, limit, resumeFailed, badResume,
   startError, spoke, sessionId, finalText }`. A callback that throws never
-  breaks the run.
+  breaks the run; its error is printed once.
+  - `env` replaces the child's environment, PATH included: pass
+    `{ ...process.env, MINE: "1" }`. There is no time limit; set your own:
+    `setTimeout(run.kill, 60_000)`. `kill()` asks the child to end, and makes
+    it end 10 seconds later.
   - `onParsedLine(line, stream, { flushed })`: the adapter parser's
     non-blank lines as they stream, with `{ flushed: false }`, then on
     close whatever `parser.flush()` returns, unfiltered, with `{ flushed:
     true }` (the third argument is new in 0.5.0, so a caller can cap
     streamed lines without also capping the flushed ones; two-argument
     callbacks keep working).
-- `killTree(child, { sync, signal }?)`: ends a child and everything it
-  started (`taskkill /T /F` on Windows). `sync: true` blocks until it's
-  done, for a timeout.
+- `killTree(child, { sync, signal }?)`: ends a child and, on Windows,
+  everything it started (`taskkill /T /F`). `sync: true` blocks there until
+  it's done; elsewhere it sends SIGKILL to the child's process group, which
+  is everything it started when it was spawned with `detached: true`.
 - `lineReader(stream, onLine)`: UTF-8 lines, keeping a partial line until
-  its newline arrives.
+  its newline arrives (or the stream ends).
 - `limitHit(adapter, line, obj, stream)` -> `true` when an output line
   reports a usage limit (an adapter may supply its own test); `RATE_LIMIT`
   is the default pattern.
 - `resetTime(line, now?, defaultMinutes = 30)` -> a `Date`: when that
   limit resets, read from the error text ("try again in 3h 20m", "resets
-  at 14:30"), else `defaultMinutes` from now.
+  at 14:30", "retry-after: 90", a full date), else `defaultMinutes` from now.
 - `sanitizeOutput(text)` strips ANSI/OSC sequences, `\r` redraws and
   control characters; `tailOutput(text, { maxLines = 60, maxBytes = 4096
   }?)` -> the sanitized last lines.
@@ -1646,8 +2156,9 @@ import { spawnLineProcess, killTree, lineReader, limitHit, resetTime, sanitizeOu
   `newValueSource` is raw JS **source text**, not a data value -- a string
   prop needs `JSON.stringify(value)` passed in (`'"task-toolbar"'`, not
   `"task-toolbar"`), or the plain string gets spliced in unquoted and
-  produces syntactically-valid-but-wrong JS that `validate()` won't catch
-  (see `docs/known-limitations.md`). Use `setProp` directly only when the
+  produces syntactically-valid-but-wrong JS (you get a warning, see
+  Diagnostics below, but the edit is made; see also
+  `docs/known-limitations.md`). Use `setProp` directly only when the
   value genuinely needs to be source (an arrow function, a `cssVar(...)`
   call, any other non-literal expression) -- for a plain data value, use
   `setPropValue` instead.
@@ -1660,70 +2171,96 @@ import { spawnLineProcess, killTree, lineReader, limitHit, resetTime, sanitizeOu
   data serialization, so this refuses rather than producing something
   misleading; pass their source text to `setProp` instead.
 - `setChildText(source, key, oldText, newText, within?)` -- replace a
-  literal string child of the `ui(...)` call with this `key`. Matches
-  either an inline array literal's string element (`ui(tag, props,
-  ["Add Task"])`) or a bare string children argument (`ui(tag, props,
-  "Add Task")`) -- either shape is fine as the target.
-- `addChild(source, key, newChildSource, within?)` -- append a new child
-  (given as JS source text) to the `ui(...)` call with this `key`. Works
+  text child of the `ui(...)` call with this `key`: in its children array
+  (`["Add Task"]`), on its own (`"Add Task"`), or on one side of a
+  condition (`[busy ? "Saving" : "Save"]`). The quotes stay as they were.
+- `addChild(source, key, newChildSource, place?)` -- add a child
+  (given as JS source text) to the `ui(...)` call with this `key`: last, or
+  where `place` says, `{ before: "save" }` or `{ after: "title" }` (a child
+  named as `removeChild` names one, below). `place` may also be a plain
+  `within` string, or `{ within, before }`. Works
   whether the children argument is an inline array literal (inserted into
-  directly) or a reference to a `.map()`/variable/expression (rewritten in
-  place as `[...(expr), newChild]` without touching wherever that
-  expression was originally built).
+  directly, `[...].filter(Boolean)` too) or a reference to a
+  `.map()`/variable/condition (rewritten in place as `[...(expr),
+  newChild]` without touching wherever that expression was originally
+  built).
 - `removeChild(source, key, matcher, within?)` -- remove one child from the
-  `ui(...)` call with this `key`. `matcher` is either the exact value of a
-  literal child (a string/number, same idea as `setChildText`'s `oldText`)
-  or the `key` of a nested `ui(...)` child. Only works when the children
-  argument is an inline array literal -- same constraint as
-  `setChildText`/the array-literal path of `addChild`.
+  `ui(...)` call with this `key`. `matcher` is, tried in this order: the
+  exact value of a text child; the `key` of a nested `ui(...)` child; a
+  string handed to a helper call (`"save"` finds `btn("save", "Save",
+  save)`); or the child's own source text (`"footer()"`). A child behind a
+  condition (`more ? ui("button", { key: "more" }) : null`) goes with its
+  condition; when the other side of the condition is another element, that
+  stays and this side becomes `null`.
 - `replaceChild(source, key, matcher, newChildSource, within?)` -- same
   lookup as `removeChild`, but overwrites the matched child with new
-  source text instead of deleting it. Unlike `setChildText`, the
-  replacement isn't limited to a literal string -- it can be any
-  expression, including a whole new nested `ui(...)` call.
+  source text, any expression. **To wrap a child**, pass a function: it is
+  given the child's source and returns the new one:
+  `replaceChild(src, "page", "list", (old) => \`ui("section", { key: "box" }, [${old}])\`)`.
+  A condition round the child stays.
+- `moveChild(source, key, matcher, { before | after, within? })` -- reorder:
+  `moveChild(src, "bar", "save", { before: "undo" })`. The child's own
+  comments move with it.
 
-  **`within` (all five ops above, optional, last argument):** a template
-  function's name (see `addTemplateChild` below), scoping the `key` lookup
-  to just that function's body. A key lookup is file-wide by default --
-  fine for a genuinely unique key, but once an app has more than one
-  `.map()` template, it's completely normal for two of them to each want
-  a readable per-slot key like `"label"`; an unscoped lookup then always
-  resolves to whichever one comes *last* in the file, silently. Pass
-  `within` to say which one you mean:
+  **`within` (all the ops above, optional):** where to look when a key is on
+  more than one element: the name of a function, or the key of an element
+  round the one you mean. Such a key is completely normal (two `.map()`
+  templates each with a `"label"`, a form whose fields each have an
+  `"input"`). Without `within`, `setChildText`, `removeChild`,
+  `replaceChild` and `moveChild` take the one that has the child you named;
+  otherwise the patch goes to the *last* one in the file, and says so with
+  a `console.warn` that gives the lines and what to pass:
   `setProp(source, "label", "class", '"bold"', "renderCategory")`. `npm
-  run map` flags this exact situation (see below).
-- `addStatementAfter(source, afterConstName, newStatementSource)` -- insert
-  a new top-level statement right after an existing `const <name> = ...`.
-- `removeStatement(source, name)` -- remove a top-level `const <name> =
-  ...` or `function <name>(...) {}` entirely. The delete-counterpart to
-  `addStatementAfter`.
-- `replaceFunction(source, fnName, newFunctionSource)` -- overwrite an
-  entire top-level `function <fnName>(...) {...}` declaration (bare or
-  `export`ed) with new source text, signature and body both. Coarser than
-  every other op here on purpose: for a function whose internals change
-  substantially -- more than a couple of statements' worth -- there's no
-  clean way to express that as a handful of small edits, so this fills the
-  gap with "just give me the whole new function" while everything else in
-  the file stays untouched. `newFunctionSource` always starts with
-  `function`, never `export function`, even when replacing an exported
-  one -- the `export` keyword itself sits outside the matched range and is
-  left alone. Doesn't match a `const fn = () => {...}` arrow; there's no
-  single AST node type that could target unambiguously the same way.
-- `addTemplateChild(source, fnName, newChildSource)` -- append a new child
-  to a `.map()` render template's own returned `ui(...)` call, found by
-  the template *function's* name rather than a `key` -- e.g. "add a
-  delete button to every row" -- since the template's own wrapper key is
+  run map` lists every such key (see below).
+- `addStatementAfter(source, afterName, newStatementSource)` -- insert
+  a new statement right after the one that declares `afterName`: a
+  `const`, a function, a class, or an imported name (then after the last
+  import).
+- `removeStatement(source, name)` -- remove a `const <name> = ...` or
+  `function <name>(...) {}`, `export`ed or not, with the comment right
+  above it. The delete-counterpart to `addStatementAfter`. Warns when the
+  file still uses the name.
+- `setConst(source, name, newValueSource)` -- give a `const` (or `let`) a
+  new value in place: `setConst(src, "BUDGETS", "[1000, 4000]")`. Source
+  text, like `setProp`'s value.
+- `addImport(source, names, from)` -- add names to the file's import from
+  `from`, or a new import after the last one:
+  `addImport(src, ["css", "uid"], "./fried.js")`. `"a as b"` works; a name
+  that is already imported from there is left alone.
+
+  These four (and the function ops below) look at the top of the file
+  first, then inside its functions: a name declared in one function only is
+  found there too, so an app built by one `createApp(...)` function can be
+  patched like any other. A name declared in several functions is refused,
+  with the lines.
+- `replaceFunction(source, name, newFunctionSource, within?)` -- overwrite a
+  whole function with new source text, signature and body both, whatever
+  shape the file has it in. `name` finds `function send() {}`, `const send =
+  () => {}`, `const send = action("send", () => {})` (by the const's name
+  or the action's), `{ setTab: action("appSetTab", ...) }` (by either), a
+  tool (its `run`) and a route (`"GET /api/state"`, its handler). Pass the
+  function alone: `function send(e) { ... }` for a declaration, `(e) => {
+  ... }` for the others; what stands round it (`export`, `const send =`,
+  `action("send", ...)`) stays. `within` names the function to look in when
+  the name is used more than once. Coarser than the other ops on purpose:
+  for a function whose internals change substantially, "just give me the
+  whole new function" is the clean way to say it.
+- `addTemplateChild(source, fnName, newChildSource, place?)` -- add a child
+  to the `ui(...)` call a render function returns, found by
+  the *function's* name rather than a `key` -- e.g. "add a
+  delete button to every row" -- since a `.map()` template's own wrapper key is
   necessarily dynamic (`key: "item-" + it.id`, needed by the runtime to
   track per-item identity) and therefore never reachable by `key`, the way
   every other op above addresses its target. Requires the template to be
-  written as a named top-level `function fnName(item) { return ui(...); }`
-  and passed to `.map()` by reference (`items.value.map(fnName)`, not an
-  inline arrow) -- see CLAUDE.md's "Named render templates" convention.
-  Same array-literal-vs-by-reference handling as `addChild`. Only
-  recognizes a function whose last top-level `return` is a bare `ui(...)`
+  a named function (`function fnName(item) { return ui(...); }` or `const
+  fnName = (item) => ui(...)`), not an inline arrow in the `.map()` -- see
+  CLAUDE.md's "Named render templates" convention.
+  `place` and the children's shapes are as in `addChild`. Only
+  recognizes a function whose last own `return` is a bare `ui(...)`
   call; anything built up across several statements first throws a
   specific error rather than guessing -- use `replaceFunction` or edit it
-  directly for those.
+  directly for those. A function that also returns another element early
+  (a closed row, say) gets a warning that names that line.
 - `setTemplateProp(source, fnName, propName, newValueSource)` -- same
   addressing as `addTemplateChild`, but sets a prop on the template's own
   wrapper instead of adding a child -- e.g. "give every card a `class`".
@@ -1743,26 +2280,28 @@ import { spawnLineProcess, killTree, lineReader, limitHit, resetTime, sanitizeOu
   the addressing scheme is flat, not tree-shaped. `tooling/fried-map.mjs`'s
   `T:` line reports nesting when it's present, purely for visibility.
 - `setCssRule(source, varName, ruleName, declText)` -- set or add one
-  rule's declaration on a top-level `const <varName> = css({...})` call.
+  rule's declaration on a `const <varName> = css({...})` call.
   `declText` is a plain CSS declaration **string** (`"padding: 8px
-  16px;"`), not source text -- a CSS declaration is always a string at
-  the call site already, so there's no raw-source ambiguity to have here;
+  16px;"`), what goes between the braces, not source text;
   passing a non-string throws immediately.
 - `removeCssRule(source, varName, ruleName)` -- remove one named rule from
-  a top-level `const <varName> = css({...})` call. Delete-counterpart to
+  a `const <varName> = css({...})` call. Delete-counterpart to
   `setCssRule`.
-- `renameSymbol(source, oldName, newName)` -- rename every real reference
-  to a declared variable/action/function (its declaration and every place
-  that reads it) throughout the file. Leaves identically-spelled property
+- `renameSymbol(source, oldName, newName, within?)` -- rename a
+  variable/action/function: its declaration and every place that reads it.
+  The one renamed is the file's own (top-level or imported) name; a
+  parameter or local that happens to be called the same is another variable
+  and stays. When only functions have the name, all of those are renamed
+  (with a warning when that is more than one variable); `within` keeps to
+  one function. Leaves identically-spelled property
   access (`obj.oldName`) and object-literal keys (`{ oldName: 1 }`) alone --
   those aren't the variable. A shorthand property or destructured binding
-  (`{ oldName }`) is expanded to `{ oldName: newName }` so the property
-  name it reads/writes doesn't change, only the local variable does.
-  Refuses to rename any of fried.js's own API names (`state`, `action`,
-  `ui`, ...), and refuses a shorthand destructured property that also has
-  a default value (`{ oldName = 0 }`) rather than guessing which of two
-  different edits was meant -- rewrite that one to the explicit form by
-  hand first.
+  (`{ oldName }`, `{ oldName = 0 }`) is expanded to `{ oldName: newName }`
+  so the property name it reads/writes doesn't change, only the local
+  variable does. Refuses a new name that already means something else where
+  the old one is used (the two would become one), and any of fried.js's own
+  API names (`state`, `action`, `ui`, ...). Warns when the name is
+  `export`ed: other files import it by the old one.
 - `addTool(source, group, toolName, toolDefSource)` -- add a tool to a
   tool group in a server file (see fried-tools.js above): `group` is the
   name the group object is known by (`const musician = {...}`, a
@@ -1772,6 +2311,8 @@ import { spawnLineProcess, killTree, lineReader, limitHit, resetTime, sanitizeOu
   `run` -- checked before anything is written. Refuses a name already in
   that group, and a group that doesn't exist (with a `-- nearest:`
   suggestion).
+- `removeTool(source, toolName, withinGroup?)` -- remove a tool. (Its `run`
+  is changed with `replaceFunction(source, toolName, ...)`.)
 - `setToolDescription(source, toolName, newDescription, withinGroup?)` --
   replace a tool's description. `newDescription` is a plain **string**,
   quoted for you (like `setCssRule`'s `declText`).
@@ -1780,11 +2321,17 @@ import { spawnLineProcess, killTree, lineReader, limitHit, resetTime, sanitizeOu
   expression (`'obj({ id: str("Task id") }, ["id"])'`); refuses text that
   doesn't parse as exactly one expression.
 
-  **`withinGroup` (both ops above):** a tool is found by name across every
+  **`withinGroup` (the three ops above):** a tool is found by name across every
   group in the file. When the name is in more than one group (Orchestra's
   `fried_friction` is in both `master` and `musician`) the op refuses and
   names the groups, instead of editing whichever comes last -- pass the
   group to say which one you mean. A tool name in one group needs none.
+- `addRoute(source, route, handlerSource)` -- add a route to fried-serve's
+  route table (`routes: { ... }` or `const routes = {...}`):
+  `addRoute(src, "POST /api/say", "async ({ body }) => ({ ok: true })")`.
+  Refuses one that is there: `replaceFunction(source, "POST /api/say", ...)`
+  changes its handler.
+- `removeRoute(source, route)` -- remove a route from that table.
 - `addRosterAgent(source, agent)` -- append an agent to a roster's
   `agents` array: a JSON roster (`{ "agents": [...] }`, kept valid JSON
   and indented like its items) or a JS module (`agents: [...]` or `const
@@ -1800,7 +2347,7 @@ import { spawnLineProcess, killTree, lineReader, limitHit, resetTime, sanitizeOu
   made in one pass. Each step is one of the functions above, called by
   name; fails on the first step that throws (the error names the step
   number and op), and always validates the final result before returning
-  it.
+  it. Warns when the result uses a name nothing declares.
 - `validate(source)` -- re-parses the result; never trust a patch without
   calling this first (`patch(...)` already does this for you). Returns
   `{ ok: true }` on success, or `{ ok: false, error, line, column, pos }`
@@ -1808,9 +2355,22 @@ import { spawnLineProcess, killTree, lineReader, limitHit, resetTime, sanitizeOu
   already bakes the position into it, e.g. `"Unexpected token (4:2)"`),
   `line`/`column`/`pos` are that same position as plain numbers, for
   anything that wants to act on where the problem is without parsing it
-  back out of an English sentence.
+  back out of an English sentence. For a file with imports, a name that is
+  used but neither imported, declared nor known to browsers or Node comes
+  back as `undeclared: ["toast"]` beside `ok: true`: a missing import, a
+  removed `const`, or text that lost its quotes.
+
+What is around an edit stays as it was: the comma style, one item a line or
+all on one, Windows line endings, a comment at the end of an item's line. A
+piece of several lines is moved over to line up with where it goes.
 
 ### Diagnostics -- every lookup failure suggests what you probably meant
+
+A piece of source text that isn't JavaScript on its own is refused before
+anything is written, with where it goes wrong. One that parses but names
+something the file doesn't have (`setProp(src, "card", "class",
+"app-card")`: a subtraction) is written, with a `console.warn` that says
+what to use instead.
 
 Every "not found" error above (a missing key, a missing child, a missing
 top-level name, a rename target with no references) is enriched with a
@@ -1840,7 +2400,7 @@ comments, formatting, unrelated code -- is left exactly as it was.
 
 Run `npm run check-keys -- path/to/app.js` to see which `ui(...)` call
 sites in a file currently have a static, patcher-addressable `key`, and
-which named top-level functions currently qualify as `addTemplateChild`/
+which named functions currently qualify as `addTemplateChild`/
 `setTemplateProp`-addressable templates.
 
 ## fried.map (tooling/fried-map.mjs) -- what to target before you patch
@@ -1850,6 +2410,7 @@ of everything in the file that a patch could address, instead of making
 an AI read the whole file to find out. One line per category:
 
 ```
+I: ./fried.js(mount state action ui css) ./addons/fried-db.js(createDatabase)
 S: cartItems showPromo
 A: removeItem insertItem(addItem)
 K: root promo cartList checkoutBtn
@@ -1860,7 +2421,7 @@ CSS: styles(button card)
 (+ 1 dynamic-keyed list item, not individually patchable -- see check-keys)
 ```
 
-`S` is top-level `state(...)` declarations, `A` is `action(...)`
+`I` is what the file imports, by file. `S` is top-level `state(...)` declarations, `A` is `action(...)`
 declarations (variable name, with `(label)` appended only when the
 action's string label differs from its variable name -- worth noticing,
 since CLAUDE.md's own convention is to keep them the same), `K` is every
@@ -1885,18 +2446,14 @@ either way (see the Patch API section above). `CSS:` lists each top-level
 `css({...})` call by variable name with the rule names it currently
 defines, addressable by `setCssRule`/`removeCssRule`. A trailing `(+ N
 dynamic-keyed ...)` line notes list-item keys that exist but aren't
-individually addressable (see `check-keys.mjs` for exactly where). A `!
-duplicate keys` line appears if the same static key is used twice -- a
-real hazard, not a style nit: `patcher.js`'s key lookup is a Map, so a
-duplicate key means only the *last* matching `ui(...)` call is actually
-reachable by the patcher, and this is the tool that would catch that
-before it causes a confusing patch-landed-on-the-wrong-element bug. A
-further `! same key used by different templates` line calls out the
-specific, fixable subset of that: a duplicate whose occurrences span more
-than one `.map()` template -- pass `within: "<fn>"` to the op to resolve
-it (see the Patch API section above); a duplicate confined to one scope
-isn't listed here, since `within` can't fix that one, a rename is the
-only real fix.
+individually addressable (see `check-keys.mjs` for exactly where). An
+`in createApp: S: ... | A: ... | F: ...` line lists what is inside a
+top-level function that builds an app (or part of one): its states, its
+actions by label, its declared functions and the ones that make elements,
+all of which the patcher finds by name. A `! duplicate keys` line gives
+each key that is on more than one element, with its lines: a patch goes to
+the last of them (the patcher warns when that happens) unless `within`
+names the function, or the key of the element, round the one you mean.
 
 A server file (see the server addons above) gets up to three more lines:
 
@@ -1926,12 +2483,46 @@ without any print nothing new.
 `tooling/fried-map.mjs` for programmatic use -- the CLI above is a thin
 wrapper over them.
 
+## Copying fried into an app (tooling/fried-sync.mjs)
+
+An app keeps its own copy of the files it uses. Put a `fried.json` in the
+app's folder, then run `node tooling/fried-sync.mjs ../my-app` from this repo,
+the first time and whenever fried has a newer version:
+
+```json
+{ "dest": "src/vendor/fried",
+  "files": ["fried.js", "addons/fried-db.js"],
+  "targets": [{ "dest": "server/lib", "flat": true, "files": ["addons/server/fried-serve.js"] }],
+  "test": "npm test" }
+```
+
+`targets` (more folders; `"flat": true` drops `addons/server/`) and `test`
+are optional. It runs the test afterwards and puts everything back when that
+fails, and records the version, the commit and each file's hash in
+the consumer's lock file (fried.lock.json). It warns when a copied file imports one that isn't in the
+list (`fried-grid-ui`, `fried-look`, `fried-cycle`, `fried-fire` and
+`fried-march` need `fried-grid`; `fried-mesh` needs grid, look, raster and
+march; `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
+stops, names the file and the command that shows the change, and writes
+nothing. Make the change here and sync again, or pass `--overwrite` to drop
+it. Also `--dry-run`, `--no-test` and `--force` (keep the new files even when
+the test fails).
+
+## Starting an app (create-fried-app.sh)
+
+`./create-fried-app.sh my-app --db --router --ai` makes a folder with a
+small working app, sized for a phone, and fried's files beside it: no build
+step, nothing to install to run it. `--db`, `--virtual`, `--router`, `--ai`
+(the patcher, the map and these docs), `--shopify`, or `--bare` for none;
+with no option it asks. It never writes over an app that is there.
+
 ## Tests and checks
 
 `npm test` runs `tests/test.js` and every `tests/*.test.js` file through
 `node --test` (via `tests/run.mjs`), including the runtime and patcher
 unit tests in `tests/test.js`, `tests/docs-truth.test.js` (every path,
-npm script, patcher op and API name these docs mention really exists)
+npm script and API name these docs mention is real, every export is
+documented, and every example runs)
 and `tests/version.test.js`. `node stress.js` is the runtime's
 correctness-at-scale suite and `node benchmark.js` the timing benchmark;
 compare their numbers against `evolution/baseline.md`. Keep all of them
@@ -1941,13 +2532,14 @@ passing when touching `fried.js`, `tooling/patcher.js` or
 `tests/patcher-server.test.js` the tool and roster ops, and
 `tests/fried-score.test.js`, `tests/fried-serve.test.js`,
 `tests/fried-tools.test.js` and `tests/fried-proc.test.js` the server
-addons. The map's browser lines (`T:`, `CSS:`, the `!` lines) and most
-`-- nearest:` messages still have no dedicated tests.
+addons. `tests/patcher-edits.test.js` holds ordinary edits on the example
+apps, and `tests/create-fried-app.test.js` runs the installer with a
+stand-in for `curl`.
 
 ## fried-probe.js — optional tests with no screen
 
 ```js
-import { createMouse, createTimers, gridText, findText, createRandom, series, watchErrors } from "./fried-probe.js";
+import { createMouse, createTimers, gridText, findText, createRandom, series, watchErrors } from "./addons/fried-probe.js";
 ```
 
 An app whose logic is plain functions and plain data needs no browser to
@@ -1958,7 +2550,8 @@ change. (The one consumer so far runs its whole game this way, panels
 drawn and all: 400 random actions, with a check of the whole world after
 each, take about a third of a second, and its 91 tests two and a half.)
 
-- `createMouse(props, { target? })` -> a mouse over an element's handlers
+- `createMouse(props, { target?, type?, id? })` -> a mouse (`type: "touch"` a
+  finger, `"pen"` a pen; a second finger: `id: 2`) over an element's handlers
   (`createPointer().props`, or any object of `onpointerdown` and friends):
   `move([x, y])`, `down(button, [x, y]?)`, `up(button)`, `click([x, y],
   button)`, `drag(points, button, { hang, between })`, `wheel(deltaY,

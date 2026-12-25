@@ -2,8 +2,8 @@
 // line, the last line for an id wins, and `compact()` rewrites the file with
 // one line a record. More than one process may use the same file (the
 // page's server and a session's MCP server). Reading needs nothing: each
-// calls `refresh()` first, which reads the file again when another process
-// has added to it. Writing takes turns: every write holds a lock file
+// calls `refresh()` first, which reads what another process has added since
+// (only that: a long log isn't read from the start for one new line). Writing takes turns: every write holds a lock file
 // (brain.jsonl.lock), reads what others wrote before it, and only then adds
 // its lines. Node only.
 //
@@ -80,7 +80,12 @@ export function fileLock(path, { waitMs = WAIT_MS, staleMs = STALE_MS } = {}) {
  *   `waitMs`: how long a write waits for its turn before it gives up (10 seconds)
  */
 export function openBrainFile(file, options = {}) {
-  let bad = 0, lines = 0, seen = "", depth = 0;
+  let lines = 0, seen = "", depth = 0;
+  // How far the file has been read: its size, the last bytes before that (to
+  // tell a file that has grown from one that was written anew), bad lines.
+  let had = { ino: 0, size: 0, end: Buffer.alloc(0) };
+  /** @type {string[]} */
+  let badLines = [];
   /** @type {string[]} */
   let fresh = [];
   const lock = fileLock(file + ".lock", options);
@@ -92,13 +97,31 @@ export function openBrainFile(file, options = {}) {
     // as a change next time, instead of being missed.
     const now = mark();
     if (!now) return;
-    const back = readBrainLog(readFileSync(file, "utf8"));
-    bad = back.bad; lines = back.lines;
-    brain.load(back);
+    const bytes = readFileSync(file);
+    take(readBrainLog(bytes.toString("utf8")), bytes, 0, now);
     seen = now;
-    return back;
   };
-  const refresh = () => { if (mark() === seen) return false; read(); return true; };
+  const END = 256;
+  function take(back, bytes, from, now) {
+    lines = back.lines; badLines = back.badLines;
+    brain.load(back);
+    // (`bytes` starts at `from`, which is where the last read ended, less those last bytes.)
+    had = { ino: Number(now.split(":")[0]), size: from + bytes.length, end: Buffer.from(bytes.subarray(-END)) };
+  }
+  // Only what was added at the end, when that is all that happened: the same
+  // file, longer, with what was read before still in front of it.
+  function readOn() {
+    const now = mark(), [ino, size] = now.split(":").map(Number);
+    if (!now || ino !== had.ino || size <= had.size || !had.end.length || had.end[had.end.length - 1] !== 10) return false;
+    const from = had.size - had.end.length, bytes = Buffer.alloc(size - from), fd = openSync(file, "r");
+    try { if (readSync(fd, bytes, 0, bytes.length, from) !== bytes.length) return false; } finally { closeSync(fd); }
+    if (!bytes.subarray(0, had.end.length).equals(had.end)) return false;
+    const text = bytes.subarray(had.end.length).toString("utf8");
+    take(readBrainLog(text, { projects: brain.projectList, entries: brain.entries, badLines, lines }), bytes, from, now);
+    seen = now;
+    return true;
+  }
+  const refresh = () => { if (mark() === seen) return false; if (!readOn()) read(); return true; };
 
   // Adds lines at the end, on a line of their own even when the last write
   // was cut short (a crash, the power) and left half a line there.
@@ -116,8 +139,8 @@ export function openBrainFile(file, options = {}) {
     appendFileSync(file, text);
     lines += added.length;
     // Only skip the next read when nothing else was written in between.
-    const now = mark();
-    if (Number(now.split(":")[1]) === before + text.length) seen = now;
+    const now = mark(), [ino, size] = now.split(":").map(Number);
+    if (size === before + text.length) { seen = now; had = { ino, size, end: Buffer.from(Buffer.concat([ino === had.ino && had.size === before ? had.end : Buffer.alloc(0), text]).subarray(-END)) }; }
   }
 
   // One turn at the file: lock, read what others wrote, run the write, add
@@ -134,7 +157,8 @@ export function openBrainFile(file, options = {}) {
         const out = fn();
         if (fresh.length) {
           if (!lock.isMine()) throw new Error("this write took too long and another process took its turn; nothing was written, try again");
-          append(fresh);
+          // (The file has gone since it was read: what it held is all here, and goes back with this.)
+          append(!existsSync(file) && was.entries.length + was.projects.length ? brain.toJSONL().trimEnd().split("\n") : fresh);
         }
         return out;
       } catch (e) {
@@ -151,7 +175,7 @@ export function openBrainFile(file, options = {}) {
     brain,
     file,
     /** Lines in the file that could not be read (a write cut short), and were skipped. */
-    get bad() { return bad; },
+    get bad() { return badLines.length; },
     /** How many lines the file has now. */
     get lines() { return lines; },
     /** Read the file again if another process has changed it since. Returns true when it did. */
@@ -165,9 +189,9 @@ export function openBrainFile(file, options = {}) {
      */
     compact() {
       return write(() => {
-        const back = read(); // under the lock: whatever anyone wrote is in it
+        read(); // all of it, under the lock: whatever anyone wrote is in it
         const before = lines, text = brain.toJSONL();
-        if (back?.badLines.length) appendFileSync(file + ".unreadable", back.badLines.join("\n") + "\n");
+        if (badLines.length) appendFileSync(file + ".unreadable", badLines.join("\n") + "\n");
         const at = existsSync(file) ? realpathSync(file) : file;
         const fd = openSync(at + ".tmp", "w", existsSync(at) ? statSync(at).mode : 0o666);
         try { writeFileSync(fd, text); fsyncSync(fd); } finally { closeSync(fd); }
@@ -175,8 +199,9 @@ export function openBrainFile(file, options = {}) {
         for (let tries = 0; ; tries++) {
           try { renameSync(at + ".tmp", at); break; } catch (e) { if (!heldOnWindows(e) || tries > 50) { drop(at + ".tmp"); throw e; } pause(20); }
         }
-        lines = text.split("\n").filter(Boolean).length; bad = 0;
+        lines = text.split("\n").filter(Boolean).length; badLines = [];
         seen = mark();
+        had = { ino: Number(seen.split(":")[0]), size: Buffer.byteLength(text), end: Buffer.from(text).subarray(-END) };
         return { before, after: lines };
       });
     },

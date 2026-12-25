@@ -84,3 +84,14 @@ test("fried-tape: gzip and back; a tape that is not one, or is cut short, is ref
   const v2 = raw.slice(); v2[4] = 9;
   assert.throws(() => readTape(v2), /version 9/);
 });
+
+test("fried-tape: a size that is not whole cells is refused; bytes still gzipped say so; an ArrayBuffer reads", async () => {
+  assert.throws(() => createTapeWriter({ rows: 4 }), /needs cols and rows/);
+  assert.throws(() => createTapeWriter({ cols: 4.5, rows: 4 }), /whole numbers/);
+  const w = createTapeWriter({ cols: 4, rows: 2 }); w.add(createGrid(4, 2));
+  const bytes = w.finish(), zipped = await gzip(bytes);
+  assert.throws(() => readTape(zipped), /gunzip/);
+  assert.equal(readTape(bytes.slice().buffer).frames, 1);
+  assert.deepEqual(await gunzip(zipped), bytes);
+  assert.deepEqual(await gunzip(bytes), bytes, "already unpacked on the way by the browser");
+});

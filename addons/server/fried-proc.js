@@ -9,6 +9,7 @@
 // Extracted from Orchestra's composer (conductor.mjs, adapters.mjs, checker.mjs); behaviour is identical.
 import { execFile, spawn as spawnNow, spawnSync } from 'node:child_process';
 import { EventEmitter } from 'node:events';
+import { existsSync } from 'node:fs';
 import { PassThrough } from 'node:stream';
 
 // spawn, but a start that throws (arguments too long for the system, a .cmd file on Windows) is a child that
@@ -41,6 +42,7 @@ export const RESUME_FAILED = /no conversation found|no rollout found|thread\/res
 const DEFAULT_REST_MINUTES = 30;
 const TAIL_LINES = 60;
 const TAIL_BYTES = 4096;
+const INSIST_MS = 10_000; // from asking a child to end until it is made to
 
 /**
  * Session ids come from a CLI's stdout and end up in file paths and argv, so only plain ids
@@ -51,22 +53,31 @@ const TAIL_BYTES = 4096;
 export const sessionIdOk = (id) => (typeof id === 'string' && /^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(id) ? id : null);
 
 /**
- * Calls onLine for every complete line (trailing \r removed), and for a last line without \n at end.
+ * Calls onLine for every complete line (trailing \r removed), and for a last line without \n when the stream ends or
+ * is destroyed.
  * @param {import('node:stream').Readable} stream
  * @param {(line: string) => void} onLine
  */
 export function lineReader(stream, onLine) {
-  let buf = '';
+  let parts = []; // a line whose end hasn't come yet (only the new piece is searched: one JSON line can be megabytes)
+  const take = (end) => {
+    const line = parts.length ? parts.join('') + end : end;
+    if (parts.length) parts = [];
+    return line.endsWith('\r') ? line.slice(0, -1) : line;
+  };
   stream.setEncoding('utf8');
   stream.on('data', (chunk) => {
-    buf += chunk;
-    let i;
-    while ((i = buf.indexOf('\n')) >= 0) {
-      onLine(buf.slice(0, i).replace(/\r$/, ''));
-      buf = buf.slice(i + 1);
+    let from = 0, i;
+    while ((i = chunk.indexOf('\n', from)) >= 0) {
+      const line = take(chunk.slice(from, i));
+      from = i + 1;
+      onLine(line);
     }
+    if (from < chunk.length) parts.push(chunk.slice(from));
   });
-  stream.on('end', () => buf && onLine(buf));
+  const rest = () => { const line = take(''); if (line) onLine(line); };
+  stream.on('end', rest);
+  stream.prependListener('close', rest); // (first, or a child's 'close' is told before its last words)
 }
 
 /**
@@ -116,7 +127,8 @@ export function limitHit(adapter, line, obj, stream) {
 }
 
 /**
- * "try again in 3h 20m", "retry after 90 seconds", "resets at 14:30"; else defaultMinutes from now.
+ * "try again in 3h 20m", "retry after 90 seconds", "retry-after: 90", "resets at 14:30", "resets at
+ * 2026-12-26T03:00:00Z", "limit reached|1766700000"; else defaultMinutes from now.
  * @param {string} line
  * @param {number} [now]
  * @param {number} [defaultMinutes]
@@ -124,12 +136,18 @@ export function limitHit(adapter, line, obj, stream) {
  */
 export function resetTime(line, now = Date.now(), defaultMinutes = DEFAULT_REST_MINUTES) {
   const s = String(line);
-  const after = s.match(/(?:in|after)\s+((?:\d+(?:\.\d+)?\s*(?:ms|d(?:ays?)?|h(?:ours?)?|m(?:in(?:utes?)?)?|s(?:ec(?:onds?)?)?)(?![a-z])\s*)+)/i);
+  const after = s.match(/(?:(?:in|after)\s+|retry-after["']?\s*[:=]\s*["']?)((?:\d+(?:\.\d+)?\s*(?:ms|d(?:ays?)?|h(?:ours?)?|m(?:in(?:utes?)?)?|s(?:ec(?:onds?)?)?)(?![a-z])\s*)+)/i);
   if (after) {
     let ms = 0;
     for (const [, n, u] of after[1].matchAll(/(\d+(?:\.\d+)?)\s*(ms|d|h|m|s)/gi)) ms += Number(n) * { d: 86400e3, h: 3600e3, m: 60e3, s: 1e3, ms: 1 }[u.toLowerCase()];
     if (ms > 0) return new Date(now + ms + 30e3);
   }
+  // The same moment as a number: a header ("retry-after: 120"), seconds since 1970 ("limit reached|1766700000"), a full date.
+  const header = s.match(/retry-after["']?\s*[:=]\s*["']?(\d+)\b/i);
+  if (header) return new Date(now + Number(header[1]) * 1e3 + 30e3);
+  const stamp = s.match(/\|\s*(\d{10})\b/), full = s.match(/(?:reset|until|after|again)\D*(\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d(?:\.\d+)?)?(?:Z|[+-]\d\d:?\d\d))/i);
+  const moment = stamp ? Number(stamp[1]) * 1e3 : full ? Date.parse(full[1]) : NaN;
+  if (moment > now) return new Date(moment + 30e3);
   const at = s.match(/resets?\s+(?:at\s+)?(\d{1,2})(?::(\d{2}))?\s*(am|pm)?/i);
   if (at && (at[2] || at[3])) {
     const d = new Date(now);
@@ -232,10 +250,22 @@ export function spawnLineProcess({
   let resumeFailed = null; // the line saying the resumed conversation isn't there
   let sessionId = null; // the first id is this run's; later events can't swap it
   let recorded = false; // onSpoke has fired
+  const failed = new Set();
   const safe = (fn, ...a) => {
     try {
       fn?.(...a);
-    } catch {}
+    } catch (e) {
+      // The run goes on, but a slip in a callback that nobody hears of looks like a CLI that said nothing.
+      if (!failed.has(fn)) console.error('fried-proc: a callback failed (said once; the run goes on):', e);
+      failed.add(fn);
+    }
+  };
+  // Asked to end, a CLI gets time to finish what it is writing; one that never does would leave the run open for good.
+  let insist = null;
+  const stop = () => {
+    killTree(child);
+    insist ??= setTimeout(() => killTree(child, { signal: 'SIGKILL' }), INSIST_MS);
+    insist.unref();
   };
   const lane = (line, stream) => {
     if (!line.trim()) return;
@@ -264,7 +294,7 @@ export function spawnLineProcess({
     if (resumeId && !spoke && !resumeFailed && !limit && RESUME_FAILED.test(line)) {
       resumeFailed = line;
       safe(onResumeFailed, line);
-      killTree(child);
+      stop();
     }
     // Stop the moment a usage limit shows up: CLIs tend to sit retrying with backoff.
     let hit = false;
@@ -272,7 +302,7 @@ export function spawnLineProcess({
     if (hit) {
       limit = line;
       safe(onLimit, line);
-      killTree(child);
+      stop();
     }
     let lines = [line];
     if (obj && parser) { try { lines = parser.feed(obj) || []; } catch {} }
@@ -283,6 +313,11 @@ export function spawnLineProcess({
 
   let startError = null;
   child.on('error', (e) => {
+    // (The same ENOENT for three things: no such command, no such folder to run it in, nowhere to look for it.)
+    if (/** @type {any} */ (e).code === 'ENOENT') {
+      if (cwd && !existsSync(cwd)) e.message += ` (there is no folder ${cwd} to run it in)`;
+      else if (env && !Object.keys(env).some((k) => k.toUpperCase() === 'PATH')) e.message += ' (the env given has no PATH: it replaces process.env, so pass { ...process.env, YOURS: "..." })';
+    }
     startError = e.message;
     lane('! failed to start: ' + e.message, 'err');
   });
@@ -290,6 +325,7 @@ export function spawnLineProcess({
   // it two seconds for the last lines, then let go, or the run looks alive for good.
   let letGo = null;
   child.on('exit', () => {
+    clearTimeout(insist);
     letGo = setTimeout(() => { child.stdout.destroy(); child.stderr.destroy(); }, 2000);
   });
   child.on('close', (code) => {
@@ -301,5 +337,5 @@ export function spawnLineProcess({
     const badResume = !!resumeId && !!(resumeFailed || (!spoke && !limit && (startError || code !== 0)));
     safe(onClose, { code, limit, resumeFailed, badResume, startError, spoke, sessionId, finalText });
   });
-  return { child, kill: () => killTree(child), state: () => ({ spoke, sessionId, limit, resumeFailed }) };
+  return { child, kill: stop, state: () => ({ spoke, sessionId, limit, resumeFailed }) };
 }

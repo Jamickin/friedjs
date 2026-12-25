@@ -98,6 +98,8 @@ h1 {
   transition: border-color 0.2s;
 }
 
+:not(.grid) > .card + .card { margin-top: 1rem; }
+
 .card:hover {
   border-color: #475569;
 }
@@ -563,7 +565,7 @@ footer {
   .db-c-act { width: 25%; }
   .db-sort { min-height: 44px; display: flex; align-items: center; }
   .db-c-id.db-sort { display: none; }
-  .db-row > div { min-width: 0; overflow-wrap: anywhere; line-height: 1.2; }
+  .db-row > div { min-width: 0; padding-right: 0.4rem; overflow-wrap: anywhere; line-height: 1.2; }
   .db-row .btn { padding: 0.25rem 0.3rem; white-space: nowrap; font-size: 0.72rem; }
   .test-data a { display: inline-block; min-width: 44px; padding: 0.75rem 0; }
   .test-row { flex-wrap: wrap; gap: 0.25rem; overflow-wrap: anywhere; }
