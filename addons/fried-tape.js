@@ -62,6 +62,7 @@ const quantizer = (bits) => { const m = (0xff << (8 - bits)) & 0xff, mask = (m <
 export function createTapeWriter({ cols, rows, fps = 30, bits = 5, keyEvery = 30 }) {
   // (The tape holds it as a whole number: 12.5 played back as 12, and 0.5 as a tape that never ends.)
   if (!(Number.isInteger(fps) && fps > 0)) throw new Error(`fried-tape: fps must be a whole number above 0 (got ${fps})`);
+  if (!(Number.isInteger(cols) && cols > 0 && Number.isInteger(rows) && rows > 0)) throw new Error(`fried-tape: a tape needs cols and rows, whole numbers of cells above 0 (got ${cols} x ${rows})`);
   const n = cols * rows, q = quantizer(Math.max(1, Math.min(8, bits)));
   const glyphs = [], glyphAt = new Map(), inks = [], inkAt = new Map();
   const idx = (map, list, v) => { let i = map.get(v); if (i === undefined) { i = list.length; list.push(v); map.set(v, i); } return i; };
@@ -119,9 +120,11 @@ export function createTapeWriter({ cols, rows, fps = 30, bits = 5, keyEvery = 30
 /**
  * A tape to play: { cols, rows, fps, frames, seconds, frameAt(seconds), draw(frame, grid, x, y, paper) }.
  * `draw` writes that frame into the grid at (x, y), from the frame drawn last or the nearest whole frame before it.
- * @param {Uint8Array} bytes
+ * @param {any} bytes a Uint8Array or an ArrayBuffer
  */
 export function readTape(bytes) {
+  if (!(bytes instanceof Uint8Array)) bytes = new Uint8Array(bytes);
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) throw new Error("fried-tape: these bytes are still gzipped: readTape(await gunzip(bytes))");
   const r = createReader(bytes);
   for (const b of MAGIC) if (r.byte() !== b) throw new Error("fried-tape: not a tape");
   const version = r.byte();
@@ -160,6 +163,7 @@ export function readTape(bytes) {
     frameAt(seconds) { return Math.max(0, Math.min(frames - 1, Math.floor(seconds * fps + 1e-6))); },
     /** Writes frame `f` into `grid` with its top left at (x, y); paper (bg) as given, or left as it is. */
     draw(f, grid, x = 0, y = 0, paper) {
+      if (!frames) return f;
       seek(f);
       for (let rr = 0; rr < rows; rr++) {
         const gy = y + rr;
@@ -177,5 +181,8 @@ async function through(bytes, stream) {
 }
 /** gzips bytes (for a tape on the wire). */
 export const gzip = (bytes) => through(bytes, new CompressionStream("gzip"));
-/** Undoes gzip. */
-export const gunzip = (bytes) => through(bytes, new DecompressionStream("gzip"));
+/** Undoes gzip. Bytes that are not gzipped come back as they are: many servers send a .gz file with the browser told to unpack it on the way. */
+export const gunzip = async (bytes) => {
+  const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
+  return b[0] === 0x1f && b[1] === 0x8b ? through(b, new DecompressionStream("gzip")) : b;
+};

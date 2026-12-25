@@ -298,3 +298,28 @@ test("fried-fire: a floating fire's fuel is a lens, widest on top, with no flat 
   // Nothing under the lens: the rows below the last fuel row are cold.
   for (let x = 0; x < 60; x++) for (const y of [18, 19, 20]) assert.equal(fire.heat(x, y), 0);
 });
+
+test("fried-fire: the same seed is the same fire as it has always been, to the last cell", () => {
+  const f = createFire(60, 30, { sources: [{ x: 20, y: 27, width: 20 }, { x: 5, y: 20, width: 6, power: 0.7 }], wind: 0.3, seed: 5 });
+  f.tick(100);
+  let sum = 0;
+  for (let y = 0; y < 30; y++) for (let x = 0; x < 60; x++) sum = (Math.imul(sum, 31) + Math.round(f.heat(x, y) * 1e5)) | 0;
+  assert.equal(sum, 436096507, "(taken from 0.32.0, before the step was made faster)");
+});
+
+test("fried-fire: a size or a setting that is not a number does not put it out", () => {
+  const f = camp(), hot = () => { f.tick(30); return f.top() >= 0 && f.heat(30, 21) > 0; };
+  f.resize(0, 0); assert.deepEqual([f.cols, f.rows], [60, 24], "a page not laid out yet");
+  f.resize(50.7, 24.9); assert.deepEqual([f.cols, f.rows], [50, 24]); assert.ok(hot());
+  const before = f.heat(30, 21); f.resize(50, 24); assert.equal(f.heat(30, 21), before, "the same size again: it goes on burning");
+  f.set({ rate: NaN, height: NaN, wind: NaN }); f.update(0); assert.ok(f.update(1) > 0); assert.ok(hot());
+});
+
+test("fried-fire: sparks drawn into cells fade into the ground they are given", () => {
+  const s = createSparks(), g = createGrid(20, 20);
+  s.emit(1, { x: 10, y: 10, colors: [0x802000], life: 1, vy: 0, spread: 0, rise: 0, flutter: 0 });
+  s.update(0); for (let k = 1; k <= 9; k++) s.update(k / 10);
+  s.draw(g, 0xf4efe0);
+  const ink = g.fg[10 * 20 + 10];
+  assert.ok((ink >> 16) > 0xb0 && (ink & 255) > 0x80, "nearly the paper: " + ink.toString(16));
+});

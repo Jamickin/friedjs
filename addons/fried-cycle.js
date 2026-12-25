@@ -90,7 +90,8 @@ export function createCycle(cols, rows, { palette = [], glyphs = null, ranges = 
   }
 
   // How far range k has stepped at `time` seconds: whole steps only.
-  const stepOf = (k, time) => Math.floor(time * rs[k].rate + 1e-9);
+  // (No time, or a NaN, is the first step: it used to turn every cell the palette's first colour.)
+  const stepOf = (k, time) => { const s = Math.floor(time * rs[k].rate + 1e-9); return Number.isFinite(s) ? s : 0; };
 
   /** The palette entry that entry `index` shows at `time` seconds. */
   function shown(index, time) {
@@ -305,6 +306,7 @@ const BAYER = {
  */
 export function ditherToPalette(picture, palette, { dither = "bayer4", spread = 32, use = null } = {}) {
   const { width, height } = picture;
+  if (!picture.data && !picture.pixels) throw new Error("fried-cycle: ditherToPalette takes { width, height, pixels } or a canvas's ImageData. For an image or a canvas: draw it, then ctx.getImageData(0, 0, width, height)");
   const order = dither === "none" ? null : BAYER[dither];
   if (dither !== "none" && !order) throw new Error(`fried-cycle: dither is "bayer4", "bayer2" or "none" (got ${dither})`);
   const side = order ? Math.round(Math.sqrt(order.length)) : 1;
