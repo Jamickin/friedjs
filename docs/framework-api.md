@@ -930,17 +930,17 @@ renderer.draw(grid);
   eddies stay after a push), `borders` (one of `BORDERS`: `"walls"`,
   `"open"` or `"wrap"`), `iterations` (sweeps a step, default 16; fewer is
   quicker and squashier) and `maxSpeed` (rows a second).
-- `step(dt)` moves it on; steps are stable however long, so a slow phone
+- Moving it: `step(dt)` moves it on; steps are stable however long, so a slow phone
   takes fewer. `stir(x0, y0, x1, y1, { dt, ink, amount, radius, force })`
   drags it along a stroke and pours ink, `splash(x, y, { ink, amount,
   radius, power, jets, turn })` drops a blob that spreads. `calm` is true
   once it has settled, when it needn't be stepped.
-- `setRocks([{ x, y, r }])` puts solid rocks in it, `rockAt(x, y, slack?)`
+- Rocks and readings: `setRocks([{ x, y, r }])` puts solid rocks in it, `rockAt(x, y, slack?)`
   finds the one there (-1 for none) and `moveRock(k, x, y, dt)` pushes one
   through the water. `ink(x, y, k?)`, `flow(x, y)`, `top`, `ticks`,
   `rocks` and `settings` say how it is; `resize(cols, rows)` keeps what's in
   it, `clear()` empties it.
-- `draw(grid, { inks, ... })` draws over what the grid holds, leaves still
+- Drawing it: `draw(grid, { inks, ... })` draws over what the grid holds, leaves still
   clear water alone, and returns how many characters it drew. `inks` is a
   ramp of colours for each ink, deep to bright; `follow` (one of `FOLLOWS`)
   is what a colour goes by: how thick the ink is, how fast the water runs or
