@@ -65,8 +65,23 @@ class Element extends Node {
     // A <style> fried's css() writes rules into.
     if (this.tagName === "STYLE") this.sheet = { cssRules: [], insertRule(text, i) { this.cssRules.splice(i, 0, text); return i; } };
   }
-  get value() { return this._value; }
-  set value(v) { this._value = String(v); this.selectionStart = this.selectionEnd = this._value.length; }
+  // A <select>'s value is its chosen option's, so it can only take one it has
+  // (a bare one, with no options, just keeps what it is given); a range holds
+  // its value between min and max as they are at that moment.
+  get options() { return this.tagName === "SELECT" ? this.childNodes.filter((c) => c.tagName === "OPTION") : undefined; }
+  get value() {
+    const options = this.options;
+    if (!options || !options.length) return this._value;
+    return (options.find((o) => o.value === this._value) || options[0]).value;
+  }
+  set value(v) {
+    this._value = String(v);
+    if (this.tagName === "INPUT" && this.getAttribute("type") === "range") {
+      const min = Number(this.getAttribute("min") ?? 0), max = Number(this.getAttribute("max") ?? 100);
+      this._value = String(Math.min(max, Math.max(min, Number(v))));
+    }
+    this.selectionStart = this.selectionEnd = this._value.length;
+  }
   setSelectionRange(a, b) { this.selectionStart = a; this.selectionEnd = b; }
   setAttribute(k, v) { this.attributes.set(k, String(v)); }
   getAttribute(k) { return this.attributes.has(k) ? this.attributes.get(k) : null; }

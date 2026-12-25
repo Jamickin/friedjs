@@ -20,6 +20,19 @@
 // It does not run anything in the book: scripts are dropped unread.
 
 const td = new TextDecoder("utf-8");
+// The most one file in a book may unpack to. (A novel's is well under 1 MB; a
+// 300 KB zip made to do harm unpacks to 300 MB.)
+const MOST = 64 * 1024 * 1024;
+
+// A page's words by the encoding it says it is in: its byte order mark, or
+// the encoding="..." of its first line; UTF-8 when it says nothing.
+function decodeText(bytes) {
+  if (bytes[0] === 0xff && bytes[1] === 0xfe) return new TextDecoder("utf-16le").decode(bytes);
+  if (bytes[0] === 0xfe && bytes[1] === 0xff) return new TextDecoder("utf-16be").decode(bytes);
+  const said = /^[^<]*<\?xml[^>]*\bencoding\s*=\s*["']([\w.:-]+)["']/i.exec(String.fromCharCode(...bytes.subarray(0, 200)));
+  if (said && !/^utf-?(8|16)/i.test(said[1])) { try { return new TextDecoder(said[1]).decode(bytes); } catch { /* one this platform doesn't know */ } }
+  return td.decode(bytes);
+}
 
 // ---- the zip ----
 
@@ -29,7 +42,19 @@ function u32(b, o) { return (b[o] | (b[o + 1] << 8) | (b[o + 2] << 16) | (b[o + 
 async function inflateRaw(bytes) {
   if (typeof DecompressionStream === "undefined") throw new Error("fried-epub: this platform has no DecompressionStream, so a compressed zip cannot be read");
   const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("deflate-raw"));
-  return new Uint8Array(await new Response(stream).arrayBuffer());
+  const parts = [], reader = stream.getReader();
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    if (size > MOST) { reader.cancel().catch(() => {}); throw new Error("fried-epub: a file in the zip is too big to unpack"); }
+    parts.push(value);
+  }
+  const out = new Uint8Array(size);
+  let at = 0;
+  for (const p of parts) { out.set(p, at); at += p.length; }
+  return out;
 }
 
 /**
@@ -72,13 +97,27 @@ export function unzip(data) {
     names: [...entries.keys()],
     has: (name) => entries.has(name),
     bytes,
-    text: async (name) => td.decode(await bytes(name)),
+    text: async (name) => decodeText(await bytes(name)),
   };
 }
 
 // ---- a small tag reader (enough for XHTML, XML packages and nav files) ----
 
-const NAMED = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", nbsp: "\u00a0", mdash: "—", ndash: "–", hellip: "…", lsquo: "‘", rsquo: "’", ldquo: "“", rdquo: "”", shy: "", copy: "©", eacute: "é", egrave: "è", aacute: "á", agrave: "à", ouml: "ö", uuml: "ü", auml: "ä", ccedil: "ç", oelig: "œ", aelig: "æ", times: "×", middot: "·", deg: "°", pound: "£", sect: "§", para: "¶" };
+// HTML's named characters: Latin-1's 96 in order, then the ones books use.
+const NAMED = new Map();
+("nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest " +
+  "Agrave Aacute Acirc Atilde Auml Aring AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig " +
+  "agrave aacute acirc atilde auml aring aelig ccedil egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash ugrave uacute ucirc uuml yacute thorn yuml")
+  .split(" ").forEach((name, i) => NAMED.set(name, String.fromCharCode(160 + i)));
+for (const [name, ch] of Object.entries({
+  amp: "&", lt: "<", gt: ">", quot: '"', apos: "'", AMP: "&", LT: "<", GT: ">", QUOT: '"', shy: "", zwj: "", zwnj: "", lrm: "", rlm: "",
+  mdash: "—", ndash: "–", hellip: "…", lsquo: "‘", rsquo: "’", sbquo: "‚", ldquo: "“", rdquo: "”", bdquo: "„", lsaquo: "‹", rsaquo: "›",
+  ensp: " ", emsp: " ", thinsp: " ", bull: "•", dagger: "†", Dagger: "‡", permil: "‰", prime: "′", Prime: "″", trade: "™", euro: "€", fnof: "ƒ", circ: "ˆ", tilde: "˜",
+  OElig: "Œ", oelig: "œ", Scaron: "Š", scaron: "š", Yuml: "Ÿ", larr: "←", uarr: "↑", rarr: "→", darr: "↓", harr: "↔", minus: "−", infin: "∞", ne: "≠", le: "≤", ge: "≥", asymp: "≈", radic: "√", sum: "∑",
+  spades: "♠", clubs: "♣", hearts: "♥", diams: "♦", loz: "◊", star: "☆", check: "✓",
+  Alpha: "Α", Beta: "Β", Gamma: "Γ", Delta: "Δ", Theta: "Θ", Lambda: "Λ", Pi: "Π", Sigma: "Σ", Phi: "Φ", Psi: "Ψ", Omega: "Ω",
+  alpha: "α", beta: "β", gamma: "γ", delta: "δ", epsilon: "ε", zeta: "ζ", eta: "η", theta: "θ", iota: "ι", kappa: "κ", lambda: "λ", mu: "μ", nu: "ν", xi: "ξ", omicron: "ο", pi: "π", rho: "ρ", sigmaf: "ς", sigma: "σ", tau: "τ", upsilon: "υ", phi: "φ", chi: "χ", psi: "ψ", omega: "ω",
+})) NAMED.set(name, ch);
 
 /** Decode character references: &amp; &#8217; &#x2019; and the common named ones. */
 export function decodeEntities(s) {
@@ -87,8 +126,7 @@ export function decodeEntities(s) {
       const cp = ref[1] === "x" || ref[1] === "X" ? parseInt(ref.slice(2), 16) : parseInt(ref.slice(1), 10);
       return cp > 0 && cp < 0x110000 ? String.fromCodePoint(cp) : m;
     }
-    const v = NAMED[ref] ?? NAMED[ref.toLowerCase()];
-    return v === undefined ? m : v;
+    return NAMED.get(ref) ?? m;
   });
 }
 
@@ -102,7 +140,7 @@ function attrsOf(src) {
 
 // Every tag and run of text, in order: { tag, attrs, close, self } or { text }.
 function* tokens(src) {
-  const re = /<!--[\s\S]*?-->|<!\[CDATA\[([\s\S]*?)\]\]>|<![^>]*>|<\?[\s\S]*?\?>|<(\/?)([a-zA-Z][\w:.-]*)((?:[^>"']|"[^"]*"|'[^']*')*?)(\/?)>|([^<]+)/g;
+  const re = /<!--[\s\S]*?-->|<!\[CDATA\[([\s\S]*?)\]\]>|<!DOCTYPE[^>\[]*(?:\[[\s\S]{0,20000}?\]\s*)?>|<![^>]*>|<\?[\s\S]*?\?>|<(\/?)([a-zA-Z][\w:.-]*)((?:[^>"']|"[^"]*"|'[^']*'){0,4000}?)(\/?)>|([^<]+)/gi;
   let m;
   while ((m = re.exec(src))) {
     if (m[6] !== undefined) yield { text: m[6] };
@@ -178,7 +216,9 @@ function textOf(src, name) {
 export function joinPath(base, href) {
   const parts = base.split("/");
   parts.pop();
-  for (const p of decodeURIComponent(href.split("#")[0]).split("/")) {
+  let path = href.split("#")[0];
+  try { path = decodeURIComponent(path); } catch { /* "100%.jpg": a name that was never encoded */ }
+  for (const p of path.split("/")) {
     if (p === "..") parts.pop();
     else if (p && p !== ".") parts.push(p);
   }
@@ -239,6 +279,15 @@ export async function readEpub(data) {
   const spineTag = firstTag(opf, "spine");
   if (!ncxHref && spineTag && spineTag.attrs.toc && manifest.has(spineTag.attrs.toc)) ncxHref = manifest.get(spineTag.attrs.toc).path;
 
+  // A shop's copy protection leaves the zip readable and the pages scrambled.
+  // (Its list also names fonts, which many open books scramble: those don't matter.)
+  if (zip.has("META-INF/encryption.xml")) {
+    const pages = new Set(spine.map((r) => manifest.get(r.idref)?.path));
+    for (const tk of tokens(await zip.text("META-INF/encryption.xml"))) {
+      if (tk.local === "cipherreference" && !tk.close && pages.has(joinPath("", tk.attrs.URI || ""))) throw new Error("fried-epub: this book is locked (DRM), so its words can't be read");
+    }
+  }
+
   let titles = new Map();
   try {
     if (navHref && zip.has(navHref)) titles = tocTitles(await zip.text(navHref), navHref, false);
@@ -254,8 +303,16 @@ export async function readEpub(data) {
     if (!blocks.length) continue;
     let title = titles.get(item.path) || "";
     let i = 0;
-    while (i < blocks.length && blocks[i].heading) { if (!title) title = blocks[i].text; i++; }
-    const paragraphs = blocks.slice(i).map((b) => b.text);
+    // The headings it opens with that the title already says are not said
+    // again; any other ("The Boy Who Lived" under "Chapter One") is kept.
+    const plain = (s) => s.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    const kept = [];
+    for (; i < blocks.length && blocks[i].heading; i++) {
+      const text = blocks[i].text;
+      if (!title) title = text;
+      else if (!` ${plain(title)} `.includes(` ${plain(text)} `) && !` ${plain(text)} `.includes(` ${plain(title)} `)) kept.push(text);
+    }
+    const paragraphs = [...kept, ...blocks.slice(i).map((b) => b.text)];
     if (!paragraphs.length && !title) continue;
     const kind = (blocks.find((b) => b.kind) || {}).kind || "";
     chapters.push({ id: ref.idref, href: item.path, title: title || `Section ${chapters.length + 1}`, kind, linear: ref.linear !== "no", paragraphs });

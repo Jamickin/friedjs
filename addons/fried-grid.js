@@ -119,8 +119,8 @@ export function createLight(cols, rows, aspect = 2) {
     r: new Float32Array(n), g: new Float32Array(n), b: new Float32Array(n),
     clear(cr = 0, cg = cr, cb = cr) { L.r.fill(cr); L.g.fill(cg); L.b.fill(cb); return L; },
     add(x, y, cr, cg, cb) {
-      x |= 0; y |= 0;
-      if (x < 0 || y < 0 || x >= cols || y >= rows) return;
+      x = Math.floor(x); y = Math.floor(y);        // (as the grid does: |= 0 put -0.5 in column 0)
+      if (!(x >= 0 && y >= 0 && x < cols && y < rows)) return;
       const i = y * cols + x; L.r[i] += cr; L.g[i] += cg; L.b[i] += cb;
     },
     // A point light at (x, y) cells, reaching `radius` rows, falling off
@@ -195,7 +195,7 @@ export function shade(src, light, out, { bits = 6, emissive = null, paper = 1 } 
     if (emissive && emissive[i]) fg = addColor(fg, emissive[i]);
     out.ch[i] = src.ch[i];
     out.fg[i] = quantize(fg, bits);
-    out.bg[i] = quantize(litColor(src.bg[i], r[i] * paper, g[i] * paper, b[i] * paper), bits);
+    out.bg[i] = src.bg[i] === TRANSPARENT ? TRANSPARENT : quantize(litColor(src.bg[i], r[i] * paper, g[i] * paper, b[i] * paper), bits);
   }
   return out;
 }
@@ -343,6 +343,7 @@ export function spriteView({ x = 0, y = 0, w, h, grow = 1, min = 0, max = Infini
 //                    drawn afresh in it and the whole grid redrawn (a settings
 //                    menu offering fonts). The cell size stays what resize gave.
 // r.font             the font it draws in now
+// r.destroy()        let go of everything, when its canvas leaves the page
 // r.stats            { drawn, cells, atlas }
 
 const BRAILLE_DOT = [[0x01, 0, 0], [0x02, 0, 1], [0x04, 0, 2], [0x40, 0, 3], [0x08, 1, 0], [0x10, 1, 1], [0x20, 1, 2], [0x80, 1, 3]];
@@ -397,13 +398,15 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     dpr = ratio;
     // (A hair is added before flooring: a size worked out as cells times
     // whole pixels must not come back one pixel short.)
-    const ncw = Math.max(2, Math.floor(cssW * dpr / c + 1e-6)), nch = Math.max(4, Math.floor(cssH * dpr / r + 1e-6));
+    const ncw = Math.max(2, Math.floor(cssW * dpr / c + 1e-6)), nch = Math.max(2, Math.floor(cssH * dpr / r + 1e-6));
+    // (The size on the page first: zooming the browser changes it and dpr by
+    // the same factor, so the cells stay the same number of device pixels.)
+    for (const cv of overlay ? [canvas, overlay] : [canvas]) if (cv.style) { cv.style.width = (c * ncw / dpr) + "px"; cv.style.height = (r * nch / dpr) + "px"; }
     if (c === cols && r === rows && ncw === cw && nch === chh) return false;
     cols = c; rows = r; cw = ncw; chh = nch;
     fontPx = Math.max(4, Math.floor(Math.min(chh * 0.86, cw * 1.72)));
     for (const cv of overlay ? [canvas, overlay] : [canvas]) {
       cv.width = cols * cw; cv.height = rows * chh;
-      if (cv.style) { cv.style.width = (cols * cw / dpr) + "px"; cv.style.height = (rows * chh / dpr) + "px"; }
     }
     pCh = new Uint32Array(cols * rows); pFg = new Uint32Array(cols * rows); pBg = new Uint32Array(cols * rows);
     full = true;
@@ -579,7 +582,16 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
   // glyph is drawn afresh. (`fonts`: the FontFaceSet to listen to; the
   // document's own by default, null for none.)
   const fontSet = fonts === undefined ? (typeof document !== "undefined" ? document.fonts : null) : fonts;
-  if (fontSet && typeof fontSet.addEventListener === "function") fontSet.addEventListener("loadingdone", () => { if (cw) { full = true; buildAtlas(); } });
+  const onFonts = () => { if (cw) { full = true; buildAtlas(); } };
+  if (fontSet && typeof fontSet.addEventListener === "function") fontSet.addEventListener("loadingdone", onFonts);
+
+  // Done with this renderer (its canvas is leaving the page). The document's
+  // font set would otherwise hold it, its canvases and its atlas for good.
+  function destroy() {
+    if (fontSet && typeof fontSet.removeEventListener === "function") fontSet.removeEventListener("loadingdone", onFonts);
+    atlas = actx = mctx = img = px = null; slots = new Map(); masks = new Map();
+    cols = rows = cw = chh = 0;
+  }
 
   function cellAt(clientX, clientY) {
     const r = canvas.getBoundingClientRect();
@@ -595,5 +607,5 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     return true;
   }
 
-  return { resize, draw, sprites, cellAt, setFont, get font() { return font; }, invalidate(o) { full = true; if (o && o.atlas) buildAtlas(); }, stats, get cell() { return { w: cw / dpr, h: chh / dpr }; } };
+  return { resize, draw, sprites, cellAt, setFont, destroy, get font() { return font; }, invalidate(o) { full = true; if (o && o.atlas) buildAtlas(); }, stats, get cell() { return { w: cw / dpr, h: chh / dpr }; } };
 }

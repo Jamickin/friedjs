@@ -187,7 +187,7 @@ are in `types/mini-dom.d.ts`.
 import { createDatabase } from "./fried-db.js";
 ```
 
-- `createDatabase(name, collectionNames)` -> `{ init, collections }`.
+- `createDatabase(name, collectionNames, { onError }?)` -> `{ init, collections }`.
   `init()` opens IndexedDB (creating one object store per collection,
   keyed by `id`, on first use) and returns a promise that resolves once
   each collection's initial data has loaded into memory.
@@ -201,8 +201,14 @@ import { createDatabase } from "./fried-db.js";
   "is it there yet?" check. Every mutator is an
   `action` under the hood (auto-generated name like `db.notes.insert`) --
   it updates the in-memory `state` instantly (triggering a re-render) and
-  flushes to IndexedDB in the background, fire-and-forget.
-- IDs are generated client-side if not supplied on insert.
+  flushes to IndexedDB in the background. Nothing waits for that write, so
+  pass `onError(error, collectionName)` to hear of one the browser refused
+  (its storage full, `error.name === "QuotaExceededError"`, is the usual
+  one) and tell the person; without it the error goes to the console. A
+  write made before `init()` is kept and sent once the database is open.
+- IDs are generated client-side if not supplied on insert, in the order the
+  items were added, so they come back in that order. A collection added to
+  a database that already exists is made the next time it opens.
 
 Only reach for this when an app needs data to survive a page reload.
 Transient UI state (a form's current input, a toggle) should stay a plain
@@ -430,7 +436,8 @@ integers.
   returns how many it drew; with a `view` (see `spriteView`) the sprites
   are given in the view's own units and placed, grown and, when wholly
   off the grid, skipped for the grid as it is now;
-  `cellAt(clientX, clientY)`, `invalidate()` (pass `{ atlas: true }` to
+  `cellAt(clientX, clientY)`, `destroy()` (lets go of the font listener and
+  the kept glyphs, for a canvas that leaves the page), `invalidate()` (pass `{ atlas: true }` to
   draw every glyph afresh too), `stats`. Whenever a font finishes loading
   (`document.fonts`, or the `fonts` you pass; `null` for none) it draws
   every glyph afresh by itself: a web font arrives when it is first asked
@@ -496,10 +503,14 @@ import { createPointer } from "./fried-pointer.js";
 ```
 
 - `createPointer(options)` -> `{ props, at, inside, presses, cancel }`.
-  Spread `props` onto the element: `ui("canvas", { key: "view",
-  ...ptr.props })`. Per mouse button, a press becomes a tap (`onTap`), a
+  Spread `props` onto the element: `ui("canvas", { key: "view", style:
+  "touch-action: none", ...ptr.props })`. Without `touch-action` a phone
+  takes a finger's drag for scrolling and cancels the press (`pan-y` lets
+  the page still scroll up and down). One pointer at a time: a second
+  finger is ignored while the first is down. Per mouse button, a press becomes a tap (`onTap`), a
   hold (`onHold`, after `holdMs`, 450 by default, without moving) or a
-  drag (`onDragStart`, `onDrag`, `onDragEnd`, past `dragPx`, a number of
+  drag (`onDragStart`, `onDrag`, `onDragEnd`, past `dragPx`: 4 pixels for a
+  mouse and 12 for a finger unless you say, a number of
   pixels or a function of the button and the press (`dragPx(button,
   press)`, the press carrying the `data` your `onDown` set): return
   `Infinity` for a button that never drags, and no wobble of the mouse
@@ -508,7 +519,8 @@ import { createPointer } from "./fried-pointer.js";
   `onMove`, `onUp`, `onWheel` and `onLeave` are also called. `toLocal(
   clientX, clientY, element)` converts positions once for every callback
   (to grid cells, say). Each callback gets the position and the press
-  (`{ button, start, at, moved, held, dragging, data }`; `data` is yours).
+  (`{ button, pointerType, start, at, moved, held, dragging, data }`; `data`
+  is yours).
   The pointer is captured for the length of a press. A press that starts
   on a `button`, `a`, `input`, `textarea`, `select` or `[data-pointer-free]`
   inside the element is left to that control. The callbacks are plain
@@ -925,17 +937,21 @@ This is an immediate-mode UI: every frame you say what is on screen; each
 call both draws into a `fried-grid` buffer and answers what happened to it.
 Widgets are known by the id you pass.
 
-- `createGridUi(theme?)` -> `{ begin, end, tap, wheel, key, over, mute, modal,
+- `createGridUi(theme?)` -> `{ begin, end, tap, wheel, key, over, nearest, mute, modal,
   region, text, wrap, fill, box, button, row, slider, steps, tip, scroll,
   scrollTo, input, marks, theme, focus, hot }`. Per frame: `begin(grid, { x, y, down })`
   (the pointer, in this grid's cells), the widgets, `end()`. From your
   handlers: `tap(x, y, button)`, `wheel(x, y, dy)`, `key(event)` (true when a text
   field took it), and `over(x, y)` to ask whether the UI is under a press
-  before the game behind it uses it. `button(id, x, y, label)` returns
+  before the game behind it uses it. A button is one row tall and a
+  fingertip two or three: `nearest(x, y, { rows, cols })` gives the spot a
+  tap was meant for (the same one when something is under it, else the
+  nearest thing within 2 rows and 3 columns), to pass to `tap`. `button(id, x, y, label)` returns
   true when clicked; `row(id, x, y, w, label, value)` returns -1 / +1 for
   a click on the left / right of its value; `slider` returns the new
-  value; `scroll(id, x, y, w, h, total, { end, stick })` returns the first
-  line to show; `input(id, x, y, w, value, { h, placeholder, max })`
+  value; `scroll(id, x, y, w, h, total, { end, stick, drag })` returns the first
+  line to show (`drag: true` lets a finger pull the list, given a pointer
+  with `down` true in `begin` while one is on the screen); `input(id, x, y, w, value, { h, placeholder, max })`
   returns the edited text. `mute(true)` makes the widgets that follow
   feel nothing (drawn, but no hover, click or wheel): mute what a modal
   covers, un-mute, then draw the modal, and the click reaches the modal.

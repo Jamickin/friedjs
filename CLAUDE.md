@@ -153,7 +153,8 @@ what came from where and why, and it's short.
   friction writer/CLI (`npm run friction`) and the ranked report
   (`npm run digest`).
 
-`app.js`, `index.html`, `style.css` and `server.js` in this repo are the
+`app.js`, `index.html`, `style.css`, `server.js`, `server-prod.js` and
+`tooling/dev-server.mjs` (what the two servers share) in this repo are the
 fried.js tester and telemetry dashboard, not a starting point for your
 app. Build your own app in its own files (or a copy of this repo) and
 leave those alone unless you're working on the dashboard itself.
@@ -272,7 +273,8 @@ per retry; a path in `--file`, never file contents, tokens or secrets.
 npm install        # only needed for tooling/patcher.js -- fried.js itself has
                     # zero runtime dependencies
 npm start           # serves this folder at http://localhost:3000
-                    # (set PORT to change it)
+                    # (set PORT to change it, HOST=0.0.0.0 to open it on
+                    # your phone over the same Wi-Fi)
 npm test            # unit, docs-truth and version tests
 ```
 

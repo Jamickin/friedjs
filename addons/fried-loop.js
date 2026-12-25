@@ -35,7 +35,7 @@ export function createLoop({ update = null, render = null, step = 1 / 60, maxSte
   const clock = now || (() => performance.now());
   const page = doc || (typeof document !== "undefined" ? document : null);
 
-  let running = false, handle = 0, last = 0, acc = 0;
+  let running = false, handle = 0, last = 0, acc = 0, halted = false;
   const stats = { fps: 0, frameMs: 0, updateMs: 0, renderMs: 0, steps: 0, dropped: 0 };
   const loop = { time: 0, frame: 0, step, stats, start, stop, tick, get running() { return running; } };
 
@@ -47,10 +47,13 @@ export function createLoop({ update = null, render = null, step = 1 / 60, maxSte
     if (dt < 0) dt = 0;
     const most = step * maxSteps;
     if (dt > most) { stats.dropped += dt - most; dt = most; }
-    acc += dt;
+    // (Never more than `most`, also after an update that threw left its time
+    // behind: two seconds of throwing was followed by 121 steps in one frame.)
+    acc = Math.min(acc + dt, most);
+    halted = false;
     const t0 = clock();
     let steps = 0;
-    while (acc >= step - 1e-9) {
+    while (!halted && acc >= step - 1e-9) {          // (stop() in an update: no more of them)
       if (update) update(step, loop.time);
       loop.time += step;
       acc -= step;
@@ -72,8 +75,10 @@ export function createLoop({ update = null, render = null, step = 1 / 60, maxSte
     if (!running) return;
     // (The next frame is asked for whatever happens in this one: an update
     // that throws once must not leave a loop that says it is running and is not.)
+    handle = 0;
     try { tick(ms === undefined ? clock() : ms); }
-    finally { if (running) handle = requestFrame(frame); }
+    // (stop() then start() in an update has asked for one already.)
+    finally { if (running && !handle) handle = requestFrame(frame); }
   }
 
   function onVisibility() {
@@ -92,7 +97,7 @@ export function createLoop({ update = null, render = null, step = 1 / 60, maxSte
   }
 
   function stop() {
-    running = false;
+    running = false; halted = true;
     if (handle) cancelFrame(handle);
     handle = 0;
     if (page && page.removeEventListener) page.removeEventListener("visibilitychange", onVisibility);
