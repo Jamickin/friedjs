@@ -36,15 +36,33 @@ test("a stir takes the ink along with it, and makes eddies turning opposite ways
   assert.ok(f.flow(30, 8).x < 0 && f.flow(30, 32).x < 0);
 });
 
-test("the flow is close to incompressible: what goes into a cell comes out", () => {
-  const f = createFluid(60, 30, { iterations: 60, swirl: 0 });
-  f.stir(20, 15, 40, 15, { dt: 0.1 });
-  run(f, 1);
-  // Through a line across the whole tank, between two walls, as much goes one way as the other.
-  let across = 0, any = 0;
-  for (let y = 0; y < 30; y++) { across += f.flow(30, y).x; any += Math.abs(f.flow(30, y).x); }
-  assert.ok(any > 20);
-  assert.ok(Math.abs(across) < any * 0.2, `net ${across} of ${any}`);
+test("moving water takes other water with it: a wave runs ahead, and what it passes goes the same way", () => {
+  const f = createFluid(160, 60, { viscosity: 0 });
+  f.stir(30, 30, 50, 30, { dt: 0.2, radius: 4 });
+  // Far from the push nothing has happened yet...
+  assert.equal(f.flow(110, 30).x, 0);
+  let most = 0, high = 0, when = 0;
+  for (let i = 0; i < 24; i++) {
+    f.step(1 / 12);
+    const v = f.flow(110, 30).x;
+    if (v > most) { most = v; high = f.height(110, 30); when = (i + 1) / 12; }
+  }
+  // ...then the wave comes through: the water rises and moves the way of the push.
+  assert.ok(most > 1.5, `${most}`);
+  assert.ok(high > 0.02, `${high}`);
+  // It ran at about the speed waves do (28 rows, or 56 characters, a second).
+  assert.ok(when > 0.6 && when < 1.7, `${when}`);
+  // Beside the push the water is dragged along too.
+  const g = createFluid(80, 60);
+  for (let i = 0; i < 6; i++) { g.stir(20, 30, 50, 30, { dt: 0.3, radius: 3 }); g.step(1 / 8); }
+  assert.ok(g.flow(40, 25).x > 2 && g.flow(40, 35).x > 2);
+});
+
+test("waves bounce off walls, leave by open edges, and slower ones arrive later", () => {
+  const after = (opts, seconds) => { const f = createFluid(80, 40, { viscosity: 0, waveLife: 60, stirLife: 60, ...opts }); f.splash(40, 20, { ink: -1, jets: 0 }); run(f, Math.round(seconds * 15)); let s = 0; for (let y = 0; y < 40; y++) for (let x = 0; x < 80; x += 2) s += f.height(x, y) ** 2; return s; };
+  assert.ok(after({ borders: "open" }, 4) < after({ borders: "walls" }, 4) * 0.2);
+  const reaches = (waves) => { const f = createFluid(80, 40, { waves }); f.splash(40, 20, { ink: -1, jets: 0 }); for (let i = 1; i < 90; i++) { f.step(1 / 30); if (Math.abs(f.height(40, 4)) > 0.01) return i; } return 99; };
+  assert.ok(reaches(12) > reaches(40) * 1.5);
 });
 
 test("half the ink is left after its half life, at any speed of step", () => {
@@ -87,10 +105,12 @@ test("water goes round a rock, never through it, and a rock that moves shoves it
   assert.equal(f.rockAt(60, 20), -1);
   assert.equal(f.rockAt(53, 20), -1);
   assert.equal(f.rockAt(53, 20, 2), 0);
-  for (let i = 0; i < 20; i++) { f.stir(12, 20, 26, 20, { dt: 0.15 }); f.step(1 / 15); }
+  for (let i = 0; i < 60; i++) { f.stir(12, 20, 26, 20, { dt: 0.15 }); f.step(1 / 15); }
   assert.equal(f.ink(40, 20), 0);
   assert.ok(Math.abs(f.flow(40, 20).x) < 1e-6);
-  assert.ok(f.ink(40, 12) + f.ink(40, 28) + f.ink(26, 12) + f.ink(26, 28) > 0, "it went round");
+  let round = 0;
+  for (let y = 0; y < 40; y++) if (Math.abs(y - 20) > 6) for (let x = 28; x < 80; x++) round += f.ink(x, y);
+  assert.ok(round > 5, `it went round: ${round}`);
 
   const g = createFluid(80, 40, { rocks: [{ x: 30, y: 20, r: 5 }] });
   g.moveRock(0, 38, 20, 1 / 15);
@@ -178,6 +198,26 @@ test("draw: pixel shares a shade across a square of characters, that stay their 
   assert.doesNotThrow(() => f.draw(createGrid(64, 32), { inks: RAMPS, pixel: 5 }));
 });
 
+test("draw: a sea fills the grid, lies still when nothing moves, and is dragged along by what does", () => {
+  const f = createFluid(80, 40, { viscosity: 0 });
+  const colors = [1, 2, 3, 4, 5, 6, 7], picture = (rolled = 0) => { const g = createGrid(80, 40); g.clear("X", 0xff0000, 0x000002); f.draw(g, { inks: RAMPS, sea: { colors, rolled } }); return g; };
+  const still = picture();
+  for (let i = 0; i < still.n; i++) { assert.ok(still.ch[i] >= 32 && still.ch[i] < 127 && still.ch[i] !== 88); assert.ok(still.fg[i] >= 1 && still.fg[i] <= 4); }
+  assert.deepEqual([...picture().ch], [...still.ch]);
+  assert.notDeepEqual([...picture(1).ch], [...still.ch]);
+  assert.deepEqual([...picture(16).ch], [...still.ch]);
+  f.stir(20, 20, 50, 20, { dt: 0.2, ink: -1 });
+  run(f, 5);
+  const moved = picture(), changed = (y0, y1) => { let n = 0; for (let i = y0 * 80; i < y1 * 80; i++) if (moved.ch[i] !== still.ch[i]) n++; return n; };
+  assert.ok(changed(14, 26) > 200, `${changed(14, 26)}`);
+  assert.ok([...moved.fg].some((c) => c > 4), "its waves are lighter than the swell");
+  // Left alone, the sea closes over again.
+  run(f, 15 * 60);
+  assert.equal(f.calm, true);
+  assert.deepEqual([...picture().ch], [...still.ch]);
+  assert.throws(() => f.draw(createGrid(80, 40), { inks: RAMPS, sea: { colors: [1] } }), /4 or more/);
+});
+
 test("draw: glow lights characters near bright ink, in steps, and never fills a cell in", () => {
   const f = createFluid(60, 30);
   f.stir(30, 15, 30, 15, { radius: 4 });
@@ -216,8 +256,9 @@ test("an ink that has faded away costs nothing, and the water can rest", () => {
   const f = createFluid(40, 30, { halfLife: 0.3, stirLife: 0.3 });
   f.stir(10, 10, 30, 20, { dt: 0.2 });
   run(f, 90);
-  assert.equal(f.calm, true);
   assert.equal(total(f), 0);
+  run(f, 15 * 20);
+  assert.equal(f.calm, true);
   // However lively its eddies, it settles once nothing pushes it.
   const lively = createFluid(60, 40, { halfLife: 1, stirLife: 3, swirl: 1, viscosity: 0 });
   lively.stir(10, 10, 50, 30, { dt: 0.1 }).splash(20, 30);

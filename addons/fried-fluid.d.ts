@@ -11,8 +11,10 @@ export interface FluidSettings {
   halfLife: number;
   stirLife: number;
   swirl: number;
+  /** How fast a wave runs, in rows a second. */
+  waves: number;
+  waveLife: number;
   borders: FluidBorders;
-  iterations: number;
   maxSpeed: number;
 }
 export interface FluidRock { x: number; y: number; r: number }
@@ -23,6 +25,9 @@ export interface FluidDrawOptions {
   glint?: boolean;
   /** Rows (and twice as many columns) that share one shade and change together, 0 (default: none do) .. 16. */
   pixel?: number;
+  /** The open water: four shades of swell, then its waves up to foam; `rolled` steps the swell has rolled on. */
+  sea?: { colors: readonly number[]; rolled?: number } | null;
+  relief?: number;
   stream?: number | null;
   rock?: readonly number[];
   glyphs?: readonly (readonly string[])[];
@@ -46,6 +51,7 @@ export interface Fluid {
   moveRock(k: number, x: number, y: number, dt?: number): Fluid;
   ink(x: number, y: number, k?: number): number;
   flow(x: number, y: number): { x: number; y: number };
+  height(x: number, y: number): number;
   draw(grid: FluidGrid, opts: FluidDrawOptions): number;
   resize(cols: number, rows: number): Fluid;
   clear(): Fluid;
