@@ -1,17 +1,54 @@
-# fried.js — API reference for an AI writing or patching an app
+# fried.js — API reference
 
-This is the entire framework. It is plain JavaScript; nothing here is new
-syntax. An AI writing an app with it needs only this page (plus
-`fried-db.js` below if the app persists data), not a grammar.
+Plain JavaScript, no new syntax, no build step. Read "The core" below, then
+only the sections of the modules you use: each has a `## <file name>`
+heading, so `sed -n '/^## fried-db.js/,/^## /p' docs/framework-api.md`
+prints one. Whole programs to copy are in `docs/starters.md`. Import paths
+are written as from an app beside `fried.js` and the `addons/` folder.
 
-> This runtime is a merge of two independently-evolved iterations of
-> fried.js -- see `docs/MERGE.md` for exactly what came from where and
-> why. The public API below (`mount`, `state`, `action`, `ui`, `uid`,
-> `css`, `cssVar`, `onRender`, `nextTick`) is unchanged either way; what
-> changed is what's happening *underneath* it (`ui()` now returns a
-> lightweight virtual node rather than a real DOM element right away),
-> plus new capabilities (SVG, a couple of small auto-accessibility
-> defaults) folded in below.
+## Contents
+
+| Module | Reach for it when |
+| --- | --- |
+| **Pages** | |
+| `fried.js` | always: `state`, `ui`, `mount`, `action`, `css` (The core; Traps; More fried.js exports) |
+| `createRoot`, `island`, `effect` (Scoped roots) | the page is big enough that redrawing all of it on every keystroke is slow |
+| `fried-db.js` | something must still be there after a reload |
+| `fried-virtual.js` | one list has a few hundred rows or more |
+| `fried-router.js` | the app has more than one screen, or Back should work |
+| `fried-preload.js` | screens are loaded with `import()` and should all be in before the first tap |
+| **Screens made of characters** | |
+| `fried-grid.js` | always, for these: the cells, and the canvas that shows them |
+| `fried-loop.js` | something moves by itself |
+| `fried-pointer.js` | taps, holds and drags on a canvas |
+| `fried-look.js` | always, unless the owner asks for another style: which glyph and ink a thing gets |
+| `fried-grid-ui.js` | words, buttons, menus and fields in the grid |
+| `fried-raster.js` | shapes: lines, ellipses, polygons, at any size |
+| `fried-light.js` | lamps, lit sides and shadows |
+| `fried-cycle.js` | water, rain, a glow: colours that flow through a still drawing |
+| `fried-fire.js` | fire, sparks, embers, smoke |
+| `fried-march.js` | a 3D scene made of simple shapes, seen from any angle |
+| `fried-mesh.js` | a 3D model from an STL file |
+| `fried-reel.js` | a cut scene or title sequence: timed shots, skippable |
+| `fried-tape.js` | a cut scene too dear to work out live: recorded, then played back |
+| **Text, sites and records** | |
+| `fried-epub.js` | reading an EPUB book as plain paragraphs |
+| `fried-lexicon.js` | names in a text that can be tapped, a note for each |
+| `fried-forge.js` | building an ordinary website from sections with settings |
+| `fried-brain.js` | a work log that AI sessions write and read back |
+| **A local server (Node only)** | |
+| `fried-score.js` | state in one JSON file, and an event log |
+| `fried-serve.js` | an HTTP server with a token, routes and live events |
+| `fried-tools.js` | tools for a page and for an AI (MCP), written once |
+| `fried-proc.js` | running an AI CLI or a check, line by line |
+| **Working on an app** | |
+| `patcher.js` (Patch API) | a small edit to a file you'd rather not rewrite |
+| `fried-map.mjs` (fried.map) | what a file holds, without reading it all |
+| `fried-sync.mjs` (Copying fried into an app) | an app in another folder needs fried, or a newer one |
+| `fried-probe.js` | testing a grid app with no browser: a mouse, a clock, the screen as text |
+| `tests/helpers/mini-dom.js` (Scoped roots) | testing a `ui(...)` page with no browser |
+
+## The core
 
 ```js
 import { mount, state, action, ui, uid, css, cssVar, onRender } from "./fried.js";
@@ -52,8 +89,17 @@ import { mount, state, action, ui, uid, css, cssVar, onRender } from "./fried.js
   `props.ref`, if given, is a function called with the real element once
   it's created; if a later render passes a different `ref` function, the
   old one is called with `null` and the new one with the element, and
-  removing the prop calls the old one with `null`.
-  `children` is an array of strings, numbers, or other `ui(...)` results.
+  removing the prop calls the old one with `null`. (An arrow written in
+  the view is a different function on every render, so it is called on
+  every render.) The first call comes before the element has its attributes
+  or children and before it is in the page: keep the element there, and
+  measure it after `mount()` returns, in `nextTick` or in an `onRender` hook.
+  `children` is an array of strings, numbers and other `ui(...)` results;
+  a list inside it is flattened, and `null`, `undefined`, `true` and
+  `false` draw nothing, so `items.map(renderItem)` and `wrong && ui(...)`
+  both go straight in.
+  An attribute whose value is `false`, `null` or `undefined` is left off
+  (`disabled: !ready`).
 - `uid()` -> a random id string, handy for giving list items a stable key.
 - `mount(rootFn, element)` -> calls `rootFn()` to build the (virtual) tree,
   materializes and appends it into `element` on the first call, and on
@@ -63,7 +109,8 @@ import { mount, state, action, ui, uid, css, cssVar, onRender } from "./fried.js
   full keyed-Map pass for a genuine reorder) instead of rebuilding from
   scratch -- only the parts that actually changed get a real DOM
   operation.
-- `onRender(fn)` -> registers a hook called after every render with timing
+- `onRender(fn)` -> registers a hook called after every render of the
+  `mount()` page (not of a scoped root) with timing
   info: `{ tTree, tHydrate, tTotal, timestamp }` (`tTree` = time to build
   the new element tree, `tHydrate` = time to diff it into the live DOM).
   Returns an unsubscribe function. Useful for perf instrumentation, not
@@ -94,6 +141,29 @@ That's the whole API you need to write an app. Everything else in an app --
 arithmetic, `.filter()`, `.map()`, `.sort()`, ternaries, template literals --
 is just JavaScript the model already knows fluently, not something this
 framework has to define.
+
+## Traps -- what goes wrong without an error
+
+- **Props always come second.** `ui("p", ["Hello"])` draws an empty
+  paragraph; write `ui("p", {}, ["Hello"])`.
+- **A view returns one node**, not an array. Wrap it in a `div`.
+- **Attributes have their HTML names**: `class`, `for`, `aria-label`,
+  `tabindex`, never `className` or `htmlFor`.
+- **`style` is a string** (`"height: 40px"`). An object is written as
+  `[object Object]`.
+- **A clickable `div` can be reached by keyboard but not pressed by it.** Use
+  a real `button`.
+- **`0 && ...` draws a 0.** Write `items.value.length > 0 && ui(...)`.
+- **`state` sees reassignment only.** `list.value.push(x)` in an `action`
+  does redraw a `mount()` page, but no scoped root and no `derived`; write
+  `list.value = [...list.value, x]` and it always works.
+- **`"name:hover"` in `css` needs `name`** as a key of the same call,
+  or the rule is dropped.
+- **Every submit button submits.** A button in a form that isn't the one that
+  sends it needs `type: "button"`, and `onsubmit` needs
+  `e.preventDefault()`, or the page reloads.
+- **An iPhone zooms into a field whose text is under 16px.** Give inputs
+  `font-size: 16px`.
 
 ## More fried.js exports -- conveniences, not required
 
@@ -184,7 +254,7 @@ are in `types/mini-dom.d.ts`.
 ## fried-db.js — optional persisted, reactive collections
 
 ```js
-import { createDatabase } from "./fried-db.js";
+import { createDatabase } from "./addons/fried-db.js";
 ```
 
 - `createDatabase(name, collectionNames, { onError }?)` -> `{ init, collections }`.
@@ -210,6 +280,16 @@ import { createDatabase } from "./fried-db.js";
   items were added, so they come back in that order. A collection added to
   a database that already exists is made the next time it opens.
 
+- `.insert` and `.put` return the item (now with its `id`). Assigning
+  `.value` changes memory only, not what is saved: use the methods.
+
+```js
+const db = createDatabase("my-app", ["notes"], { onError: (e) => { problem.value = "Not saved: " + e.message; } });
+const notes = db.collections.notes;
+mount(() => ui("ul", {}, notes.value.map((n) => ui("li", { key: n.id }, [n.text]))), document.getElementById("app"));
+db.init(); // the page draws empty, then again with what was saved
+```
+
 Only reach for this when an app needs data to survive a page reload.
 Transient UI state (a form's current input, a toggle) should stay a plain
 `state()`, not a collection.
@@ -217,7 +297,7 @@ Transient UI state (a form's current input, a toggle) should stay a plain
 ## fried-virtual.js — optional windowed rendering for large lists
 
 ```js
-import { createVirtualList } from "./fried-virtual.js";
+import { createVirtualList } from "./addons/fried-virtual.js";
 ```
 
 fried.js has no component boundaries: any state change reruns the whole
@@ -257,7 +337,7 @@ cost is the thing making the app feel slow.
 
 ```js
 import { mount, state, ui, onRender } from "./fried.js";
-import { createVirtualList } from "./fried-virtual.js";
+import { createVirtualList } from "./addons/fried-virtual.js";
 
 const items = state(bigArray); // thousands of rows, fine
 const vlist = createVirtualList({ itemHeight: 24, viewportHeight: 400 });
@@ -378,7 +458,7 @@ them all now, so the first tap on each part doesn't wait (0.28.0).
 ## fried-grid.js — optional character grid for real-time drawing
 
 ```js
-import { createGrid, createLight, shade, createDots, createGridRenderer } from "./fried-grid.js";
+import { createGrid, createLight, shade, createDots, createGridRenderer } from "./addons/fried-grid.js";
 ```
 
 The virtual DOM is the wrong tool for a full-screen grid of cells that all
@@ -394,8 +474,9 @@ integers.
 - `createGrid(cols, rows)` -> a cell buffer: typed arrays `ch` (code
   points), `fg`, `bg`, and the methods `set(x, y, ch, fg, bg?)` (leaving
   `bg` out keeps the cell's paper), `put(x, y, text, fg, bg?)` (a string
-  along a row; its spaces are skipped), `fill`, `clear`, `copyFrom`,
-  `inside`, `index`. Writes off the grid are ignored.
+  along a row; its spaces are skipped), `fill(x, y, w, h, ch, fg, bg?)`,
+  `clear(ch?, fg?, bg?)`, `copyFrom(grid)`, `inside(x, y)`, `index(x, y)`.
+  A glyph is a string or a code point. Writes off the grid are ignored.
 - `countDirty(a, b)` -> how many cells differ between two grids.
 - `createLight(cols, rows, aspect = 2)` -> one RGB float triple per cell
   (`r`, `g`, `b`), with `clear`, `add`, `point(x, y, radius, [r, g, b],
@@ -428,7 +509,9 @@ integers.
   `size` (the zoom's share) are on it too. `renderer.sprites(list, view)`
   takes the same object and does this itself; `glow` stays in CSS pixels.
 - `createGridRenderer({ canvas, overlay?, font?, weight?, alpha?, pixels? })` -> draws
-  grids on a canvas. `resize(cols, rows, cssWidth, cssHeight, dpr)` fits
+  grids on a canvas. (Take the size from the canvas's parent
+  (`clientWidth`), not from `innerWidth`: a canvas is 300 px wide until it
+  is sized, and on a 280 px phone that makes the window say 300 too.) `resize(cols, rows, cssWidth, cssHeight, dpr)` fits
   whole device pixels per cell; `draw(grid)` redraws changed cells and
   returns how many; `sprites(list, view?)` draws loose glyphs at fractional cell
   positions on the `overlay` canvas (`{ x, y, ch, color, alpha?, scale?,
@@ -475,7 +558,7 @@ integers.
 ## fried-loop.js — optional frame loop with a fixed simulation step
 
 ```js
-import { createLoop } from "./fried-loop.js";
+import { createLoop } from "./addons/fried-loop.js";
 ```
 
 - `createLoop({ update, render, step = 1/60, maxSteps = 5 })` -> `{ start,
@@ -485,8 +568,8 @@ import { createLoop } from "./fried-loop.js";
   `render(alpha, frameDt)` runs once per animation frame. The loop pauses
   while the page is hidden and, after a stall, drops time rather than
   running more than `maxSteps` steps. `tick(ms)` runs one frame by hand
-  (tests, stepping while paused). `stats` has smoothed `fps`, `updateMs`,
-  `renderMs`. A frame that throws does not stop the loop: the next frame
+  (tests, stepping while paused). `stats` has smoothed `fps`, `frameMs`, `updateMs`,
+  `renderMs`, and `dropped` (seconds left out after stalls). A frame that throws does not stop the loop: the next frame
   is asked for all the same.
 
 Everything `update` and `render` do happens inside one animation-frame
@@ -499,7 +582,7 @@ not `action()` (an action schedules a render on every call), and set a
 ## fried-pointer.js — optional pointer and drag helpers
 
 ```js
-import { createPointer } from "./fried-pointer.js";
+import { createPointer } from "./addons/fried-pointer.js";
 ```
 
 - `createPointer(options)` -> `{ props, at, inside, presses, cancel }`.
@@ -516,9 +599,9 @@ import { createPointer } from "./fried-pointer.js";
   `Infinity` for a button that never drags, and no wobble of the mouse
   costs it its tap or hold; return more for a press meant to be held than
   for one meant to be dragged); `onDown`,
-  `onMove`, `onUp`, `onWheel` and `onLeave` are also called. `toLocal(
+  `onMove(p)`, `onUp`, `onWheel(p, deltaY)` and `onLeave()` are also called. `toLocal(
   clientX, clientY, element)` converts positions once for every callback
-  (to grid cells, say). Each callback gets the position and the press
+  (to grid cells, say). The press callbacks get the position and the press
   (`{ button, pointerType, start, at, moved, held, dragging, data }`; `data`
   is yours).
   The pointer is captured for the length of a press. A press that starts
@@ -538,7 +621,7 @@ import { createPointer } from "./fried-pointer.js";
 ## fried-raster.js — optional shapes in character cells
 
 ```js
-import { strokeLine, strokePath, strokeEllipse, strokePoly, fillEllipse, fillPoly, fillRect, fillCapsule, hull, edgeGlyph, createSpace } from "./fried-raster.js";
+import { strokeLine, strokePath, strokeEllipse, strokePoly, fillEllipse, fillPoly, fillRect, fillCapsule, hull, edgeGlyph, createSpace } from "./addons/fried-raster.js";
 ```
 
 A figure drawn as a fixed block of characters is a fixed number of cells
@@ -590,7 +673,7 @@ nothing.
 ## fried-light.js — optional lighting for a character grid
 
 ```js
-import { createLighting, toneGlyph } from "./fried-light.js";
+import { createLighting, toneGlyph } from "./addons/fried-light.js";
 ```
 
 `fried-grid`'s `createLight` is a flat field: it knows where light falls,
@@ -604,9 +687,10 @@ cell background colour at all.
   relight, restore, kept, spill, finish }`. Each frame: write `height` (in rows), call `normals()`, then
   `ambient(r, g, b)`, any `addField(lightField, k)` (a `createLight`
   field worked out some other way: moonlight), one `point({ x, y, h,
-  radius, color, power, shadows })` per lamp (x, y in cells; h and radius
+  radius, color, power, shadows })` per lamp (x, y in cells; h, 6 by default, and radius, 20,
   in rows), `spill(emissive, k, radius)` for whatever shines by itself,
-  and `finish()`, which fills `lum`. `shade` (0.22) is how much
+  and `finish()`, which fills `lum` (a brightness from 0 up: give it to
+  `fried-look`'s `toneOf`). `shade` (0.22) is how much
   of a lamp still reaches a shadowed cell. Shadows are a sweep: outward
   from the lamp along a ray to every cell on the edge of its reach,
   keeping the horizon, so every cell on a ray is visited and a thing one
@@ -649,7 +733,7 @@ cell background colour at all.
 ## fried-look.js — optional: the look fried games are drawn in
 
 ```js
-import { createLook, LOOKS, DEFAULT_LOOK, RAMPS, FONTS, toneOf, amber, pixelsToCells, shadePixels, fineGlyph, paletteRows, paintCells } from "./fried-look.js";
+import { createLook, LOOKS, DEFAULT_LOOK, RAMPS, FONTS, toneOf, amber, pixelsToCells, shadePixels, fineGlyph, paletteRows, paintCells } from "./addons/fried-look.js";
 ```
 
 FriedJS's own style, taken from the first game built on it (Spellcraft's
@@ -726,7 +810,7 @@ is already in this look.
 ## fried-cycle.js — optional colour cycling
 
 ```js
-import { createCycle, cycleRamp, readIndexedPng, ditherToPalette } from "./fried-cycle.js";
+import { createCycle, cycleRamp, readIndexedPng, ditherToPalette } from "./addons/fried-cycle.js";
 ```
 
 Colour cycling (palette cycling), the old pixel-art trick for water, fire
@@ -817,7 +901,7 @@ picture you open.
 ## fried-fire.js — optional fire, sparks, embers and smoke in character cells
 
 ```js
-import { createFire, createSparks, createUpright, floatingSources, FIRE_GLYPHS, FIRE_GLYPHS_THIN, PARTICLE_KINDS, seeded, stepAngle, upFrom, uprightAngle } from "./fried-fire.js";
+import { createFire, createSparks, createUpright, floatingSources, FIRE_GLYPHS, FIRE_GLYPHS_THIN, PARTICLE_KINDS, seeded, stepAngle, upFrom, uprightAngle } from "./addons/fried-fire.js";
 ```
 
 A fire that is alive: a field of heat over the grid, stepped a fixed
@@ -852,8 +936,9 @@ renderer.sprites(sparks.sprites());                                          // 
   middle); the flames rise from that row and nothing burns below it.
   `height` is about how many rows a full flame reaches (default three
   quarters of `rows`), `rate` steps a second (default 24: more is
-  livelier), `turbulence` 0..1 how ragged the tongues are, `wind` -1..1
-  how far they lean a row, `flicker` 0..1 how much the whole fire breathes,
+  livelier), `turbulence` 0..1 how ragged the tongues are (0.55), `wind`
+  -1..1 how far they lean a row (0), `flicker` 0..1 how much the whole fire
+  breathes (0.35),
   `warm` steps run at once so the first picture already burns (default
   48). The fire has `update(time)` (steps on to a loop's clock at `rate`, at
   most 6 at once so a page that slept wakes to a fire, not a fast-forward;
@@ -928,7 +1013,7 @@ stones) first and the fire over it. Types for TypeScript consumers are in
 ## fried-grid-ui.js — optional user interface drawn in character cells
 
 ```js
-import { createGridUi, wrapText } from "./fried-grid-ui.js";
+import { createGridUi, wrapText } from "./addons/fried-grid-ui.js";
 ```
 
 When the whole screen is characters, the words, panels, menus and buttons
@@ -985,14 +1070,20 @@ Widgets are known by the id you pass.
   `slider`, `input`) answer to the left button only; a region of your own
   hears every button and can tell which. A text field that was being typed in and
   is no longer drawn lets go of the keyboard at `end()`.
-  `theme` holds the colours; `ground` may be `fried-grid`'s `TRANSPARENT`.
+  The rest: `text(x, y, text, fg?, bg?)` (returns its width);
+  `wrap(x, y, w, text, { fg, bg, max, from })` (returns the rows used);
+  `fill(x, y, w, h, bg?, ch?, fg?)`; `box(x, y, w, h, { title, titleFg, border,
+  fg, bg, id })`, a filled panel (`border: BOX_PLAIN` for ASCII, `null` for
+  none); `button`'s last argument is `{ w, fg, bg, on }`; `row`'s `{ on, bg }`.
+  `theme` holds the colours (`ink`, `dim`, `faint`, `accent`, `ground`,
+  `select`; a look's `ui` is one); `ground` may be `fried-grid`'s `TRANSPARENT`.
 - `wrapText(text, width)` -> lines no wider than `width` cells.
 - `BOX` and `BOX_PLAIN` -- border glyph sets for `box`.
 
 ## fried-epub.js — optional: an EPUB book read into plain paragraphs
 
 ```js
-import { readEpub, unzip, xhtmlBlocks, decodeEntities, joinPath, firstStoryChapter } from "./fried-epub.js";
+import { readEpub, unzip, xhtmlBlocks, decodeEntities, joinPath, firstStoryChapter } from "./addons/fried-epub.js";
 ```
 
 A reader drawn in characters wants a book's words, not its HTML: a title,
@@ -1025,7 +1116,7 @@ text is kept as `[picture: ...]`), and nothing in the book is run.
 ## fried-lexicon.js — optional: names in a text, each with one entry
 
 ```js
-import { createLexicon, scanMentions, findCandidates, wrapMarked, comparePos } from "./fried-lexicon.js";
+import { createLexicon, scanMentions, findCandidates, wrapMarked, comparePos } from "./addons/fried-lexicon.js";
 ```
 
 For a reader that lights up the people, places and things in a book and
@@ -1066,7 +1157,7 @@ data, runs in Node.
 ## fried-march.js — optional 3D scenes drawn in character cells
 
 ```js
-import { createMarcher, createCamera, ellipsoid, capsule, box, cylinder, plane, distance, local, pickLit } from "./fried-march.js";
+import { createMarcher, createCamera, ellipsoid, capsule, box, cylinder, plane, distance, local, pickLit } from "./addons/fried-march.js";
 ```
 
 `fried-raster` draws flat figures and `fried-light` lights a height field:
@@ -1105,7 +1196,8 @@ data and arithmetic: runs in Node.
 - `createMarcher(defaults?)` -> `{ render, project, visible, loose, depth,
   ids }`. `render(grid, scene, { top, rows, aspect, fade, pick, edgeInk,
   ground, grain, steps, shadowSteps, maxT })` draws rows `top..top+rows`
-  of `grid` and returns `{ cells, hits }`. `scene` is `{ camera: { pos,
+  of `grid` and returns `{ cells, hits }` (defaults: `aspect` 2.1, `fov`
+  40 degrees, `steps` 72, `shadowSteps` 16, `maxT` 100). `scene` is `{ camera: { pos,
   look, fov }, shapes, planes, top, lights, sun, ambient, fog, vignette,
   outline, surface }`: `lights` are points `{ p, col: [r, g, b], power,
   r, wrap, shadows }` (`wrap` lets light reach a little round the side;
@@ -1139,7 +1231,7 @@ data and arithmetic: runs in Node.
 ## fried-mesh.js — optional 3D models (STL files) drawn in character cells
 
 ```js
-import { readStl, writeStl, createMesh, meshInfo, orbitCamera, stepAngle, createMeshRenderer } from "./fried-mesh.js";
+import { readStl, writeStl, createMesh, meshInfo, orbitCamera, stepAngle, createMeshRenderer } from "./addons/fried-mesh.js";
 ```
 
 `fried-march` builds a scene from signed distance shapes. A model made in a
@@ -1173,7 +1265,7 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
 - `orbitCamera(info, { yaw, pitch, fov, margin, cols, rows, aspect })` ->
   a camera `{ pos, look, fov }` circling the model's middle: `yaw` degrees
   round it (0 from the front, +Z; 90 from the right, +X), `pitch` degrees
-  above it (kept within 85), far enough back that the whole model fits a
+  above it (25; kept within 85), `fov` 35, far enough back that the whole model fits a
   `cols` x `rows` picture from every side with `margin` (1.06) to spare.
 - `stepAngle(seconds, { step, fps })` -> the angle reached after `seconds`
   turning `step` degrees (15) a step, `fps` steps (4) a second, within
@@ -1210,7 +1302,7 @@ in its own `dist` folder (or at a path you give it).
 ## fried-forge.js — optional: the Forge, a site builder
 
 ```js
-import { defineSection, createForge, html, raw, esc, memoryCommit, gitHubCommit } from "./fried-forge.js";
+import { defineSection, createForge, html, raw, esc, memoryCommit, gitHubCommit } from "./addons/fried-forge.js";
 ```
 
 A site builder in the spirit of a shop theme editor: a site is plain data
@@ -1255,7 +1347,8 @@ link. Plain data: runs in Node and the browser.
   from its id), `setTheme`; `check(site)` (`{ level, message }`: errors for
   no home page, two pages at one address, a page in the site's own forge
   folder; warnings for no sections and for links to pages that don't
-  exist); `checkLink(site, page, url)` (what is wrong with one link, or "");
+  exist); `sectionTypes()` (what an editor's Add menu lists) and
+  `sectionType(type)` (one of them; an unknown type throws); `checkLink(site, page, url)` (what is wrong with one link, or "");
   `renderSection(site, page, section, { preview })`;
   `renderPage(site, pageId, { preview, extraHead })` (a whole document;
   `preview` keeps hidden sections, hidden, and marks sections and blocks
@@ -1330,7 +1423,7 @@ it).
 ## fried-brain.js — optional work log across projects, read back by an AI
 
 ```js
-import { createBrain, brainTools, readBrainLog, brainLine, brainProblem, brainId, projectTitle, estimateTokens, slugify, BRAIN_TYPES } from "./fried-brain.js";
+import { createBrain, brainTools, readBrainLog, brainLine, brainProblem, brainId, projectTitle, estimateTokens, slugify, BRAIN_TYPES } from "./addons/fried-brain.js";
 ```
 
 A record of what's happening across projects that a new AI session reads
@@ -1423,7 +1516,7 @@ HTTP and as an MCP server. Plain data: runs in the browser or Node.
 ## fried-reel.js — optional runs of timed shots
 
 ```js
-import { createReel } from "./fried-reel.js";
+import { createReel } from "./addons/fried-reel.js";
 ```
 
 A cut scene, a title sequence, a tutorial that plays itself: moments that
@@ -1444,7 +1537,7 @@ step it from your loop and ask it where it is. Plain data: runs in Node.
 ## fried-tape.js — optional grid frames recorded once, played back cheaply
 
 ```js
-import { createTapeWriter, readTape, gzip, gunzip } from "./fried-tape.js";
+import { createTapeWriter, readTape, gzip, gunzip } from "./addons/fried-tape.js";
 ```
 
 Some pictures cost more to work out than a frame allows (a `fried-march`
@@ -1454,8 +1547,8 @@ fineness and frame rate you like, and play the recording: a frame is the
 cells that changed, written into a `fried-grid` buffer, and the renderer
 draws only those. Plain data: runs in Node.
 
-- `createTapeWriter({ cols, rows, fps, bits, keyEvery })` -> `{ add,
-  finish, frames }`. `add(grid, x?, y?)` records the `cols` x `rows`
+- `createTapeWriter({ cols, rows, fps = 30, bits = 5, keyEvery = 30 })` ->
+  `{ add, finish, frames }`. `add(grid, x?, y?)` records the `cols` x `rows`
   region of a buffer whose top left is at (x, y) as the next frame (cells
   past the buffer's edge are blank); `finish()` returns the tape as bytes.
   Each cell's glyph and ink are kept (not its paper), inks to `bits` a
@@ -1522,7 +1615,12 @@ import { createAppServer, serveStaticDir, createSseHandler, readJsonBody } from 
   listen, close, send, readJsonBody }`. A request whose `Host` header isn't
   allowed gets 403 (a DNS-rebinding guard). The token comes from
   `Authorization: Bearer ...` or `?token=`; `auth(token, req, url)` returns
-  the caller (`who`) or nothing. `routes` keys are `"GET /api/state"` or a
+  the caller (`who`, an object with a `role`: `createToolHttpHandlers` picks
+  tools by it) or nothing. `staticFiles` is `{ "/": { file, type, transform? }
+  }`, one entry a path; `staticDirs` a list of `{ prefix, dir, types,
+  cacheControl? }`, the options of `serveStaticDir` below, not what it
+  returns. Only the extensions in `types` (`{ ".js": "text/javascript" }`)
+  are served, so without it everything there is a 404. `routes` keys are `"GET /api/state"` or a
   bare `"/api/health"`; a value is a handler or `{ handler, auth, role,
   unauthError }`. Paths starting with "/api/" need a caller unless `auth: false`
   (401), and `role` limits a route to those roles (403). A handler gets
@@ -1551,7 +1649,8 @@ import { createAppServer, serveStaticDir, createSseHandler, readJsonBody } from 
   gets the 404 (0.5.0); before, it returned `false` and the normalised
   path reached the routes.
 - `createSseHandler({ since, subscribe, pingMs = 20000 })` -> a route
-  handler streaming server-sent events: first every event after `?since=`,
+  handler (a browser's `EventSource` can't send a header: give it the token
+  as `?token=`) streaming server-sent events: first every event after `?since=`,
   then live ones. Plugs straight into a `createScore` store.
 - `readJsonBody(req, maxBytes)` -> the parsed body (`{}` when empty);
   throws past `maxBytes`.
@@ -1562,8 +1661,9 @@ import { createAppServer, serveStaticDir, createSseHandler, readJsonBody } from 
 import { createToolRegistry, createToolHttpHandlers, createMcpStdioServer, str, num, bool, arr, obj } from "./addons/server/fried-tools.js";
 ```
 
-A tool is `{ description, input, run }` (`input` is a JSON schema, `run(args,
-caller)` may be async). Declare tools grouped by role, as plain object
+A tool is `{ description, input, run }` (`input` is a JSON schema, which tells
+the caller what to send and is not checked: check the arguments in `run`;
+`run(args, caller)` may be async). Declare tools grouped by role, as plain object
 literals (`const master = { roll_call: { ... } }`), so `npm run map` lists
 them and `addTool`/`setToolDescription`/`setToolInput` (Patch API below)
 can edit them by name.
@@ -1926,6 +2026,31 @@ without any print nothing new.
 `tooling/fried-map.mjs` for programmatic use -- the CLI above is a thin
 wrapper over them.
 
+## Copying fried into an app (tooling/fried-sync.mjs)
+
+An app keeps its own copy of the files it uses. Put a `fried.json` in the
+app's folder, then run this from the fried repo, the first time and
+whenever fried has a newer version:
+
+```json
+{ "dest": ".", "files": ["fried.js", "addons/fried-db.js"], "test": "npm test" }
+```
+
+```
+node tooling/fried-sync.mjs /path/to/the/app
+```
+
+It copies the files, writes `fried.lock.json` (the version and commit they
+came from), runs `test` if there is one, and puts the old files back when it
+fails. Some add-ons import others, so list those too: `fried-look`, `fried-cycle`,
+`fried-fire` and `fried-march` need `fried-grid`; `fried-mesh` needs those of
+grid, look, raster and march; `fried-brain` needs `fried-db`. A missing one
+is a 404 in the browser's console. `--dry-run` only says what would change,
+`--no-test` skips the test, `--force` keeps the files when it fails.
+`"targets": [{ "dest", "files", "flat": true }]` sends more files to other
+folders (`flat` drops the `addons/server/` part). Never edit the copies: the
+next sync writes over them.
+
 ## Tests and checks
 
 `npm test` runs `tests/test.js` and every `tests/*.test.js` file through
@@ -1947,7 +2072,7 @@ addons. The map's browser lines (`T:`, `CSS:`, the `!` lines) and most
 ## fried-probe.js — optional tests with no screen
 
 ```js
-import { createMouse, createTimers, gridText, findText, createRandom, series, watchErrors } from "./fried-probe.js";
+import { createMouse, createTimers, gridText, findText, createRandom, series, watchErrors } from "./addons/fried-probe.js";
 ```
 
 An app whose logic is plain functions and plain data needs no browser to
