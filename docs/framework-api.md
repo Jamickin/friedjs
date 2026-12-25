@@ -599,18 +599,69 @@ so surfaces have normals (a lit side and a dark side) and things throw
 shadows; and brightness can be carried by which GLYPH a cell gets, with no
 cell background colour at all.
 
+From a scene to the screen, lit, twelve pictures a second: a whole page
+(put it beside `addons/` and serve it), for any phone or window.
+
+```html
+<!doctype html>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>A lamp over some stones</title>
+<style>html, body { margin: 0; height: 100%; background: #070605 } canvas { position: fixed; inset: 0; margin: auto }</style>
+<canvas id="view" role="img" aria-label="A lamp swinging over three stones"></canvas>
+<script type="module">
+import { createGrid, createGridRenderer } from "./addons/fried-grid.js";
+import { createLighting } from "./addons/fried-light.js";
+import { createLook, RAMPS, toneOf } from "./addons/fried-look.js";
+import { createLoop } from "./addons/fried-loop.js";
+
+const look = createLook("scratch"), renderer = createGridRenderer({ canvas: document.getElementById("view") });
+const STONES = [[0.3, 0.55, 5, 2.5], [0.52, 0.4, 3, 3.5], [0.72, 0.62, 6, 2]];     // x, y (parts of the screen), radius, height (rows)
+let grid, L;
+
+function size() {
+  const w = innerWidth, h = innerHeight, cols = Math.max(20, Math.floor(w / 8)), rows = Math.max(12, Math.floor(h / 16));
+  grid = createGrid(cols, rows);
+  L = createLighting(cols, rows, { aspect: 2 });                                   // cells twice as tall as wide
+  for (const [sx, sy, r, tall] of STONES) for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+    const u = (x + 0.5 - sx * cols) / 2 / r, v = (y + 0.5 - sy * rows) / r, d = u * u + v * v;
+    if (d < 1) L.height[y * cols + x] = tall * Math.sqrt(1 - d);                   // how high the thing in each cell stands
+  }
+  renderer.resize(cols, rows, w, h, devicePixelRatio);
+}
+
+function draw(time) {
+  const { cols, rows } = grid, lamp = { x: cols * (0.5 + 0.35 * Math.sin(time)), y: rows * 0.25, h: 6, radius: rows, color: 0xffc880, power: 1.2 };
+  L.relight({ ambient: 0.05, lights: [lamp] });                                     // works out only what moved
+  L.restore().finish();
+  for (let i = 0; i < grid.n; i++) {
+    const stone = L.height[i] > 0, light = [L.r[i], L.g[i], L.b[i]];
+    const { ch, fg } = look.bare(stone ? RAMPS.stone : RAMPS.floor, stone ? 0xc8c0b0 : 0x8a7050, toneOf(L.lum[i]), 0, light);
+    grid.ch[i] = ch; grid.fg[i] = fg; grid.bg[i] = look.ground;
+  }
+  renderer.draw(grid);                                                             // only the cells that changed
+}
+
+// Twelve pictures a second, each held: the clock ticks in twelfths, and a frame with no tick draws nothing.
+const loop = createLoop({ step: 1 / 12, render() { if (loop.stats.steps) draw(loop.time); } });
+addEventListener("resize", () => { size(); draw(loop.time); });
+size(); draw(0);
+if (!matchMedia("(prefers-reduced-motion: reduce)").matches) loop.start();
+</script>
+```
+
 - `createLighting(cols, rows, { aspect? })` -> `{ height, nx, ny, nz, r, g,
   b, lum, shade, maxHeight, clearHeights, normals, ambient, addField, point,
   relight, restore, kept, spill, finish }`. Each frame: write `height` (in rows), call `normals()`, then
   `ambient(r, g, b)`, any `addField(lightField, k)` (a `createLight`
-  field worked out some other way: moonlight), one `point({ x, y, h,
+  field of the same size, worked out some other way: moonlight), one `point({ x, y, h,
   radius, color, power, shadows })` per lamp (x, y in cells; h and radius
-  in rows), `spill(emissive, k, radius)` for whatever shines by itself,
+  in rows; `color` `[r, g, b]`, 1 for full, or `0xRRGGBB`; `y0`, `y1` keep
+  it to those rows), with `h` above the top of whatever it is to light, `spill(emissive, k, radius)` for whatever shines by itself,
   and `finish()`, which fills `lum`. `shade` (0.22) is how much
   of a lamp still reaches a shadowed cell. Shadows are a sweep: outward
   from the lamp along a ray to every cell on the edge of its reach,
   keeping the horizon, so every cell on a ray is visited and a thing one
-  cell wide throws a whole shadow. `shadows: false` casts none;
+  cell wide, a slanting wall too, throws a whole shadow. `shadows: false` casts none;
   `shadows: "walk"` is the older way (from each cell a walk toward the
   lamp of at most 24 steps: about three times dearer, and it can step
   over a thing narrower than its stride). For `spill(emissive, k = 1,
@@ -641,6 +692,9 @@ cell background colour at all.
   `b`, so a frame's quick lights (`point` with `shadows: false`, `spill`)
   go on top and `finish()` ends it. Do not call `normals()` or `ambient()`
   as well: `relight` does both.
+  It is made for one size: after a resize make another. A field of another
+  size, or a light with a place or power that is not a number, is left out
+  and said once in the console.
 - `toneGlyph(chars, t, jitter?, bands?)` -- the glyph for a brightness
   from a ramp of characters (nothing to dense); `jitter` (-0.5..0.5, a
   stable hash of the cell) roughens the band edges, `bands` snaps to hard
@@ -865,7 +919,7 @@ renderer.sprites(sparks.sprites());                                          // 
   one after another lie in layers; returns the cells drawn), `heat(x, y)`,
   `top(x0?, x1?, min?)` (the highest row that hot between two columns, for
   where sparks start; -1 for none), `setSources(list)`, `set({ height,
-  rate, turbulence, wind, flicker })`, `resize(cols, rows)`, `clear()`,
+  rate, turbulence, wind, flicker })`, `resize(cols, rows)` (the size it has, or none yet, changes nothing), `clear()`,
   `cols`, `rows`, `ticks`, `sources`. Mistakes (no size, a source with no
   width, no colours) throw and say which.
 - `FIRE_GLYPHS` -> the bands a fire is drawn in by default, coolest first;
@@ -879,7 +933,8 @@ renderer.sprites(sparks.sprites());                                          // 
   hard they are carried up), `drag`, `flutter` (sideways wobble),
   `glyphs` and `colors` (by age, young first), `scale`, `add`. Then
   `update(time)`, `sprites()` (`{ x, y, ch, color, alpha, scale, add }`
-  for fried-grid's `r.sprites`), `draw(grid)` (into the cells they are in),
+  for fried-grid's `r.sprites`), `draw(grid, ground?)` (into the cells they are in, fading into
+  `ground`, black unless you give the paper's colour),
   `clear()`, `count`.
 - `PARTICLE_KINDS` -> the settings of `spark`, `ember` and `smoke`.
 - `seeded(seed)` -> a small seeded random number function (0..1), the
@@ -1066,7 +1121,7 @@ data, runs in Node.
 ## fried-march.js — optional 3D scenes drawn in character cells
 
 ```js
-import { createMarcher, createCamera, ellipsoid, capsule, box, cylinder, plane, distance, local, pickLit } from "./fried-march.js";
+import { createMarcher, createCamera, ellipsoid, capsule, box, cylinder, plane, distance, local, pickLit, lightOf, tint } from "./fried-march.js";
 ```
 
 `fried-raster` draws flat figures and `fried-light` lights a height field:
@@ -1079,16 +1134,44 @@ from any angle. Then it is lit, fades with distance, is outlined where one
 thing stands in front of another, and becomes a glyph and an ink. Plain
 data and arithmetic: runs in Node.
 
+For a whole page, take the one under `fried-light` and put this in place of
+everything from `STONES` to the end of `draw` (importing `createMarcher`,
+`box`, `cylinder` and `ellipsoid` instead of `createLighting`):
+
+```js
+let grid;
+const camera = { pos: [0, 0.5, 1.1], look: [0, 0.06, 0], fov: 40 };                 // metres; y is up
+const table = box([0, -0.03, 0], [0.6, 0.03, 0.4], { color: 0x8a5a30, ramp: RAMPS.wood });
+const cup = cylinder([-0.15, 0, 0], 0.06, 0.12, { color: 0xb0c4d8, ramp: RAMPS.metal });
+const apple = ellipsoid([0.12, 0.05, 0.05], [0.055, 0.05, 0.055], { color: 0xc04030, ramp: RAMPS.dense });
+const marcher = createMarcher();
+
+function size() {
+  const w = innerWidth, h = innerHeight, cols = Math.min(90, Math.floor(w / 6)), rows = Math.max(12, Math.floor(h / (w / cols * 2)));
+  camera.fov = w < h ? 68 : 40;                                                    // it is the angle from top to bottom: a tall phone needs more
+  grid = createGrid(cols, rows);
+  renderer.resize(cols, rows, w, h, devicePixelRatio);
+}
+function draw(time) {
+  const lamp = { p: [0.5 * Math.sin(time), 0.45, 0.3], col: 0xffd8a0, power: 2.5, r: 0.5, shadows: true };
+  marcher.render(grid, { camera, shapes: [table, cup, apple], lights: [lamp] }, { look, aspect: renderer.cell.h / renderer.cell.w });
+  renderer.draw(grid);
+}
+```
+
 - `ellipsoid(c, [rx, ry, rz], data?)`, `capsule(a, b, r, data?)`,
   `box(c, [hx, hy, hz], data?)`, `cylinder(base, r, h, data?)` -> a shape.
   `data` is kept on it and handed back on a hit (`material`, a mark to
-  draw on it...). Read from it: `yaw` (ellipsoid, box) turns it about the
+  draw on it...). Read from it: `color` and `ramp` (what it is drawn in when
+  the scene has no `surface`), `yaw` (ellipsoid, box) turns it about the
   vertical, `pitch` (box) tips it about its own x (a lid on a hinge),
-  `round` rounds a box's edges; `id`: shapes sharing one are one thing to
-  the outlines (the parts of a hand); `shadow: false` for something that
+  `round` rounds a box's edges; `id` (a number or a name): shapes sharing
+  one are one thing to the outlines (the parts of a hand); `shadow: false` for something that
   shines and must not darken what it lights (a flame).
 - `plane(n, offset, data?)` -> an endless flat surface `n . p = offset`
   facing along `n` (a wall, a floor).
+  Units are yours, with things about 0.01 to 100 of them in size: metres for
+  a table or a room, not millimetres (a ray stops 0.0003 short of a surface).
 - `distance(shape, x, y, z)` -> how far the point is from its surface
   (negative inside). `local(shape, p)` -> the point in the shape's own
   frame (its middle at 0, its yaw and pitch undone): to find a mark on it.
@@ -1103,20 +1186,26 @@ data and arithmetic: runs in Node.
   `ray(x, y)` -> the unit direction. `scaleAt(p)` -> cells across per unit
   at `p` (farther is smaller). `aspect` defaults to render()'s 2.1.
 - `createMarcher(defaults?)` -> `{ render, project, visible, loose, depth,
-  ids }`. `render(grid, scene, { top, rows, aspect, fade, pick, edgeInk,
-  ground, grain, steps, shadowSteps, maxT })` draws rows `top..top+rows`
+  ids }`. `render(grid, scene, { top, rows, aspect, look, fade, pick,
+  edgeInk, ground, grain, steps, shadowSteps, maxT })` draws rows `top..top+rows`
   of `grid` and returns `{ cells, hits }`. `scene` is `{ camera: { pos,
   look, fov }, shapes, planes, top, lights, sun, ambient, fog, vignette,
-  outline, surface }`: `lights` are points `{ p, col: [r, g, b], power,
-  r, wrap, shadows }` (`wrap` lets light reach a little round the side;
+  outline, surface }` (only `camera` is a must): `look` (a `createLook`)
+  draws in that look on its ground, as fried-mesh does; `aspect` is a cell's
+  height over its width (`renderer.cell.h / renderer.cell.w`); a ray gives up
+  `maxT` (100) away. `lights` are points `{ p, col, power, r, wrap, shadows }`
+  (`p` is where; `col` `[r, g, b]` or `0xRRGGBB`, white if left out; `power`
+  and `r`, about how far it reaches, 1 if left out; `wrap` lets light reach a little round the side;
   `shadows` gives soft shadows), `sun` a distant light `{ dir, col,
   power }`, `fog` `{ from, k }` (farther than `from`, fainter by `k`),
   `vignette` how much the picture's edges darken, `top` an optional flat
   top `{ shape, y, x0, x1, z0, z1 }` (a table: met where a ray crosses its
   plane instead of in ever smaller steps when a low camera skims it).
-  `surface(hit)` says what a surface looks like: `hit = { p, n, shape,
+  `surface(hit)` says what a surface looks like (left out, the `color` and
+  `ramp` on the shape or plane): `hit = { p, n, shape,
   plane, t, x, y }`; return `{ ramp, color }` (a ramp of glyphs from dark
-  to dense, as code points, and the thing's colour), `{ ch, color }` (a
+  to dense, one of fried-look's `RAMPS`, a string or code points, and the
+  thing's colour), `{ ch, color }` (a
   fixed glyph, lit), or `{ ch, emit }` (it shines: drawn as bright as it
   is); `own: k` mixes k of its own colour into its lit ink. `pick(cell)`
   replaces how a glyph and ink are chosen (cell: `{ x, y, tone, light,
@@ -1130,9 +1219,13 @@ data and arithmetic: runs in Node.
   `depth` (the distance each character's ray went; Infinity for nothing)
   and `ids` (which thing it shows) are the last render's, row by row.
   A ray only looks at the shapes whose bounding spheres it passes, and a
-  soft shadow is shared by neighbouring characters on one thing: a few
-  thousand characters cost a few tens of milliseconds, so draw it thirty
-  times a second, not sixty, if it fills the screen.
+  soft shadow is shared by neighbouring characters on one thing. Measured in
+  Node, two shadowed lights and 25 shapes: 60 x 40 characters in about 6 ms,
+  90 x 60 in about 12. A phone takes several times that: draw it twelve times
+  a second, not sixty.
+- `lightOf(light, i)`, `tint(col)` -> a light with its left-out parts filled
+  in, and a colour as `[r, g, b]`: what `render` does to yours (fried-mesh
+  uses them too).
 - `pickLit(cell)` -> the default `pick`: light picked out of a dark
   ground in the light's own colour, grain only where there is light.
 
@@ -1158,9 +1251,11 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   file's Z becomes Y here, a quarter turn that keeps the winding; `"y"`
   leaves the corners as they are. A binary file is known by its size
   (84 bytes plus 50 a triangle), so one whose header starts `solid` still
-  reads. Anything else throws an `Error` saying why.
+  reads. Anything else throws an `Error` saying why; a text file with no
+  `endsolid` at its end is read, with a warning that it may be cut short.
 - `writeStl(mesh, { up, name })` -> a binary STL as a `Uint8Array`, back
-  to Z up unless `up: "y"`.
+  to Z up unless `up: "y"`. The name in its header is kept to plain letters
+  and never starts `solid`, which many programs take for the text kind.
 - `createMesh(positions, { name })` -> a mesh from nine numbers a triangle,
   already Y up: a model made in code.
 - `meshInfo(mesh)` -> `{ triangles, min, max, size, centre, radius,
@@ -1169,7 +1264,8 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   (cubic and square millimetres for a print) and whether it is closed
   (every edge shared by exactly two triangles, corners matched to a
   millionth of its size). The volume is only right for a closed model.
-  The closed check is skipped (false) above 400,000 triangles.
+  The closed check is skipped (false) above 1,000,000 triangles. Measured
+  in Node: 400,000 triangles in about 0.15 seconds.
 - `orbitCamera(info, { yaw, pitch, fov, margin, cols, rows, aspect })` ->
   a camera `{ pos, look, fov }` circling the model's middle: `yaw` degrees
   round it (0 from the front, +Z; 90 from the right, +X), `pitch` degrees
@@ -1187,20 +1283,21 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   (`orbitCamera` makes one); `meshes` a list of `{ mesh, color, ramp, id,
   emit }` (`id` for `ids`, default its place plus one; `emit` draws it as
   shining); `sun` `{ dir, col, power }` (default: from the viewer's upper
-  left), `lights` points `{ p, col, power, r }`, `ambient` `[r, g, b]`;
+  left), `lights` points `{ p, col, power, r }` as fried-march takes them, `ambient` `[r, g, b]`;
   `outline: false` draws no lines; `creases` the angle in degrees between
   two faces that makes their fold a line (40; 0 for none), its glyph
   picked by which way the fold runs on screen. Every triangle goes onto
   the characters whose middles it covers, the nearest kept (exactly, under
-  perspective); a face is lit as one (facets) and from either side, so a
+  perspective; one that runs past the eye is cut off there, so a camera can
+  stand inside a model); a face is lit as one (facets) and from either side, so a
   model wound the wrong way still shows. `cull: true` skips faces turned
   away from the eye. `look` (a `createLook`) picks glyphs, inks and the
   ground in that look; without it, `pick` and `edgeInk` work as
   fried-march's do (default `pickLit`). `depth` (how far along the line of
   sight each character's surface lies; Infinity for nothing) and `ids`
   (which model it shows; 0 for nothing) are the last render's, row by
-  row. Measured in Node: 200,000 triangles at 140 x 60 in about 10 ms,
-  60 x 40 in about 19 ms; draw only when the angle or the model changes.
+  row. Measured in Node at 90 x 60: 20,000 triangles in about 2 ms, 400,000
+  in about 18; draw only when the angle or the model changes.
 
 `examples/mesh-viewer/` is a page that uses it: three models made in code
 (`samples.js`), or an STL you open, turned in steps by a button or a drag,
@@ -1433,13 +1530,14 @@ step it from your loop and ask it where it is. Plain data: runs in Node.
 
 - `createReel(shots, { onCue, tail })` -> `{ play, skip, step, at,
   playing, time, length }`. `shots` are `{ dur, cues: [[u, name], ...] }`
-  (anything else on a shot is yours), a cue at `u` of the way through its
-  shot. `play(onDone?)` starts from the beginning; `step(dt)` moves it on,
+  (anything else on a shot is yours): `dur` in seconds, a must; a cue at `u`
+  (0..1) of the way through its shot. `play(onDone?)` starts from the beginning; `step(dt)` moves it on,
   firing `onCue(name, shot, index)` once for every cue it passes, in
   order, and ends it `tail` seconds after the last shot; `skip()` ends it
   now; `onDone` runs once either way. `at(time?)` -> `{ index, shot, u,
   local, start }`: which shot, how far through it (0..1), how many seconds
-  into it, and when it starts.
+  into it, and when it starts. (Once it is over, or before it has begun,
+  `at()` is the first shot's start: draw it only while `playing`.)
 
 ## fried-tape.js — optional grid frames recorded once, played back cheaply
 
@@ -1468,9 +1566,11 @@ draws only those. Plain data: runs in Node.
   x?, y?, paper?)` writes that frame with its top left at (x, y), on the
   paper given (or leaving each cell's), going on from the frame drawn last
   or from the nearest whole frame at or before it. It throws on bytes
-  that are not a tape, a tape cut short, or another version.
+  that are not a tape, a tape cut short or still gzipped, or another version.
 - `gzip(bytes)`, `gunzip(bytes)` -> promises of bytes, over the
   CompressionStream every browser and Node 18+ has: a tape for the wire.
+  `gunzip` gives bytes that are not gzipped back as they are (a server may
+  have had the browser unpack a `.gz` file on the way).
 
 ## Server addons (addons/server/) -- Node only
 
