@@ -56,19 +56,31 @@ function scheduleRender(all) {
   queueMicrotask(flush);
 }
 
+// Runs everything that is waiting: the mount() root, then the scoped roots.
+// pendingRender stays true throughout, so a state set while this runs is
+// picked up by this loop, not by a new microtask: that is what makes the
+// 100-pass limit hold (a cycle that queued microtasks would never let the
+// page draw or take a tap again). One root that throws doesn't stop the
+// others; its error is thrown once they have all run.
 function flush() {
-  pendingRender = false;
-  if (mountDirty) { mountDirty = false; render(undefined); }
-  // A root that sets a state while it runs marks roots again; stop after a
-  // bounded number of passes rather than loop forever on such a cycle.
-  for (let pass = 0; dirty.size > 0 && pass < 100; pass++) {
+  const errors = [];
+  const run = (fn, r) => { try { fn(r); } catch (err) { errors.push(err); } };
+  for (let pass = 0; (mountDirty || dirty.size > 0) && pass < 100; pass++) {
+    if (mountDirty) { mountDirty = false; run(render, undefined); }
     const batch = [...dirty];
     dirty.clear();
     for (const r of batch) {
       if (r.el && r.seen && r.el.isConnected === false) { stopRoot(r); continue; }
-      runRoot(r);
+      run(runRoot, r);
     }
   }
+  pendingRender = false;
+  if (mountDirty || dirty.size > 0) {
+    mountDirty = false;
+    dirty.clear();
+    console.error("fried: stopped after 100 redraws in a row. Something that runs on every draw (a view, an effect, an onRender hook) sets a state that draws it again.");
+  }
+  if (errors.length > 0) throw errors[0];
 }
 
 function forget(r) {
@@ -411,11 +423,16 @@ function hydrateAttrs(o, n) {
 // and tries again on a later render.
 //   - Not focused: write.
 //   - Composing (a phone keyboard mid-word): hold back.
-//   - Focused, and the app's new value is a non-empty start of what is in
-//     the field: the app is behind the typing (a debounced state), hold back.
+//   - Focused, typed into, and the app's new value is a non-empty start of
+//     what is in the field: the app is behind the typing (a debounced state), hold back.
 //   - Focused otherwise: the app means it (cleared on send, a suggestion
 //     put in), so write, and keep the cursor where it was relative to the
 //     text after it when that text is unchanged.
+const PICKED = new Set(["range", "color", "date", "month", "week", "time", "datetime-local", "checkbox", "radio", "button", "submit", "reset"]);
+// Is this a field someone types into? A menu or a slider is picked from, so
+// "1" for a slider at "10" is the app's own choice, not the app lagging.
+const isTyped = (o) => o._friedTag === "textarea" || (o._friedTag === "input" && !PICKED.has(o._friedProps?.type));
+
 function writeValue(o, prev, next) {
   const vStr = next == null ? "" : String(next);
   const shown = o.value;
@@ -423,7 +440,7 @@ function writeValue(o, prev, next) {
   const focused = typeof document !== "undefined" && o === document.activeElement;
   if (!focused) { o.value = vStr; return true; }
   if (o._friedComposing) return false;
-  if (vStr !== "" && shown.startsWith(vStr)) return false;
+  if (vStr !== "" && shown.startsWith(vStr) && isTyped(o)) return false;
   let tail = null;
   try { tail = shown.slice(o.selectionEnd ?? shown.length); } catch (_) {}
   o.value = vStr;

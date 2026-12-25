@@ -50,6 +50,12 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
   way `"tab:hover"` is. It used to make a class of its own that nothing
   used, so the "on" look of a pressed button or current tab was never
   drawn (found on Pivot's layout buttons).
+- From the review of 25 Dec: a view or effect that keeps setting a state it
+  reads stops after 100 passes with a message (it froze the page); one root
+  that throws no longer stops the others drawing; a focused menu, slider or
+  date field takes the app's value even when it is the start of the shown
+  one. `types/fried.d.ts` no longer accepts `className` or a `style` object,
+  which fried never drew.
 
 ## [0.26.0] - 2026-12-22
 
