@@ -7,7 +7,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
-## [Unreleased]
+## [0.32.0] - 2026-12-25
 
 ### Added
 - `addons/fried-brain.js`: a work log across projects that an AI session
