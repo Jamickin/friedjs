@@ -77,3 +77,33 @@ export interface Sparks {
   clear(): Sparks;
 }
 export function createSparks(opts?: { max?: number; seed?: number }): Sparks;
+
+export interface UpVector { x: number; y: number; z: number }
+export function upFrom(beta: number, gamma: number): UpVector;
+export function uprightAngle(up: UpVector, screenDeg?: number, flat?: number): number | null;
+export function stepAngle(target: number, current: number, step?: number, hold?: number): number;
+export interface UprightOptions {
+  step?: number;
+  smooth?: number;
+  flat?: number;
+  target?: { addEventListener(type: string, fn: (e: any) => void, opts?: unknown): void; removeEventListener(type: string, fn: (e: any) => void): void; orientation?: number };
+}
+export interface Upright {
+  angle(): number;
+  readonly supported: boolean;
+  readonly needsPermission: boolean;
+  start(): boolean;
+  ask(): Promise<boolean>;
+  /** Whether the browser asks first and no reading has come yet: a tap should call `ask()`. */
+  waiting(): boolean;
+  onChange(fn: (angle: number) => void): () => void;
+  stop(): void;
+  /** What the sensors have said so far, to show whether they work. */
+  status(): { listening: boolean; readings: number; source: "orientation" | "motion" | null; last: UpVector | null; angle: number };
+  /** Calls `fn()` after every reading (and when listening starts). Returns a stop. */
+  watch(fn: () => void): () => void;
+  feed(e: { beta: number | null; gamma: number | null }): void;
+  feedMotion(e: { accelerationIncludingGravity: { x: number | null; y: number | null; z: number | null } | null }): void;
+}
+export function createUpright(opts?: UprightOptions): Upright;
+export function floatingSources(o: { x: number; y: number; width: number; depth?: number; power?: number }): FireSource[];
