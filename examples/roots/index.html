@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>fried roots: a notes page drawn in three roots</title>
+    <style>
+      :root { --ground: #0b0b0b; --ink: #e8e2d4; --dim: #8a8475; --accent: #f2b33d; }
+      * { box-sizing: border-box; }
+      html, body { margin: 0; background: var(--ground); color: var(--ink); }
+      body { font: 16px/1.4 "IBM Plex Mono", ui-monospace, Menlo, Consolas, monospace; }
+      #app { max-width: 40rem; margin: 0 auto; padding: max(0.75rem, env(safe-area-inset-top)) 0.75rem max(0.75rem, env(safe-area-inset-bottom)); }
+    </style>
+  </head>
+  <body>
+    <div id="app"></div>
+    <script type="module" src="./app.js"></script>
+  </body>
+</html>

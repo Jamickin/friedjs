@@ -75,12 +75,17 @@ import { mount, state, action, ui, uid, css, cssVar, onRender } from "./fried.js
   dedupes identical declaration strings by content, so calling `css(...)`
   with the same rules twice never grows the stylesheet. Two more kinds of
   key (0.6.0), neither of which adds a name to the returned map:
-  `"btn:hover"`, `"row::after"`, `"item:not(:last-child)"` are a state or
-  pseudo-element of the class named before the first colon (which must be
+  `"btn:hover"`, `"row::after"`, `"item:not(:last-child)"` (and, since
+  0.27.0, `"tab[aria-current=page]"`) are a state or pseudo-element of the
+  class named before the first colon or bracket (which must be
   a plain key of the same call, and then gets a class of its own instead
   of a shared, deduped one, so the state cannot leak onto another name
   with the same declarations); `"@keyframes blink"` or `"@media (...)"` is
   an at-rule, inserted once, verbatim, its value being the rule's body.
+  Since 0.27.0, `"bar@(min-width: 640px)"` changes the class named before
+  the `@` at that width (any media query in the brackets), the way a
+  utility framework's `sm:` prefix does; like a state, it gives the class a
+  name of its own.
 - `cssVar(name, value?)` -> gets (no `value`) or sets a CSS custom property
   on `documentElement` directly. Setting one costs **zero re-renders** --
   it's a plain style write, not framework state.
@@ -107,6 +112,74 @@ convenience and tooling.
   benchmarks.
 - `VERSION` -> the fried.js version string (e.g. `"0.2.0"`), kept equal to
   `package.json`'s `version` and the top `CHANGELOG.md` entry.
+
+## Scoped roots -- createRoot, island, effect (0.27.0)
+
+`mount()` keeps one root that redraws the whole tree on every state change
+and every action (see `docs/known-limitations.md`'s whole-tree entry). A
+large app (Pivot: a header, a composer, a day of notes, a sidebar) draws
+each area as its own scoped root instead. While a scoped root runs, every
+`state` it reads is recorded, and it runs again only when one of those is
+set -- not on every action, and not when a sibling area changes.
+
+```js
+import { createRoot, island, effect } from "./fried.js";
+```
+
+- `createRoot(fn, el)` -> `{ render, destroy, element }`. Draws `fn()` into
+  `el` now and again whenever a state it read is set (several changes in
+  one tick draw once). It follows what it reads on each run, so a branch
+  it stopped taking no longer redraws it. `render()` runs it now;
+  `destroy()` stops it and empties `el`. An in-place mutation that never
+  sets a `state` does not redraw a scoped root: reassign `.value` (as
+  fried-db's collections do), or call `render()`.
+- `island(key, fn, props?, tag?)` -> a node for a parent's tree. The parent
+  draws the element (`tag`, default `"div"`, with `props`) and never touches
+  its children; the island's own root draws `fn()` inside it, starting when
+  the element is made and stopping once it has left the page. `key` names
+  the island and must be unique on the page. The island redraws on the
+  states it reads, not when its parent redraws, so read data from `state`s,
+  not from variables the parent passes in.
+- `effect(fn)` -> `stop`. Runs `fn` now and again whenever a state it read
+  is set, after the screen has been drawn. If `fn` returns a function, that
+  is called before the next run and when `stop()` is called. For side
+  effects (saving, a document title, a timer), not for drawing.
+- `own: true` on a `ui(...)` node (what `island` sets) tells the renderer
+  the element's children belong to another root.
+
+```js
+const draft = state(""), notes = state([]);
+createRoot(() => ui("main", { key: "page" }, [
+  ui("ul", { key: "list" }, notes.value.map(renderNote)),
+  island("composer", () => ui("input", { key: "box", value: draft.value,
+    oninput: (e) => { draft.value = e.target.value; } })),
+]), document.getElementById("app"));
+// typing redraws only the composer; adding a note redraws only the page
+```
+
+**Fields** (0.27.0, every root, `mount()`'s too): a field's `value` is
+written when the app changes it, and held back in two cases: while a phone
+keyboard (or any IME) is mid-word, and while the field has focus and the
+app's value is a non-empty start of what is typed (the app is behind the
+typing). A focused field that the app clears, or into which it puts a
+suggestion, takes the change; when the text after the cursor is unchanged
+the cursor stays before it.
+
+**TypeScript** (0.27.0): `types/fried.d.ts` and `types/fried-router.d.ts`
+describe `fried.js` and the router for a consumer written in TypeScript.
+They sit in `types/` rather than beside the code, so fried's own
+JavaScript check keeps reading the code itself. A consumer gives its
+bundler and its type checker the same name for each, for example in
+Vite `resolve.alias` `{ fried: ".../fried.js" }` and in tsconfig `paths`
+`{ "fried": [".../types/fried.d.ts"] }`. fried itself stays plain
+JavaScript, and `tests/types.test.js` keeps the types in step with it.
+
+**Testing screens without a browser** (0.27.0): `tests/helpers/mini-dom.js`
+is a small DOM for Node: `installMiniDom()`, `installMiniWindow(url)` (an
+address and history for fried-router), `findAll(node, test)` and
+`settle()` (lets fried's batched redraws run). It is enough to draw a
+screen, dispatch `input` and `submit` events and read what changed; types
+are in `types/mini-dom.d.ts`.
 
 ## fried-db.js — optional persisted, reactive collections
 
@@ -203,14 +276,36 @@ state change elsewhere in the tree drops from ~580-800ms per render and
 being rebuilt each time stays viewport-sized regardless of the array's
 real length.
 
-## fried-router.js — optional hash router
+## fried-router.js — optional router (hash routes, or real addresses)
 
 ```js
-import { currentRoute, navigate, router, matchRoute, parseRoute } from "./addons/fried-router.js";
+import { currentRoute, navigate, router, matchRoute, parseRoute, routeByPath, href, linkRoute } from "./addons/fried-router.js";
 ```
 
-Browser only: it reads `window.location` and listens for `hashchange` as
-soon as it's imported. Uses `#/path` hash routes, so it works on any
+Real addresses (0.27.0): call `routeByPath({ base })` once, before the
+first render, and the route is the page's own path under `base` (an empty
+string for the site's root, "/f" for an app served from the f folder)
+instead of the hash. The server has to answer every path under `base` with
+the app's page (a rewrite of every path to the app's HTML file). Back and forward follow the
+address, and a plain click on a link to a path under `base` changes the
+route without a reload; a click with a modifier key, a middle click, a
+`target`, `download`, `rel="external"`, another site or a path outside
+`base` is left to the browser.
+
+- `routeByPath({ base })` -> switches to real addresses.
+- `href(path)` -> the address for an `<a href>`: `"#/about"` with hash
+  routes, `base + "/about"` with real addresses.
+- `navigate(path, { replace, keepScroll })` -> `replace: true` swaps the
+  current history entry (real addresses only); a push scrolls to the top
+  unless `keepScroll`.
+- `linkRoute(event, anchor, origin)` -> the route a click on `anchor`
+  would take, or `null` when the browser should have it. Pure; the click
+  handler uses it, and tests can too.
+
+Hash routes (the default, unchanged):
+
+Browser only: it reads `window.location` and listens for `hashchange` and
+`popstate` as soon as it's imported. Uses `#/path` hash routes, so it works on any
 static file server. (In Node, e.g. a test, define a small
 `globalThis.window = { location: { hash: "" }, addEventListener() {} }`
 before importing it; `tests/router-params.test.js` does.)
@@ -254,6 +349,25 @@ matchRoute(routes, "/plans/p%201?tab=diff");
 parseRoute("/done?agent=codex&day=today");
 // -> { path: "/done", query: { agent: "codex", day: "today" } }
 ```
+
+## fried-preload.js — optional: load every part of an app up front
+
+```js
+import { preload, preloadFraction } from "./addons/fried-preload.js";
+```
+
+For an app whose parts load on first use (`import()` per screen): load
+them all now, so the first tap on each part doesn't wait (0.28.0).
+
+- `preload(loaders, { concurrency = 4, retries = 1, onProgress })` runs the
+  loaders a few at a time and returns `{ progress, done }`. `progress` is a
+  state holding `{ loaded, failed, total }`, so a loading screen that reads
+  it redraws as parts arrive; `done` resolves with each loader's result in
+  order (undefined for one that failed) once every part has loaded or
+  failed. A loader that throws is tried again `retries` times, then counted
+  in `failed` and skipped: one missing part never stops the app opening.
+- `preloadFraction(progress)` is how far it has got, 0 to 1, counting failed
+  parts as finished so a bar always reaches the end; an empty list is 1.
 
 ## fried-grid.js — optional character grid for real-time drawing
 
@@ -671,6 +785,83 @@ FriedJS, and what to change there for speed: `docs/adopting-fried-cycle.md`.
 harbour at dusk in the rain (a dithered sky, the sea, a lighthouse lamp and
 its beam, the rain as a second, see-through cycle over the first), or a
 picture you open.
+
+## fried-fire.js — optional fire, sparks, embers and smoke in character cells
+
+```js
+import { createFire, createSparks, FIRE_GLYPHS, FIRE_GLYPHS_THIN, PARTICLE_KINDS, seeded } from "./fried-fire.js";
+```
+
+A fire that is alive: a field of heat over the grid, stepped a fixed
+number of times a second. Fuel along a source row keeps it hot; each step
+the heat rises a row, spreads a little sideways and cools by a pattern
+that rises with it, so the fire breaks into tongues that lick up, part and
+join. Drawing turns heat into characters: thin ones where it is thin
+(dots, quotes and backticks), denser as it gets hotter (`^ * % #`), slanted ones along a
+tongue's steep side (`/ \`), and a colour from a ramp, deep at the tips to
+bright at the heart. Particles rise off it: sparks, embers and smoke that
+slow, flutter, change glyph as they age and fade. Plain data, runs in Node;
+ASCII only by default; the same seed gives the same fire.
+
+```js
+const back = createFire(cols, rows, { sources: [{ x: 26, y: 21, width: 28, power: 0.8 }], height: 18 });
+const body = createFire(cols, rows, { sources: [{ x: 30, y: 21, width: 20 }], height: 14, seed: 2 });
+const sparks = createSparks();
+// each frame:
+back.update(loop.time); body.update(loop.time);
+grid.copyFrom(still);
+back.draw(grid, { colors: dim, glyphs: FIRE_GLYPHS_THIN, edges: false });  // depth: behind
+body.draw(grid, { colors: bright });                                         // over it
+if (Math.random() < 0.3) sparks.emit(1, { x: 34, y: body.top(30, 49), w: 12, colors: [0xfff0a0, 0xffa020, 0x902010] });
+sparks.update(loop.time);
+renderer.draw(grid);
+renderer.sprites(sparks.sprites());                                          // smooth, on the overlay
+```
+
+- `createFire(cols, rows, { sources?, height?, rate?, turbulence?, wind?, flicker?, seed?, warm? })`
+  -> a fire. `sources` is a list of `{ x, y, width, power? }`: fuel along
+  row `y` from column `x`, `width` wide, at `power` (0..1, hottest in its
+  middle); the flames rise from that row and nothing burns below it.
+  `height` is about how many rows a full flame reaches (default three
+  quarters of `rows`), `rate` steps a second (default 24: more is
+  livelier), `turbulence` 0..1 how ragged the tongues are, `wind` -1..1
+  how far they lean a row, `flicker` 0..1 how much the whole fire breathes,
+  `warm` steps run at once so the first picture already burns (default
+  48). The fire has `update(time)` (steps on to a loop's clock at `rate`, at
+  most 6 at once so a page that slept wakes to a fire, not a fast-forward;
+  returns the steps taken), `tick(n)`, `draw(grid, { colors, glyphs?,
+  min?, max?, edges?, x?, y?, bg? })` (cells at least `min` hot take a
+  glyph from `glyphs`, a list of bands coolest first, a cell keeping its
+  pick while the flame rises through it, and a colour from `colors`, deep
+  to bright; colder cells are left as the grid has them, so fires drawn
+  one after another lie in layers; returns the cells drawn), `heat(x, y)`,
+  `top(x0?, x1?, min?)` (the highest row that hot between two columns, for
+  where sparks start; -1 for none), `setSources(list)`, `set({ height,
+  rate, turbulence, wind, flicker })`, `resize(cols, rows)`, `clear()`,
+  `cols`, `rows`, `ticks`, `sources`. Mistakes (no size, a source with no
+  width, no colours) throw and say which.
+- `FIRE_GLYPHS` -> the bands a fire is drawn in by default, coolest first;
+  `FIRE_GLYPHS_THIN` -> thin all the way up, for a dim fire behind another.
+- `createSparks({ max?, seed? })` -> particles. `emit(n, { kind?, x, y,
+  w?, h?, colors, ... })` throws `n` from cell `(x, y)` spread over `w` x
+  `h` (none past `max`, default 240): `kind` is `"spark"` (quick, bright),
+  `"ember"` (slow, drifting) or `"smoke"` (slow, thinning, not additive),
+  and any of its settings can be given: `vx`, `vy` (cells a second, up is
+  negative), `spread`, `life` (seconds, or `[least, most]`), `rise` (how
+  hard they are carried up), `drag`, `flutter` (sideways wobble),
+  `glyphs` and `colors` (by age, young first), `scale`, `add`. Then
+  `update(time)`, `sprites()` (`{ x, y, ch, color, alpha, scale, add }`
+  for fried-grid's `r.sprites`), `draw(grid)` (into the cells they are in),
+  `clear()`, `count`.
+- `PARTICLE_KINDS` -> the settings of `spark`, `ember` and `smoke`.
+- `seeded(seed)` -> a small seeded random number function (0..1), the
+  one the fire and the particles use.
+
+For depth, lay two or three fires over one another and draw the furthest
+first: a wide dim one with `FIRE_GLYPHS_THIN` and `edges: false`, the
+body, and a small hot heart with a high `min`. Draw the still scene (logs,
+stones) first and the fire over it. Types for TypeScript consumers are in
+`addons/fried-fire.d.ts`.
 
 ## fried-grid-ui.js — optional user interface drawn in character cells
 
