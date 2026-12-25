@@ -52,6 +52,8 @@ function describe(v) {
   if (typeof v === "symbol") return "a symbol";
   if (typeof v !== "object" || v === null) return JSON.stringify(v);
   if (typeof v.then === "function") return "a Promise: wait for it first, keep what it gives in a state, and draw that";
+  if (v._friedHandlers) return "what ui(...) gives";
+  if (v instanceof Date) return "a Date: give it as the text you want";
   if (v.nodeType) return "a real element: make it with ui(), or put it in from a ref on an element with own: true";
   if (Object.getOwnPropertyDescriptor(v, "value")?.get) return "a state: write .value after it";
   return `an object with ${Object.keys(v).slice(0, 4).join(", ") || "nothing in it"}`;
@@ -73,7 +75,7 @@ const svgInside = (el) => el != null && el.namespaceURI === SVG_NS && el._friedT
 
 export function mount(fn, el)  {
   if (fn != null) needFn("mount", fn); else say("mount() was given no function to draw with, so nothing is drawn.", "mount fn", "error");
-  if (!el) noElement("mount");
+  if (!el || typeof el === "string") noElement("mount", el);
   else {
     if (root && root !== el && root.isConnected && root.firstChild) say("mount() was called for a second element. It keeps one root, so the first one stops redrawing: use createRoot(fn, el) for each area.");
     if (el._friedRoot) { stopRoot(el._friedRoot); el._friedRoot = null; }
@@ -83,7 +85,10 @@ export function mount(fn, el)  {
 function needFn(name, fn) {
   if (typeof fn !== "function") throw new TypeError(`${name}() takes the function that draws, not ${describe(fn).replace(": call it", "")}: ${name === "island" ? 'island("key", () => ui(...))' : name === "effect" ? "effect(() => { ... })" : `${name}(() => ui(...), element)`}`);
 }
-const noElement = (name) => say(`${name}() was given no element (null), so nothing is drawn. Is the id right, and is the element already in the page when this runs?`, name + " null", "error");
+const noElement = (name, el) => {
+  if (typeof el === "string") throw new TypeError(`${name}() takes an element, not "${el}": document.querySelector("${el}").`);
+  say(`${name}() was given no element (null), so nothing is drawn. Is the id right, and is the element already in the page when this runs?`, name + " null", "error");
+};
 export function onRender(fn)   { madeInView("onRender()"); renderHooks.push(fn); return () => { renderHooks = renderHooks.filter(h => h !== fn); }; }
 export function nextTick(fn)   { return fn ? queueMicrotask(fn) : new Promise(r => queueMicrotask(() => r(undefined))); }
 export function uid()          { return Math.random().toString(36).slice(2, 10); }
@@ -119,8 +124,10 @@ function flush() {
   const run = (fn, r) => {
     try { fn(r); }
     catch (err) {
+      const text = String(err && err.message);
+      if (errors.some((e) => String(e && e.message) === text)) return;
       errors.push(err);
-      console.error(`fried: ${rootName(r)} threw while it ran; what it drew before stays. The error follows.`);
+      say(`${rootName(r)} threw, and what it drew before stays: ${text}`, undefined, "error");
     }
   };
   const runAll = (drawing) => {
@@ -232,6 +239,7 @@ function paint(el, vnode, r) {
     refs = outer;
     let first = null;
     for (let i = 0; i < mine.length; i += 2) {
+      if (typeof mine[i] !== "function") { say("ref takes a function that is called with the element, ref: (el) => { box = el; }, not an object with a current in it.", "ref", "error"); continue; }
       try { mine[i](mine[i + 1]); }
       catch (err) { if (first || !drawn) later(err); else first = { err }; }
     }
@@ -279,7 +287,7 @@ export function createRoot(fn, el) {
   needFn("createRoot", fn);
   madeInView("createRoot()");
   const r = makeRoot(fn, el);
-  if (el) takeOver(r); else noElement("createRoot");
+  if (el && typeof el !== "string") takeOver(r); else noElement("createRoot", el);
   runRoot(r);
   return handleOf(r);
 }
@@ -321,7 +329,7 @@ export function island(key, fn, props = {}, tag = "div") {
       takeOver(r);
       entry.root = handleOf(r);
       try { runRoot(r); }
-      catch (err) { console.error(`fried: ${rootName(r)} threw while it was first drawn; the page round it goes on. The error follows.`); later(err); }
+      catch (err) { say(`${rootName(r)} threw, and stays empty; the page round it goes on: ${err && err.message}`, undefined, "error"); later(err); }
       // Once everything is drawn: is the element it had before still there?
       if (was && was !== el) queueMicrotask(() => {
         if (was.isConnected && entry.el === el) say(`two islands on the page are named "${key}", and only the last one is drawn. Give each a key of its own.`, "island " + key, "error");
@@ -526,7 +534,7 @@ function composeEnd(e) {
 
 // Props written by habit from React, Svelte or Vue that would do nothing
 // here: what to write instead. Looked at once for each name.
-const seenProps = new Set();
+const seenProps = new Set(), flagged = new Set();
 const HABITS = {
   className: "class", htmlFor: "for", defaultValue: "value", defaultChecked: "checked", srcObject: "a ref that sets it",
   children: "the third argument, ui(tag, props, [children])",
@@ -536,29 +544,38 @@ const HABITS = {
 const SVG_DASHED = /^((stroke|fill|font)[A-Z]\w*|(stop|flood)(Color|Opacity)|text(Anchor|Decoration|Rendering)|clip(Path|Rule)|marker(Start|Mid|End)|dominantBaseline|alignmentBaseline|baselineShift|letterSpacing|wordSpacing|(shape|image)Rendering|vectorEffect|paintOrder|pointerEvents|xlinkHref|xmlSpace)$/;
 function lookAtProp(k, v, el) {
   seenProps.add(k);
-  const spot = named(v.tag, v._friedKey);
-  if (/^\d+$/.test(k) || k === "_friedHandlers") say(`${named(v.tag)} was given its children where its props go, so they aren't drawn: ui("${v.tag}", {}, [...]).`, "children as props");
-  else if (Object.hasOwn(HABITS, k)) say(`"${k}" on ${spot} does nothing: write ${HABITS[k]}.`);
-  else if (/^(on:|@|v-on:)/.test(k)) say(`"${k}" on ${spot} does nothing: write on${k.replace(/^(on:|@|v-on:)/, "").split(/[.|]/)[0].toLowerCase()}.`);
-  else if (/^(bind|use|class|style|v-[a-z]+|v-bind|):|^v-(if|for|show|model|html|text)$/.test(k)) say(`"${k}" on ${spot} does nothing: fried has no directives, only plain JavaScript.`);
-  else if (/^on\w+Capture$/.test(k)) say(`"${k}" on ${spot} never runs: there are no Capture handlers. Add the listener in a ref.`);
-  else if (k.toLowerCase() === "ondoubleclick") say(`"${k}" on ${spot} never runs: the browser's event is ondblclick.`);
-  else if (el.namespaceURI === SVG_NS && SVG_DASHED.test(k)) say(`"${k}" on ${spot} does nothing: SVG writes it ${k.replace(/[A-Z]/g, (c) => (/^x/.test(k) ? ":" : "-") + c.toLowerCase())}.`);
+  const spot = named(v.tag, v._friedKey), tell = (what, id) => { flagged.add(k); say(what, id); };
+  if (/^\d+$|^(props|_friedHandlers)$/.test(k)) tell(`${named(v.tag)} was given its children where its props go, so they aren't drawn: ui("${v.tag}", {}, [...]).`, "children as props");
+  else if (Object.hasOwn(HABITS, k)) tell(`"${k}" on ${spot} does nothing: write ${HABITS[k]}.`);
+  else if (/^(on:|@|v-on:)/.test(k)) tell(`"${k}" on ${spot} does nothing: write on${k.replace(/^(on:|@|v-on:)/, "").split(/[.|]/)[0].toLowerCase()}.`);
+  else if (/^(bind|use|class|style|v-[a-z]+|v-bind|):|^v-(if|for|show|model|html|text)$/.test(k)) tell(`"${k}" on ${spot} does nothing: fried has no directives, only plain JavaScript.`);
+  else if (/^on\w+Capture$/.test(k)) tell(`"${k}" on ${spot} never runs: there are no Capture handlers. Add the listener in a ref.`);
+  else if (k === "onChange") {
+    if (v.tag === "textarea" || (v.tag === "input" && !PICKED.has(v.props.type))) tell(`onChange on ${spot} runs when the field is left, as the browser's change event does: write oninput to hear of every key.`);
+    else seenProps.delete(k); // fine here; the next may be a text field
+  }
+  else if (k.toLowerCase() === "ondoubleclick") tell(`"${k}" on ${spot} never runs: the browser's event is ondblclick.`);
+  else if (el.namespaceURI === SVG_NS && SVG_DASHED.test(k)) tell(`"${k}" on ${spot} does nothing: SVG writes it ${k.replace(/[A-Z]/g, (c) => (/^x/.test(k) ? ":" : "-") + c.toLowerCase())}.`);
 }
 // An object where text goes would be written as "[object Object]".
 function lookAtValue(k, val, v) {
-  if (/^\d+$|^(props|_friedHandlers)$/.test(k)) return; // children as props, said already
+  if (flagged.has(k)) return; // said already
   const text = String(val);
   if (typeof val === "object" && !text.startsWith("[object") && k !== "class" && k !== "value") return; // a URL, a Date
   const spot = named(v.tag, v._friedKey);
   if (k === "class") say(`class on ${spot} is ${describe(val)}: give it one string, [a, on && b].filter(Boolean).join(" ").`, "class value");
   else if (k === "style") say(`style on ${spot} is ${describe(val)}: give it CSS text, "color: red; padding: 8px".`, "style value");
-  else say(`${k} on ${spot} is ${describe(val)}, and is written as "${text.slice(0, 40)}".`, "value " + k);
+  else say(`${k} on ${spot} is ${describe(val)}. It is written as "${text.slice(0, 40)}".`, "value " + k + describe(val));
 }
 
 // Picks the option a <select>'s value names, if it has one. Its options are
 // its children, so this only works once they are there.
 function pickOption(el, value) {
+  if (Array.isArray(value) && el.multiple) {
+    const all = value.map(String);
+    for (const o of el.options) o.selected = all.includes(o.value);
+    return;
+  }
   const want = value == null ? "" : String(value);
   if (el.value === want) return;
   const options = el.options || [];
@@ -630,7 +647,7 @@ function createDom(v, inSvg = false) {
   // set too, on everything else, and a fresh element resets to that value.
   if ("value" in v.props) {
     const val = v.props.value, vStr = val == null ? "" : String(val);
-    if (typeof val === "object" && val !== null) lookAtValue("value", val, v);
+    if (typeof val === "object" && val !== null && !el.multiple) lookAtValue("value", val, v);
     if (v.tag === "select") pickOption(el, val);
     else {
       el.value = vStr;
@@ -748,7 +765,7 @@ function hydrateAttrs(o, n) {
 // A ref told that its element is no longer its own. One that throws (an
 // `el => el.focus()` that forgot the null) doesn't stop the draw half-way.
 function letGo(ref) {
-  try { ref(null); } catch (err) { later(err); }
+  if (typeof ref === "function") try { ref(null); } catch (err) { later(err); }
 }
 
 // Writes a field's value after the app changed it (0.27.0). Returns false
@@ -760,7 +777,8 @@ function letGo(ref) {
 //     what is in the field: the app is behind the typing (a debounced state), hold back.
 //   - Focused otherwise: the app means it (cleared on send, a suggestion
 //     put in), so write, and keep the cursor where it was relative to the
-//     text after it when that text is unchanged.
+//     text after it when that text is unchanged, or where it was when only
+//     letters were swapped for others (a field that writes in capitals).
 const PICKED = new Set(["range", "color", "date", "month", "week", "time", "datetime-local", "checkbox", "radio", "button", "submit", "reset"]);
 // Is this a field someone types into? A menu or a slider is picked from, so
 // "1" for a slider at "10" is the app's own choice, not the app lagging.
@@ -777,7 +795,7 @@ function writeValue(o, next) {
   let tail = null;
   try { tail = shown.slice(o.selectionEnd ?? shown.length); } catch (_) {}
   o.value = vStr;
-  if (tail !== null && tail.length > 0 && vStr.endsWith(tail)) {
+  if (tail !== null && tail.length > 0 && (vStr.length === shown.length || vStr.endsWith(tail))) {
     const at = vStr.length - tail.length;
     try { o.setSelectionRange(at, at); } catch (_) {}
   }

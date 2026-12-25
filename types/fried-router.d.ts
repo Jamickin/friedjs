@@ -11,6 +11,6 @@ export interface Route { path: string; query: Record<string, string> }
 export function parseRoute(path: string): Route;
 
 export interface RouteArgs extends Route { params: Record<string, string> }
-export type RouteView = (args: RouteArgs) => VNode | null;
+export type RouteView = (args: RouteArgs) => VNode | string | number | boolean | null;
 export function matchRoute(routes: Record<string, RouteView>, path: string): (RouteArgs & { view: RouteView; pattern: string }) | null;
-export function router(routes: Record<string, RouteView>): VNode | null;
+export function router(routes: Record<string, RouteView>): ReturnType<RouteView>;
