@@ -8,6 +8,8 @@ last one stopped. Built on `addons/fried-brain.js`.
   (2,000, 6,000 or 12,000 characters), **Log** every entry newest first,
   **Find** a keyword search, **Add** a new entry. Export and import the log
   at the bottom.
+- `remote.js`: the page's side of the server: nothing shows as saved until
+  the server says it is in the file.
 - `samples.js`: what the page starts with when it has no brain of its own.
 - `store.mjs`: the brain in one append-only JSONL file (Node).
 - `server.mjs`: serves the page and the brain from that file on this
@@ -27,9 +29,23 @@ node examples/brain/server.mjs       # prints the address to open, with its toke
 ```
 
 `BRAIN_FILE` sets the file (`~/.fried-brain/brain.jsonl` by default),
-`PORT` (4848) and `HOST` (127.0.0.1, this computer only) the address. The
-token is made once and kept beside the file in `brain.token`, or set with
-`BRAIN_TOKEN`.
+`PORT` (4848) and `HOST` (127.0.0.1, this computer only) the address. With
+`HOST=0.0.0.0` a phone on the same Wi-Fi can open it too, at the addresses it
+prints; the token is still needed, but it travels unencrypted, so only do
+that on a network you trust. The token is made once and kept beside the file in `brain.token`, or set with
+`BRAIN_TOKEN`; opened without it, or with a wrong one, the page asks for it.
+
+## What keeps the file safe
+
+- A write takes a lock (`brain.jsonl.lock`), reads what others wrote, then
+  adds its lines in one go. A lock whose process has gone, or older than 30
+  seconds, is taken over. Copies of `store.mjs` from before this don't take
+  the lock: restart every session and server that uses the file.
+- A line cut short by a crash is counted and skipped, and the next write
+  starts on a new line. Compacting moves such lines to `brain.jsonl.unreadable`.
+- The page sends only the fields it changed. When someone changed the same
+  one meanwhile, nothing is overwritten: the page says so and shows theirs.
+- An import with one bad record takes nothing, and says which.
 
 ## For Claude Code
 

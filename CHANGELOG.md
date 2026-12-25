@@ -27,6 +27,24 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
   behind a token) and an MCP server over stdio for Claude Code.
   `build.mjs` makes the page one HTML file.
 
+### Fixed
+In the brain above, before its first release:
+- Nothing written is lost: a line cut short no longer swallows the next one,
+  processes that share the file take turns (a lock file), compacting keeps
+  what others wrote and moves lines it can't read beside the file, and an
+  import takes everything or nothing.
+- The page says "Saved" only when the server has it, keeps what was typed
+  when it hasn't, sends only changed fields, and says so when someone changed
+  the same one meanwhile.
+- `changesSince` gives imported records and writes from other processes.
+- Long folder names no longer end up as one project; slugs keep letters of
+  every script; accents don't matter in a search; `projectFor` finds a folder
+  name anywhere in the path.
+- `context` never goes over `maxChars`, counts what is there, and names a
+  section it had no room for.
+- `HOST=0.0.0.0` works from a phone (this computer's own addresses only); a
+  wrong or missing key asks for the right one; the samples stay deleted.
+
 ## [0.26.0] - 2026-12-22
 
 ### Added

@@ -1,64 +1,184 @@
 // The brain kept in one append-only file (JSONL): every write is one more
 // line, the last line for an id wins, and `compact()` rewrites the file with
 // one line a record. More than one process may use the same file (the
-// page's server and a session's MCP server): each calls `refresh()` before
-// it reads or writes, which reads the file again when another process has
-// added to it. Node only.
+// page's server and a session's MCP server). Reading needs nothing: each
+// calls `refresh()` first, which reads the file again when another process
+// has added to it. Writing takes turns: every write holds a lock file
+// (brain.jsonl.lock), reads what others wrote before it, and only then adds
+// its lines. Node only.
 //
 //   import { openBrainFile } from "./store.mjs";
 //   const { brain } = openBrainFile("data/brain.jsonl");
 //   brain.handoff("friedjs", "Where it stands", "...");
-import { appendFileSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
+import { appendFileSync, closeSync, existsSync, fstatSync, fsyncSync, mkdirSync, openSync, readFileSync, readSync, realpathSync, renameSync, statSync, unlinkSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import { hostname } from "node:os";
+import { randomBytes } from "node:crypto";
 import { createBrain, readBrainLog, brainLine } from "../../addons/fried-brain.js";
+
+const STALE_MS = 30_000; // a turn takes milliseconds; a lock this old was left behind
+const WAIT_MS = 10_000;
+const pause = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+const drop = (path) => { try { unlinkSync(path); } catch {} };
+// What Windows says for a moment while another process has the file open.
+const heldOnWindows = (e) => process.platform === "win32" && ["EPERM", "EACCES", "EBUSY"].includes(e?.code);
+
+/**
+ * One process at a time: `lock.hold(fn)` runs fn while the lock file is ours.
+ * A lock whose process has gone (a crash), or that is older than half a
+ * minute, was left behind and is taken over.
+ * @param {string} path
+ * @param {{ waitMs?: number, staleMs?: number }} [options]
+ */
+export function fileLock(path, { waitMs = WAIT_MS, staleMs = STALE_MS } = {}) {
+  const mine = randomBytes(8).toString("hex");
+  const text = () => { try { return readFileSync(path, "utf8"); } catch { return null; } };
+  const isMine = () => (text() || "").includes(mine);
+  function leftBehind() {
+    let age;
+    try { age = Math.abs(Date.now() - statSync(path).mtimeMs); } catch { return false; }
+    if (age > staleMs) return true;
+    let by = null;
+    try { by = JSON.parse(text() || ""); } catch {}
+    if (!by || by.host !== hostname() || !(by.pid > 0)) return false;
+    try { process.kill(by.pid, 0); return false; } catch (e) { return e.code === "ESRCH"; }
+  }
+  // Two that wait must not both clear it away: the second would take the
+  // first one's new lock. So clearing has a lock of its own.
+  function clearAway() {
+    const turn = path + ".clearing";
+    try { closeSync(openSync(turn, "wx")); } catch {
+      try { if (Math.abs(Date.now() - statSync(turn).mtimeMs) > staleMs) drop(turn); } catch {}
+      return;
+    }
+    try { if (leftBehind()) drop(path); } finally { drop(turn); }
+  }
+  function take() {
+    const until = Date.now() + waitMs;
+    for (;;) {
+      try {
+        writeFileSync(path, JSON.stringify({ pid: process.pid, host: hostname(), at: new Date().toISOString(), key: mine }), { flag: "wx" });
+        return;
+      } catch (e) { if (e.code !== "EEXIST" && !heldOnWindows(e)) throw e; }
+      if (leftBehind()) clearAway();
+      if (Date.now() > until) throw new Error(`the brain file is busy: another process has held ${path} for ${Math.round(waitMs / 1000)} seconds. Nothing was written; try again.`);
+      pause(2 + Math.random() * 8);
+    }
+  }
+  return {
+    isMine,
+    hold(fn) {
+      take();
+      try { return fn(); } finally { if (isMine()) drop(path); }
+    },
+  };
+}
 
 /**
  * @param {string} file the log's path; made, with its folder, on the first write
- * @param {{ now?: () => number, source?: string }} [options]
+ * @param {{ now?: () => number, source?: string, waitMs?: number, staleMs?: number }} [options]
+ *   `waitMs`: how long a write waits for its turn before it gives up (10 seconds)
  */
 export function openBrainFile(file, options = {}) {
-  const brain = createBrain({ ...options, name: "fried-brain-file" });
-  let bad = 0, lines = 0, seen = "";
-  const mark = () => { try { const st = statSync(file); return st.size + ":" + st.mtimeMs; } catch { return ""; } };
+  let bad = 0, lines = 0, seen = "", depth = 0;
+  /** @type {string[]} */
+  let fresh = [];
+  const lock = fileLock(file + ".lock", options);
+  const brain = createBrain({ now: options.now, source: options.source, name: "fried-brain-file", around: write });
+
+  const mark = () => { try { const st = statSync(file); return [st.ino, st.size, st.mtimeMs].join(":"); } catch { return ""; } };
   const read = () => {
-    if (!existsSync(file)) return;
+    // The mark first: what is written while the file is being read shows up
+    // as a change next time, instead of being missed.
+    const now = mark();
+    if (!now) return;
     const back = readBrainLog(readFileSync(file, "utf8"));
     bad = back.bad; lines = back.lines;
     brain.load(back);
-    seen = mark();
+    seen = now;
+    return back;
   };
-  read();
-  brain.onWrite(({ record }) => {
+  const refresh = () => { if (mark() === seen) return false; read(); return true; };
+
+  // Adds lines at the end, on a line of their own even when the last write
+  // was cut short (a crash, the power) and left half a line there.
+  function append(added) {
+    let before = 0, whole = true;
+    if (existsSync(file)) {
+      const fd = openSync(file, "r");
+      try {
+        before = fstatSync(fd).size;
+        const end = Buffer.alloc(1);
+        if (before > 0) { readSync(fd, end, 0, 1, before - 1); whole = end[0] === 10; }
+      } finally { closeSync(fd); }
+    }
+    const text = Buffer.from((whole ? "" : "\n") + added.join("\n") + "\n");
+    appendFileSync(file, text);
+    lines += added.length;
+    // Only skip the next read when nothing else was written in between.
+    const now = mark();
+    if (Number(now.split(":")[1]) === before + text.length) seen = now;
+  }
+
+  // One turn at the file: lock, read what others wrote, run the write, add
+  // its lines in one go. When anything fails nothing is added, and the brain
+  // in memory goes back to what it was.
+  function write(fn) {
+    if (depth) return fn();
     mkdirSync(dirname(file), { recursive: true });
-    const before = mark();
-    appendFileSync(file, brainLine(record) + "\n");
-    lines++;
-    // Only skip the next read when nobody else wrote in between.
-    if (before === seen) seen = mark();
-  });
+    return lock.hold(() => {
+      refresh();
+      const was = { projects: brain.projectList, entries: brain.entries };
+      depth++; fresh = [];
+      try {
+        const out = fn();
+        if (fresh.length) {
+          if (!lock.isMine()) throw new Error("this write took too long and another process took its turn; nothing was written, try again");
+          append(fresh);
+        }
+        return out;
+      } catch (e) {
+        brain.load(was);
+        if (fresh.length) seen = "?"; // some of it may have reached the file: read it again
+        throw e;
+      } finally { depth--; fresh = []; }
+    });
+  }
+  brain.onWrite(({ record }) => { fresh.push(brainLine(record)); });
+  read();
+
   return {
     brain,
     file,
-    /** Lines in the file that could not be read when it was opened (a write cut short). */
-    bad,
+    /** Lines in the file that could not be read (a write cut short), and were skipped. */
+    get bad() { return bad; },
     /** How many lines the file has now. */
     get lines() { return lines; },
     /** Read the file again if another process has changed it since. Returns true when it did. */
-    refresh() {
-      if (mark() === seen) return false;
-      read();
-      return true;
-    },
-    /** Rewrite the file as one line a record, through a .tmp file so a crash never leaves half of it. */
+    refresh,
+    /** Run several reads and writes as one turn: no other process writes in between, and they reach the file together or not at all. */
+    write: /** @type {<T>(fn: () => T) => T} */ (write),
+    /**
+     * Rewrite the file as one line a record. Lines that can't be read are
+     * moved to a file beside it (.unreadable), not thrown away. The new file
+     * is written whole under another name first, so a crash never leaves half.
+     */
     compact() {
-      if (mark() !== seen) read();
-      const before = lines, text = brain.toJSONL();
-      mkdirSync(dirname(file), { recursive: true });
-      writeFileSync(file + ".tmp", text);
-      renameSync(file + ".tmp", file);
-      lines = text.split("\n").filter(Boolean).length;
-      seen = mark();
-      return { before, after: lines };
+      return write(() => {
+        const back = read(); // under the lock: whatever anyone wrote is in it
+        const before = lines, text = brain.toJSONL();
+        if (back?.badLines.length) appendFileSync(file + ".unreadable", back.badLines.join("\n") + "\n");
+        const at = existsSync(file) ? realpathSync(file) : file;
+        const fd = openSync(at + ".tmp", "w", existsSync(at) ? statSync(at).mode : 0o666);
+        try { writeFileSync(fd, text); fsyncSync(fd); } finally { closeSync(fd); }
+        if (!lock.isMine()) { drop(at + ".tmp"); throw new Error("another process took its turn at the brain file; it was left as it was, try again"); }
+        for (let tries = 0; ; tries++) {
+          try { renameSync(at + ".tmp", at); break; } catch (e) { if (!heldOnWindows(e) || tries > 50) { drop(at + ".tmp"); throw e; } pause(20); }
+        }
+        lines = text.split("\n").filter(Boolean).length; bad = 0;
+        seen = mark();
+        return { before, after: lines };
+      });
     },
   };
 }

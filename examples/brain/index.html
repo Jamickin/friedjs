@@ -29,7 +29,7 @@
     .projects { display: flex; gap: 6px; overflow-x: auto; padding: 10px 24px 8px 0; scrollbar-width: thin; -webkit-overflow-scrolling: touch;
       -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
     .projects .chip { flex: 0 0 auto; }
-    .chip { border: 1px solid var(--faint); background: transparent; border-radius: 2px; padding: 5px 9px; min-height: 34px; cursor: pointer; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
+    .chip { border: 1px solid var(--faint); background: transparent; border-radius: 2px; padding: 5px 9px; min-height: 40px; cursor: pointer; white-space: nowrap; max-width: 100%; overflow: hidden; text-overflow: ellipsis; }
     .chip.on { background: var(--ink); color: var(--ground); border-color: var(--ink); }
     .chip.toggle.on { background: var(--accent); border-color: var(--accent); }
     .tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); border: 1px solid var(--ink); margin: 2px 0 12px; position: sticky; top: 0; z-index: 2; background: var(--ground); }
@@ -43,7 +43,7 @@
     .meter .fill { height: 100%; background: var(--accent); }
     pre { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; word-break: break-word; font: inherit; }
     .brief { background: var(--raise); border: 1px solid var(--faint); padding: 10px; font-size: 13px; max-width: 100%; }
-    .btn { border: 1px solid var(--ink); background: var(--ground); padding: 7px 12px; min-height: 38px; cursor: pointer; border-radius: 2px; }
+    .btn { border: 1px solid var(--ink); background: var(--ground); padding: 7px 12px; min-height: 40px; cursor: pointer; border-radius: 2px; }
     .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff8ef; font-weight: 700; }
     .btn.danger { background: var(--danger); border-color: var(--danger); color: #fff8ef; }
     .btn.quiet { border-color: var(--faint); color: var(--dim); }
@@ -68,6 +68,7 @@
     .entry-body > * { margin: 0; }
     .text { font-size: 13px; }
     .tags { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 12px; color: var(--dim); }
+    .tag { min-width: 0; overflow-wrap: anywhere; }
     .id code { overflow-wrap: anywhere; user-select: all; }
     .field { display: grid; gap: 4px; min-width: 0; }
     .field input, .field textarea { width: 100%; min-width: 0; border: 1px solid var(--ink); background: #fbf8f1; padding: 8px; border-radius: 2px; font-size: 16px; }
@@ -75,7 +76,12 @@
     .empty { padding: 20px 0; text-align: center; }
     .data { margin-top: 22px; padding-top: 10px; border-top: 1px dashed var(--faint); display: grid; gap: 8px; }
     .data p { margin: 0; overflow-wrap: anywhere; }
-    .notice { position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%); background: var(--ink); color: var(--ground); padding: 8px 14px; max-width: calc(100vw - 24px); z-index: 5; }
+    .notice { position: fixed; left: 0; right: 0; bottom: calc(14px + env(safe-area-inset-bottom)); margin: 0 auto; width: fit-content; pointer-events: none; background: var(--ink); color: var(--ground); padding: 8px 14px; max-width: calc(100vw - 24px); z-index: 5; }
+    .problem { position: fixed; left: 0; right: 0; bottom: calc(12px + env(safe-area-inset-bottom)); margin: 0 auto; width: calc(100vw - 24px); max-width: 560px; z-index: 6; background: var(--ground); border: 2px solid var(--danger); padding: 10px 12px; display: grid; gap: 8px; max-height: 60vh; overflow-y: auto; }
+    .problem p { margin: 0; color: var(--danger); overflow-wrap: anywhere; }
+    .problem .btn { justify-self: end; min-width: 72px; }
+    .btn:disabled { opacity: 0.55; cursor: default; }
+    .door { padding-top: 14px; }
     button:focus-visible, input:focus-visible, textarea:focus-visible, [role=button]:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
     @media (max-width: 330px) {
       .app { padding-left: 8px; padding-right: 8px; }
