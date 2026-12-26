@@ -16,7 +16,7 @@ export interface Relief {
   hollow(x: number, y: number, w: number, h: number, opts?: { point?: number; depth?: number }): Relief;
   clearCircle(x: number, y: number, r: number): Relief;
   clearBox(x: number, y: number, w: number, h: number): Relief;
-  mirror(): Relief;
+  mirror(down?: boolean): Relief;
   shade(opts?: ShadeOptions): ReliefCells;
 }
 export function createRelief(width: number, height: number): Relief;

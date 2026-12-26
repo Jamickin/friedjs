@@ -32,10 +32,14 @@ test("fried-ornate: the side towards the light is brighter than the side away fr
   for (const g of c.glyphs) assert.ok(RELIEF_GLYPHS.includes(g));
 });
 
-test("fried-ornate: mirrored, the right half is the left's, at an even width and an odd one", () => {
+test("fried-ornate: mirrored, the right half is the left's, at an even width and an odd one, and its foot the top's", () => {
   for (const w of [40, 41]) {
     const r = createRelief(w, 12).stroke(curve([0, 2], [10, 12], [20, 6]), { r: 2 }).mirror();
     for (let y = 0; y < 12; y++) for (let x = 0; x < w; x++) assert.equal(at(r, x, y), at(r, w - 1 - x, y));
+  }
+  for (const h of [12, 13]) {
+    const r = createRelief(20, h).stroke([[0, 2], [20, 5]], { r: 2 }).mirror(true);
+    for (let y = 0; y < h; y++) for (let x = 0; x < 20; x++) assert.equal(at(r, x, y), at(r, x, h - 1 - y));
   }
 });
 

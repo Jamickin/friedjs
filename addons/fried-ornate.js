@@ -90,8 +90,12 @@ export function createRelief(width, height) {
     },
     // A ring: `r` to the middle of its bar, `thick` half the bar's width.
     ring(cx, cy, r, thick, { high = 1, cut = false } = {}) {
+      const near = Math.max(0, r - thick) ** 2, far = (r + thick) ** 2;
       over(cx - r - thick, cy - r - thick, cx + r + thick, cy + r + thick, (k, x, y) => {
-        const d = Math.abs(Math.hypot(x - cx, y - cy) - r) / thick;
+        // (Most of a large ring's box is its empty middle: squares say so without a root.)
+        const q = (x - cx) * (x - cx) + (y - cy) * (y - cy);
+        if (q < near || q > far) return;
+        const d = Math.abs(Math.sqrt(q) - r) / thick;
         if (d < 1) lay(k, Math.sqrt(1 - d * d) * thick * high, cut);
       });
       return self;
@@ -126,7 +130,7 @@ export function createRelief(width, height) {
     },
     // Takes everything out of a circle or a box, back to nothing.
     clearCircle(cx, cy, r) {
-      over(cx - r, cy - r, cx + r, cy + r, (k, x, y) => { if (Math.hypot(x - cx, y - cy) < r) z[k] = 0; });
+      over(cx - r, cy - r, cx + r, cy + r, (k, x, y) => { if ((x - cx) * (x - cx) + (y - cy) * (y - cy) < r * r) z[k] = 0; });
       return self;
     },
     clearBox(x0, y0, bw, bh) {
@@ -134,7 +138,11 @@ export function createRelief(width, height) {
       return self;
     },
     // Copies the left half over the right: a frame is drawn once, for half the work.
-    mirror() {
+    mirror(down = false) {
+      if (down) {
+        for (let y = 0; y < h >> 1; y++) z.copyWithin((h - 1 - y) * w, y * w, (y + 1) * w);
+        return self;
+      }
       for (let y = 0; y < h; y++) for (let x = 0, o = y * w, e = o + w - 1; x < w >> 1; x++) z[e - x] = z[o + x];
       return self;
     },

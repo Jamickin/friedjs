@@ -1364,7 +1364,7 @@ milliseconds.
     middle flat, for words.
   - `cut: true` digs a shape in instead of laying it on.
   - `clearCircle(x, y, r)`, `clearBox(x, y, w, h)`: back to nothing, to see through.
-  - `mirror()`: the left half copied over the right.
+  - `mirror(down?)`: the left half copied over the right; `mirror(true)`: the top half over the foot.
   - `shade({ cell, light, inks, soft, contrast, glyphs })` -> `{ cols, rows,
     glyphs, inks }`: each cell's glyph and which ink it takes, 0 the darkest, -1
     where there is nothing. `cell` is a cell's size in pixels (1.5 x 3 is fine
