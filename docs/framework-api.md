@@ -605,7 +605,10 @@ integers.
   `resize` set it), for a settings menu that offers fonts; `font` is the one
   it draws in now (with no `font` given, `fried-look`'s plain type, which
   falls back to `monospace`). Each glyph in each
-  colour is drawn once into an atlas and blitted from then on; Braille,
+  colour is drawn once into an atlas and blitted from then on. (The atlas
+  starts at about a quarter of a megabyte and grows with what is drawn, to
+  four times the grid's own picture or 4 MB at most, whichever is more, and
+  never past the 2048 x 2048 pixels it always was before 0.35.1; `destroy()` gives it back at once.) Braille,
   block characters (`█▀▄▌▐░▒▓`, `▁` to `▇`, `▏` to `▉`) and the light border
   lines (`─│┌┐└┘├┤┬┴┼`) are drawn as rectangles, so they tile whatever the
   font. A grid that does not match the last `resize`, sprites with no
@@ -618,7 +621,9 @@ integers.
   canvas calls a cell: measured on a 313 x 101 grid of 3 x 6 pixel cells,
   1,300 changed cells cost 5.5 ms without it and 0.5 ms with it, and a
   full repaint 149 ms and 5 ms. Use it for a fine grid, or one where a
-  light moves. The picture is the same to within a few levels: a browser
+  light moves. It keeps a second copy of the whole picture and up to 4 MB of
+  finished cells, so for a small grid that changes little the plain way takes
+  less memory. The picture is the same to within a few levels: a browser
   gives dark text less ink than light text, so a glyph drawn as text has
   eight masks, one for each band of ink brightness (`stats.atlas` counts
   masks). It needs a real 2D canvas (`createImageData`, `getImageData`,

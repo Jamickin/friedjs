@@ -7,6 +7,19 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.35.1] - 2026-12-26
+
+### Fixed
+- `fried-grid`: every renderer without `pixels: true` kept a sheet of glyphs of
+  2048 x 2048 pixels, 16 MB, however small its grid. The sheet now starts at about a
+  quarter of a megabyte and grows with what is drawn, so eleven small grids keep
+  4.8 MB of sheets where they kept 171. The most it may hold is four times the grid's
+  own picture, or 4 MB if that is more, and never more than before. What is drawn is
+  the same, pixel for pixel.
+- `fried-grid`: a sheet, or a picture kept through a change of size, gives its memory
+  back as soon as it is done with (`destroy`, `resize`, `setFont`, a font arriving),
+  without waiting for the browser to tidy up.
+
 ## [0.35.0] - 2026-12-26
 
 ### Added

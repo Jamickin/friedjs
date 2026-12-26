@@ -413,7 +413,8 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
   let cols = 0, rows = 0, cw = 0, chh = 0, dpr = 1, fontPx = 0;
   let pCh = null, pFg = null, pBg = null, full = true, shown = false, painted = false;   // (shown: a grid was drawn at this size; painted: at any)
   let todo = null, slotAt = null;                    // the cells changed this frame, and each one's place in the atlas
-  let atlas = null, actx = null, slots = new Map(), perRow = 0, capacity = 0;
+  let atlas = null, actx = null, slots = new Map(), perRow = 0, atlasRows = 0, capacity = 0;
+  const fresh = [];                                  // (the changed cells whose glyph is not in the atlas yet)
   // (pixels: the picture, its pixels as 32-bit words, each glyph's mask, the
   // small canvas a glyph is drawn on to get its mask, and the cells changed
   // in each row this frame.)
@@ -422,7 +423,13 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
   let tiles = null, tileCh = null, tileFg = null, tileBg = null, tileDone = null, tileShift = 0;
   const stats = { drawn: 0, cells: 0, atlas: 0 };
 
+  // A canvas done with gives its memory back now: left to the garbage collector
+  // it may be held for a long while (a phone counts it against the page).
+  function letGo(c) { if (c) c.width = c.height = 0; }
+
   function buildAtlas() {
+    letGo(atlas); atlas = actx = null; atlasRows = 0; slots = new Map();
+    if (mctx) letGo(mctx.canvas);
     if (!cw || !chh) return;
     if (pixels) {
       img = ctx.createImageData(cols * cw, rows * chh); px = new Uint32Array(img.data.buffer);
@@ -438,13 +445,27 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
       tileCh = new Int32Array(1 << bits).fill(-1); tileFg = new Uint32Array(1 << bits); tileBg = new Uint32Array(1 << bits); tileDone = new Uint8Array(1 << bits);
       return;
     }
-    atlas = newCanvas();
-    perRow = Math.max(8, Math.floor(2048 / cw));
-    const rowsA = Math.max(8, Math.floor(2048 / chh));
-    atlas.width = perRow * cw; atlas.height = rowsA * chh;
-    capacity = perRow * rowsA;
-    actx = atlas.getContext("2d");
-    slots = new Map();
+    // The most the atlas may ever hold: four times what the grid shows, or four
+    // megabytes of glyphs if that is more, and never past 2048 x 2048 pixels (64 glyphs, if they are huge). (A
+    // scene that gives every cell a new colour each frame fills whatever it is
+    // given, and four grids' worth serves it as well as all of it did.)
+    const across = Math.floor(2048 / cw), down = Math.floor(2048 / chh);
+    capacity = Math.max(1, Math.min(Math.max(8, across) * Math.max(8, down), Math.max(4 * cols * rows, Math.floor(1048576 / (cw * chh)))));
+    perRow = Math.max(1, Math.min(across, Math.ceil(Math.sqrt(capacity * chh / cw))));
+  }
+
+  // Room in the atlas for `count` glyphs. It begins at about 256 x 256 pixels
+  // and gets taller as glyphs come: most grids show a few dozen, and a sheet
+  // of 2048 x 2048 for each was 16 MB a grid. A row holds the same number
+  // whatever its height, so every glyph stays where it was.
+  function atlasFor(count) {
+    const need = Math.ceil(count / perRow);
+    if (need <= atlasRows) return;
+    atlasRows = Math.min(Math.ceil(capacity / perRow), Math.max(need, atlasRows * 2, Math.ceil(65536 / (perRow * cw * chh))));
+    const taller = newCanvas(); taller.width = perRow * cw; taller.height = atlasRows * chh;
+    actx = taller.getContext("2d");
+    if (atlas) { actx.drawImage(atlas, 0, 0); letGo(atlas); }
+    atlas = taller;
   }
 
   function resize(c, r, cssW, cssH, ratio = 1) {
@@ -473,7 +494,7 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     }
     pCh = new Uint32Array(cols * rows); pFg = new Uint32Array(cols * rows); pBg = new Uint32Array(cols * rows);
     todo = new Int32Array(cols * rows); slotAt = new Int32Array(cols * rows);
-    if (keep) ctx.drawImage(keep, 0, 0, kw, kh);
+    if (keep) { ctx.drawImage(keep, 0, 0, kw, kh); letGo(keep); }
     full = true; shown = false;
     buildAtlas();
     return true;
@@ -620,6 +641,7 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     }
     shown = painted = true;
     if (pixels) return drawPixels(grid);
+    if (fresh.length) { fresh.length = 0; buildAtlas(); }      // (the last draw threw part way, a glyph that is no character: start afresh)
     const { ch, fg, bg } = grid;
     let drawn = 0;
     // The paper first, a run of cells at a time (a whole changed row of one
@@ -644,6 +666,11 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     // again after it was drawn from, so taking turns cost a copy a glyph.
     let done = 0;
     const blit = (upTo) => {
+      if (fresh.length) {
+        atlasFor(slots.size);
+        for (const k of fresh) inkSlot(slotAt[k], ch[todo[k]], fg[todo[k]]);
+        fresh.length = 0;
+      }
       for (; done < upTo; done++) {
         const i = todo[done], s = slotAt[done];
         if (s >= 0) ctx.drawImage(atlas, (s % perRow) * cw, Math.floor(s / perRow) * chh, cw, chh, (i % cols) * cw, ((i / cols) | 0) * chh, cw, chh);
@@ -657,7 +684,7 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
       if (s === undefined) {
         if (slots.size >= capacity) { blit(k); slots = new Map(); actx.clearRect(0, 0, atlas.width, atlas.height); }
         slots.set(key, s = slots.size);
-        inkSlot(s, c, f);
+        fresh.push(k);
       }
       slotAt[k] = s;
     }
@@ -721,8 +748,9 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
   function destroy() {
     if (fontSet && typeof fontSet.removeEventListener === "function") fontSet.removeEventListener("loadingdone", again);
     if (listens) canvas.removeEventListener("contextrestored", again);
-    atlas = actx = mctx = img = px = tiles = null; slots = new Map(); masks = new Map();
     cols = rows = cw = chh = 0; shown = false;
+    buildAtlas();                                    // (with no size: lets go of the last one)
+    mctx = img = px = tiles = null; masks = new Map();
   }
 
   function cellAt(clientX, clientY) {
