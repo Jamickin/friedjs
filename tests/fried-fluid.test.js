@@ -461,3 +461,15 @@ test("gravity that swings about for minutes, and hard, never blows up; floats go
     assert.equal(f.calm, true, `${borders} settles: ${f.top}`);
   }
 });
+
+test("tipped water always comes to rest, with rocks and a wedged float in it, however long its steps", () => {
+  for (const borders of BORDERS) for (const dt of [0.125, 0.15, 0.25, 0.3]) for (const viscosity of [0, 0.1]) {
+    const f = createFluid(70, 87, { borders, viscosity, bed: 0.02, foam: 0.6, swirl: 0.4, waves: 28, rocks: [{ x: 50, y: 56, r: 3.4 }, { x: 14, y: 27, r: 4 }, { x: 60, y: 70, r: 5, float: true }] });
+    run(f.set({ gravityX: 2, gravityY: 3 }), 50, 1 / 8);
+    // A tank may be held at a slant; the others have to lie flat.
+    f.set(borders === "walls" ? { gravityX: 2, gravityY: 3.2 } : { gravityX: 0, gravityY: 0 });
+    let t = 0;
+    while (t < 120 && !f.calm) { f.step(dt); t += dt; }
+    assert.equal(f.calm, true, `${borders} ${dt} ${viscosity}: ${f.top}`);
+  }
+});

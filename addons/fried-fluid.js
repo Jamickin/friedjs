@@ -158,6 +158,7 @@ export function createFluid(cols, rows, opts = {}) {
   let riverX = 0, riverY = 0;       // how fast the same water runs with nothing in its way: what comes in at an open edge
   let ranX = 0, ranY = 0;           // how far that has carried the sea
   let pulled = 0;                   // how much gravity has changed since that was last begun
+  let rested = 0;                   // seconds since it was last pushed or tipped another way
   let restless = 0;                 // seconds left to feel a change of gravity, before the water may call itself calm
   let time = 0, course = -1;        // seconds of water time, and when the current's course was last worked out
   let white, white2, whitest = 0;   // squares: foam, and the most there is anywhere
@@ -673,7 +674,7 @@ export function createFluid(cols, rows, opts = {}) {
           rockShade[at] = 1 + level + (r.float ? FLOAT : 0);
         }
       }
-      r.laidX = r.x; r.laidY = r.y; r.laidA = r.rollX; r.laidB = r.rollY;
+      r.laidX = r.x; r.laidY = r.y; r.laidA = r.rollX; r.laidB = r.rollY; r.laidU = r.vx; r.laidV = r.vy;
     }
     shore = [];
     if (rocks.length) for (let j = 0, c = 0; j < ny; j++) for (let i = 0; i < nx; i++, c++) {
@@ -771,8 +772,14 @@ export function createFluid(cols, rows, opts = {}) {
     }
     knock();
     for (const r of rocks) {
-      if (!r.held && !r.moved) { r.vx = r.goX; r.vy = r.goY; }
+      if (!r.held && !r.moved) {
+        r.vx = r.goX; r.vy = r.goY;
+        // (It bobs where it lies without pushing anything.)
+        if (r.float && r.vx * r.vx + r.vy * r.vy < 0.04) r.vx = r.vy = 0;
+      }
       if ((!r.float && (r.vx || r.vy)) || Math.abs(r.x - r.laidX) > 0.5 || Math.abs(r.y - r.laidY) > 0.25 || Math.abs(r.rollX - r.laidA) + Math.abs(r.rollY - r.laidB) > 0.12) moving = true;
+      // (One that has slowed down, or come up against something, must stop pushing the water too.)
+      else if (r.float && Math.abs(r.vx - r.laidU) + Math.abs(r.vy - r.laidV) > 0.05) moving = true;
     }
     if (moving) layRocks();
   }
@@ -849,7 +856,7 @@ export function createFluid(cols, rows, opts = {}) {
     /** The fastest the water runs anywhere, in rows a second, at the last step. */
     get top() { return quick; },
     /** Nothing in it moves or shows: a step would change nothing, so a page can rest. */
-    get calm() { return !(o.current > 0) && !(restless > 0) && quick < 0.12 && steep < 0.012 && slid < 0.25 && most.every((m) => m < 0.02); },
+    get calm() { return !(o.current > 0) && !(restless > 0) && quick < (heavy ? 0.2 : 0.12) && steep < 0.012 && slid < 0.25 && most.every((m) => m < 0.02); },
     /** Nothing but its own current is stirring it: no ink, no push lately. A page can take it slowly. */
     get idle() { return fresh < 0.25 && steep < 0.12 && most.every((m) => m < 0.05) && !rocks.some((r) => r.held || (!r.float && (r.goX || r.goY))); },
     get settings() { return { ...o }; },
@@ -902,7 +909,12 @@ export function createFluid(cols, rows, opts = {}) {
       sail(all);
       // Carried a long way at once, water would cut its corners: a long step is taken in short ones.
       // (Left to itself it runs slowly, and longer ones do.)
-      const n = Math.max(1, Math.round(all / (fluid.idle && quick < (heavy ? 3 : 12) ? 0.25 : 0.125))), t = all / n, keep = Math.pow(0.5, t / o.stirLife) * Math.exp(-2 * o.viscosity * o.viscosity * t);
+      // On a slope it is thinner, and steps of a fifth of a second would set it going by themselves.
+      const n = heavy ? Math.ceil(all / 0.15) : Math.max(1, Math.round(all / (fluid.idle && quick < 12 ? 0.25 : 0.125))), t = all / n;
+      // Water with nowhere to run, in a tank or lying flat, comes to rest: the longer it is let be, the sooner.
+      rested = restless > 0 || fresh > 0.5 ? 0 : rested + all;
+      const still = heavy && (o.borders === "walls" || Math.abs(o.gravityX) + Math.abs(o.gravityY) < 0.05) ? clamp((rested - 6) * 0.04, 0, 1) : 0;
+      const keep = Math.pow(0.5, t / o.stirLife) * Math.exp(-(2 * o.viscosity * o.viscosity + still) * t);
       for (let q = 0; q < n; q++) {
         smooth(t);
         hold();
@@ -1215,7 +1227,7 @@ export function createFluid(cols, rows, opts = {}) {
     /** Still and clear again. The rocks stay. */
     clear() {
       for (const f of [u, v, u2, v2, cu, cv, curl, fast, high, slidX, slidY, white, level, wave, flecks, fleckLife, ...inks, ...inks2]) f.fill(0);
-      riverX = riverY = 0; most.fill(0); quick = fresh = steep = slid = whitest = 0; course = -1; inkTop = rows; inkEnd = -1;
+      riverX = riverY = rested = 0; most.fill(0); quick = fresh = steep = slid = whitest = 0; course = -1; inkTop = rows; inkEnd = -1;
       return fluid;
     },
   };
