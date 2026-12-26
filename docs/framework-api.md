@@ -1335,7 +1335,9 @@ changes, not every frame, and turn and tilt in steps. Types are in
 
 ```js
 import { createRelief, paintRelief, scroll, curve, RELIEF_GLYPHS } from "./addons/fried-ornate.js";
+import { createGrid } from "./addons/fried-grid.js";
 
+const grid = createGrid(240, 8);
 const r = createRelief(360, 24);                     // pixels
 r.stroke([[0, 4], [180, 4]], { r: 3 });              // a bar along the top
 r.stroke(scroll(40, 14, 9, 1, 1.5), { r: 2, to: 1 });
