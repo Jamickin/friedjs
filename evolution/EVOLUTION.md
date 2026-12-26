@@ -559,3 +559,15 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: six new in `tests/fried-fluid.test.js` (a current in each kind of border, a ring against a rock and a float, holding and throwing, dropping in and sinking, minutes of drifting, the drawing).
 - gates run: see the pull request.
 - consumers migrated: Pivot carries the same file in its own copy; its calls from before still work.
+
+## 60. A character screen keeps only the glyphs it draws (0.35.1)
+- id: 60
+- date: 2026-12-26
+- friction evidence: Pivot's home (the owner's app on fried) has about eleven small grids, and the thread that made it open faster read that each `createGridRenderer` without `pixels: true` made a 2048 x 2048 glyph sheet; it went round it with `pixels: true`. The owner (2026-12-26): "Check and fix it". True on 0.35.0: 15.7 MB asked for a grid of 20 x 10 cells that shows 32 glyphs, 171 MB for eleven. And `destroy` only dropped its canvases, for the garbage collector to free some time.
+- change: `addons/fried-grid.js`: a draw first gives each new glyph its place, then makes the sheet tall enough for all of them at once (`atlasFor`), then draws them. A row holds the same number of glyphs whatever the height, so growing is one copy and no glyph moves. It starts at about 256 x 256 pixels and at least doubles. Its limit is four times the grid's cells, or a million pixels of glyphs if that is more, never past the old one. Canvases done with are set to no size, which frees them at once.
+- why not one sheet shared between grids: grids on a page mostly differ in cell size, so few would share; one grid's new glyph makes the browser copy a sheet another has just drawn from; and it needs counting who still uses it. Sized to need, eleven sheets come to less than one shared sheet of the old size.
+- the limit, tried on seven kinds of picture (1,500 frames each): fires, text, a lit room, colour cycling and the pond need 18 to 169 glyphs in all and never reach it. A grid whose every cell takes a new colour each frame draws 238 glyphs a frame with it and 234 with the old limit. What could be slower: a small grid that goes round and round through more pairs of glyph and colour than the limit (some 900 at 24 x 48 pixels) but fewer than the old one; none was found.
+- cost (Node with Skia on the processor, no graphics card; 40 frames, median of 7): a frame after the first takes 0.59 ms where it took 0.81 (fire), 2.8 for 4.1 (lit room), 2.9 for 3.1 (colour cycling), 5.3 for 6.5 (all new colours): a browser copies a sheet that is written to after it was drawn from, and there is less to copy. The first frame is the same.
+- tests: `tests/fried-grid-memory.test.js` (5): eleven small grids under 6 MB; every glyph right while the sheet grows; the limit, at six sizes of cell; everything given back; a cell that is no character. Four fail on 0.35.0.
+- gates run: see the pull request.
+- consumers migrated: none needed, no call changes. Pivot can leave `pixels: true` out again: for small grids it now takes more memory (a second copy of the picture, and finished cells) than the plain way.
