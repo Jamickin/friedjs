@@ -29,6 +29,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-fire.js` | fire, sparks, embers, smoke |
 | `fried-fluid.js` | water you can stir: currents, waves, ink, a sea |
 | `fried-terrain.js` | ground with height, known only in places: a map to uncover, hills to tilt and turn |
+| `fried-ornate.js` | worked metal: an old game's frame, scrolls, studs and rings, lit from one side |
 | `fried-march.js` | a 3D scene made of simple shapes, seen from any angle |
 | `fried-mesh.js` | a 3D model from an STL file |
 | `fried-reel.js` | a cut scene or title sequence: timed shots, skippable |
@@ -578,7 +579,7 @@ integers.
   motion that jumps as 8-bit games move. `kx`, `ky` (cells per unit) and
   `size` (the zoom's share) are on it too. `renderer.sprites(list, view)`
   takes the same object and does this itself; `glow` stays in CSS pixels.
-- `createGridRenderer({ canvas, overlay?, font?, weight?, alpha?, pixels? })` -> draws
+- `createGridRenderer({ canvas, overlay?, font?, weight?, alpha?, pixels?, fill? })` -> draws
   grids on a canvas. (Take the size from the canvas's parent
   (`clientWidth`), not from `innerWidth`: a canvas is 300 px wide until it
   is sized, and on a 280 px phone that makes the window say 300 too.)
@@ -615,6 +616,8 @@ integers.
   font. A grid that does not match the last `resize`, sprites with no
   `overlay` and a canvas too big for a phone to draw (16.7 million pixels)
   draw nothing, and each says so once on the console.
+  `fill` is how large a glyph is in its cell (1; about 1.3 for a picture of
+  very small cells, which the usual margin round each glyph would leave dim).
   With `pixels: true` nothing is blitted: each glyph is kept as a mask (how
   much ink each pixel of a cell gets), a changed cell is written straight
   into one `ImageData`, and each band of changed rows goes to the canvas in
@@ -1327,6 +1330,50 @@ and a height is in the same unit.
 A phone's screen of cells takes a few milliseconds: draw when the view
 changes, not every frame, and turn and tilt in steps. Types are in
 `addons/fried-terrain.d.ts`.
+
+## fried-ornate.js — optional worked metal, in character cells
+
+```js
+import { createRelief, paintRelief, scroll, curve, RELIEF_GLYPHS } from "./addons/fried-ornate.js";
+
+const r = createRelief(360, 24);                     // pixels
+r.stroke([[0, 4], [180, 4]], { r: 3 });              // a bar along the top
+r.stroke(scroll(40, 14, 9, 1, 1.5), { r: 2, to: 1 });
+r.mirror();                                          // the right half is the left's mirror
+paintRelief(grid, r.shade({ cell: [360 / grid.cols, 24 / grid.rows] }), [0x2a1c12, 0x9a6b3c, 0xd9a35b, 0xf6d9a0]);
+```
+
+The frame of an old game's screen: bars, ropes of pearls, scrolls, studs and
+bevelled plates, lit from the top left. Shapes are laid on a sheet of height,
+one number a pixel, and the light is read off its slopes, so a frame is worked
+out for the box it is in and nothing in it stretches. Work it out once for each
+size and draw it once, not on every frame: a header 360 x 114 takes a few
+milliseconds.
+
+- `createRelief(width, height)` -> the sheet. Everything on it is in pixels from
+  the top left, and every shape gives the sheet back, to go on with. Where two
+  meet, the higher stands.
+  - `stroke(points, { r, to, high, cut })`: a rounded bar along points, `r` half
+    its width, tapering to `to`; `high` stands it up more or less.
+  - `dome(x, y, r, { high, cut })`: a stud. `ring(x, y, r, thick, { high, cut })`.
+    `gem(x, y, rx, ry, { high })`: a stone with four faces.
+  - `plate(x, y, w, h, { bevel, point, high })`: a plate with a sloping edge, its
+    ends coming to a point. `hollow(x, y, w, h, { point, depth })` sinks its
+    middle flat, for words.
+  - `cut: true` digs a shape in instead of laying it on.
+  - `clearCircle(x, y, r)`, `clearBox(x, y, w, h)`: back to nothing, to see through.
+  - `mirror()`: the left half copied over the right.
+  - `shade({ cell, light, inks, soft, contrast, glyphs })` -> `{ cols, rows,
+    glyphs, inks }`: each cell's glyph and which ink it takes, 0 the darkest, -1
+    where there is nothing. `cell` is a cell's size in pixels (1.5 x 3 is fine
+    enough for scrollwork), `light` where the light comes from, `inks` how many.
+- `paintRelief(grid, cells, inks, paper)`: puts them on a fried-grid grid.
+  `paper` is one colour behind them, or one for each ink. Draw a fine one with
+  `createGridRenderer({ fill: 1.3 })`.
+- `scroll(x, y, r0, r1, turns, from)` and `curve(...points)`: points for `stroke`,
+  a curl and a Bezier. `RELIEF_GLYPHS`: the glyphs, least ink to most.
+
+Plain data, runs in Node. The types are in `addons/fried-ornate.d.ts`.
 
 ## fried-grid-ui.js — optional user interface drawn in character cells
 

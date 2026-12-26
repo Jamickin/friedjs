@@ -596,3 +596,14 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-terrain.test.js` (8).
 - gates run: see the pull request.
 - consumers migrated: Pivot's walk map (draft).
+
+## 62. Worked metal (0.38.0)
+- id: 62
+- date: 2026-12-26
+- friction evidence: the owner, of the header of Pivot's game layout (2026-12-26): "I like ornamental design, like gaudy shapes and borders like the rpg of old". `fried-raster` draws an outline one character thick; a frame of the old kind is a relief, and what makes it read is the light on it.
+- change: `addons/fried-ornate.js`. Shapes are laid on a sheet of height, a number a pixel, the higher one standing, and each character cell takes its glyph and ink from how the slopes under it face the light. Bars and pearls keep their size at any width and only their number changes. `mirror` halves the work of a frame that is the same on both sides.
+- `fried-grid`: `fill`. Cells 1.5 by 3 pixels are needed for scrollwork, and at that size the margin the renderer leaves round each glyph took half the light out of the picture.
+- cost (Node): a header 360 x 114 is worked out in 12 to 18 ms the first time and 5 to 9 ms after, once for each width; nothing is drawn again as it scrolls.
+- tests: `tests/fried-ornate.test.js` (8).
+- gates run: see the pull request.
+- consumers migrated: Pivot's header (draft).

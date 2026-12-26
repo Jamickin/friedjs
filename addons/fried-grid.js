@@ -367,6 +367,10 @@ export function spriteView({ x = 0, y = 0, w, h, grow = 1, min = 0, max = Infini
 //            light text, so a glyph has eight masks, one for each band of
 //            ink brightness, each drawn by the browser in a grey that bright.
 //
+//   fill     how large a glyph is in its cell, 1 by default. A picture made of
+//            very small cells reads as solid at about 1.3, where the usual
+//            margin round each glyph would leave it dim.
+//
 // r.resize(cols, rows, cssWidth, cssHeight, dpr)   fit the grid to a box (the
 //                    old picture stays, scaled, until the next draw)
 // r.draw(grid)       redraw the cells whose key changed; returns how many
@@ -404,7 +408,7 @@ function inkBand(c) {
 
 // (The default type is fried-look's first font, the look fried games are drawn in.)
 const LOOK_FONT = "'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace";
-export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_FONT, weight: weight0 = "400", makeCanvas = null, alpha = false, pixels = false, fonts = undefined }) {
+export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_FONT, weight: weight0 = "400", makeCanvas = null, alpha = false, pixels = false, fill = 1, fonts = undefined }) {
   if (!canvas || typeof canvas.getContext !== "function") throw new TypeError("createGridRenderer({ canvas }): canvas must be the <canvas> element itself, and got " + (canvas === null ? "null" : typeof canvas) + ". Make the renderer once the element is on the page: ui(\"canvas\", { ref: (el) => { if (el && !renderer) renderer = createGridRenderer({ canvas: el }); } }).");
   let font = font0, weight = weight0;
   const newCanvas = makeCanvas || (() => document.createElement("canvas"));
@@ -488,7 +492,7 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     }
     const kw = cols * ncw, kh = rows * nch;
     cols = c; rows = r; cw = ncw; chh = nch;
-    fontPx = Math.max(4, Math.floor(Math.min(chh * 0.86, cw * 1.72)));
+    fontPx = Math.max(4, Math.floor(Math.min(chh * 0.86, cw * 1.72) * fill));
     for (const cv of overlay ? [canvas, overlay] : [canvas]) {
       cv.width = cols * cw; cv.height = rows * chh;
     }
