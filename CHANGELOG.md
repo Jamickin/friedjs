@@ -7,6 +7,17 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.38.0] - 2026-12-26
+
+### Added
+- `fried-ornate`: worked metal, in characters, for the frames of an old game's screen. Bars,
+  rings, scrolls, studs, stones and bevelled plates are laid on a sheet of height and lit from
+  one side, so a frame is worked out for the box it is in and nothing in it stretches.
+- `onCss(fn)`: hears of every class `css()` has made and will make, with its declarations, so
+  one place can dress a whole app (every box with an edge) and no component has to say so.
+- `fried-grid`: `createGridRenderer` takes `fill`, how large a glyph is in its cell, for
+  pictures of very small cells.
+
 ## [0.37.0] - 2026-12-26
 
 ### Added

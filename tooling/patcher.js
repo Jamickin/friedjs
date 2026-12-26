@@ -1081,7 +1081,7 @@ function removeCssRule(source, varName, ruleName) {
 }
 
 const FRIED_RESERVED = new Set([
-  "state", "action", "ui", "uid", "mount", "css", "cssVar", "onRender", "nextTick", "createDatabase",
+  "state", "action", "ui", "uid", "mount", "css", "onCss", "cssVar", "onRender", "nextTick", "createDatabase",
 ]);
 
 /**

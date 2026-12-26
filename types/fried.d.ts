@@ -59,5 +59,7 @@ export function effect(fn: () => void | (() => void)): () => void;
 export function island(key: string | number, fn: View, props?: Props, tag?: string): VNode;
 
 export function css<K extends string>(rules: Record<K, string>): Record<K, string>;
+/** Hears of every class `css()` has made and will make, states too. Returns a stop. */
+export function onCss(fn: (selector: string, declarations: string) => void): () => void;
 export function cssVar(name: string): string;
 export function cssVar(name: string, value: string | number): void;
