@@ -214,7 +214,7 @@ export function drawTerrain(grid, ground, view, look = {}) {
       if (g < down * 0.9) continue;
       c.x = x; c.y = y; c.h = land.h[o]; c.known = 1 - down; c.light = 0; c.line = false; c.side = down;
       c.ch = (down < 0.3 ? lines.v : down < 0.65 ? ":" : ".").codePointAt(0);
-      c.fg = fade(ramp[Math.min(0.9999, Math.max(0, (c.h - low) / span)) * ramp.length | 0], dark, 0.45 * (1 - down));
+      c.fg = fade(ramp[Math.min(0.9999, Math.max(0, (c.h - low) / span)) * ramp.length | 0], dark, 0.6 * (1 - down));
       if (cell) cell(c);
       if (c.ch !== 32) grid.set(x, y, c.ch, c.fg);
       continue;
@@ -237,7 +237,7 @@ export function drawTerrain(grid, ground, view, look = {}) {
       c.ch = lines[lean].codePointAt(0);
     } else c.ch = slopes.codePointAt(Math.min(slopes.length - 1, Math.floor(tone * slopes.length)));
     const at = Math.min(0.9999, Math.max(0, (h - low) / span)) * ramp.length;
-    c.fg = fade(ramp[at | 0], dark, isLine ? 0.35 + 0.65 * seen : (0.35 + 0.55 * tone) * (0.4 + 0.6 * seen));
+    c.fg = fade(ramp[at | 0], dark, isLine ? 0.5 + 0.5 * seen : (0.5 + 0.5 * tone) * (0.5 + 0.5 * seen));
     if (cell) cell(c);
     if (c.ch !== 32) grid.set(x, y, c.ch, c.fg);
   }
