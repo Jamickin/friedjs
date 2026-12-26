@@ -541,8 +541,17 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - gates run: see the pull request.
 - consumers migrated: Pivot carries the same change in its own copy (pivot PR 35); Orchestra doesn't use `wind` past 1.
 
-## 57. fried-fluid runs by itself, and its rocks can be played with (0.34.0)
+## 57. fried-fire burns any way up (0.34.0)
 - id: 57
+- date: 2026-12-26
+- friction evidence: Pivot's HUD leans its fire with the phone. With `createFire` heat only rises a row at a time straight up, so a lean past about 45 degrees had to be made by turning the whole canvas in quarter turns. The owner, testing on his phone (2026-12-26): "fire just locks into 90 degree angles doesn't dynamically change like I want it", then "maybe never snap the fire around".
+- change: new `createFlame` in `addons/fried-fire.js` (and its types): a round core whose heat moves along `up`, any angle, in whole cells with the part of a cell carried on to the next step; the cooling pattern rides in the flame's own frame. `createSparks` takes `set({ up, aspect })`. `createFire` is unchanged, to the last cell (its same-seed test still passes).
+- tests: `tests/fried-fire.test.js`: it reaches along its own up at every ten degrees and hardly under the core; turned while it burns it moves a little each step and settles as one that always burned that way; it stays inside a shape it is given and in ASCII; the same seed is the same flame; settings that aren't numbers don't put it out; sparks rise along `up`.
+- gates run: see the pull request.
+- consumers migrated: none needed: both are new. Pivot carries the same code in its own copy.
+
+## 58. fried-fluid runs by itself, and its rocks can be played with (0.35.0)
+- id: 58
 - date: 2026-12-26
 - friction evidence: the owner, of Dynamix in Pivot (2026-12-26): "Obstacles in dynamic need better interaction, maybe starting with idle and water flowing around them, everything about dynamic must be tip top shape", and "Even tapping on dynamic seems the radial doesn't interact with obstacles or current". The water lay still until it was touched, a rock could only be placed and moved, and Pivot drew a tap's ring over the picture itself, so it went through everything.
 - change: `current` (a stream function, so as much flows in as out, wandering slowly; movement dies away to it instead of to nothing), `foam` (made where a wave is steep and at the foot of rocks, carried along), flecks on the stream, `idle`. Rocks: a shape of their own, better light, a shadow, `float`, `holdRock`, `letGo`, `addRock`, `removeRock`, knocks. `splash` takes `wide` and `deep`. A wave's crest is lit for its height. With `current` and `foam` at 0, the defaults, water behaves as before.

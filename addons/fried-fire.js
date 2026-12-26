@@ -313,6 +313,200 @@ export function createFire(cols, rows, opts = {}) {
   return fire;
 }
 
+// ---- a flame whose up is any angle
+
+/**
+ * A flame off a round core, like a ball of fire, whose way up can be any
+ * angle and can change while it burns: a fire on a phone that keeps burning
+ * up however the phone is turned. Nothing is rotated. Each step the heat
+ * itself moves one row's length along up, across the cells, so when up
+ * changes the flame's root goes the new way at once, what already burns
+ * drifts over after it, and the flame bends round and trails, as a torch's
+ * does. Its tongues sway, draw together over the core and break off.
+ *
+ * Options:
+ * - `x`, `y`: the core's middle, in cells (default the grid's middle).
+ * - `radius`: half the core's height, in rows (default an eighth of `rows`).
+ * - `wide`: how many times wider than tall the core is, across up (default 1.3).
+ * - `up`: radians, clockwise from the grid's top (default 0; a quarter turn
+ *   burns to the right).
+ * - `aspect`: how many times taller than wide a cell is (default 2).
+ * - `height`: about how many rows the flame reaches past the core's middle
+ *   (default half of `rows`).
+ * - `sway`: 0..2, how far the tongues swing from side to side (default 0.6).
+ * - `power`, `rate`, `turbulence`, `flicker`, `seed`, `warm`: as `createFire`.
+ *
+ * `set` changes any of `x`, `y`, `radius`, `wide`, `up`, `height`, `sway`,
+ * `power`, `rate`, `turbulence` and `flicker` from the next step.
+ */
+export function createFlame(cols, rows, opts = {}) {
+  if (!(Number.isInteger(cols) && cols > 0 && Number.isInteger(rows) && rows > 1)) throw new Error(`fried-fire: a flame needs whole cols > 0 and rows > 1 (got ${cols} x ${rows})`);
+  const seed = opts.seed ?? 1;
+  const rand = seeded(seed);
+  const aspect = opts.aspect > 0 ? opts.aspect : 2;
+  const at = {
+    x: cols / 2, y: rows / 2, radius: Math.max(1, rows / 8), wide: 1.3, up: 0, height: rows / 2,
+    sway: 0.6, power: 1, rate: 24, turbulence: 0.55, flicker: 0.35,
+  };
+  const least = { radius: 0.5, wide: 0.2, height: 1, sway: 0, power: 0, rate: 0, turbulence: 0, flicker: 0 };
+  const most = { sway: 2, power: 1.5, turbulence: 1, flicker: 1 };
+  const take = (o) => {
+    for (const k of Object.keys(at)) if (Number.isFinite(o[k])) at[k] = clamp(o[k], least[k] ?? -Infinity, most[k] ?? Infinity);
+  };
+  take(opts);
+  let heat = new Float32Array(cols * rows);
+  let next = new Float32Array(cols * rows);
+  let ticks = 0, last = null;
+  // How far everything has drifted, in whole cells (for a texture that rides with the flame),
+  // and the part of a cell not moved yet: carried on to the next step, so a flame at any angle
+  // goes exactly its own way without being blurred by it.
+  let gone = { x: 0, y: 0 }, owed = { x: 0, y: 0 };
+
+  // The cooling pattern, in the flame's own frame: smooth bumps, across by along.
+  const CW = 96, CH = 128;
+  const bumps = (() => {
+    const r = seeded(seed * 7919 + 13), a = new Float32Array(CW * CH), b = new Float32Array(CW * CH);
+    for (let i = 0; i < a.length; i++) a[i] = r();
+    for (let pass = 0; pass < 3; pass++) {
+      for (let y = 0; y < CH; y++) for (let x = 0; x < CW; x++) {
+        const up = ((y + CH - 1) % CH) * CW, down = ((y + 1) % CH) * CW, row = y * CW;
+        b[row + x] = (a[row + x] * 2 + a[row + ((x + CW - 1) % CW)] + a[row + ((x + 1) % CW)] + a[up + x] + a[down + x]) / 6;
+      }
+      a.set(b);
+    }
+    let lo = Infinity, hi = -Infinity;
+    for (const v of a) { if (v < lo) lo = v; if (v > hi) hi = v; }
+    for (let i = 0; i < a.length; i++) a[i] = ((a[i] - lo) / (hi - lo || 1)) * 2 - 1;
+    return a;
+  })();
+
+  function step() {
+    ticks++;
+    const t = ticks / 24;
+    const sin = Math.sin(at.up), cos = Math.cos(at.up);
+    // One row's length along up, in cells: the whole cells of it now, the rest owed.
+    owed.x += sin * aspect; owed.y -= cos;
+    const mx = Math.round(owed.x), my = Math.round(owed.y);
+    owed.x -= mx; owed.y -= my;
+    gone.x += mx; gone.y += my;
+    const k = 0.78 / Math.max(1, at.height);
+    const breathe = 1 - at.flicker * 0.45 * noise1(t * 1.3, seed + 3);
+    const ragged = 0.25 + 1.5 * at.turbulence;
+    // The sway, by how far along the flame: a wave that travels up it. One throw of the dice a
+    // step decides which way a part of a cell goes, so a tongue moves as one.
+    const reach = rows + cols;
+    const dice = rand();
+    const swing = (along) => at.sway * Math.min(1.4, Math.max(0, along) / Math.max(2, at.height * 0.6))
+      * ((noise1(along * 0.34 - t * 7.5, seed + 21) - 0.5) * 2.2 + Math.sin(along * 0.5 - t * 9) * 0.35);
+    const sways = new Float32Array(reach * 2 + 1);
+    for (let i = -reach; i <= reach; i++) sways[i + reach] = swing(i);
+    const rx = at.radius * at.wide, ry = at.radius;
+    for (let y = 0; y < rows; y++) {
+      const dy = y + 0.5 - at.y;
+      for (let x = 0; x < cols; x++) {
+        const dx = (x + 0.5 - at.x) / aspect;
+        // Where this cell is in the flame's own frame, in rows: along up, and across it.
+        const along = dx * sin - dy * cos, across = dx * cos + dy * sin;
+        // The flame draws together over its core, so it ends in points and not a flat top.
+        const draw = along > 0 ? clamp(across / Math.max(1, rx), -1.5, 1.5) * 0.42 * Math.min(1, along / Math.max(1, at.height * 0.5)) : 0;
+        const side = sways[clamp(Math.round(along), -reach, reach) + reach] + draw;
+        // (Rows across, as cells: from the side it's blown from.)
+        const ox = Math.floor(side * cos * aspect * 0.5 + dice), oy = Math.floor(side * sin * 0.5 + dice);
+        const sx = x - mx + ox, sy = y - my + oy;
+        let up = 0;
+        if (sx >= 0 && sy >= 0 && sx < cols && sy < rows) {
+          const i = sy * cols + sx;
+          up = heat[i] * 0.42;
+          // Spread as far each way on the screen, whichever way is up (a row is two columns).
+          if (sx > 0) up += heat[i - 1] * 0.23;
+          if (sx + 1 < cols) up += heat[i + 1] * 0.23;
+          if (sy > 0) up += heat[i - cols] * 0.06;
+          if (sy + 1 < rows) up += heat[i + cols] * 0.06;
+        }
+        const cu = mod(Math.round(across * aspect), CW), cv = mod(Math.round(-along) + ticks, CH);
+        const c = Math.max(0, 1 + bumps[cv * CW + cu] * ragged) * k / breathe;
+        let h = up > c ? up - c : 0;
+        // The core: fuel, hottest in its middle, each part flaring and dying on its own clock.
+        const e = (across / rx) ** 2 + (along / ry) ** 2;
+        if (e < 1) {
+          const wob = 0.62 + 0.48 * noise1(across * 0.9 + along * 0.4 + t * 2.1, seed + 11);
+          const flare = rand() < 0.05 ? 0.3 : 0;
+          h = Math.max(h, Math.min(1.2, at.power * Math.sqrt(1 - e * 0.85) * (wob + flare)));
+        }
+        next[y * cols + x] = h;
+      }
+    }
+    const swap = heat; heat = next; next = swap;
+  }
+
+  // The glyph that points the way the flame goes, for '^', by eighths of a turn.
+  const POINTS = ["^", "/", ">", "\\", "v", "/", "<", "\\"];
+  const flame = {
+    get cols() { return cols; },
+    get rows() { return rows; },
+    /** Steps taken since the flame was made. */
+    get ticks() { return ticks; },
+    /** Which way is up, as set (radians). */
+    get up() { return at.up; },
+    /** Changes how the flame burns from the next step. */
+    set(o = {}) { take(o); return flame; },
+    /** Takes `n` steps now. */
+    tick(n = 1) { for (let i = 0; i < n; i++) step(); return flame; },
+    /** Steps the flame on to `time` seconds at `rate`, at most 6 steps at once. Returns how many. */
+    update(time) {
+      if (!Number.isFinite(time)) return 0;
+      if (last === null || time < last) { last = time; return 0; }
+      const due = Math.floor((time - last) * at.rate + 1e-6);
+      if (due <= 0) return 0;
+      const n = Math.min(6, due);
+      for (let i = 0; i < n; i++) step();
+      last = due > 6 ? time : last + due / at.rate;
+      return n;
+    },
+    /** Heat at a cell, 0 (cold) and up (1 is the core at full power). */
+    heat(x, y) { return x >= 0 && y >= 0 && x < cols && y < rows ? heat[y * cols + x] : 0; },
+    /** Where the flame's furthest point is now, as hot as `min`: { x, y, reach } in cells, and rows from the core; null when it's out. */
+    tip(min = 0.15) {
+      const sin = Math.sin(at.up), cos = Math.cos(at.up);
+      let best = null;
+      for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) {
+        if (heat[y * cols + x] < min) continue;
+        const reach = ((x + 0.5 - at.x) / aspect) * sin - (y + 0.5 - at.y) * cos;
+        if (!best || reach > best.reach) best = { x, y, reach };
+      }
+      return best;
+    },
+    /**
+     * Draws the flame into a fried-grid grid, as a fire's `draw` does: a glyph from `glyphs` and
+     * a colour from `colors` by heat, colder cells left as they are. A `^` points the way the
+     * flame goes. `inside(x, y)` keeps it to some of the cells (the glass of an orb).
+     */
+    /** @param {any} grid @param {{ colors: number[], glyphs?: readonly (readonly string[])[], min?: number, max?: number, bg?: number, inside?: (x: number, y: number) => boolean }} opts */
+    draw(grid, opts) {
+      const { colors, glyphs = FIRE_GLYPHS, min = 0.08, max = 1, bg = undefined, inside = null } = opts || /** @type {any} */ ({});
+      if (!Array.isArray(colors) || !colors.length) throw new Error("fried-fire: draw needs colors, a list of 0xRRGGBB from deep to bright");
+      const nb = glyphs.length, nc = colors.length, span = Math.max(1e-6, max - min);
+      const point = POINTS[mod(Math.round(at.up / (Math.PI / 4)), 8)];
+      let drawn = 0;
+      for (let y = 0; y < Math.min(rows, grid.rows); y++) for (let x = 0; x < Math.min(cols, grid.cols); x++) {
+        const h = heat[y * cols + x];
+        if (h < min || (inside && !inside(x, y))) continue;
+        const v = clamp((h - min) / span, 0, 0.9999);
+        const band = glyphs[Math.floor(v * nb)];
+        // The pick rides with the flame, so its texture goes the way it burns.
+        const ch = band[Math.floor(hash3(x - gone.x, y - gone.y, seed) * band.length)];
+        grid.set(x, y, ch === "^" ? point : ch, colors[Math.min(nc - 1, Math.floor(v * nc))], bg);
+        drawn++;
+      }
+      return drawn;
+    },
+    /** Puts the flame out: the core lights it again on the next step. */
+    clear() { heat.fill(0); next.fill(0); return flame; },
+  };
+  flame.tick(Math.max(0, opts.warm ?? 48));
+  return flame;
+}
+
 const SPARK = Object.freeze({ glyphs: ["*", "+", "'", "."], rise: 9, drag: 1.4, flutter: 2.5, vy: -7, spread: 3, life: [0.6, 1.3], scale: 1, add: true });
 const EMBER = Object.freeze({ glyphs: ["o", "*", ".", "."], rise: 3, drag: 0.8, flutter: 4, vy: -3, spread: 2, life: [1.2, 2.4], scale: 1, add: true });
 const SMOKE = Object.freeze({ glyphs: ["~", "-", "~", "."], rise: 1.5, drag: 0.6, flutter: 1.2, vy: -2.5, spread: 1.5, life: [1.8, 3.2], scale: 1.3, add: false });
@@ -328,11 +522,21 @@ export const PARTICLE_KINDS = Object.freeze({ spark: SPARK, ember: EMBER, smoke:
 export function createSparks({ max = 240, seed = 7 } = {}) {
   const rand = seeded(seed);
   let live = [], now = null;
+  let up = 0, aspect = 2;
   const pick = (r) => (Array.isArray(r) ? r[0] + rand() * (r[1] - r[0]) : r);
 
   const sparks = {
     /** Particles alive now. */
     get count() { return live.length; },
+    /**
+     * Which way they rise, from now on: `up` in radians, clockwise from the grid's top
+     * (default 0), and `aspect`, how many times taller than wide a cell is (default 2).
+     */
+    set(o = {}) {
+      if (Number.isFinite(o.up)) up = o.up;
+      if (o.aspect > 0) aspect = o.aspect;
+      return sparks;
+    },
     /**
      * Throws `n` particles from cell (`x`, `y`), spread over `w` x `h` cells.
      * `kind` is "spark" (default), "ember" or "smoke"; any of its settings can
@@ -350,9 +554,11 @@ export function createSparks({ max = 240, seed = 7 } = {}) {
       if (!Array.isArray(k.colors) || !k.colors.length) throw new Error("fried-fire: emit needs colors, a list of 0xRRGGBB from young to old");
       let thrown = 0;
       for (let i = 0; i < n && live.length < max; i++, thrown++) {
+        // (Thrown along up, spread across it.)
+        const side = (o.vx ?? 0) + (rand() - 0.5) * 2 * k.spread, rise = k.vy + (rand() - 0.5) * k.spread;
         live.push({
           x: (o.x ?? 0) + rand() * (o.w ?? 0), y: (o.y ?? 0) + rand() * (o.h ?? 0),
-          vx: (o.vx ?? 0) + (rand() - 0.5) * 2 * k.spread, vy: k.vy + (rand() - 0.5) * k.spread,
+          vx: side * Math.cos(up) - rise * Math.sin(up) * aspect, vy: rise * Math.cos(up) + side * Math.sin(up) / aspect,
           age: 0, life: Math.max(0.05, pick(k.life)), phase: rand() * Math.PI * 2, freq: 2 + rand() * 3,
           rise: k.rise, drag: k.drag, flutter: k.flutter, glyphs: k.glyphs, colors: k.colors, scale: k.scale, add: k.add,
         });
@@ -367,13 +573,15 @@ export function createSparks({ max = 240, seed = 7 } = {}) {
       now = time;
       if (dt <= 0) return sparks;
       dt = Math.min(dt, 0.1);
+      const sin = Math.sin(up), cos = Math.cos(up);
       for (const p of live) {
         p.age += dt;
         const slow = Math.exp(-p.drag * dt);
-        p.vy = (p.vy - p.rise * dt) * slow;
-        p.vx *= slow;
-        p.x += (p.vx + Math.sin(p.phase + p.age * p.freq) * p.flutter) * dt;
-        p.y += p.vy * dt;
+        p.vy = (p.vy - p.rise * cos * dt) * slow;
+        p.vx = (p.vx + p.rise * sin * aspect * dt) * slow;
+        const flutter = Math.sin(p.phase + p.age * p.freq) * p.flutter;
+        p.x += (p.vx + flutter * cos) * dt;
+        p.y += (p.vy + flutter * sin / aspect) * dt;
       }
       live = live.filter((p) => p.age < p.life);
       return sparks;

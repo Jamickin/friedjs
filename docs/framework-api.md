@@ -1044,7 +1044,7 @@ picture you open.
 ## fried-fire.js — optional fire, sparks, embers and smoke in character cells
 
 ```js
-import { createFire, createSparks, createUpright, floatingSources, FIRE_GLYPHS, FIRE_GLYPHS_THIN, PARTICLE_KINDS, seeded, stepAngle, upFrom, uprightAngle } from "./addons/fried-fire.js";
+import { createFire, createFlame, createSparks, createUpright, floatingSources, FIRE_GLYPHS, FIRE_GLYPHS_THIN, PARTICLE_KINDS, seeded, stepAngle, upFrom, uprightAngle } from "./addons/fried-fire.js";
 ```
 
 A fire that is alive: a field of heat over the grid, stepped a fixed
@@ -1096,6 +1096,21 @@ renderer.sprites(sparks.sprites());                                          // 
   rate, turbulence, wind, flicker })`, `resize(cols, rows)` (the size it has, or none yet, changes nothing), `clear()`,
   `cols`, `rows`, `ticks`, `sources`. Mistakes (no size, a source with no
   width, no colours) throw and say which.
+- `createFlame(cols, rows, { x?, y?, radius?, wide?, up?, aspect?, height?, sway?, power?, rate?, turbulence?, flicker?, seed?, warm? })`
+  -> one flame off a round core, like a ball of fire, that burns any way up.
+  `x`, `y` is the core's middle in cells (default the grid's), `radius` half
+  its height in rows (an eighth of `rows`), `wide` how many times wider than
+  tall it is (1.3), `up` the way it burns in radians, clockwise from the
+  grid's top (0), `aspect` how many times taller than wide a cell is (2),
+  `height` about how many rows it reaches past the core's middle (half of
+  `rows`), `sway` 0..2 how far its tongues swing (0.6), and the rest as
+  `createFire`. Change `up` with `set` while it burns and the root goes the new
+  way at once while what's already burning bends round after it: nothing is
+  rotated or snapped. It has `set({ x, y, radius, wide, up, height, sway, power,
+  rate, turbulence, flicker })`, `update(time)`, `tick(n)`, `heat(x, y)`,
+  `tip(min?)` (the furthest cell along `up` at least `min` hot, as `{ x, y, reach }`, `reach` in rows from the core; null when it's out), `draw(grid, { colors, glyphs?, min?, max?, bg?, inside? })` (`inside(x, y)`
+  says which cells it may draw in, for a flame in a glass), `clear()`, `cols`,
+  `rows`, `ticks`, `up`.
 - `FIRE_GLYPHS` -> the bands a fire is drawn in by default, coolest first;
   `FIRE_GLYPHS_THIN` -> thin all the way up, for a dim fire behind another.
 - `createSparks({ max?, seed? })` -> particles. `emit(n, { kind?, x, y,
@@ -1109,7 +1124,8 @@ renderer.sprites(sparks.sprites());                                          // 
   `update(time)`, `sprites()` (`{ x, y, ch, color, alpha, scale, add }`
   for fried-grid's `r.sprites`), `draw(grid, ground?)` (into the cells they are in, fading into
   `ground`, black unless you give the paper's colour),
-  `clear()`, `count`.
+  `clear()`, `count`. `set({ up, aspect? })` turns the way they rise and are
+  thrown (radians, clockwise from the grid's top), for a `createFlame` that leans.
 - `PARTICLE_KINDS` -> the settings of `spark`, `ember` and `smoke`.
 - `seeded(seed)` -> a small seeded random number function (0..1), the
   one the fire and the particles use.
