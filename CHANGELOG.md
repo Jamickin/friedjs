@@ -7,6 +7,15 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.36.0] - 2026-12-26
+
+### Added
+- `fried-raise`: a loading screen that is the page itself, built from the top down a
+  row at a time by what has really arrived (bytes, or a share of a part). With nothing
+  coming it stands still and says so. The edge being laid is characters made of the
+  bytes that came last, or a line. `raise` needs nothing outside itself, so it can be
+  written into a page's own script and be up before any file has come.
+
 ## [0.35.0] - 2026-12-26
 
 ### Added

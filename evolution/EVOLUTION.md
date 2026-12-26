@@ -559,3 +559,12 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: six new in `tests/fried-fluid.test.js` (a current in each kind of border, a ring against a rock and a float, holding and throwing, dropping in and sinking, minutes of drifting, the drawing).
 - gates run: see the pull request.
 - consumers migrated: Pivot carries the same file in its own copy; its calls from before still work.
+
+## 59. A loading screen that is the page, built as it comes (0.36.0)
+- id: 59
+- date: 2026-12-26
+- friction evidence: the owner, of Pivot's first load on his phone (2026-12-26): "first load freezes on attached photo, which needs phasing out and directly to fried. Fried gets loading animation where builds screen top to bottom as loads, showing real progress". `fried-preload` counts parts, but only once fried itself is running: by then most of the wait is over, and there was nothing to draw it with.
+- change: new `addons/fried-raise.js` (and its types). It takes a drawing of the screen to come and shows it from the top down in whole rows, as far as the parts it's told about have come: files by their bytes as they stream, the rest by a share. No clock moves it; held up, it stands still and says so. `raise` uses nothing outside itself, so a page can carry its source in its own script.
+- tests: `tests/fried-raise.test.js`: never ahead of what has come, still when nothing comes, held up and going again, a part counted once, bytes read as they stream, the edge changing only with what comes, handing over at once or row by row, a window changing size, and working from its own source alone.
+- gates run: see the pull request.
+- consumers migrated: none needed: a new addon. Pivot carries the same file in its own copy (pivot PR 42).
