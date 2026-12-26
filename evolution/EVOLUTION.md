@@ -560,6 +560,18 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - gates run: see the pull request.
 - consumers migrated: Pivot carries the same file in its own copy; its calls from before still work.
 
+## 59. fried-fluid has gravity (0.36.0)
+- id: 59
+- date: 2026-12-26
+- friction evidence: the owner, of Dynamix in Pivot (2026-12-26): "Maybe the dynamic current can work with gyro too, when flat phone is calm water, holding up normally down current etc. Currents then creat currents, real water physics, built into fried". `current` is a course worked out beforehand (a stream function): it bends round a rock, but it can't be pointed, and nothing comes of it that wasn't in it.
+- change: `gravityX`, `gravityY` and `bed`. Gravity goes into the same small steps as the slope of the surface, so water at rest on a slope is exactly at rest. An open edge lets in what the same water would do with nothing in its way, and still lets waves out. `bed` is quadratic drag, uneven from place to place. On a slope the water is left thinner (0.3 for 1.5), which is what lets a wake sway: at 1.5 it stood still. What has piled up downhill is told apart from the waves on it, for the drawing, the foam and the floats, and isn't damped away with them; none is lost.
+- tried and dropped: letting the pile be carried along by the flow, as the waves are: a tank at rest slowly set itself moving again. Carrying only what is left of the pile, rocks' lee and all: a river ran dry within minutes.
+- coming to rest: three things kept thin water going, found when a test on another machine never settled. Steps over 0.2 s feed it, so on a slope none is longer than 0.15; a float laid once with a push kept pushing after it had stopped (true without gravity too, and fixed there); and what is left dies away the longer the water is let be, in a tank or lying flat. 405 mixes of size, borders, wave, viscosity and step: 404 come to rest, half within 22 s; the other is left moving at an eighth of a row a second.
+- cost (Node, 98 x 100, a step of 1/8 s and its picture, three rocks, foam): a current of its own 1.4 ms, a river 2.0; stirred 2.3 and 2.7; settled 0.24. Without gravity the pictures are the same to the character (720 compared, with no float in them).
+- tests: five new in `tests/fried-fluid.test.js` (water that always comes to rest, rivers four ways, a wake that sways, a tank that settles with none lost, gravity swinging about in every kind of border). Beside them, 108,000 steps at the ends of every setting Pivot has gave no bad value.
+- gates run: see the pull request.
+- consumers migrated: Pivot carries the same file in its own copy.
+
 ## 60. A character screen keeps only the glyphs it draws (0.35.1)
 - id: 60
 - date: 2026-12-26

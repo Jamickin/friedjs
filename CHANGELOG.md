@@ -7,6 +7,24 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.36.0] - 2026-12-26
+
+### Added
+- `fried-fluid`: gravity. `gravityX` and `gravityY` say which way is downhill and how
+  steeply, and can change at every step (a phone's tilt). With open or joined edges the
+  water is a river, in at the high side and out at the low one; between walls it is a
+  tank, that piles up at the low side, sloshes and settles, with none lost. Wakes,
+  eddies and slack water come of the flow itself: nothing about it is drawn in.
+- `fried-fluid`: `bed`, how much the ground holds the water back, so a river keeps to a
+  speed. It's uneven, so some of it runs fast beside some that is slow.
+
+### Fixed
+- `fried-fluid`: a float that has stopped, or come up against something, stops pushing
+  the water beside it. It used to go on with the push it had when it was last drawn, so
+  the water round a wedged float never came to rest.
+
+Without gravity, a bed or a float, water does exactly what it did.
+
 ## [0.35.1] - 2026-12-26
 
 ### Fixed
