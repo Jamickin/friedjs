@@ -28,6 +28,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-cycle.js` | water, rain, a glow: colours that flow through a still drawing |
 | `fried-fire.js` | fire, sparks, embers, smoke |
 | `fried-fluid.js` | water you can stir: currents, waves, ink, a sea |
+| `fried-terrain.js` | ground with height, known only in places: a map to uncover, hills to tilt and turn |
 | `fried-march.js` | a 3D scene made of simple shapes, seen from any angle |
 | `fried-mesh.js` | a 3D model from an STL file |
 | `fried-reel.js` | a cut scene or title sequence: timed shots, skippable |
@@ -677,10 +678,11 @@ import { createPointer } from "./addons/fried-pointer.js";
   phone takes a finger's drag for scrolling and cancels the press (`pan-y`
   lets the page still scroll up and down); the others keep an iPhone's long
   press for you. One pointer at a time: a second finger is ignored while the
-  first is down, and so is a palm beside a pen. With `onPinch(p, by, event)`
-  given, two fingers are a pinch: the first one's press ends with no tap, and
+  first is down, and so is a palm beside a pen. With `onPinch(p, by, event,
+  turn)` given, two fingers are a pinch: the first one's press ends with no tap, and
   each move calls it with `p` midway between them and `by`, how much further
-  apart they are than at the last call (`zoom *= by`); a laptop's touchpad
+  apart they are than at the last call (`zoom *= by`), and `turn`, how many
+  degrees clockwise the line between them has turned since; a laptop's touchpad
   sends a pinch as a wheel whose `event.ctrlKey` is true. Per mouse button, a press becomes a tap (`onTap`), a
   hold (`onHold`, after `holdMs`, 450 by default, without moving) or a
   drag (`onDragStart`, `onDrag`, `onDragEnd`, past `dragPx`: 4 pixels for a
@@ -1274,6 +1276,57 @@ water beside slow. `calm` turns true once it rests, and false as soon as gravity
 changes. Leave `current` at 0 with it: that is a course of its own, laid over the rest.
 
 Types for TypeScript consumers are in `addons/fried-fluid.d.ts`.
+
+## fried-terrain.js — optional ground with height, in character cells
+
+```js
+import { createGround, terrainView, drawTerrain, lattice, drape } from "./addons/fried-terrain.js";
+```
+
+A map of ground whose height is known only in places (round paths somebody
+walked, under what a game has uncovered), seen from straight above or tilted,
+and turned any way. What is known is drawn as height lines and shaded slopes;
+the rest stays dark. Nothing is made up to fill a gap. x runs east, y north,
+and a height is in the same unit.
+
+- `createGround({ x, y, w, h, cell, most })`: the south-west corner, how far it
+  runs and how fine its squares are (`most`, 400,000 of them: a bigger ground
+  gets bigger squares).
+  - `lay(points, { reach, soft, weight })` takes `[x, y, height]` points close
+    together (a third of `soft` apart, or nearer). Ground within `reach` of one
+    is known, less the further off; its height is the mean of the points round
+    it, those within about `soft` counting most. Lay as many paths as there are,
+    at any time: where they cross they are averaged.
+  - `settle()` works the heights out once all is laid, and sets `low` and `high`.
+  - `at(x, y, out)` fills `out.h` and `out.known` (0..1, 0 where it's dark).
+- `terrainView({ cols, rows, aspect, x, y, unit, turn, tilt, lift, base })`: what
+  is in the middle, how much ground a column is wide (`unit`), which way is up
+  the picture (`turn`, degrees clockwise from north), how steeply it's looked at
+  (`tilt`: 90 is a map from above, 30 is low over the hills), how many times
+  taller than they are heights are drawn (`lift`), and the height the middle is
+  at (`base`). There is no vanishing point: distances read the same all over.
+  - `project(x, y, h, out)` gives `{ cx, cy, far }`; `ground(cx, cy)` the `{ x, y }`
+    under a cell, for a finger; `snap()` the same view moved less than a cell, so
+    that panning by whole cells draws the same characters and never shimmers.
+- `drawTerrain(grid, ground, view, look)` draws what is known and leaves every
+  other cell as it was. `look`: `ramp` (colours, low ground to high), `low` and
+  `high` (the heights it runs over), `every` (the height between two lines, 0 for
+  none), `slopes` (glyphs for bare ground, faint to dense), `lines` (the glyphs a
+  height line leans in: `{ h, v, up, down }`), `dark` (the colour the
+  edge fades to), `floor` (tilted, the ground's front edge gets a side going
+  down towards this height, so it stands up solid out of the dark), `edge` (how
+  well known ground must be to be drawn) and `cell(cell)`, to change a cell
+  before it's written. Returns the land: `h`, `known`, `far`, `light` and `side`, a
+  number a cell each.
+- `lattice(land, view, height, every, put)`: spots `every` apart on flat ground, only
+  where nothing is drawn. A few faint dots say how the dark lies.
+- `drape(land, view, points, put)`: a line over the ground. `put(cx, cy, i, t, hidden)`
+  for each cell it passes, `hidden` where a hill stands in front; a `null` among the
+  points lifts the pen.
+
+A phone's screen of cells takes a few milliseconds: draw when the view
+changes, not every frame, and turn and tilt in steps. Types are in
+`addons/fried-terrain.d.ts`.
 
 ## fried-grid-ui.js — optional user interface drawn in character cells
 
