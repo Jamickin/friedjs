@@ -32,6 +32,15 @@
 // edges. One made with `float: true` drifts on the current, bobs and rolls on
 // the waves, and is nudged by each ring that reaches it.
 //
+// Tip it and it runs: `gravityX` and `gravityY` are which way is down along the water,
+// and may change at every step, as a phone in a hand does. With open edges it is a
+// river, and `bed`, the ground under it, keeps it to a speed; between walls it runs to
+// the low side, sloshes back and settles there, like a tank. Nothing in such a flow is
+// drawn beforehand: water shears off round a rock, curls in behind it, first one way and
+// then the other, and those eddies stir the water they drift through.
+//
+//   water.set({ borders: "open", gravityY: 4, bed: 0.02 }); // a river, down the page
+//
 // How it works: the shallow water equations on a staggered grid. A character
 // is about twice as tall as it is wide, so one square of water is two
 // characters across and one down; the ink is kept per character. Each step
@@ -88,6 +97,12 @@ function hash2(x, y) {
   return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
 }
 
+/** Smooth hills and hollows, 0..1, a square of them to each whole step. */
+function noise(x, y, seed) {
+  const x0 = Math.floor(x), y0 = Math.floor(y), a = x - x0, b = y - y0, fx = a * a * (3 - 2 * a), fy = b * b * (3 - 2 * b), h = (i, j) => hash2(x0 + i + seed * 101, y0 + j + seed * 57);
+  return (h(0, 0) * (1 - fx) + h(1, 0) * fx) * (1 - fy) + (h(0, 1) * (1 - fx) + h(1, 1) * fx) * fy;
+}
+
 /**
  * Water over a cols x rows grid of characters. Options (all but `inks` can be
  * changed later with `set`):
@@ -106,13 +121,21 @@ function hash2(x, y) {
  *   walls it goes round and round in two wandering turns, with a stream between them;
  *   with open or joined edges it runs on through.
  * - `foam`: 0..1, how readily the water breaks into foam (default 0: never).
+ * - `gravityX`, `gravityY`: which way is downhill, and how steeply: rows a second faster
+ *   each second, right and down (default 0: it lies flat). Between walls the water runs to
+ *   the low side, piles up there, sloshes and settles, like a tank tipped over; with open
+ *   edges it is a river, coming in at the high side and leaving at the low one.
+ * - `bed`: how much the ground under it holds it back: the share of its speed water gives
+ *   up for every row it runs (default 0). With gravity it sets how fast a river gets:
+ *   the square root of gravity / bed, or a little under. It's uneven, so a river has fast
+ *   threads and slack water, and eddies turn between them.
  */
 export function createFluid(cols, rows, opts = {}) {
   if (!(Number.isInteger(cols) && cols > 3 && Number.isInteger(rows) && rows > 3)) throw new Error(`fried-fluid: water needs whole cols and rows above 3 (got ${cols} x ${rows})`);
   const count = opts.inks ?? 3;
   if (!(Number.isInteger(count) && count >= 1 && count <= 8)) throw new Error(`fried-fluid: inks is how many inks there are, 1 to 8 (got ${count})`);
 
-  const o = { viscosity: 0.1, speed: 1, halfLife: 6, stirLife: 6, swirl: 0.35, waves: 28, waveLife: 2.5, borders: "walls", maxSpeed: 60, current: 0, foam: 0 };
+  const o = { viscosity: 0.1, speed: 1, halfLife: 6, stirLife: 6, swirl: 0.35, waves: 28, waveLife: 2.5, borders: "walls", maxSpeed: 60, current: 0, foam: 0, gravityX: 0, gravityY: 0, bed: 0 };
   // nx x ny squares of water. u is kept on their left and right sides, v on their tops and bottoms.
   let nx = 0, ny = 0, U = 0;
   let u, v, u2, v2;                 // sides: (nx + 1) x ny and nx x (ny + 1)
@@ -129,6 +152,13 @@ export function createFluid(cols, rows, opts = {}) {
   let rockShade;                    // characters: 0 for water, or 1 + how lit the rock is there
   let gloom;                        // characters: 1 in a rock's shadow on the water
   let runU, runV;                   // sides: the sea's own current, which its movement dies away to
+  let heavy = false;                // whether gravity or a bed is at work: none of the next few lines are used until then
+  let level, wave;                  // squares: the surface with its waves smoothed out, and how far they stand above it
+  let rough;                        // squares: how the bed holds the water back there, about 1
+  let riverX = 0, riverY = 0;       // how fast the same water runs with nothing in its way: what comes in at an open edge
+  let ranX = 0, ranY = 0;           // how far that has carried the sea
+  let pulled = 0;                   // how much gravity has changed since that was last begun
+  let restless = 0;                 // seconds left to feel a change of gravity, before the water may call itself calm
   let time = 0, course = -1;        // seconds of water time, and when the current's course was last worked out
   let white, white2, whitest = 0;   // squares: foam, and the most there is anywhere
   let shore = [];                   // squares of water against a rock
@@ -162,6 +192,10 @@ export function createFluid(cols, rows, opts = {}) {
     inkTop = rows; inkEnd = -1;
     gloom = new Uint8Array(m); white = new Float32Array(n); white2 = new Float32Array(n); whitest = 0; shore = [];
     runU = new Float32Array(U * ny); runV = new Float32Array(nx * (ny + 1)); course = -1;
+    level = new Float32Array(n); wave = new Float32Array(n); rough = new Float32Array(n);
+    riverX = riverY = ranX = ranY = 0;
+    // Shoals and channels, from the length of a rock to a good part of the water.
+    for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) rough[j * nx + i] = Math.pow(4, 2 * (0.6 * noise(i / 17, j / 17, 3) + 0.4 * noise(i / 7, j / 7, 8)) - 1);
     const fl = Math.min(400, Math.round(m / 60));
     flecks = new Float32Array(fl * TAIL * 2); fleckLife = new Float32Array(fl); shed = 0;
     phase = new Uint8Array(m); hand = new Uint8Array(m); dice = new Uint8Array(m);
@@ -258,9 +292,10 @@ export function createFluid(cols, rows, opts = {}) {
   }
 
   // Water drags the water beside it along: each side takes on some of its neighbours' speed.
-  // Thin water does it a little, thick water at once.
+  // Thin water does it a little, thick water at once. (On a slope
+  // it is left thinner: there a current has to be able to curl round behind what it meets.)
   function smooth(dt) {
-    const k = (1.5 + o.viscosity * o.viscosity * 48) * dt;
+    const k = ((heavy ? 0.3 : 1.5) + o.viscosity * o.viscosity * 48) * dt;
     if (k <= 0.002) return;
     const passes = Math.min(6, Math.ceil(k / 0.2)), a = Math.min(0.2, k / passes);
     for (let p = 0; p < passes; p++) {
@@ -298,7 +333,7 @@ export function createFluid(cols, rows, opts = {}) {
   // (vorticity confinement: a push along the edge of a spin, in its own direction). Fed for
   // ever, small eddies would never die and the water never rest: so less and less, after a push.
   function feed(dt) {
-    const e = o.swirl * 9 * dt * Math.max(fresh, Math.min(0.6, o.current * 0.12));
+    const e = o.swirl * 9 * dt * Math.max(fresh, Math.min(0.6, o.current * 0.12), heavy ? Math.min(0.6, quick * 0.05) : 0);
     if (e <= 1e-4) return;
     for (let j = 1; j < ny - 1; j++) for (let i = 1; i < nx - 1; i++) {
       const c = j * nx + i, w = curl[c];
@@ -322,21 +357,24 @@ export function createFluid(cols, rows, opts = {}) {
     const c = o.waves, wrap = o.borders === "wrap", open = o.borders === "open";
     const n = Math.max(1, Math.ceil(dt * c * 1.7)), t = dt / n, k = t * c * c;
     // (Everything a loop reads is held in a name of its own: this is where the time goes.)
-    const w = nx, W = U, H = ny, last = w * H, uu = u, vv = v, h = high, fu = freeU, fv = freeV, ru0 = runU, rv0 = runV;
+    const w = nx, W = U, H = ny, last = w * H, uu = u, vv = v, h = high, fu = freeU, fv = freeV, ru0 = runU, rv0 = runV, mx = riverX, my = riverY;
+    // How much the surface falls from a square to the next when it is at rest: level, downhill of here is deeper.
+    const [sx, sy] = lie();
     for (let q = 0; q < n; q++) {
       // The slope pushes the water...
       for (let j = 0, r = 0, ru = 0; j < H; j++, r += w, ru += W) {
         let before = h[r];
-        if (wrap) { uu[ru] -= k * fu[ru] * (before - h[r + w - 1]); uu[ru + w] = uu[ru]; }
-        else if (open) { uu[ru] = ru0[ru] - c * before; uu[ru + w] = ru0[ru + w] + c * h[r + w - 1]; }
-        for (let at = r + 1, side = ru + 1, end = r + w; at < end; at++, side++) { const a = h[at]; uu[side] -= k * fu[side] * (a - before); before = a; }
+        if (wrap) { uu[ru] -= k * fu[ru] * (before - h[r + w - 1] - sx); uu[ru + w] = uu[ru]; }
+        else if (open) { uu[ru] = ru0[ru] + mx - c * before; uu[ru + w] = ru0[ru + w] + mx + c * h[r + w - 1]; }
+        for (let at = r + 1, side = ru + 1, end = r + w; at < end; at++, side++) { const a = h[at]; uu[side] -= k * fu[side] * (a - before - sx); before = a; }
       }
-      for (let at = w; at < last; at++) vv[at] -= k * fv[at] * (h[at] - h[at - w]);
-      if (wrap) for (let i = 0; i < w; i++) { vv[i] -= k * fv[i] * (h[i] - h[last - w + i]); vv[last + i] = vv[i]; }
-      else if (open) for (let i = 0; i < w; i++) { vv[i] = rv0[i] - c * h[i]; vv[last + i] = rv0[last + i] + c * h[last - w + i]; }
+      for (let at = w; at < last; at++) vv[at] -= k * fv[at] * (h[at] - h[at - w] - sy);
+      if (wrap) for (let i = 0; i < w; i++) { vv[i] -= k * fv[i] * (h[i] - h[last - w + i] - sy); vv[last + i] = vv[i]; }
+      else if (open) for (let i = 0; i < w; i++) { vv[i] = rv0[i] + my - c * h[i]; vv[last + i] = rv0[last + i] + my + c * h[last - w + i]; }
       // ...and where more flows in than out, it rises.
       for (let j = 0, at = 0, side = 0; j < H; j++, side++) for (let i = 0; i < w; i++, at++, side++) h[at] -= t * (uu[side + 1] - uu[side] + vv[at + w] - vv[at]);
     }
+    if (heavy) return even(dt, sx, sy);
     // Ripples a square or two long are the grid's, not the water's: smoothed off, or they'd feed
     // on each other and the sea would never rest.
     const z = high2;
@@ -352,6 +390,58 @@ export function createFluid(cols, rows, opts = {}) {
       if (a > steep) steep = a;
     }
     if (steep < 1e-4) high.fill(0);
+  }
+
+  // Water at rest on a slope lies deeper downhill: by how much, a square along and a square
+  // down. Between walls no steeper than leaves some water at the top.
+  function lie() {
+    let x = o.gravityX / (o.waves * o.waves), y = o.gravityY / (o.waves * o.waves);
+    if (o.borders === "walls") { const most = (Math.abs(x) * nx + Math.abs(y) * ny) / 1.6; if (most > 1) { x /= most; y /= most; } }
+    return [x, y];
+  }
+
+  // What `surge` ends with once there's gravity: waves die away, but the water that has run
+  // downhill stays there, and none is lost or made.
+  function even(dt, sx, sy) {
+    const w = nx, W = U, H = ny, wrap = o.borders === "wrap", h = high, z = high2, L = level, fu = freeU, fv = freeV, top = (H - 1) * w;
+    const keep = Math.pow(0.5, dt / o.waveLife), take = 1 - Math.exp(-dt / 1.2);
+    let most = 0, sum = 0, wet = 0;
+    for (let j = 0, at = 0, side = 0; j < H; j++, side++) for (let i = 0; i < w; i++, at++, side++) {
+      const c = h[at], l = i ? h[at - 1] : wrap ? h[at + w - 1] : c, q = i + 1 < w ? h[at + 1] : wrap ? h[at + 1 - w] : c, up = j ? h[at - w] : wrap ? h[top + i] : c, dn = j + 1 < H ? h[at + w] : wrap ? h[i] : c;
+      if (solid[at]) { const a = (l + q + up + dn) * 0.25; z[at] = a; L[at] += (a - L[at]) * take; continue; }
+      let a = c + 0.05 * (fu[side] * (l - c + sx) + fu[side + 1] * (q - c - sx) + fv[at] * (up - c + sy) + fv[at + w] * (dn - c - sy));
+      const b = L[at] += (a - L[at]) * take;
+      a = b + (a - b) * keep;
+      if (a < -1.2) a = -1.2; else if (a > 1.6) a = 1.6;
+      z[at] = a; sum += a; wet++;
+      a -= b;
+      if (a < 0) a = -a;
+      if (a > most) most = a;
+    }
+    steep = most;
+    high = z; high2 = h;
+    // (What a splash brought, or the rounding of all this: taken back evenly, which pushes nothing.)
+    if (o.borders !== "open" && wet) { const off = (sum / wet) * take; for (let at = 0; at < z.length; at++) { z[at] -= off; L[at] -= off; } }
+  }
+
+  // The ground holds the water back, the faster it runs the harder (that is why a river
+  // doesn't run faster and faster), and more here than there.
+  function rub(dt) {
+    const g = o.bed * dt, w = nx, W = U, H = ny, uu = u, vv = v, f = fast, d = blur;
+    if (o.borders !== "walls") {
+      riverX += o.gravityX * dt; riverY += o.gravityY * dt;
+      const less = 1 / (1 + g * Math.sqrt(riverX * riverX + riverY * riverY));
+      riverX *= less; riverY *= less;
+    } else riverX = riverY = 0;
+    if (!(g > 0)) return;
+    for (let c = 0; c < d.length; c++) d[c] = 0.5 / (1 + g * rough[c] * f[c]);
+    for (let j = 0, c = 0, r = 0; j < H; j++, c += w, r += W) {
+      uu[r] *= d[c] * 2; uu[r + w] *= d[c + w - 1] * 2;
+      for (let i = 1; i < w; i++) uu[r + i] *= d[c + i - 1] + d[c + i];
+    }
+    const last = w * H;
+    for (let i = 0; i < w; i++) { vv[i] *= d[i] * 2; vv[last + i] *= d[last - w + i] * 2; }
+    for (let at = w; at < last; at++) vv[at] *= d[at - w] + d[at];
   }
 
   // The velocities carried along by themselves: each side takes what was upstream of it.
@@ -385,8 +475,13 @@ export function createFluid(cols, rows, opts = {}) {
   // step, and slowly forgotten, so the sea closes over again. The sea is drawn by it.
   function carrySea(dt) {
     if (quick < 0.05 && slid === 0) return;
+    // (A river carries the whole sea with it; each square then keeps only what it does besides.)
+    const ox = riverX * dt, oy = riverY * dt;
+    ranX = mod(ranX + ox, nx * 2); ranY = mod(ranY + oy, ny * 2);
     const keep = Math.pow(0.5, dt / 2.2), wrap = o.borders === "wrap";
     const w = nx, H = ny, a0 = cu, b0 = cv, X = slidX, Y = slidY, X2 = slidX2, Y2 = slidY2, h = high, h2 = high2;
+    // (What lies deeper only because it is downhill stays where it is.)
+    const [fallX, fallY] = o.borders === "walls" ? lie() : [0, 0];
     let far = 0;
     for (let j = 0, c = 0; j < H; j++) for (let i = 0; i < w; i++, c++) {
       const mx = a0[c] * dt, my = b0[c] * dt;
@@ -394,8 +489,8 @@ export function createFluid(cols, rows, opts = {}) {
       if (wrap) { x = mod(x, w); y = mod(y, H); } else { if (x < 0) x = 0; else if (x > w - 1) x = w - 1; if (y < 0) y = 0; else if (y > H - 1) y = H - 1; }
       const x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0, p = y0 * w + x0, px = x0 < w - 1 ? 1 : wrap ? -x0 : 0, py = y0 < H - 1 ? w : wrap ? -y0 * w : 0;
       const wa = (1 - fx) * (1 - fy), wb = fx * (1 - fy), wc = (1 - fx) * fy, wd = fx * fy;
-      h2[c] = h[p] * wa + h[p + px] * wb + h[p + py] * wc + h[p + py + px] * wd;
-      let a = (X[p] * wa + X[p + px] * wb + X[p + py] * wc + X[p + py + px] * wd + mx) * keep, b = (Y[p] * wa + Y[p + px] * wb + Y[p + py] * wc + Y[p + py + px] * wd + my) * keep;
+      h2[c] = h[p] * wa + h[p + px] * wb + h[p + py] * wc + h[p + py + px] * wd + fallX * (wrap ? mx : i - x) + fallY * (wrap ? my : j - y);
+      let a = (X[p] * wa + X[p + px] * wb + X[p + py] * wc + X[p + py + px] * wd + mx - ox) * keep, b = (Y[p] * wa + Y[p + px] * wb + Y[p + py] * wc + Y[p + py + px] * wd + my - oy) * keep;
       X2[c] = a; Y2[c] = b;
       if (a < 0) a = -a; if (b < 0) b = -b;
       if (a > far) far = a; if (b > far) far = b;
@@ -412,7 +507,7 @@ export function createFluid(cols, rows, opts = {}) {
   // along, and soon gone.
   function carryFoam(dt) {
     if (!(o.foam > 0)) { if (whitest > 0) { white.fill(0); whitest = 0; } return; }
-    const keep = Math.pow(0.5, dt / 1.8), wrap = o.borders === "wrap", w = nx, H = ny, a0 = cu, b0 = cv, F = white, F2 = white2, h = high, more = o.foam * dt * 14;
+    const keep = Math.pow(0.5, dt / 1.8), wrap = o.borders === "wrap", w = nx, H = ny, a0 = cu, b0 = cv, F = white, F2 = white2, h = heavy ? wave : high, more = o.foam * dt * 14;
     const some = whitest > 0, breaking = steep > 0.08;
     if (some || breaking) for (let j = 0, c = 0; j < H; j++) {
       const up = j ? -w : 0, dn = j < H - 1 ? w : 0;
@@ -435,6 +530,8 @@ export function createFluid(cols, rows, opts = {}) {
     }
     const lap = o.foam * dt;
     for (const c of shore) F2[c] += lap * Math.min(6, 0.2 + fast[c] * 0.6 + Math.abs(h[c]) * 6);
+    // Where a current shears off round a rock, or two run side by side, it froths.
+    if (heavy && quick > 4) for (let c = 0; c < F2.length; c++) { const z = curl[c] < 0 ? -curl[c] : curl[c]; if (z > 1.6 && !solid[c]) F2[c] += lap * Math.min(3, (z - 1.6) * 1.2); }
     white = F2; white2 = F;
     let top = 0;
     for (let c = 0; c < F2.length; c++) { let a = F2[c]; if (a < 0.02) a = 0; else if (a > 1) a = 1; F2[c] = a; if (a > top) top = a; }
@@ -443,7 +540,7 @@ export function createFluid(cols, rows, opts = {}) {
 
   // Flecks: small things adrift, that show which way the stream runs, and how it bends.
   function carryFlecks(dt) {
-    if (!(o.current > 0)) return;
+    if (!(o.current > 0) && !(heavy && quick > 0.5)) return;
     const wrap = o.borders === "wrap", n = fleckLife.length;
     for (let k = 0; k < n; k++) {
       const at = k * TAIL * 2;
@@ -639,6 +736,7 @@ export function createFluid(cols, rows, opts = {}) {
   function sail(dt) {
     if (!rocks.length) return;
     let moving = false;
+    const surf = heavy ? wave : high;
     for (const r of rocks) {
       if (r.held || r.moved) { r.goX = r.goY = 0; if (r.vx || r.vy) moving = true; continue; }
       if (r.float) {
@@ -650,7 +748,7 @@ export function createFluid(cols, rows, opts = {}) {
           if (o.borders === "wrap") { i = mod(i, nx); j = mod(j, ny); } else if (i < 0 || j < 0 || i >= nx || j >= ny) continue;
           const at = j * nx + i;
           if (solid[at]) continue;
-          a += cu[at]; b += cv[at]; sx += high[at] * c; sy += high[at] * s; up += high[at]; n++;
+          a += cu[at]; b += cv[at]; sx += surf[at] * c; sy += surf[at] * s; up += surf[at]; n++;
         }
         if (n) {
           const take = 1 - Math.exp(-dt * 2.4);
@@ -751,7 +849,7 @@ export function createFluid(cols, rows, opts = {}) {
     /** The fastest the water runs anywhere, in rows a second, at the last step. */
     get top() { return quick; },
     /** Nothing in it moves or shows: a step would change nothing, so a page can rest. */
-    get calm() { return !(o.current > 0) && quick < 0.12 && steep < 0.012 && slid < 0.25 && most.every((m) => m < 0.02); },
+    get calm() { return !(o.current > 0) && !(restless > 0) && quick < 0.12 && steep < 0.012 && slid < 0.25 && most.every((m) => m < 0.02); },
     /** Nothing but its own current is stirring it: no ink, no push lately. A page can take it slowly. */
     get idle() { return fresh < 0.25 && steep < 0.12 && most.every((m) => m < 0.05) && !rocks.some((r) => r.held || (!r.float && (r.goX || r.goY))); },
     get settings() { return { ...o }; },
@@ -765,7 +863,14 @@ export function createFluid(cols, rows, opts = {}) {
       num("viscosity", 0, 1); num("speed", 0, 8); num("halfLife", 0.05, Infinity); num("stirLife", 0.05, Infinity);
       num("swirl", 0, 1); num("waves", 2, 120); num("waveLife", 0.05, Infinity); num("maxSpeed", 1, 400);
       if (next.current !== undefined && next.current !== o.current) { num("current", 0, 30); course = -1; }
-      num("foam", 0, 1);
+      num("foam", 0, 1); num("bed", 0, 1);
+      const gx = o.gravityX, gy = o.gravityY;
+      num("gravityX", -100, 100); num("gravityY", -100, 100);
+      if (Math.abs(o.gravityX - gx) + Math.abs(o.gravityY - gy) > 0) {
+        // (Small changes add up: it is felt until they stop.)
+        pulled += Math.abs(o.gravityX - gx) + Math.abs(o.gravityY - gy);
+        if (pulled > 0.1) { pulled = 0; restless = 2; }
+      }
       if (next.borders !== undefined && next.borders !== o.borders) {
         if (!BORDERS.includes(next.borders)) throw new Error(`fried-fluid: borders is one of ${BORDERS.join(", ")} (got ${next.borders})`);
         o.borders = next.borders;
@@ -784,7 +889,10 @@ export function createFluid(cols, rows, opts = {}) {
       if (!(all > 0)) return fluid;
       ticks++;
       time += all;
-      const flowing = o.current > 0;
+      const flowing = o.current > 0, was = heavy;
+      heavy = o.gravityX !== 0 || o.gravityY !== 0 || o.bed > 0;
+      if (was && !heavy) { level.fill(0); wave.fill(0); riverX = riverY = 0; }
+      if (restless > 0) restless -= all;
       if (course < 0 || (flowing && time - course > 1)) {
         const first = course < 0 && quick === 0;
         chart();
@@ -794,22 +902,25 @@ export function createFluid(cols, rows, opts = {}) {
       sail(all);
       // Carried a long way at once, water would cut its corners: a long step is taken in short ones.
       // (Left to itself it runs slowly, and longer ones do.)
-      const n = Math.max(1, Math.round(all / (fluid.idle && quick < 12 ? 0.25 : 0.125))), t = all / n, keep = Math.pow(0.5, t / o.stirLife) * Math.exp(-2 * o.viscosity * o.viscosity * t);
+      const n = Math.max(1, Math.round(all / (fluid.idle && quick < (heavy ? 3 : 12) ? 0.25 : 0.125))), t = all / n, keep = Math.pow(0.5, t / o.stirLife) * Math.exp(-2 * o.viscosity * o.viscosity * t);
       for (let q = 0; q < n; q++) {
         smooth(t);
         hold();
         if (q === 0) middle();
         feed(t);
+        if (heavy) rub(t);
         hold();
         surge(t);
         carryFlow(t, keep);
         if (flowing) flowOn(keep);
+        if (heavy) { riverX *= keep; riverY *= keep; }
         fresh *= keep;
         hold();
         middle();
       }
       // What drifts in it goes once, the whole way.
       carrySea(all);
+      if (heavy) for (let c = 0; c < wave.length; c++) wave[c] = high[c] - level[c];
       carryInk(all, Math.pow(0.5, all / o.halfLife));
       carryFoam(all);
       carryFlecks(all);
@@ -970,7 +1081,7 @@ export function createFluid(cols, rows, opts = {}) {
       if (sea && !(sea.colors && sea.colors.length >= 4)) throw new Error("fried-fluid: sea needs colors, a ramp of 4 or more: four for the swell, dark to light, then its waves");
       const bands = bandsOf(glyphs), nb = bands.length, buoy = float ?? ramps[count - 1];
       const lie = sea ? sea.colors.length - 1 : 0, rolled = sea ? Math.floor(sea.rolled ?? 0) : 0, joined = o.borders === "wrap";
-      const steepest = relief * 70, wavy = relief > 0 && steep > 0.004, brisk = Math.max(5, o.current * 1.5), foamy = sea && whitest > 0.05, wink = Math.floor(ticks / 3) * 89;
+      const steepest = relief * 70, wavy = relief > 0 && steep > 0.004, river = heavy ? Math.sqrt(riverX * riverX + riverY * riverY) : 0, brisk = Math.max(5, o.current * 1.5, river * 1.1), wild = Math.max(16, river * 1.45), spark = Math.max(5, river), slack = river > 3 ? river * 0.45 : 0, up1 = heavy ? wave : high, foamy = sea && whitest > 0.05, wink = Math.floor(ticks / 3) * 89;
       const { ch, fg } = grid;
       const lit = shine > 0 && lightUp(shine);
       // What is worked out once and shared: a character, or a square of them.
@@ -993,13 +1104,13 @@ export function createFluid(cols, rows, opts = {}) {
         // Eight headings; the water's own squares are square, so the angle is true.
         const turn = s > 2 ? Math.round((Math.atan2(cv[c], cu[c]) / Math.PI) * 4) & 7 : 0;
         // A glint: every fifth step along the current, moving down it a step at a time.
-        const bright = glint && s > 5 && mod(Math.floor((x0 >> 1) / tall) * HEAD_X[turn] + Math.floor(y0 / tall) * HEAD_Y[turn] - ticks, 5) === 0;
+        const bright = glint && s > spark && mod(Math.floor((x0 >> 1) / tall) * HEAD_X[turn] + Math.floor(y0 / tall) * HEAD_Y[turn] - ticks, 5) === 0;
         const inky = sum >= min;
         // Lit from the top left, like the rocks: a slope that faces that way catches the light.
         let face = 0;
         if (wavy) {
           const l = xm > 1 ? c - 1 : c, r = (xm >> 1) + 1 < nx ? c + 1 : c, up = ym ? c - nx : c, dn = ym + 1 < ny ? c + nx : c;
-          face = Math.round(((high[r] - high[l]) * 0.8 + (high[dn] - high[up])) * steepest);
+          face = Math.round(((up1[r] - up1[l]) * 0.8 + (up1[dn] - up1[up])) * steepest);
           if (face > 3) face = 3; else if (face < -2) face = -2;
         }
         let band = bands[0], color = 0, streaks = 0;
@@ -1021,13 +1132,14 @@ export function createFluid(cols, rows, opts = {}) {
           streaks = 0.2 + s / 60;
         }
         // How far the sea here has slid, in whole characters, and how much it's lifted by its waves.
-        let sx = 0, sy = 0, lift = 0;
+        let sx = 0, sy = 0, lift = 0, pool = 0;
         if (sea && !inky) {
-          if (slid) { sx = Math.round(slidX[c] * 2); sy = Math.round(slidY[c]); }
+          if (slid || heavy) { sx = Math.round((slidX[c] + ranX) * 2); sy = Math.round(slidY[c] + ranY); }
+          // Where the water has run to, it stands fuller.
+          if (heavy) pool = level[c] > 0.08 ? 1 : level[c] < -0.08 ? -1 : 0;
           // A crest is lit for its height too, so a ring shows all the way round.
-          const up = wavy ? high[c] * relief : 0;
-          lift = (up < -0.05 ? Math.min(face, -1) : Math.max(face, up > 0.13 ? 4 : up > 0.055 ? 3 : up > 0.028 ? 2 : up > 0.013 ? 1 : -2)) + (s > 16 ? 2 : s > brisk ? 1 : 0);
-
+          const up = wavy ? up1[c] * relief : 0;
+          lift = (up < -0.05 ? Math.min(face, -1) : Math.max(face, up > 0.13 ? 4 : up > 0.055 ? 3 : up > 0.028 ? 2 : up > 0.013 ? 1 : -2)) + (s > wild ? 2 : s > brisk ? 1 : s < slack ? -1 : 0);
           if (s > 2) streaks = Math.min(0.75, 0.12 + s / 30);
         }
         let l = 0, light = 0;
@@ -1059,7 +1171,9 @@ export function createFluid(cols, rows, opts = {}) {
             // The very characters that lay upstream, carried here.
             let fx = x - sx, fy = y - sy;
             if (sx || sy) {
-              if (joined) { fx = mod(fx, cols); fy = mod(fy, rows); }
+              // (Folded over at the edges, as often as it takes: the sea has no seam.)
+              if (heavy) { fx = mod(fx, 2 * cols); if (fx >= cols) fx = 2 * cols - 1 - fx; fy = mod(fy, 2 * rows); if (fy >= rows) fy = 2 * rows - 1 - fy; }
+              else if (joined) { fx = mod(fx, cols); fy = mod(fy, rows); }
               else { if (fx < 0) fx = -fx; if (fx >= cols) fx = 2 * cols - 1 - fx; if (fy < 0) fy = -fy; if (fy >= rows) fy = 2 * rows - 1 - fy; if (!(fx >= 0 && fx < cols)) fx = x; if (!(fy >= 0 && fy < rows)) fy = y; }
             }
             const src = fy * cols + fx, p = (phase[src] - rolled) & 15, h = dice[src] / 256;
@@ -1072,7 +1186,7 @@ export function createFluid(cols, rows, opts = {}) {
               drawn++;
               continue;
             }
-            let shade = SWELL[p] + lift - gloom[at] * 2;
+            let shade = (pool ? Math.max(0, Math.min(3, SWELL[p] + pool)) : SWELL[p]) + lift - gloom[at] * 2;
             if (shade < 0) shade = 0; else if (shade > lie) shade = lie;
             if (bright && shade < lie) shade++;
             ch[at] = h < streaks ? STREAK[turn] : shade > 3 ? CREST[Math.min(CREST.length - 1, shade - 4)][Math.floor(h * 4)] : SWELL_GLYPHS[hand[src]][p];
@@ -1086,7 +1200,7 @@ export function createFluid(cols, rows, opts = {}) {
           if (moved || l > 0) drawn++;
         }
       }
-      if (sea && o.current > 0) drawn += drawFlecks(ch, fg, sea.colors, min);
+      if (sea && (o.current > 0 || (heavy && quick > 0.5))) drawn += drawFlecks(ch, fg, sea.colors, min);
       return drawn;
     },
     /** Another size: the water starts again, still and clear. Rocks keep their place as a share of it. */
@@ -1100,8 +1214,8 @@ export function createFluid(cols, rows, opts = {}) {
     },
     /** Still and clear again. The rocks stay. */
     clear() {
-      for (const f of [u, v, u2, v2, cu, cv, curl, fast, high, slidX, slidY, white, flecks, fleckLife, ...inks, ...inks2]) f.fill(0);
-      most.fill(0); quick = fresh = steep = slid = whitest = 0; course = -1; inkTop = rows; inkEnd = -1;
+      for (const f of [u, v, u2, v2, cu, cv, curl, fast, high, slidX, slidY, white, level, wave, flecks, fleckLife, ...inks, ...inks2]) f.fill(0);
+      riverX = riverY = 0; most.fill(0); quick = fresh = steep = slid = whitest = 0; course = -1; inkTop = rows; inkEnd = -1;
       return fluid;
     },
   };
