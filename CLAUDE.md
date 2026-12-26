@@ -74,7 +74,7 @@ and timers are plain JavaScript. Everything else is optional, in `addons/`:
 
 - **Pages**: `fried-db.js` (saved data), `fried-router.js` (screens and
   addresses), `fried-virtual.js` (a list of a few hundred rows or more),
-  `fried-preload.js`.
+  `fried-preload.js`, `fried-raise.js`.
 - **Screens made of characters** (a game, a visualisation, anything that
   moves every frame): `fried-grid.js`, `fried-loop.js`, `fried-pointer.js`,
   `fried-grid-ui.js`, `fried-raster.js`, `fried-light.js`, `fried-look.js`,

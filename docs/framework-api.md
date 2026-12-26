@@ -17,6 +17,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-virtual.js` | one list has a few hundred rows or more |
 | `fried-router.js` | the app has more than one screen, or Back should work |
 | `fried-preload.js` | screens are loaded with `import()` and should all be in before the first tap |
+| `fried-raise.js` | the first load is slow enough to be seen: build the screen itself as it comes |
 | **Screens made of characters** | |
 | `fried-grid.js` | always, for these: the cells, and the canvas that shows them |
 | `fried-loop.js` | something moves by itself |
@@ -488,6 +489,48 @@ them all now, so the first tap on each part doesn't wait (0.28.0).
   in `failed` and skipped: one missing part never stops the app opening.
 - `preloadFraction(progress)` is how far it has got, 0 to 1, counting failed
   parts as finished so a bar always reaches the end; an empty list is 1.
+
+## fried-raise.js — optional: a loading screen that is the page, built as it comes
+
+```js
+import { raise } from "./addons/fried-raise.js";
+
+// `cover` lies over the page (position: fixed; inset: 0) in the page's own colour, with the drawing in it.
+async function openApp(cover, readAccount) {
+  const r = raise(cover.firstElementChild, {
+    parts: { code: 900000, account: 50000 },
+    edge: "characters",
+    say: ({ part, percent, stalled }) => stalled ? "waiting for signal" : percent + "% " + part,
+  });
+  await r.read("/app.js", "code");                     // fetches it, counting its bytes
+  await import("/app.js");                             // from the browser's memory now
+  await readAccount();
+  r.full("account");                                   // no bytes to count: it's here
+  r.over(() => cover.remove(), { cover, steps: 8 });   // the real page is under it
+}
+```
+
+A bar says how far a page has got; this shows it. Draw the screen to come, or a
+likeness of it, in an element over the page, and `raise` lets it be seen from
+the top down, in whole rows, as far as the page has really arrived (0.36.0).
+
+- `raise(drawing, { parts, row = 8, edge = "line", say, quiet = 700, stall = 2500 })`.
+  `parts` is what the page is made of, in the order it comes, each with a size; only
+  their proportions matter. The drawing's parent holds the edge: it needs a
+  `position`, and its `color` is the edge's.
+- What it gives back: `.got(name, n, bytes?)` counts `n` more of a part, `.reach(name, share)`
+  says how much of it is here (0 to 1, never back), `.full(name)` that all of it is.
+  `.read(url, name)`
+  fetches a file and counts it as it streams; it rejects when the file doesn't come, and
+  the error has a `status` when the server answered.
+- It never moves by a clock and is never ahead of what has come. Nothing for `stall` ms:
+  `data-stalled` is on the edge (class `raise-edge`) and `say` hears `stalled: true`.
+  Words (class `raise-words`) wait for `quiet` ms, so a quick open says nothing.
+- `.over(done, { cover, steps })` ends it: at once, or with `steps` row by row from the
+  top, the drawing becoming the page in place. `.at()` is where it stands.
+- To have it up before any file has come, write it into the page's own `<script>` when
+  you build: `raise.toString()` is the whole of it. Start the app's code after the first
+  frame (`requestAnimationFrame`, then a timeout), or the code holds that frame back.
 
 ## fried-grid.js — optional character grid for real-time drawing
 

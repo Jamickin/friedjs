@@ -23,6 +23,7 @@ mount(() => ui("button", { onclick: () => { count.value++; } }, ["Pressed " + co
 * `fried-virtual.js`: Long lists: only the rows on the screen are drawn.
 * `fried-router.js`: Screens with addresses, with `:param` routes (`/plans/:id`) and query strings: `#/` addresses that work on any static server, or real ones.
 * `fried-preload.js`: Loads every part of an app up front, with progress for a loading screen.
+* `fried-raise.js`: A loading screen that is the page itself, built from the top down by what has really arrived.
 * `fried-grid.js`: A character grid for real-time drawing: typed-array cells, per-cell light, Braille sub-cell dots, and a canvas renderer that redraws only the cells that changed.
 * `fried-raster.js`: Shapes in character cells (lines, ellipses, polygons, fat lines), so a figure can be drawn at any grid resolution.
 * `fried-light.js`: Lighting for a character grid: heights, normals, point lights that cast shadows, a glyph for a brightness, and a kept light that works out again only what a moved thing changed.
