@@ -568,7 +568,7 @@ export function createFluid(cols, rows, opts = {}) {
           }
           // Round, and lit from the top left, like everything else fried draws round.
           const e = Math.min(1, d), nz = Math.sqrt(1 - e * e), k = 1 / r.r;
-          let light = (dx * k * lx + dy * k * ly) * 0.8 + nz * 0.6 + 0.16;
+          let light = (dx * k * lx + dy * k * ly) * 0.74 + nz * 0.58 + 0.24;
           // A rock is rough; a float is smooth, with a pale band round its middle.
           if (!r.float) light += (hash2(i * 2 + q - Math.round(r.x) + 999, j - Math.round(r.y) + 999) - 0.5) * 0.26;
           let level = Math.min(LIT - 1, Math.floor(clamp(light, 0, 0.999) * LIT));
