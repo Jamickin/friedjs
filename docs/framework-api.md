@@ -1249,6 +1249,25 @@ renderer.draw(grid);
   the rest.
 
 For an 8-bit look, step it 5 to 10 times a second and hold each picture.
+**Gravity.** `gravityX` and `gravityY` (rows a second faster each second, right and
+down) say which way is downhill and how steeply; change them with `set` as often as you
+like, from a phone's tilt for one. `bed` (0..1, the share of its speed the ground takes
+back for every row the water runs) keeps a river to about the square root of
+gravity / `bed` rows a second:
+
+```js
+water.set({ borders: "open", gravityY: 4, bed: 0.02 });   // a river, down the page
+water.set({ gravityX: 3, gravityY: -2 });                 // tipped: it swings round to run that way
+water.set({ gravityX: 0, gravityY: 0 });                  // level: it slows, and lies calm
+```
+
+With open (or joined) edges the water comes in at the high side and leaves at the low
+one, and floats come round again. Between `walls` it piles up at the low side, sloshes
+and settles; `height` then says how much deeper it stands there. Wakes, eddies and slack
+water come of the flow itself, and the ground is uneven, so there is always some fast
+water beside slow. `calm` turns true once it rests, and false as soon as gravity
+changes. Leave `current` at 0 with it: that is a course of its own, laid over the rest.
+
 Types for TypeScript consumers are in `addons/fried-fluid.d.ts`.
 
 ## fried-grid-ui.js — optional user interface drawn in character cells

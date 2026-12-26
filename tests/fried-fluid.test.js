@@ -385,3 +385,79 @@ test("draw: foam, flecks, rocks and floats are plain ASCII in the colours given"
   for (const c of g.ch) assert.ok(c >= 32 && c < 127);
   assert.ok([...g.ch].some((c) => String.fromCharCode(c) === "%" || String.fromCharCode(c) === "o"));
 });
+
+const HILL = { gravityY: 4.2, bed: 0.02, stirLife: 4 };
+const ROCKS = [{ x: 50, y: 26, r: 6 }, { x: 24, y: 55, r: 4.5 }, { x: 72, y: 64, r: 5 }];
+/** Every square's velocity along (x, y), on average. */
+const drift = (f, x = 0, y = 1) => { let sum = 0, n = 0; for (let r = 0; r < f.rows; r++) for (let c = 0; c < f.cols; c += 2) { const v = f.flow(c, r); sum += v.x * x + v.y * y; n++; } return sum / n; };
+
+test("gravity with open edges is a river: downhill whichever way that is, faster when steeper, and no faster for ever", () => {
+  for (const borders of ["open", "wrap"]) for (const [x, y] of [[0, 1], [1, 0], [-0.6, 0.8], [0, -1]]) {
+    const f = createFluid(98, 88, { borders, ...HILL, gravityX: 4.2 * x, gravityY: 4.2 * y, rocks: ROCKS });
+    run(f, 160, 1 / 8);
+    const soon = drift(f, x, y), across = drift(f, -y, x);
+    assert.ok(soon > 5 && soon < 12, `${borders} ${x},${y}: ${soon}`);
+    assert.ok(Math.abs(across) < soon * 0.3, `${borders} ${across} across`);
+    run(f, 300, 1 / 8);
+    assert.ok(Math.abs(drift(f, x, y) - soon) < soon * 0.25, "it stays that fast");
+    assert.ok(finite(f));
+    let mean = 0;
+    for (let r = 0; r < 88; r++) for (let c = 0; c < 98; c += 2) mean += f.height(c, r) / (49 * 88);
+    assert.ok(Math.abs(mean) < 0.05, `none runs dry or over: ${mean}`);
+    assert.equal(f.calm, false);
+  }
+  const at = (g) => drift(run(createFluid(98, 88, { borders: "open", ...HILL, gravityY: g }), 200, 1 / 8));
+  assert.ok(at(1) < at(2.5) && at(2.5) < at(5));
+});
+
+test("eddies turn behind a rock in a river by themselves, first one way and then the other", () => {
+  const f = run(createFluid(98, 100, { borders: "open", ...HILL, swirl: 0.4, rocks: ROCKS }), 240, 1 / 8);
+  let left = 0, right = 0, back = 0;
+  for (let i = 0; i < 320; i++) {
+    f.step(1 / 8);
+    const v = f.flow(50, 42);
+    left = Math.min(left, v.x); right = Math.max(right, v.x); back = Math.min(back, f.flow(50, 35).y);
+  }
+  assert.ok(left < -1 && right > 1, `it sways: ${left} ${right}`);
+  assert.ok(back < 0, `and runs back uphill in the lee: ${back}`);
+});
+
+test("gravity between walls is a tank: it runs to the low side, sloshes back, and settles with none lost", () => {
+  const f = createFluid(98, 88, { ...HILL, rocks: ROCKS });
+  let fell = 0, rose = 0;
+  for (let i = 0; i < 100; i++) { f.step(1 / 8); const v = drift(f); fell = Math.max(fell, v); rose = Math.min(rose, v); }
+  assert.ok(fell > 1 && rose < -0.3, `${fell} ${rose}`);
+  for (let i = 0; i < 2400 && !f.calm; i++) f.step(1 / 8);
+  assert.equal(f.calm, true, `still ${f.top}`);
+  assert.ok(f.height(49, 85) > 0.15 && f.height(49, 2) < -0.15);
+  assert.ok(Math.abs(f.height(49, 85) + f.height(49, 2)) < 0.03);
+  // However steep, none of it is lost; level again, it lies level.
+  f.set({ gravityX: 60, gravityY: -30 });
+  assert.equal(f.calm, false, "it feels a change before it has moved");
+  run(f, 400, 1 / 8);
+  assert.ok(finite(f));
+  f.set({ gravityX: 0, gravityY: 0 });
+  run(f, 900, 1 / 8);
+  assert.equal(f.calm, true);
+  for (const [x, y] of [[4, 4], [94, 4], [4, 84], [94, 84]]) assert.ok(Math.abs(f.height(x, y)) < 0.02, `${f.height(x, y)}`);
+});
+
+test("gravity that swings about for minutes, and hard, never blows up; floats go with it", () => {
+  for (const borders of BORDERS) for (const waves of [16, 36]) {
+    const f = createFluid(70, 100, { borders, waves, bed: 0.02, foam: 1, rocks: [...ROCKS.map((r) => ({ ...r, x: r.x * 0.7 })), { x: 10, y: 10, r: 3, float: true }] });
+    const g = createGrid(70, 100);
+    let gone = 0;
+    for (let i = 0; i < 900; i++) {
+      const hard = i % 200 < 12 ? 60 : 12, was = f.rocks[3];
+      f.set({ gravityX: Math.sin(i / 23) * hard, gravityY: Math.cos(i / 31) * hard });
+      f.step(i % 7 ? 1 / 8 : 0.3);
+      gone += Math.min(8, Math.hypot(f.rocks[3].x - was.x, f.rocks[3].y - was.y));
+      if (i % 50 === 0) { f.draw(g, { inks: RAMPS, sea: { colors: [1, 2, 3, 4, 5, 6, 7], rolled: i } }); for (const c of g.ch) assert.ok(c >= 32 && c < 127); }
+    }
+    assert.ok(finite(f), borders);
+    assert.ok(gone > 100, `${borders} ${gone}`);
+    f.set({ gravityX: 0, gravityY: 0 });
+    for (let i = 0; i < 2400 && !f.calm; i++) f.step(1 / 8);
+    assert.equal(f.calm, true, `${borders} settles: ${f.top}`);
+  }
+});

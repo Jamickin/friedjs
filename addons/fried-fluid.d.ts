@@ -20,6 +20,12 @@ export interface FluidSettings {
   current: number;
   /** 0..1, how readily the water breaks into foam. */
   foam: number;
+  /** Which way is downhill and how steeply: rows a second faster each second, to the right. 0: level. */
+  gravityX: number;
+  /** The same, down the rows. */
+  gravityY: number;
+  /** 0..1, the share of its speed the ground takes back for every row the water runs. */
+  bed: number;
 }
 /** `float`: it drifts and bobs instead of staying put. `seed` picks a rock's outline. */
 export interface FluidRock { x: number; y: number; r: number; float?: boolean; seed?: number }
@@ -46,7 +52,7 @@ export interface Fluid {
   readonly ticks: number;
   readonly top: number;
   readonly calm: boolean;
-  /** Nothing but its own current is stirring it. */
+  /** Nothing but its own current, or gravity, is stirring it. */
   readonly idle: boolean;
   readonly settings: FluidSettings;
   readonly rocks: Required<FluidRock>[];
