@@ -1190,18 +1190,33 @@ renderer.draw(grid);
   `stirLife` (the same for the movement), `swirl` 0..1 (how lively the
   eddies stay after a push), `waves` (how fast a wave runs, in rows a second,
   default 28), `waveLife` (seconds until half its height has gone),
-  `borders` (one of `BORDERS`: `"walls"`, `"open"` or `"wrap"`) and
-  `maxSpeed` (rows a second).
+  `borders` (one of `BORDERS`: `"walls"`, `"open"` or `"wrap"`),
+  `maxSpeed` (rows a second), `current` (rows a second the sea runs by
+  itself, default 0: it lies still) and `foam` 0..1 (how readily it breaks,
+  default 0). A current wanders, so its course is never quite the same twice:
+  inside walls it goes round in two turns with a stream between them, and with
+  open or joined edges it runs on through. Its water parts round every rock,
+  speeds up past its sides and leaves a wake.
 - Moving it: `step(dt)` moves it on; steps are stable however long, so a slow phone
   takes fewer. `stir(x0, y0, x1, y1, { dt, ink, amount, radius, force })`
   drags it along a stroke and pours ink, `splash(x, y, { ink, amount,
-  radius, power, jets, turn })` drops a blob that spreads. `calm` is true
-  once it has settled, when it needn't be stepped.
-- Rocks and readings: `setRocks([{ x, y, r }])` puts solid rocks in it, `rockAt(x, y, slack?)`
-  finds the one there (-1 for none) and `moveRock(k, x, y, dt)` pushes one
-  through the water. `ink(x, y, k?)`, `flow(x, y)`, `height(x, y)`, `top`, `ticks`,
-  `rocks` and `settings` say how it is; `resize(cols, rows)` keeps what's in
-  it, `clear()` empties it.
+  radius, power, jets, turn, wide, deep })` drops a blob that spreads, and
+  heaves the water up `deep` high over `wide` rows: that runs out as a ring,
+  a real wave that bounces off what it meets and is carried by the current.
+  `calm` is true once it has settled, when it needn't be stepped; with a
+  `current` it never is, and `idle` says that nothing else is stirring it, so
+  a page can step it less often (4 times a second is plenty).
+- Rocks: `setRocks([{ x, y, r, float, seed }])` puts solid things in it, each worn into
+  a shape of its own by its `seed`. One with `float: true` is round, drifts on the
+  current, bobs and rolls, and is shoved by each wave that reaches it. `rockAt(x, y, slack?)`
+  finds the nearest there (-1 for none). For a finger: `holdRock(k)` takes hold,
+  `moveRock(k, x, y, dt)` pushes it through the water and whatever is in the way, and
+  `letGo(k)` lets it slide on (a rock soon stops) and settle with a ring.
+  `addRock(rock, { splash })` drops one in and returns which it is; `removeRock(k)`
+  sinks one. They knock into each other and the walls.
+- Readings: `ink(x, y, k?)`, `flow(x, y)`, `height(x, y)`, `top`, `ticks`,
+  `rocks` and `settings` say how it is; `resize(cols, rows)` starts the water
+  again at another size with the rocks where they were, `clear()` empties it.
 - Drawing it: `draw(grid, { inks, sea, ... })` returns how many characters it
   drew. `sea` (`{ colors, rolled }`) draws the open water as well: `colors` is
   four dark shades for the swell and then more for its waves, up to foam, and
@@ -1214,7 +1229,7 @@ renderer.draw(grid);
   `pixel` is how many rows (and twice as many columns) take one shade and
   change together, like a game's big pixels, each character in them staying
   its own (0, the default: none do); `stream` colours clear water while it
-  moves, when there is no `sea`; `rock`, `glyphs` (bands as in `INK_GLYPHS`), `glint` and `min` are
+  moves, when there is no `sea`; `rock` and `float` are ramps for the two kinds of rock; `glyphs` (bands as in `INK_GLYPHS`), `glint` and `min` are
   the rest.
 
 For an 8-bit look, step it 5 to 10 times a second and hold each picture.

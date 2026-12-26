@@ -16,8 +16,13 @@ export interface FluidSettings {
   waveLife: number;
   borders: FluidBorders;
   maxSpeed: number;
+  /** Rows a second the sea runs by itself; 0: it lies still. */
+  current: number;
+  /** 0..1, how readily the water breaks into foam. */
+  foam: number;
 }
-export interface FluidRock { x: number; y: number; r: number }
+/** `float`: it drifts and bobs instead of staying put. `seed` picks a rock's outline. */
+export interface FluidRock { x: number; y: number; r: number; float?: boolean; seed?: number }
 export interface FluidDrawOptions {
   inks: readonly (readonly number[])[];
   follow?: FluidFollow;
@@ -30,6 +35,7 @@ export interface FluidDrawOptions {
   relief?: number;
   stream?: number | null;
   rock?: readonly number[];
+  float?: readonly number[] | null;
   glyphs?: readonly (readonly string[])[];
   min?: number;
 }
@@ -40,15 +46,21 @@ export interface Fluid {
   readonly ticks: number;
   readonly top: number;
   readonly calm: boolean;
+  /** Nothing but its own current is stirring it. */
+  readonly idle: boolean;
   readonly settings: FluidSettings;
-  readonly rocks: FluidRock[];
+  readonly rocks: Required<FluidRock>[];
   set(next: Partial<FluidSettings>): Fluid;
   step(dt: number): Fluid;
   stir(x0: number, y0: number, x1: number, y1: number, opts?: { dt?: number; ink?: number; amount?: number; radius?: number; force?: number }): Fluid;
-  splash(x: number, y: number, opts?: { ink?: number; amount?: number; radius?: number; power?: number; jets?: number; turn?: number }): Fluid;
+  splash(x: number, y: number, opts?: { ink?: number; amount?: number; radius?: number; power?: number; jets?: number; turn?: number; wide?: number; deep?: number }): Fluid;
   setRocks(rocks?: readonly FluidRock[]): Fluid;
   rockAt(x: number, y: number, slack?: number): number;
+  holdRock(k: number): Fluid;
   moveRock(k: number, x: number, y: number, dt?: number): Fluid;
+  letGo(k: number): Fluid;
+  addRock(rock: FluidRock, opts?: { splash?: boolean }): number;
+  removeRock(k: number): Fluid;
   ink(x: number, y: number, k?: number): number;
   flow(x: number, y: number): { x: number; y: number };
   height(x: number, y: number): number;

@@ -7,6 +7,22 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.34.0] - 2026-12-26
+
+### Added
+- `fried-fluid`: water that runs by itself. `current` gives the sea a slow, wandering
+  stream that parts round its rocks and leaves wakes; `foam` whitens it where it
+  breaks; flecks ride it. `idle` says when nothing else stirs it.
+- `fried-fluid`: rocks to play with: `holdRock`, `letGo`, `addRock`, `removeRock`, and
+  `float: true` for one that drifts, bobs and is shoved by waves. Rocks knock into
+  each other and the walls.
+- `fried-fluid`: `splash` takes `wide` and `deep`, for the ring it sends out.
+
+### Changed
+- `fried-fluid`: a wave's crest is lit all the way round and its trough is darker, and
+  rocks are rough, better lit and cast a shadow. `rockAt` finds the nearest rock, and
+  `moveRock` pushes the water all along the way it came. A step takes a little less time.
+
 ## [0.33.1] - 2026-12-25
 
 ### Changed
