@@ -11,7 +11,7 @@
 //     onTap(p, press) {}, onHold(p, press) {},
 //     onDragStart(p, press) {}, onDrag(p, press) {}, onDragEnd(p, press) {},
 //     onWheel(p, deltaY, event) {},
-//     onPinch(p, by, event) {},     // two fingers: zoom by `by` round p
+//     onPinch(p, by, event, turn) {},   // two fingers: zoom by `by` round p, and turn
 //   });
 //   ui("canvas", { key: "view", style: "touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none", ...ptr.props })
 //
@@ -25,7 +25,8 @@
 // so is a palm that lands while a pen draws. With onPinch given, a second
 // finger ends the first one's press (no tap) and the two are a pinch until
 // both are up: onPinch(p, by) with p midway between them and `by` how much
-// further apart they are than at the last call (1.1: a tenth further). On a
+// further apart they are than at the last call (1.1: a tenth further), and
+// `turn` how many degrees the line between them has turned since, clockwise. On a
 // laptop's touchpad a pinch arrives as a wheel whose event.ctrlKey is true.
 //
 // p is whatever toLocal returned (default: { x, y } in client pixels).
@@ -83,6 +84,7 @@ export function createPointer(opts = {}) {
   let penAt = 0;
   const palm = (e) => ownerType === "pen" && e.pointerType === "touch" && Date.now() - penAt < 3000;
   let pinch = null;                                  // the two fingers of one: their ids, where each is, how far apart
+  const lean = () => Math.atan2(pinch.y[1] - pinch.y[0], pinch.x[1] - pinch.x[0]) * 180 / Math.PI;
   const reach = () => Math.max(1, Math.hypot(pinch.x[0] - pinch.x[1], pinch.y[0] - pinch.y[1]));
   const afterHold = (press) => (typeof dragAfterHold === "function" ? !!dragAfterHold(press) : !!dragAfterHold);
   const BIT = [1, 4, 2, 8, 16];                     // e.button -> its bit in e.buttons
@@ -134,7 +136,7 @@ export function createPointer(opts = {}) {
         if (!opts.onPinch || e.pointerType !== "touch" || first.pointerType !== "touch") return;
         capture(e);
         pinch = { ids: [owner, e.pointerId], x: [first.cx, e.clientX], y: [first.cy, e.clientY], d: 1 };
-        pinch.d = reach();
+        pinch.d = reach(); pinch.a = lean();
         cancel();
         return;
       }
@@ -162,9 +164,9 @@ export function createPointer(opts = {}) {
       const k = pinch.ids.indexOf(e.pointerId);
       if (k < 0 || pinch.over) return;
       pinch.x[k] = e.clientX; pinch.y[k] = e.clientY;
-      const was = pinch.d;
-      pinch.d = reach();
-      call("onPinch", toLocal((pinch.x[0] + pinch.x[1]) / 2, (pinch.y[0] + pinch.y[1]) / 2, e.currentTarget || e.target), pinch.d / was, e);
+      const was = pinch.d, before = pinch.a;
+      pinch.d = reach(); pinch.a = lean();
+      call("onPinch", toLocal((pinch.x[0] + pinch.x[1]) / 2, (pinch.y[0] + pinch.y[1]) / 2, e.currentTarget || e.target), pinch.d / was, e, ((pinch.a - before + 540) % 360) - 180);
       return;
     }
     if (other(e)) return;

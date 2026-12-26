@@ -7,6 +7,16 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.37.0] - 2026-12-26
+
+### Added
+- `fried-terrain`: ground with height, in characters. It draws only the ground that is
+  known (round a path somebody walked, under what a game has uncovered) and leaves the rest
+  dark: height lines, slopes shaded by the light, colour by height. Seen from straight above
+  or tilted down to the hills, turned any way, with a solid edge where the known ground
+  ends. `drape` lays a path over it, and says where a hill hides it.
+- `fried-pointer`: `onPinch` is told how far the two fingers turned, after the event.
+
 ## [0.36.0] - 2026-12-26
 
 ### Added

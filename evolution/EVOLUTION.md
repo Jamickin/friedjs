@@ -583,3 +583,16 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-grid-memory.test.js` (5): eleven small grids under 6 MB; every glyph right while the sheet grows; the limit, at six sizes of cell; everything given back; a cell that is no character. Four fail on 0.35.0.
 - gates run: see the pull request.
 - consumers migrated: none needed, no call changes. Pivot can leave `pixels: true` out again: for small grids it now takes more memory (a second copy of the picture, and finished cells) than the plain way.
+
+## 61. Ground with height, known only in places (0.37.0)
+- id: 61
+- date: 2026-12-26
+- friction evidence: the owner, of his Garmin walks in Pivot (2026-12-26): "Can you read gwrmins maps of how I walked? Wondering if there's something I cna do with it", then "Start the map" (a map that is dark until a path lights it) and "If the data is there, can the height be simulated and shown". Nothing in fried drew ground: `fried-light` lights a height field seen from straight above and expects all of it; `fried-march` could tilt it, at a ray a cell through a shape made of thousands of parts.
+- change: `addons/fried-terrain.js`. Heights are laid from points along paths into squares, each with how well it is known. The picture is found a column at a time, front to back (what stands higher in the picture than all before it shows), so tilting, turning and hiding cost no more than a flat map. Height lines are found on the picture, where the height passes a step between two cells, so they are one character thin at any zoom.
+- what isn't known isn't drawn: the ground fades over its reach, spot by spot from above, with a solid side when tilted. No height is filled in between paths further apart than that.
+- `snap`: a view moved to whole cells, so that panning draws the same characters a place over. Without it every height line shimmered as a finger dragged.
+- `fried-pointer`: `onPinch` gets the turn of the two fingers as a fourth argument; callers with three are as they were.
+- cost (Node, 97 x 75 cells, a place of 2 walks and 940 points): 2.7 ms a picture with its paths, tilted or not; laying the ground 5 to 12 ms, once.
+- tests: `tests/fried-terrain.test.js` (8).
+- gates run: see the pull request.
+- consumers migrated: Pivot's walk map (draft).
