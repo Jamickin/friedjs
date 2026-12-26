@@ -67,7 +67,7 @@ local server with tools for an AI.
 ## What there is
 
 `fried.js` is all an app needs: `state`, `action`, `ui`, `uid`, `mount`,
-`css`, `cssVar`, `onRender`, `nextTick`; for convenience `store`, `derived`,
+`css`, `onCss`, `cssVar`, `onRender`, `nextTick`; for convenience `store`, `derived`,
 `render`, `VERSION`; and for a page too big to redraw whole, `createRoot`,
 `island`, `effect`. **Don't invent framework functions**: lists, conditions
 and timers are plain JavaScript. Everything else is optional, in `addons/`:

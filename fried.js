@@ -392,6 +392,10 @@ export function render(undefined) {
 let _sheet = null;
 const _cssCache = new Map(); // decl string → generated class name
 
+// Who hears of every class css() makes: onCss().
+const _cssHear = new Set();
+const heard = (sel, decl) => { for (const fn of _cssHear) fn(sel, decl); };
+
 function ensureSheet() {
   if (_sheet) return;
   const el = document.createElement("style");
@@ -473,6 +477,7 @@ export function css(rules) {
       cls = "f" + _cssCache.size.toString(36);
       _cssCache.set(key, cls);
       insertRule(`.${cls}{${decl}}`);
+      heard(`.${cls}`, decl);
       if (_cssCache.size === 3000) say("css() has made 3,000 rules and never takes one away. Give a value that keeps changing (a position, a width) to style or cssVar() instead.");
     }
     out[name] = cls;
@@ -490,9 +495,26 @@ export function css(rules) {
       if (_cssCache.has(key)) continue;
       _cssCache.set(key, "");
       insertRule(at > 0 ? `@media ${rest}{.${base}{${rules[name]}}}` : `.${base}${rest}{${rules[name]}}`);
+      if (at < 0) heard(`.${base}${rest}`, rules[name]);
     }
   }
   return out;
+}
+
+// Hears of every class css() has made and every one to come, states too
+// (".f3:hover"), with its declarations: fn(selector, declarations). A whole-app
+// look can then dress what already reads the same ("every box with an edge")
+// from one place, with rules of its own, and no component names it. Not told
+// of at-rules or width keys. Returns a stop.
+export function onCss(fn) {
+  for (const [key, cls] of _cssCache) {
+    if (!cls) {
+      const state = /^([\w-]+[:[][^{]*)\{([^]*)$/.exec(key);
+      if (state) fn(`.${state[1]}`, state[2]);
+    } else fn(`.${cls}`, key.replace(/^[\w-]+\{([^}]*)[^]*$/, "$1"));
+  }
+  _cssHear.add(fn);
+  return () => { _cssHear.delete(fn); };
 }
 
 export function cssVar(name, value) {

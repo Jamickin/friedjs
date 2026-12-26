@@ -13,6 +13,8 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - `fried-ornate`: worked metal, in characters, for the frames of an old game's screen. Bars,
   rings, scrolls, studs, stones and bevelled plates are laid on a sheet of height and lit from
   one side, so a frame is worked out for the box it is in and nothing in it stretches.
+- `onCss(fn)`: hears of every class `css()` has made and will make, with its declarations, so
+  one place can dress a whole app (every box with an edge) and no component has to say so.
 - `fried-grid`: `createGridRenderer` takes `fill`, how large a glyph is in its cell, for
   pictures of very small cells.
 

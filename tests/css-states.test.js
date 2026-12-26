@@ -8,7 +8,7 @@ globalThis.document = {
   head: { appendChild() {} },
   documentElement: { style: { setProperty() {} } },
 };
-const { css } = await import("../fried.js");
+const { css, onCss } = await import("../fried.js");
 
 test("css(): plain rules still dedupe by content", () => {
   const a = css({ one: "color:red", two: "color:red", three: "color:blue" });
@@ -79,4 +79,18 @@ test("css(): an attribute selector is a state too, so the on look is drawn", () 
   assert.ok(mine.includes(`.${s.tab}{color:#666}`));
   assert.ok(mine.includes(`.${s.tab}[aria-current=page]{color:#00f}`));
   assert.ok(mine.includes(`.${s.tab}[aria-pressed=true]:hover{color:#fff}`));
+});
+
+test("onCss(): hears of the classes there are and the ones to come, states too, until it's stopped", () => {
+  const old = css({ was: "outline:1px solid red", "was:hover": "outline:0" });
+  const got = [];
+  const stop = onCss((sel, decl) => got.push(`${sel}{${decl}}`));
+  assert.ok(got.includes(`.${old.was}{outline:1px solid red}`));
+  assert.ok(got.includes(`.${old.was}:hover{outline:0}`));
+  const n = got.length;
+  const s = css({ now: "outline:2px solid red", "now[open]": "outline:3px solid red", "now@(min-width: 9px)": "outline:0", "@keyframes outline": "to{outline:0}" });
+  assert.deepEqual(got.slice(n), [`.${s.now}{outline:2px solid red}`, `.${s.now}[open]{outline:3px solid red}`]);
+  stop();
+  css({ later: "outline:4px solid red" });
+  assert.equal(got.length, n + 2);
 });

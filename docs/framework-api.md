@@ -135,6 +135,11 @@ import { mount, state, action, ui, uid, css, cssVar, onRender } from "./fried.js
   the `@` at that width (any media query in the brackets), the way a
   utility framework's `sm:` prefix does; like a state, it gives the class a
   name of its own.
+- `onCss(fn)` -> calls `fn(selector, declarations)` for every class `css()` has
+  made and every one to come, states too (`.f3:hover`), and returns a stop
+  (0.38.0). It's how a whole-app look dresses what already reads the same, from
+  one place: hear every rule with an edge, and give those selectors a rule of
+  your own. At-rules and width keys aren't told of.
 - `cssVar(name, value?)` -> gets (no `value`) or sets a CSS custom property
   on `documentElement` directly. Setting one costs **zero re-renders** --
   it's a plain style write, not framework state.
