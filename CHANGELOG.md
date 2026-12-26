@@ -7,6 +7,16 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.34.0] - 2026-12-26
+
+### Added
+- `fried-fire`: `createFlame`, a flame off a round core whose way up can be any
+  angle and can change while it burns. Nothing is rotated: the heat itself moves
+  the new way, so the flame bends round and trails. Drawn in the same glyphs, in
+  the same steps as `createFire`.
+- `fried-fire`: `createSparks().set({ up, aspect })`, so sparks, embers and
+  smoke rise the way the flame burns. Left alone, they rise as before.
+
 ## [0.33.1] - 2026-12-25
 
 ### Changed

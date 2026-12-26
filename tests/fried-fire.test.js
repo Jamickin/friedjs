@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createFire, createSparks, createUpright, floatingSources, FIRE_GLYPHS, FIRE_GLYPHS_THIN, PARTICLE_KINDS, seeded, stepAngle, upFrom, uprightAngle } from "../addons/fried-fire.js";
+import { createFire, createFlame, createSparks, createUpright, floatingSources, FIRE_GLYPHS, FIRE_GLYPHS_THIN, PARTICLE_KINDS, seeded, stepAngle, upFrom, uprightAngle } from "../addons/fried-fire.js";
 import { createGrid } from "../addons/fried-grid.js";
 
 const COLORS = [0x401008, 0x902010, 0xe05010, 0xffa020, 0xfff0a0];
@@ -342,4 +342,82 @@ test("fried-fire: wind leans the flames up to two columns a row, and a change cl
   f.set({ wind: 2 }).tick(3);
   const share = (y0, y1) => (middle(f, y0, y1) - middle(straight, y0, y1)) / (middle(two, y0, y1) - middle(straight, y0, y1));
   assert.ok(share(22, 28) > share(8, 14) + 0.2, "the base leans before the tips");
+});
+
+// ---- createFlame: any way up
+const rows = (f, up, min = 0.15) => {
+  // How far it's hot along up and against it, in rows from its core, and its heat's middle.
+  let far = 0, under = 0, w = 0, mx = 0, my = 0;
+  for (let y = 0; y < f.rows; y++) for (let x = 0; x < f.cols; x++) {
+    const h = f.heat(x, y), dx = (x + 0.5 - f.cols / 2) / 2, dy = y + 0.5 - f.rows / 2;
+    w += h; mx += h * dx; my += h * dy;
+    if (h < min) continue;
+    const along = dx * Math.sin(up) - dy * Math.cos(up);
+    far = Math.max(far, along); under = Math.max(under, -along);
+  }
+  return { far, under, x: mx / w, y: my / w };
+};
+const flame = (opts = {}) => createFlame(80, 40, { radius: 4, height: 15, ...opts });
+
+test("fried-fire: a flame burns along up at any angle, and hardly under its core", () => {
+  for (let deg = -170; deg <= 180; deg += 10) {
+    const up = (deg * Math.PI) / 180, f = flame({ up });
+    f.tick(40);
+    const { far, under } = rows(f, up);
+    assert.ok(far > under * 1.5, `${deg}: ${far} along, ${under} under`);
+    assert.ok(far < 19, `${deg}: reaches ${far}`);
+  }
+});
+
+test("fried-fire: a flame turned while it burns bends round a little each step, and settles", () => {
+  const f = flame();
+  f.tick(20);
+  let last = rows(f, 0);
+  for (let up = 0.1; up < 1.5; up += 0.1) {
+    f.set({ up });
+    f.tick(1);
+    const at = rows(f, up);
+    assert.ok(Math.hypot(at.x - last.x, at.y - last.y) < 2.5, `jumped at ${up}`);
+    last = at;
+  }
+  f.tick(60);
+  const still = flame({ up: f.up });
+  still.tick(80);
+  const a = rows(f, f.up), b = rows(still, f.up);
+  assert.ok(Math.hypot(a.x - b.x, a.y - b.y) < 2);
+});
+
+test("fried-fire: a flame is ASCII, keeps inside a shape it is given, and is the same for the same seed", () => {
+  const g = createGrid(80, 40), h = createGrid(80, 40);
+  g.clear(); h.clear();
+  const inside = (x, y) => Math.hypot((x - 40) / 2, y - 20) < 10;
+  const a = flame({ up: 0.7, seed: 4 }), b = flame({ up: 0.7, seed: 4 });
+  a.tick(30); b.tick(30);
+  a.draw(g, { colors: COLORS, inside }); b.draw(h, { colors: COLORS, inside });
+  assert.equal(text(g), text(h));
+  assert.match(text(g), /^[\x20-\x7e\n]*$/);
+  assert.match(text(g), /[^\s]/);
+  for (let y = 0; y < 40; y++) for (let x = 0; x < 80; x++) if (!inside(x, y)) assert.equal(g.ch[y * 80 + x], 32);
+});
+
+test("fried-fire: a flame's setting that is not a number does not put it out, and a bad size says so", () => {
+  const f = flame();
+  f.set({ up: NaN, height: undefined, x: "left" });
+  f.tick(30);
+  assert.ok(f.heat(40, 20) > 0.5);
+  assert.throws(() => createFlame(0, 10), /createFlame|flame/);
+});
+
+test("fried-fire: sparks rise the way up they are given", () => {
+  for (const [up, right] of [[0, 0], [Math.PI / 2, 1], [-Math.PI / 2, -1]]) {
+    const s = createSparks({ seed: 3 });
+    s.set({ up });
+    s.update(0);
+    s.emit(30, { kind: "spark", x: 40, y: 20, colors: COLORS });
+    s.update(0.1); s.update(0.2); s.update(0.3);
+    const p = s.sprites();
+    const x = p.reduce((n, q) => n + q.x, 0) / p.length - 40, y = p.reduce((n, q) => n + q.y, 0) / p.length - 20;
+    if (right) assert.ok(x * right > Math.abs(y), `${up}: ${x}, ${y}`);
+    else assert.ok(y < 0 && Math.abs(x) < 3, `${x}, ${y}`);
+  }
 });
