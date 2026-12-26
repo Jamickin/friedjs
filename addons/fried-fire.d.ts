@@ -41,6 +41,44 @@ export interface Fire {
   clear(): Fire;
 }
 export function createFire(cols: number, rows: number, opts?: FireOptions): Fire;
+export interface FlameSettings {
+  x?: number;
+  y?: number;
+  radius?: number;
+  wide?: number;
+  /** Which way is up: radians, clockwise from the grid's top. */
+  up?: number;
+  height?: number;
+  sway?: number;
+  power?: number;
+  rate?: number;
+  turbulence?: number;
+  flicker?: number;
+}
+export interface FlameDrawOptions {
+  colors: readonly number[];
+  glyphs?: readonly (readonly string[])[];
+  min?: number;
+  max?: number;
+  bg?: number;
+  /** Keeps the flame to some of the cells (the glass of an orb). */
+  inside?: (x: number, y: number) => boolean;
+}
+export interface Flame {
+  readonly cols: number;
+  readonly rows: number;
+  readonly ticks: number;
+  readonly up: number;
+  set(opts: FlameSettings): Flame;
+  tick(n?: number): Flame;
+  update(time: number): number;
+  heat(x: number, y: number): number;
+  tip(min?: number): { x: number; y: number; reach: number } | null;
+  draw(grid: FireGrid, opts: FlameDrawOptions): number;
+  clear(): Flame;
+}
+/** A flame off a round core whose way up can be any angle, and change while it burns. */
+export function createFlame(cols: number, rows: number, opts?: FlameSettings & { aspect?: number; seed?: number; warm?: number }): Flame;
 export const FIRE_GLYPHS: readonly (readonly string[])[];
 export const FIRE_GLYPHS_THIN: readonly (readonly string[])[];
 export function seeded(seed?: number): () => number;
@@ -70,6 +108,8 @@ export interface EmitOptions extends Partial<ParticleSettings> {
 export interface ParticleSprite { x: number; y: number; ch: string; color: number; alpha: number; scale: number; add: boolean }
 export interface Sparks {
   readonly count: number;
+  /** Which way they rise from now on: `up` in radians, clockwise from the grid's top. */
+  set(opts: { up?: number; aspect?: number }): Sparks;
   emit(n: number, opts: EmitOptions): number;
   update(time: number): Sparks;
   sprites(): ParticleSprite[];
