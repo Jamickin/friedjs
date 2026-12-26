@@ -549,3 +549,13 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-fire.test.js`: it reaches along its own up at every ten degrees and hardly under the core; turned while it burns it moves a little each step and settles as one that always burned that way; it stays inside a shape it is given and in ASCII; the same seed is the same flame; settings that aren't numbers don't put it out; sparks rise along `up`.
 - gates run: see the pull request.
 - consumers migrated: none needed: both are new. Pivot carries the same code in its own copy.
+
+## 58. fried-fluid runs by itself, and its rocks can be played with (0.35.0)
+- id: 58
+- date: 2026-12-26
+- friction evidence: the owner, of Dynamix in Pivot (2026-12-26): "Obstacles in dynamic need better interaction, maybe starting with idle and water flowing around them, everything about dynamic must be tip top shape", and "Even tapping on dynamic seems the radial doesn't interact with obstacles or current". The water lay still until it was touched, a rock could only be placed and moved, and Pivot drew a tap's ring over the picture itself, so it went through everything.
+- change: `current` (a stream function, so as much flows in as out, wandering slowly; movement dies away to it instead of to nothing), `foam` (made where a wave is steep and at the foot of rocks, carried along), flecks on the stream, `idle`. Rocks: a shape of their own, better light, a shadow, `float`, `holdRock`, `letGo`, `addRock`, `removeRock`, knocks. `splash` takes `wide` and `deep`. A wave's crest is lit for its height. With `current` and `foam` at 0, the defaults, water behaves as before.
+- cost (Node, 125 x 106, a step of 1/8 s and its picture): stirred 3.1 ms before, 2.9 after; with a current, foam, a rock and two floats 3.6; left alone with all of those about 2.1, and 4 pictures a second are enough for it.
+- tests: six new in `tests/fried-fluid.test.js` (a current in each kind of border, a ring against a rock and a float, holding and throwing, dropping in and sinking, minutes of drifting, the drawing).
+- gates run: see the pull request.
+- consumers migrated: Pivot carries the same file in its own copy; its calls from before still work.

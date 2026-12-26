@@ -243,7 +243,7 @@ test("resize and clear start the water again; the rocks keep their place", () =>
   f.stir(5, 5, 12, 5);
   f.resize(80, 30);
   assert.deepEqual([f.cols, f.rows, total(f)], [80, 30, 0]);
-  assert.deepEqual(f.rocks, [{ x: 40, y: 15, r: 3 }]);
+  assert.deepEqual(f.rocks.map(({ x, y, r }) => ({ x, y, r })), [{ x: 40, y: 15, r: 3 }]);
   assert.equal(f.rockAt(40, 15), 0);
   run(f.stir(5, 5, 60, 25), 5);
   assert.ok(finite(f));
@@ -279,4 +279,109 @@ test("mistakes say what is wrong", () => {
   assert.throws(() => f.draw(createGrid(40, 40), { inks: [[1]] }), /each of its 3 inks/);
   assert.throws(() => f.draw(createGrid(39, 40), { inks: RAMPS }), /39 x 40/);
   assert.throws(() => f.draw(createGrid(40, 40), { inks: RAMPS, follow: "mood" }), /ink, speed, spin/);
+});
+
+test("a current runs by itself, keeps to the walls, wanders, and parts round a rock", () => {
+  for (const borders of BORDERS) {
+    const f = createFluid(98, 88, { current: 5, foam: 0.6, borders, rocks: [{ x: 48, y: 40, r: 6 }] });
+    run(f, 160, 1 / 8);
+    assert.equal(f.calm, false);
+    assert.equal(f.idle, true);
+    assert.ok(finite(f));
+    assert.ok(f.top > 3 && f.top < 20, `${borders} ${f.top}`);
+    assert.equal(Math.hypot(f.flow(48, 40).x, f.flow(48, 40).y) < 1e-6, true, "none through the rock");
+    const before = f.flow(20, 60);
+    run(f, 240, 1 / 8);
+    const after = f.flow(20, 60);
+    assert.ok(Math.hypot(before.x - after.x, before.y - after.y) > 0.1, `${borders}: never quite the same`);
+  }
+  // Down the middle between walls: faster past the rock's sides than in its lee, and turned outwards ahead of it.
+  const f = run(createFluid(98, 88, { current: 5, rocks: [{ x: 49, y: 44, r: 6 }] }), 24, 1 / 8);
+  const beside = (f.flow(33, 44).y + f.flow(65, 44).y) / 2, lee = f.flow(49, 52).y;
+  assert.ok(beside > lee + 1, `${beside} ${lee}`);
+  assert.ok(f.flow(43, 36).x < 0 && f.flow(55, 36).x > 0, "it parts");
+  f.set({ current: 0 });
+  run(f, 15 * 60);
+  assert.equal(f.calm, true, "switched off, it comes to rest");
+});
+
+test("a tap's ring is a wave: it bounces off a rock, bends round it, and shoves a float", () => {
+  const ring = (rocks) => { const f = createFluid(120, 60, { viscosity: 0, rocks }); f.splash(30, 30, { ink: -1, jets: 0, wide: 6, deep: 1.3 }); return f; };
+  const clear = ring([]), met = ring([{ x: 70, y: 30, r: 7 }]);
+  let back = 0, behind = 0;
+  for (let i = 0; i < 20; i++) { clear.step(1 / 12); met.step(1 / 12); back = Math.max(back, Math.abs(met.height(48, 30) - clear.height(48, 30))); behind = Math.max(behind, Math.abs(met.height(90, 30))); }
+  assert.ok(back > 0.03, `it comes back: ${back}`);
+  assert.ok(behind > 0.02, `and goes round: ${behind}`);
+  const f = ring([{ x: 60, y: 30, r: 3, float: true }, { x: 60, y: 10, r: 3 }]);
+  run(f, 24, 1 / 12);
+  assert.ok(f.rocks[0].x > 62, `${f.rocks[0].x}`);
+  assert.equal(f.rocks[1].x, 60);
+});
+
+test("rocks in the hand push others, stop at walls, slide on when let go, and never overlap", () => {
+  const f = createFluid(100, 60, { rocks: [{ x: 20, y: 30, r: 5 }, { x: 60, y: 30, r: 5 }, { x: 45, y: 34, r: 3, float: true }] });
+  f.holdRock(0);
+  for (let i = 1; i <= 14; i++) { f.moveRock(0, 20 + i * 6, 30, 1 / 8); f.step(1 / 8); }
+  const gap = () => { let least = 99; const r = f.rocks; for (let a = 0; a < r.length; a++) for (let b = a + 1; b < r.length; b++) least = Math.min(least, Math.hypot((r[a].x - r[b].x) / 2, r[a].y - r[b].y) - r[a].r - r[b].r); return least; };
+  assert.ok(gap() > -0.6, `${gap()}`);
+  assert.ok(f.rocks[1].x !== 60);
+  for (const r of f.rocks) assert.ok(r.x >= r.r * 2 - 0.01 && r.x <= 100 - r.r * 2 + 0.01);
+  f.letGo(0);
+  const g = createFluid(100, 60, { rocks: [{ x: 20, y: 30, r: 5 }] });
+  g.holdRock(0); g.moveRock(0, 26, 30, 1 / 8); g.step(1 / 8); g.moveRock(0, 32, 30, 1 / 8); g.step(1 / 8); g.letGo(0);
+  run(g, 5, 1 / 8);
+  const slid = g.rocks[0].x;
+  assert.ok(slid > 34, `${slid}`);
+  run(g, 40, 1 / 8);
+  const rest = g.rocks[0].x;
+  run(g, 10, 1 / 8);
+  assert.equal(g.rocks[0].x, rest, "and stops");
+  // Held still a while, it doesn't fly off when it's let go.
+  g.holdRock(0); g.moveRock(0, 60, 30, 1 / 8); run(g, 3, 1 / 8); g.letGo(0); run(g, 3, 1 / 8);
+  assert.equal(g.rocks[0].x, 60);
+});
+
+test("a rock dropped in or sunk sends out a ring", () => {
+  const f = createFluid(80, 40);
+  assert.equal(f.addRock({ x: 40, y: 20, r: 4 }), 0);
+  assert.equal(f.rocks[0].float, false);
+  run(f, 4, 1 / 12);
+  assert.ok(f.height(40, 8) > 0.01 || f.height(20, 20) > 0.01);
+  run(f, 600);
+  f.removeRock(0);
+  assert.equal(f.rocks.length, 0);
+  run(f, 3, 1 / 12);
+  assert.ok(f.top > 1);
+  assert.equal(f.addRock({ x: 1, y: 1, r: 4 }, { splash: false }), 0);
+  assert.ok(f.rocks[0].x >= 8, "whole inside the walls");
+  for (const bad of [() => f.removeRock(4), () => f.holdRock(4), () => f.letGo(-1)]) assert.throws(bad, /no rock/);
+  assert.throws(() => f.addRock({ x: 1 }), /radius/);
+});
+
+test("floats keep going for minutes: round joined edges, out of an open one and back in", () => {
+  for (const borders of BORDERS) {
+    const f = createFluid(80, 60, { borders, current: 9, foam: 1, rocks: [{ x: 40, y: 30, r: 3, float: true }, { x: 20, y: 20, r: 4, float: true }, { x: 60, y: 40, r: 5 }] });
+    let far = 0;
+    for (let i = 0; i < 1200; i++) { const was = f.rocks[0]; f.step(1 / 8); far += Math.min(10, Math.hypot(f.rocks[0].x - was.x, f.rocks[0].y - was.y)); }
+    assert.ok(finite(f));
+    assert.ok(far > 40, `${borders} ${far}`);
+    assert.deepEqual([f.rocks[2].x, f.rocks[2].y], [60, 40], "a rock stays put");
+    for (const r of f.rocks) assert.ok(r.x > -10 && r.x < 90 && r.y > -6 && r.y < 66, `${borders} ${r.x} ${r.y}`);
+  }
+});
+
+test("draw: foam, flecks, rocks and floats are plain ASCII in the colours given", () => {
+  const colors = [1, 2, 3, 4, 5, 6, 7], rock = [11, 12, 13], float = [21, 22, 23];
+  const f = createFluid(98, 60, { current: 6, foam: 1, rocks: [{ x: 40, y: 30, r: 6 }, { x: 70, y: 30, r: 4, float: true }] });
+  run(f, 60, 1 / 8);
+  f.splash(20, 20, { ink: -1 });
+  run(f, 2, 1 / 8);
+  const g = createGrid(98, 60);
+  g.clear(" ", 0, 0);
+  f.draw(g, { inks: RAMPS, sea: { colors }, rock, float });
+  const seen = new Set(g.fg), known = new Set([...colors, ...rock, ...float]);
+  for (const c of seen) assert.ok(known.has(c), `${c}`);
+  for (const c of [...rock, ...float, 7]) assert.ok(seen.has(c), `${c} shows`);
+  for (const c of g.ch) assert.ok(c >= 32 && c < 127);
+  assert.ok([...g.ch].some((c) => String.fromCharCode(c) === "%" || String.fromCharCode(c) === "o"));
 });
