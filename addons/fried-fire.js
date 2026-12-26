@@ -100,7 +100,9 @@ export const FIRE_GLYPHS_THIN = Object.freeze([
  *   three quarters of `rows`).
  * - `rate`: steps a second (default 24). More is a livelier fire.
  * - `turbulence`: 0..1, how ragged the tongues are (default 0.55).
- * - `wind`: columns the flames lean a row, -1..1 (default 0).
+ * - `wind`: columns the flames lean a row, -2..2 (default 0). With characters about
+ *   twice as tall as wide, 1 leans a flame about 27 degrees and 2 about 45. A change
+ *   reaches the fuel row first and climbs the flame a row a step, so a flame bends.
  * - `flicker`: 0..1, how much the whole fire breathes up and down (default 0.35).
  * - `seed`: the same seed, the same fire.
  * - `warm`: steps run at once, so the first picture is already burning (default 48).
@@ -113,7 +115,7 @@ export function createFire(cols, rows, opts = {}) {
   let height = num(opts.height, Math.max(2, rows * 0.75));
   let rate = num(opts.rate, 24);
   let turbulence = clamp(num(opts.turbulence, 0.55), 0, 1);
-  let wind = clamp(num(opts.wind, 0), -1, 1);
+  let wind = clamp(num(opts.wind, 0), -2, 2);
   let flicker = clamp(num(opts.flicker, 0.35), 0, 1);
   let heat = new Float32Array(cols * rows);
   let next = new Float32Array(cols * rows);
@@ -229,7 +231,7 @@ export function createFire(cols, rows, opts = {}) {
     set(o = {}) {
       height = Math.max(1, num(o.height, height));
       rate = Math.max(0, num(o.rate, rate));
-      wind = clamp(num(o.wind, wind), -1, 1);
+      wind = clamp(num(o.wind, wind), -2, 2);
       flicker = clamp(num(o.flicker, flicker), 0, 1);
       const ragged = clamp(num(o.turbulence, turbulence), 0, 1);
       if (ragged !== turbulence) { turbulence = ragged; makeCooling(); }

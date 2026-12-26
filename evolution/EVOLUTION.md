@@ -531,3 +531,12 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: new `tests/fried-habits.test.js`, `tests/fried-grid-polish.test.js`, `tests/fried-server-polish.test.js` and others by area; `tests/docs-truth.test.js` now also fails on an export or a module the reference doesn't name, an import path that isn't there, and an example that doesn't run. The tests of 0.26.0 run against this code too: 292 pass and 3 differ, all in wording or in how often an element is cleared.
 - gates run: see the pull request.
 - consumers migrated: none needed. An app that copies `fried-grid-ui.js` must copy `fried-grid.js` with it (`fried-sync` does).
+
+## 56. fried-fire leans further (0.33.1)
+- id: 56
+- date: 2026-12-25
+- friction evidence: Pivot's HUD (the owner's app on fried) bends its fire toward real up as the phone turns. The owner asked (2026-12-25): "When gyro don't just step the flame around, its flames need to dynamically shift". A flame leaning by `wind` reached at most about 27 degrees (1 column a row, characters twice as tall as wide), less than a phone turned in the hand.
+- change: `wind` clamps to -2..2 in `createFire` and `set`. Its doc says how far each leans and that a change climbs the flame a row a step. Nothing else.
+- tests: a new test in `tests/fried-fire.test.js`: 1 leans, 2 leans further, 5 no further than 2, -2 the other way, and after a change the base leans before the tips.
+- gates run: see the pull request.
+- consumers migrated: Pivot carries the same change in its own copy (pivot PR 35); Orchestra doesn't use `wind` past 1.

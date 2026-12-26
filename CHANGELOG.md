@@ -7,6 +7,13 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.33.1] - 2026-12-25
+
+### Changed
+- `fried-fire`: `wind` goes up to 2 columns a row either way (it stopped at 1, about
+  27 degrees), so a fire can lean about 45 degrees, as a phone turned in the hand
+  needs. Nothing changes for a wind between -1 and 1.
+
 ## [0.33.0] - 2026-12-25
 
 Every part of fried gone over by someone using it for the first time: what
