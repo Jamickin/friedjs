@@ -4,7 +4,7 @@ import type { Fluid, FluidDrawOptions, createFluid } from "./fried-fluid.js";
 
 export interface ElementRules {
   burn: number; spread: number; ragged: number; soak: number; damp: number; dry: number; boil: number;
-  flame: number; reach: number; lift: number; lamps: number; shadows: number; glow: number; flicker: number;
+  flame: number; reach: number; lift: number; bright: number; lamps: number; shadows: number; glow: number; flicker: number; hold: number;
   /** 0xRRGGBB */
   color: number;
 }

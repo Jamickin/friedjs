@@ -7,6 +7,31 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.44.0] - 2026-12-27
+
+### Fixed
+- `fried-elements`: with many fires the light leapt about and most of them burnt in the dark. All
+  that burned was made into six lamps at most, the biggest fires first, so fires beyond the sixth
+  threw no light, and two of about the same size took a lamp from each other over and over. Now
+  every fire has its own, and one that crosses the ground neither flares nor dips.
+- `fried-elements`: fires on either side of a wall no longer share one lamp, on one side of it.
+- `fried-elements`: many flames together no longer add up to plain white with the shadows gone.
+
+### Added
+- `fried-light`: `shareLight(lights, { most })` turns lamps that crowd together down to what one
+  place can take, for a game with many of its own. Off unless called.
+- `fried-elements`: the rules `bright` (the most light many flames throw on one place, 1.6) and
+  `hold` (steps a flame's light stays the same between jumps, 3).
+
+### Changed
+- **A ground made with `fried-elements` looks a little different**: a flame's light flickers about
+  three times a second and not ten (`hold: 1` for the old way), which has far fewer characters drawn
+  again, and a small fire lights further and more faintly. `lamps` is now how many squares the
+  ground is cut into (96, was 6) and `shadows` how many of those throw one (96, was 4).
+- `fried-light`: `relight` sweeps no rays for a lamp with nothing standing in its reach, and
+  works out a lamp's rim only when it's wanted. The light is the same to the last bit; `rays` is
+  0 for such a lamp.
+
 ## [0.43.0] - 2026-12-27
 
 ### Added

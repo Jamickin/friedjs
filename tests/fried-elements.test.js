@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { createGrid } from "../addons/fried-grid.js";
 import { createLighting } from "../addons/fried-light.js";
 import { ELEMENT_FIELDS, ELEMENT_RULES, createElements } from "../addons/fried-elements.js";
+import { toneOf } from "../addons/fried-look.js";
 import { createMouse, findText, gridText } from "../addons/fried-probe.js";
 import { createApp } from "../examples/elements/app.js";
 
@@ -184,6 +185,82 @@ test("elements: a ground with no water, cleared, and mistakes that say what is w
   assert.throws(() => w.paint("oil", 1, 1), /wet, fuel, burn, ash, wall/);
   assert.throws(() => w.paint("wet", NaN, 1), /numbers/);
   assert.throws(() => w.addWick({ x: 1 }), /numbers/);
+});
+
+/** `many` fires (or torches) spread over a floor as big as a phone's, and where they are. */
+function crowd(many, torches = false, opts = {}) {
+  const c = 45, r = 60, w = createElements(c, r, { water: false, burn: 60, ...opts }), spots = [];
+  const across = Math.ceil(Math.sqrt((many * c) / 2 / r)), down = Math.ceil(many / across);
+  for (let k = 0; k < many; k++) {
+    const x = Math.floor(((k % across) + 0.5) * (c / across)), y = Math.floor((Math.floor(k / across) + 0.5) * (r / down));
+    spots.push([x, y]);
+    if (torches) w.addWick({ x, y }); else { w.paint("fuel", x - 2, y, x + 2, y, { radius: 1 }); w.ignite(x, y); }
+  }
+  return { w, c, r, spots };
+}
+
+for (const many of [1, 4, 12, 30]) test(`elements: with ${many} fires, each lights the ground round it, and the light never leaps`, () => {
+  const { w, c, r, spots } = crowd(many);
+  let before = null;
+  for (let step = 0; step < 60; step++) {
+    w.step();
+    const tones = Float32Array.from(w.relight().lum, toneOf);
+    for (let i = 0; before && step > 5 && i < w.n; i++) if (!(w.burn[i] > 0)) assert.ok(Math.abs(tones[i] - before[i]) < 0.15, `step ${step}, ${i % c},${Math.floor(i / c)}: from ${before[i]} to ${tones[i]}`);
+    before = tones;
+  }
+  const round = spots.map(([x, y]) => (before[Math.max(0, y - 3) * c + x] + before[Math.min(r - 1, y + 3) * c + x]) / 2), most = Math.max(...round);
+  assert.ok(round.every((t) => t > most * 0.6 && t > 0.3), round.map((t) => t.toFixed(2)).join(" "));
+});
+
+test("elements: many torches don't wash the ground out, shadows stay, and one that stands alone is what it was", () => {
+  const { w } = crowd(40, true);
+  w.paint("wall", 10, 30, 34, 30, { to: 4 });
+  const L = w.relight(), tones = [...L.lum].filter((_, i) => !w.wall[i]).map(toneOf).sort((a, b) => a - b);
+  assert.ok(tones[Math.floor(tones.length * 0.95)] < 0.95, `${tones[Math.floor(tones.length * 0.95)]}`);
+  assert.ok(tones[0] < tones[tones.length >> 1] * 0.85, "not all alike");
+  const alone = createElements(W, H, { flicker: 0 });
+  alone.addWick({ x: 10, y: 10, power: 1 }); alone.addWick({ x: 55, y: 10, reach: 8 });
+  assert.deepEqual(alone.lights().map((q) => q.power), [0.9, 0.9]);
+  // More light allowed, or less.
+  const top = (bright) => { w.set({ bright }); return Math.max(...w.relight().lum); };
+  assert.ok(top(3) > top(1.6) && top(1.6) > top(0.8));
+});
+
+test("elements: fire on one side of a wall is a lamp on that side alone, though the wall runs through one square", () => {
+  const w = createElements(W, H, { flicker: 0, glow: 0 });
+  w.paint("wall", 30, 0, 30, H - 1, { to: 6 });
+  for (const x of [26, 34]) { w.paint("fuel", x, 14, x, 16); w.ignite(x, 15, 0); }
+  w.step();
+  const { lum } = w.relight({ ambient: 0 }), xs = w.lights().map((q) => q.x).sort((a, b) => a - b);
+  assert.ok(xs.length === 2 && xs[0] < 30 && xs[1] > 31, xs.join());
+  assert.ok(lum[at(24, 15)] > 0.1 && lum[at(36, 15)] > 0.1);
+  // One of them out: its side is dark again.
+  w.burn.fill(0, at(0, 0)); w.fuel[at(34, 15)] = w.fuel[at(34, 14)] = w.fuel[at(34, 16)] = 0; w.ignite(26, 15);
+  const left = w.relight({ ambient: 0 }).lum;
+  assert.ok(left[at(36, 15)] < left[at(24, 15)] * 0.3);
+});
+
+test("elements: however wide it burns, it is no more lamps than the rule says, and none at 0", () => {
+  for (const [c, r] of [[45, 60], [160, 50], [240, 120]]) {
+    const w = createElements(c, r, { water: false });
+    w.fuel.fill(1); w.burn.fill(1); w.step();
+    for (const lamps of [96, 10, 1]) { w.set({ lamps }); const n = w.lights().length; assert.ok(n > 0 && n <= lamps, `${c} x ${r}: ${n} for ${lamps}`); }
+    w.set({ lamps: 96, shadows: 5 }); w.lights();
+    assert.equal(w.lights().filter((q) => q.shadows).length, 5);
+    w.set({ lamps: 0 });
+    assert.equal(w.lights().length, 0);
+  }
+  // A maze has more nooks than squares: still not a lamp for each.
+  const w = createElements(45, 60, { water: false });
+  for (let i = 0; i < w.n; i++) if ((i % 45) % 2 || Math.floor(i / 45) % 2) w.wall[i] = 2; else w.fuel[i] = w.burn[i] = 1;
+  w.step();
+  assert.ok(w.burning > 600 && w.lights().length <= 96);
+});
+
+test("elements: a flame's light holds a while between jumps", () => {
+  const changes = (hold) => { const w = createElements(W, H, { hold, flicker: 1 }); w.addWick({ x: 9, y: 9 }); let was = 0, k = 0; for (let i = 0; i < 60; i++) { w.step(); const p = w.lights()[0].power; if (p !== was) k++; was = p; } return k; };
+  const quick = changes(1), slow = changes(6);
+  assert.ok(quick > 40 && slow >= 5 && slow <= 11, `${quick}, ${slow}`);
 });
 
 // ---- the page (examples/elements), run whole on a canvas that isn't there

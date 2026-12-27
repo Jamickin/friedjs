@@ -788,7 +788,7 @@ nothing.
 ## fried-light.js — optional lighting for a character grid
 
 ```js
-import { createLighting, toneGlyph } from "./addons/fried-light.js";
+import { createLighting, shareLight, toneGlyph } from "./addons/fried-light.js";
 ```
 
 `fried-grid`'s `createLight` is a flat field: it knows where light falls,
@@ -894,6 +894,11 @@ if (!matchMedia("(prefers-reduced-motion: reduce)").matches) loop.start();
   It is made for one size: after a resize make another. A field of another
   size, or a light with a place or power that is not a number, is left out
   and said once in the console.
+- `shareLight(lights, { most?, aspect? })` -- many lamps in one place add up to plain white,
+  shadows and all. This gives the list back with each lamp's `power` turned down by as much as
+  the light where it stands, its own and its neighbours', is over `most` (1.6). Lamps
+  that stand apart keep all they had. Pass the result to `relight`: only a `power` differs, so
+  nothing is swept again. `fried-elements` does this for its own flames.
 - `toneGlyph(chars, t, jitter?, bands?)` -- the glyph for a brightness
   from a ramp of characters (nothing to dense); `jitter` (-0.5..0.5, a
   stable hash of the cell) roughens the band edges, `bands` snaps to hard
@@ -1357,8 +1362,10 @@ frame(0); frame(0.1);
   `damp` (0..1, how wet is too wet to burn), `dry` and `boil` (seconds wet ground takes to dry by
   itself, and beside a flame: keep `boil` above `burn`, or fire creeps through the wet),
   `flame` (rows), and for the light `reach`, `lift` (rows above the ground: lower, longer
-  shadows), `lamps` (the most a fire is made into), `shadows` (how many of them throw one),
-  `glow`, `flicker` and `color`.
+  shadows), `bright` (the most light that many flames together throw on one place), `lamps`
+  (the most squares the ground is cut into, each one lamp when something in it burns; 0 for no
+  light from fires), `shadows` (how many of those throw one), `glow`, `flicker`, `hold` (steps a
+  flame's light keeps one strength before it jumps to the next) and `color`.
 - `ELEMENT_FIELDS` -> the names of its fields: `wet`, `fuel`, `burn`, `ash` and `wall`.
 
 The fields are arrays, one number a character: read them to draw the ground, write into them
@@ -1378,12 +1385,15 @@ to change it. The rest of what a ground has:
 - Light: `relight({ ambient, lights, fields })` gives the finished `fried-light` lighting (`r`,
   `g`, `b`, `lum`), with your own `lights` added: a moon, a headlight. Heights of your own go
   into `lighting.height`. `lights()` is the list of lamps alone, for a lighting you already have.
+  Every fire has its lamp, however many there are, and flames that stand close share `bright`
+  among them, so forty torches light a hall and don't wash it out. Your own `lights` are added as
+  they are: pass them through `fried-light`'s `shareLight` if there are many.
 - Drawing: `draw(grid, { water, fire, least })` puts the lit water and then the flames over
   what the grid holds. Each is a ramp of colours or that engine's own `draw` options.
 - The engines themselves are on it, as `water`, `fire` and `lighting`, for whatever isn't here: rain is
   `water.splash` here and there, a wind is `fire.set({ wind })`, a slope `water.set({ gravityY })`.
 
-At a phone's size (45 x 46) a step and its light take about a millisecond in Node. A ground that
+At a phone's size (45 x 46) a step and its light take about a millisecond in Node, with one fire or thirty. A ground that
 is only on fire can do without water (`water: false`), and saves that. `examples/elements/` is a
 floor to play on: drag the candle, pour, light, lay straw, build. Types are in
 `addons/fried-elements.d.ts`.
