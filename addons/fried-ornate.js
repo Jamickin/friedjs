@@ -151,6 +151,7 @@ export function createRelief(width, height) {
     // gently the slopes take the light. `inks[i]` is -1 where there is nothing. The cells are
     // fitted to the sheet; given `cols` and `rows` they are exactly `cell`, and may end past it.
     // open: the metal goes on past the sheet's sides (a piece of something longer), not down to nothing.
+    /** @param {import("./fried-ornate.js").ShadeOptions} [opts] */
     shade({ cell = [2.5, 5], cols: across, rows: down, light = [-0.55, -0.7, 0.6], inks = 4, soft = 1.3, contrast = 1.25, glyphs = RELIEF_GLYPHS, open = false } = {}) {
       const cols = across ?? Math.max(1, Math.round(w / cell[0])), rows = down ?? Math.max(1, Math.round(h / cell[1]));
       const cw = across ? cell[0] : w / cols, ch = down ? cell[1] : h / rows, half = 0.5 / soft, ll = Math.hypot(...light) || 1, [lx, ly, lz] = light.map((v) => v / ll);

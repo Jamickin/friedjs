@@ -135,7 +135,7 @@ export function createPointer(opts = {}) {
       if (!e.isPrimary) {                           // a second finger: not ours, unless it makes a pinch
         if (!opts.onPinch || e.pointerType !== "touch" || first.pointerType !== "touch") return;
         capture(e);
-        pinch = { ids: [owner, e.pointerId], x: [first.cx, e.clientX], y: [first.cy, e.clientY], d: 1 };
+        pinch = { ids: [owner, e.pointerId], x: [first.cx, e.clientX], y: [first.cy, e.clientY], d: 1, a: 0 };
         pinch.d = reach(); pinch.a = lean();
         cancel();
         return;

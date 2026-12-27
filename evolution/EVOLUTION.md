@@ -633,3 +633,11 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-gilt.test.js` (10; the ones over every frame take these too).
 - gates run: see the pull request.
 - consumers migrated: Pivot's game layout.
+
+## 66. The build's type check passes again (0.42.0)
+- id: 66
+- date: 2026-12-27
+- friction evidence: the friedjs channel, on main at 0.40.0: `npm run build` stops at its type check, five errors in `addons/fried-gilt.js` and two in `addons/fried-ornate.js`, both new in 0.38.0 to 0.40.0. Those releases were tested with `npm test` alone, which checks no types.
+- change: types only. `shade` takes its options from `fried-ornate.d.ts`; a curve's points are said to be pairs; `drawGauge` names what it hands to `paintGauge`; grids are cleared with a space's code, not a string; a pinch starts with its angle (0, set on the next line).
+- tests: none new; the gate is the build itself.
+- gates run: see the pull request.
