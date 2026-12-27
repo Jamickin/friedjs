@@ -1,0 +1,206 @@
+# Engine sounds: how an engine makes them, and how to make your own
+
+This is the guide behind `fried-engine` (its functions are in `docs/framework-api.md`). It says what each
+part of an engine adds to the sound and why, how fried works that out, how to describe an engine of your
+own, and which of it is measured, which is somebody's claim and which is a guess. Numbers in square
+brackets are the sources at the end.
+
+Think of an organ. The engine is the player, hitting one key over and over, faster as the revs climb. The
+pipes are the organ. The same player on other pipes is another sound, and that is most of what tells one
+car from another.
+
+## What you hear, part by part
+
+**The bangs, and how often they come.** A four-stroke cylinder fires once in two turns of the crank. Four
+cylinders fire twice a turn, six three times, eight four times: that beat is the note you'd hum [1, 2]. At
+rest, 750 revs in a four, it's 25 a second; at 5,500 it's 183. People who tune cars count sounds in
+*orders*: the second order is what comes twice a turn, whatever the revs. A four's loudest are the 2nd and
+its multiples (4th, 6th, 8th).
+
+**Halves: the burble.** If all cylinders were alike, only those multiples would be there. They aren't. One
+is worn more, its pipe is longer, or two on the same side fire one after the other. Whatever repeats only
+once in two turns adds half orders (2½, 3½...), and an ear calls that a burble. Three things make it:
+
+- pipes of unequal length from the cylinders [2];
+- a V8 whose crank is a cross: over the whole engine it fires evenly, but each side fires unevenly, and each
+  side has its own exhaust [2];
+- wear, and at rest no two bangs being alike.
+
+**The exhaust.** When the exhaust valve opens, the piston isn't down yet and the gas is still at several
+bar (3.5 to 7, says [3]), so it rushes out in one sharp push: the blowdown. Then the piston shoves out the
+rest, softly. The push runs down the pipe at the speed of sound in hot gas, which is 1½ to 2 times that in
+air. Wherever the pipe gets wider or ends, part of it turns back. Those echoes make some notes louder and
+others softer, and they stay where they are while the revs move through them. That is why a car changes its
+voice as it pulls, and doesn't only rise in pitch.
+
+**The silencer** is a wide piece of pipe. The step from narrow to wide and back sends sound back where it came
+from. The wider it is beside the pipe, the more, except at lengths where a wave just fits [4, 5]. Wool in it
+swallows the high notes. A sharp, tinny car has little wool or a hole.
+
+**Rushing gas.** Under about 500 Hz an exhaust is pulses. Over that it's the hiss of gas past the end of the
+pipe, and that counts from 3,000 to 4,500 revs on [6].
+
+**The intake** breathes in the same beat, through a shorter way. Off the petrol the throttle is nearly shut
+and lets no sound out [7]. Flat out it's open, and the intake growls: half of what "it's pulling" sounds like.
+
+**The block** rings with each blow, at some hundreds to a few thousand Hz. In a petrol engine the pressure
+rises gently, so it's a hum. In a diesel the first fuel waits, then goes off all at once: that is the knock.
+It's strongest cold and at light load, and a turbo softens it at full load [8]. At the same revs a petrol engine is
+some 15 dB quieter than a diesel with direct injection [8].
+
+**Small things**: valves that tick as they close (more with wear), a chain, belts, the fan. A turbo whistles at
+4 to 14 kHz [6], slows the pulses on their way out, and comes a moment after the foot.
+
+**Load beside revs.** Revs set the pitch. Load, how hard it pulls, sets the colour: more gas, sharper pushes,
+an open intake. At low revs load makes a lot of difference to the loudness, at high revs far less [6].
+
+**Off the petrol.** Most engines with injection cut the fuel when you lift your foot at speed, and let it in
+again near rest. Then nothing burns: the cylinders suck against a shut throttle, stand half empty when the
+exhaust valve opens, and gas falls *back* into them. It sounds hollow. An old or a tuned one goes on
+burning a little, late, some of it in the pipe: pops.
+
+**Starting.** A small motor with a cog of about ten teeth turns the big wheel (120 or so) at 200 to 250 revs.
+You hear the teeth, dragged slower each time a cylinder is squeezed: *rr-rr-rr*. Then it catches, runs up,
+and settles.
+
+**The limiter** cuts the fuel or the spark a dozen times a second: a stutter.
+
+**Stalling.** Under about half its resting speed a cylinder no longer carries the next one over the top. The
+bangs come apart, some are missed, the body shakes, and it rocks back once as it stops.
+
+## The minibus: which engine it is
+
+The taxi game's numbers are 2.7 litres, four cylinders, petrol, 111 kW at 4,800 and 241 Nm at 3,800, in a
+16-seat minibus. They fit one engine exactly: Toyota's **2TR-FE**, as sold in the HiAce of 2005 to 2015 [9, 10].
+
+| | | how it's known |
+| --- | --- | --- |
+| Size | 95 mm wide, 95 mm stroke, 2,693 cc | published [9, 11] |
+| Compression | 9.6 to 1 (10.2 from 2015) | published [9, 11] |
+| Fires | 1, 3, 4, 2 | published [9] |
+| Valves | four a cylinder, driven by a chain | published [9, 11] |
+| Two balancing shafts, at twice the crank | they take the *shake* out, not the sound | published [9] |
+| Redline | 5,500 | one source says so [11] |
+| Resting speed | 750 | a guess: common for its size |
+| Exhaust | about 4 m from the engine under the front seats to the back, 50 mm wide, a catalyst and one silencer | a guess, from the length of the van |
+| Pipes from the cylinders | 30 to 47 cm, not equal | a guess, taken over from the game |
+| Wear | 0.45 of 1 | taste: a taxi |
+
+What the model makes of it: 232 Nm at 3,850 revs and 108 kW at 4,785, 3 to 4% under the maker's figures. One
+number, how much of the fuel's heat does work, was set to come near them. The rest followed.
+
+## What recordings say
+
+No recording of that engine was found under a licence that clearly allows reuse. These were close, and were
+only measured: none is in fried. All are five-second pieces from the ESC-50 collection, each under its own
+licence.
+
+| Recording | By | Licence |
+| --- | --- | --- |
+| A small old four (1.3 petrol) at its tailpipe, freesound 106015 | tim.kahn (Corsica_S) | CC BY |
+| The same at its engine, 106014 | tim.kahn (Corsica_S) | CC BY |
+| A 1.4 petrol four under its bonnet, 141240 | lovretta | CC0 |
+| A 1964 V8 at its exhaust, 240671 | lonemonk | CC BY |
+| A diesel car driving, 243773 | fastson | CC0 |
+| A diesel truck at rest, 128160 | ibirdfilm | CC0 |
+
+How loud each order is, in dB under the loudest of them, near 1,300 revs off the petrol:
+
+| Order | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 10 | 12 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| The small four, tailpipe | -8 | -20 | -1 | -13 | -6 | -16 | 0 | -7 | -16 |
+| `minibus` | 0 | -13 | -1 | -19 | -3 | -14 | 0 | -9 | -16 |
+
+- Three quarters or more of what has a pitch lies on the 2nd order and its multiples (76 to 89% in the small
+  four). The rest is unevenness.
+- At a tailpipe, what lies over 1 kHz is 20 dB down at rest. A synthetic engine that hisses at rest is wrong.
+- The V8 at rest has its half orders 6½ and 7½ only 4 to 6 dB under the loudest. `muscle` has them 9 to 11 under.
+- Beside the recordings of petrol fours at rest or near it, `minibus` is 4.4 dB off on average in seven bands from 63 Hz to
+  4 kHz, and the sound the taxi had before 5.6. In the strength of the firing orders they are equal (5.5 and 5.6).
+
+**What this doesn't show.** They are other engines, another microphone each, and none pulls hard. So how
+`minibus` sounds flat out rests on the physics alone. Nobody's ear is in any of these numbers.
+
+## How fried works it out
+
+1. **One cylinder**, half a degree of the crank at a time through two turns: its volume, the gas in it, the heat of
+   the fire, the walls that cool it, and what passes its valves, which goes by the pressure on either side. That
+   gives the push into the exhaust, the breath from the intake and how suddenly the pressure rises. It's worked
+   out burning and not burning. A weak bang lies between the two, a missed one is the second.
+2. **The pipes**, sample by sample: each piece is a delay there and one back, and at each change of width part
+   turns round. Loud pushes run a little faster than soft ones, which sharpens them, as in a real pipe.
+3. **The rest**: the intake is another line of pipes with the throttle in it. The block is a few resonances struck by the
+   rise in pressure. Ticks, fan and whine are added to those.
+4. **Loops**: that is done at some ten speeds, on and off the petrol, for about a second each. In a game the revs
+   lie between two loops and the load between two more. All start at the same moment of the crank, so they stay in
+   step, and the mix knows how much each pair is alike, so nothing swells or dips on the way.
+
+A page never waits for it: the work is cut into pieces of a few milliseconds.
+
+## Make your own
+
+Start from the nearest one and change what you know.
+
+```js
+import { createEngine, ENGINES, enginePull } from "./addons/fried-engine.js";
+
+const van = { ...ENGINES.minibus, cylinders: 6, order: [1, 5, 3, 6, 2, 4], bore: 88, stroke: 82, limit: 6400, runners: [0.4, 0.36, 0.33, 0.33, 0.36, 0.4] };
+const { torque, power } = enginePull(van, 4000);        // hold these beside the maker's figures
+const engine = createEngine(van);
+```
+
+1. **Look up** the cylinders, firing order, bore, stroke, compression, idle and redline. These are nearly always published.
+2. **Check it** with `enginePull` against the maker's torque. Within a tenth is good. Far off, look at `bore`, `stroke` and `boost`.
+3. **Guess the exhaust**: the length of the car behind the engine, 40 to 60 mm wide for a car, one or two wide pieces.
+4. **Say how it lives**: `wear`, `pops`, `fan`, and how much of the exhaust, intake and block is heard.
+5. **Listen**, on the page in `examples/engines/`: add it to `CARS`.
+
+What to turn when it sounds wrong:
+
+| It sounds | Turn |
+| --- | --- |
+| too thin | `exhaust`: longer pieces, a wider silencer |
+| too sharp, tinny | more `wool`; less `blockLoud` |
+| too dull, far away | less `wool`; more `intakeLoud` |
+| like a sewing machine | more `wear`, unequal `runners` |
+| like a broken one | less `wear` |
+| like a diesel, and it isn't | less `blockLoud` |
+| too tame off the petrol | `pops` 0.2 to 0.6 |
+| like a fan | less `fan.loud` |
+| a V8 without its burble | `banks` right, `second` lower |
+
+Kinds of engine, in numbers:
+
+- **Three**: `cylinders: 3, order: [1, 3, 2]`. Off-beat, as its loudest order is 1½.
+- **Six in line**: `order: [1, 5, 3, 6, 2, 4]`, one bank. Smooth.
+- **V twin**: `cylinders: 2, gaps: [270, 450]`. Two bangs and a wait.
+- **Flat-crank V8**: `order: [1, 2, 3, 4, 5, 6, 7, 8]` with the odd ones in one bank. It screams where the other burbles.
+- **Diesel**: `fuel: "diesel"`, `squeeze` 16 to 19, `blockLoud` 1. **Turbo**: `boost` in bar, and `turbo`.
+
+## What's simplified
+
+- The pipes don't act back on the cylinders, so an exhaust that is tuned for power changes the sound here and not the pull.
+- One speed per loop: it doesn't know how quickly the revs change.
+- `pops` repeat with their loop, about once a second at a steady speed off the petrol.
+- Where the listener stands, the body of the car, the road and the walls are the game's to add (`dull`, `pan`, `x`, `y`).
+
+## Sources
+
+1. "An ode to Engine Orders", carnoise.substack.com/p/an-ode-to-engine-orders
+2. Steve Balistreri, "Why does a V8 sound different than a V6?", The Autopian, 2025, theautopian.com
+3. "Actual cycles", lecture slides, slideshare.net/slideshow/actualcycles/248371101
+4. "Transmission loss (duct acoustics)", Wikipedia
+5. "Muffler design", Vibro-Acoustics Consortium, University of Kentucky, vac.engr.uky.edu
+6. "Noise source characteristics in the ISO 362 vehicle pass-by noise test: literature review", Loughborough University
+7. Knutsson, Bodén and Lennblad, on the intake of a six-cylinder petrol engine as a source of sound, 12th International Congress on Sound and Vibration, core.ac.uk/download/357408124.pdf
+8. D. Anderton, "I.C. engine combustion noise and methods for its reduction", Institute of Acoustics
+9. "2TR-FE", australiancar.reviews/?p=52386
+10. HiAce 2007, "Powertrain and performance", carexpert.com.au
+11. "Toyota TR engine", Wikipedia
+
+On making engine sounds in code: Baldan, Lachambre, Delle Monache and Boussard, "Physically informed car engine
+sound synthesis for virtual and augmented environments", 2015 (core.ac.uk/download/53578982.pdf), whose pipes
+that echo are the idea behind step 2; and Doerfler and Wyse, pulse trains through resonators, 2026 (arXiv 2603.09391).
+
+What stands here without a number (how a starter's teeth count, how a stall goes, that a fuel cut comes in off
+the petrol) is common workshop knowledge, not looked up for this guide.

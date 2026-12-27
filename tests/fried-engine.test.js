@@ -1,0 +1,223 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { readFileSync, readdirSync } from "node:fs";
+import { createEngine, ENGINE, ENGINE_RULES, ENGINE_SOUNDS, ENGINES, enginePull, renderEngine, soundEngine } from "../addons/fried-engine.js";
+import { createSound, renderSound } from "../addons/fried-sound.js";
+import { createMouse, findText, gridText } from "../addons/fried-probe.js";
+import { CARS, createApp } from "../examples/engines/app.js";
+
+const rms = (a) => Math.sqrt(a.reduce((s, v) => s + v * v, 0) / a.length);
+/** How strong the loop is at `order` (whole or half turns of the crank): it holds a whole number of rounds, so this is exact. */
+function order(loop, o) {
+  const { samples: a, rate, freq } = loop, w = 2 * Math.PI * o * 2 * freq / rate;
+  let c = 0, s = 0; for (let i = 0; i < a.length; i++) { c += a[i] * Math.cos(w * i); s += a[i] * Math.sin(w * i); }
+  return Math.hypot(c, s) / a.length * 2;
+}
+const share = (loop, firing, upTo = 12) => { let on = 0, all = 0; for (let k = 1; k <= upTo * 2; k++) { const p = order(loop, k / 2) ** 2; all += p; if (k % (firing * 2) === 0) on += p; } return on / all; };
+/** How much of it lies over `hz`, 0..1. */
+function above(a, rate, hz) { const k = 1 - Math.exp(-2 * Math.PI * hz / rate); let y = 0, z = 0, s = 0; for (const v of a) { y += (v - y) * k; const h = v - y; z += (h - z) * k; s += (h - z) ** 2; } return Math.sqrt(s / a.length) / rms(a); }
+const made = new Map(), engineOf = (name) => { if (!made.has(name)) { const e = createEngine(ENGINES[name]); e.work(Infinity); made.set(name, e); } return made.get(name); };
+
+test("engine: the cylinders pull as the maker says: the minibus within a twentieth, at both of its figures", () => {
+  const pull = enginePull(ENGINES.minibus, 3800), power = enginePull(ENGINES.minibus, 4800);
+  assert.ok(Math.abs(pull.torque / 241 - 1) < 0.05, `${pull.torque} Nm, 241 on paper`);
+  assert.ok(Math.abs(power.power / 111 - 1) < 0.05, `${power.power} kW, 111 on paper`);
+  assert.ok(pull.hot > 1000 && pull.hot < 1500);
+  for (const e of Object.values(ENGINES)) assert.ok(enginePull(e, e.limit * 0.5, 1).torque > 3 * enginePull(e, e.limit * 0.5, 0).torque, "off the petrol it hardly pulls");
+});
+
+for (const name of Object.keys(ENGINES)) test(`engine: ${name} is whole at every speed: no seam, never over the top, one loudness`, () => {
+  const e = engineOf(name), n = e.numbers, { parts } = e.voice();
+  for (const [k, p] of Object.entries(parts)) {
+    if (!p.wave.samples) continue;
+    const a = p.wave.samples, step = Math.max(...Array.from({ length: 2000 }, (_, i) => Math.abs(a[i + 1] - a[i])));
+    assert.ok(a.every((v) => Math.abs(v) < 1), k);
+    assert.ok(Math.abs(a[0] - a[a.length - 1]) <= step * 1.5 + 0.02, `${k}: a jump of ${Math.abs(a[0] - a[a.length - 1])} where it starts over`);
+    assert.ok(rms(a) > 0.1 && rms(a) < 0.36, `${k}: ${rms(a)}`);
+    assert.ok(Math.abs(a.reduce((s, v) => s + v, 0) / a.length) < 0.01, `${k} lies in the middle`);
+    // Its pitch is what its samples say to the last bit, or neighbours drift apart in a few minutes.
+    const rounds = p.wave.freq * a.length / p.wave.rate; assert.ok(Math.abs(rounds - Math.round(rounds)) < 1e-9 && rounds >= 3);
+  }
+  assert.ok(e.speeds[0] < n.idle / 2 && e.speeds.at(-1) >= n.limit);
+});
+
+test("engine: it sounds at the pitch its cylinders fire at: a four at twice the crank, an eight at four times, a single at half", () => {
+  const four = renderEngine(ENGINES.minibus, { revs: 1300, load: 0.3 }), one = renderEngine(ENGINES.thumper, { revs: 1600, load: 1 });
+  assert.ok(share(four, 2) > 0.7, `${share(four, 2)}`);
+  assert.ok(order(one, 0.5) + order(one, 1.5) + order(one, 2.5) > 3 * order(four, 0.5) + order(four, 1.5));
+  // A V8 with a cross for a crank burbles: its half turns are heard. With a flat one, each side fires evenly, and they aren't.
+  const at = { revs: 700, load: 0 }, halves = (l) => [0.5, 1.5, 2.5, 3.5, 4.5, 5.5, 6.5, 7.5].reduce((s, o) => s + order(l, o) ** 2, 0) / rms(l.samples) ** 2 * 100;
+  const cross = halves(renderEngine({ ...ENGINES.muscle, wear: 0 }, at)), flat = halves(renderEngine({ ...ENGINES.muscle, wear: 0, order: [1, 2, 3, 4, 5, 6, 7, 8] }, at));
+  assert.ok(cross > 4 && cross > 4 * flat, `cross ${cross}%, flat ${flat}%`);
+});
+
+test("engine: other numbers, another sound: each one changes what it should", () => {
+  const at = { revs: 2000, load: 0.6 }, base = { ...ENGINES.minibus, wear: 0 }, one = renderEngine(base, at);
+  assert.deepEqual(renderEngine(base, at).samples, one.samples, "the same numbers, the same sound");
+  assert.notDeepEqual(renderEngine(base, { ...at, seed: 8 }).samples, one.samples);
+  assert.ok(share(renderEngine({ ...base, wear: 1 }, at), 2) < share(one, 2), "a worn one is less even");
+  // A diesel knocks.
+  const clean = { exhaustLoud: 0, intakeLoud: 0, blockLoud: 1, fan: null, whine: [], idle: 750, limit: 4400 }, rest = { revs: 900, load: 0 };
+  assert.ok(renderEngine({ ...ENGINES.pickup, ...clean }, rest).loud > 2 * renderEngine({ ...ENGINES.minibus, ...clean }, rest).loud);
+  // Wool in the silencer takes the top off, and a longer pipe is another note.
+  const pipe = (more) => renderEngine({ ...base, intakeLoud: 0, blockLoud: 0, exhaust: [{ long: 2, wide: 50 }, { long: 0.5, wide: 160, ...more }, { long: 1, wide: 48 }] }, at);
+  assert.ok(above(pipe({ wool: 0.8 }).samples, 22050, 1000) < above(pipe({ wool: 0 }).samples, 22050, 1000));
+  assert.ok(renderEngine(ENGINES.minibus, { revs: 3000, load: 1 }).loud > 1.6 * renderEngine(ENGINES.minibus, { revs: 3000, load: 0 }).loud, "louder on the petrol");
+});
+
+test("engine: near the limit it doesn't only hiss", () => {
+  const e = engineOf("minibus"), { parts } = e.voice();
+  for (const l of Object.keys(parts).filter((k) => /^pull/.test(k))) assert.ok(above(parts[l].wave.samples, 22050, 3000) < 0.35, `${l}: ${above(parts[l].wave.samples, 22050, 3000)}`);
+});
+
+test("engine: it's made in small pieces, and asked for too soon it says so", () => {
+  const e = createEngine(ENGINES.thumper);
+  assert.equal(e.progress, 0);
+  assert.throws(() => e.voice(), /isn't ready yet/);
+  assert.throws(() => e.mix({ revs: 2000 }), /isn't ready yet/);
+  let frames = 0, last = 0;
+  while (!e.ready) { const p = e.work(1); assert.ok(p >= last); last = p; frames++; }
+  assert.ok(frames > 10, `${frames} frames`);
+  assert.equal(e.work(1), 1);
+});
+
+test("engine: from one speed to the next, on and off the petrol, it stays as loud as it is", () => {
+  const e = engineOf("minibus"), { parts } = e.voice(), names = Object.keys(parts), n = e.numbers, out = {};
+  // Played as a browser would: all from their first sample, each as fast as its pitch says.
+  const level = (state) => {
+    const vols = e.mix(state), on = names.filter((k) => vols[k] > 0); let s = 0; const N = 22050;
+    for (let i = 0; i < N; i++) { let v = 0; for (const k of on) { const w = parts[k].wave, x = (i * (state.revs / 120) / w.freq) % w.samples.length; v += vols[k] * w.samples[x | 0]; } s += v * v; }
+    return 10 * Math.log10(s / N);
+  };
+  const got = []; for (let r = n.idle; r <= n.limit; r *= 1.07) got.push(level({ revs: r, load: 1 }), level({ revs: r, load: 0 }), level({ revs: r, load: 0.5 }));
+  assert.ok(Math.max(...got) - Math.min(...got) < 4.5, `${Math.min(...got)} to ${Math.max(...got)} dB`);
+  // No jump anywhere: a small step of revs or load is a small step of each loop.
+  let was = { ...e.mix({ revs: 200, load: 0 }) };
+  for (let i = 1; i <= 3000; i++) { const now = e.mix({ revs: 200 + i * 2, load: (1 - Math.cos(i / 90)) / 2 }, out); for (const k in now) assert.ok(Math.abs(now[k] - was[k]) < 0.12, `${k} at ${200 + i * 2}`); was = { ...now }; }
+});
+
+test("engine: what is heard when: the starter, at rest, pulling, rolling, and dead", () => {
+  const e = engineOf("minibus"), on = (state) => Object.entries(e.mix(state)).filter(([, v]) => v > 0.02).map(([k]) => k.replace(/\d+/, "")).filter((k, i, a) => a.indexOf(k) === i).sort().join();
+  assert.equal(on({ revs: 225, burning: false, starter: true }), "dead,starter");
+  assert.equal(on({ revs: 750 }), "roll");
+  assert.equal(on({ revs: 3000, load: 1 }), "pull");
+  assert.equal(on({ revs: 3000, load: 0.5 }), "pull,roll");
+  assert.equal(on({ revs: 500, burning: false }), "dead");
+  assert.ok(e.loudness({ revs: 750 }) < 0.6 && e.loudness({ revs: 5400, load: 1 }) > 0.9);
+  assert.ok(e.loudness({ revs: 750 }, 1) < e.loudness({ revs: 750 }, 0.3), "as it really is, rest is far quieter");
+});
+
+test("engine: a slip in its numbers is said at once", () => {
+  for (const [numbers, says] of [[{ cilinders: 4 }, /no number called cilinders/], [{ cylinders: 2.5 }, /whole number/], [{ order: [1, 2, 2, 3] }, /once/], [{ gaps: [100, 100, 100, 100] }, /720/], [{ fuel: "coal" }, /petrol or diesel/], [{ exhaust: [] }, /at least one/], [{ exhaust: [{ long: 1 }] }, /wide/], [{ wear: 2 }, /wear/], [{ limit: 700 }, /above idle/], [{ banks: [[1, 2], [2, 3]] }, /each cylinder once/]]) assert.throws(() => createEngine(numbers), says);
+  assert.throws(() => renderEngine({}, { revs: NaN }), /revs/);
+  assert.ok(Object.isFrozen(ENGINE) && Object.isFrozen(ENGINES.minibus));
+});
+
+test("engine: the kinds the guide names are engines too, and extremes don't break it", () => {
+  const kinds = { three: { cylinders: 3, order: [1, 3, 2] }, six: { ...ENGINES.minibus, cylinders: 6, order: [1, 5, 3, 6, 2, 4], bore: 88, stroke: 82, limit: 6400, runners: [0.4, 0.36, 0.33, 0.33, 0.36, 0.4] }, twin: { cylinders: 2, gaps: [270, 450] }, flat: { ...ENGINES.muscle, order: [1, 2, 3, 4, 5, 6, 7, 8] }, tuned: { ...ENGINES.minibus, limit: 5700, boost: 0.4 }, moped: { cylinders: 1, bore: 39, stroke: 41, valves: 2, idle: 1700, limit: 9000 }, ship: { cylinders: 6, bore: 320, stroke: 400, fuel: "diesel", squeeze: 14, idle: 250, limit: 800, intake: [{ long: 1, wide: 200 }], exhaust: [{ long: 9, wide: 400 }], whine: [] }, worn: { ...ENGINES.minibus, wear: 1, pops: 1 }, bare: { exhaust: [{ long: 0.4, wide: 45 }] } };
+  for (const [name, numbers] of Object.entries(kinds)) {
+    const e = { ...ENGINE, ...numbers };
+    for (const at of [{ revs: e.idle, load: 0 }, { revs: e.limit, load: 1 }, { revs: e.limit * 0.7, load: 0 }, { revs: 60, load: 0, burning: false }]) { const { samples, loud } = renderEngine(numbers, at); assert.ok(loud > 0 && rms(samples) > 0.05 && samples.every((v) => Math.abs(v) < 1), `${name} at ${at.revs}`); }
+    const { torque } = enginePull(numbers, e.limit * 0.6), litres = Math.PI / 4 * e.bore ** 2 * e.stroke * e.cylinders / 1e6;
+    assert.ok(torque / litres > 35 && torque / litres < 220, `${name}: ${torque / litres} Nm a litre`);
+  }
+  assert.ok(order(renderEngine(kinds.three, { revs: 1200, load: 0.3 }), 1.5) > 2 * order(renderEngine(kinds.three, { revs: 1200, load: 0.3 }), 2));
+});
+
+// ---- on a player that writes down what it's told
+
+function listener() {
+  const log = { played: [], sets: [], stopped: 0, voices: 0 };
+  return { log, names: Object.keys(ENGINE_SOUNDS), play(name, o) { log.played.push(name); assert.ok(o.volume <= 1); return true; }, voice(what) { log.voices++; log.what = what; return { set(v) { log.sets.push(JSON.parse(JSON.stringify(v))); }, stop() { log.stopped++; } }; } };
+}
+const quick = () => { const e = createEngine({ ...ENGINES.thumper, limit: 5000 }); e.work(Infinity); return e; };
+
+test("engine: soundEngine makes the loops first, silent, and then follows the engine from the starter to a stall", () => {
+  const sound = listener(), e = createEngine({ ...ENGINES.thumper, limit: 5000 }), heard = soundEngine(sound, e, { work: 3 });
+  let frames = 0;
+  while (!heard.ready) { heard.update({ revs: 0, burning: false }); frames++; }
+  assert.ok(frames > 5 && sound.log.sets.every((s) => s.volume === 0));
+  const run = (sec, state) => { for (let t = 0; t < sec; t += 1 / 60) heard.update(state, 1 / 60); return sound.log.sets.at(-1); };
+  run(0.1, { revs: 0, burning: false });
+  assert.equal(sound.log.sets.at(-1).volume, 0);
+  const turning = run(0.4, { revs: 450, burning: false, starter: true });
+  assert.ok(turning.volume > 0.1 && Math.abs(turning.freq - 450 / 120) < 1e-9);
+  run(0.1, { revs: 900, burning: true });
+  const rest = run(0.5, { revs: 1500 }), flat = run(0.5, { revs: 4800, load: 1 });
+  assert.ok(flat.volume > rest.volume);
+  assert.ok(Math.abs(rest.freq - 1500 / 120) > 0 && Math.abs(rest.freq / (1500 / 120) - 1) < 0.03, "at rest it wanders a little");
+  assert.equal(flat.freq, 4800 / 120);
+  run(0.1, { revs: 1000, burning: false }); run(0.2, { revs: 60, burning: false }); run(0.1, { revs: 0, burning: false });
+  assert.equal(sound.log.sets.at(-1).volume, 0);
+  assert.deepEqual(sound.log.played, ["engineClick", "engineCatch", "engineCough", "engineShudder"]);
+  assert.equal(sound.log.voices, 1);
+  heard.stop(); heard.update({ revs: 1500 });
+  assert.equal(sound.log.stopped, 1);
+});
+
+test("engine: at the limit the petrol comes and goes, unless the game's own limiter does it", () => {
+  for (const [stutter, turns] of [[13, true], [0, false]]) {
+    const sound = listener(), heard = soundEngine(sound, quick(), { stutter });
+    for (let i = 0; i < 60; i++) heard.update({ revs: 5000, load: 1 });
+    const pulls = sound.log.sets.slice(20).map((s) => Object.entries(s.parts).some(([k, p]) => k.startsWith("pull") && p.vol > 0.1)), goes = pulls.filter((v, i) => i && v !== pulls[i - 1]).length;
+    assert.ok(turns ? goes > 8 : goes === 0, `${goes}`);
+  }
+  assert.throws(() => soundEngine(listener(), quick(), { volume: -1 }), /volume/);
+  assert.equal(ENGINE_RULES.stutter, 13);
+});
+
+test("engine: a turbo whistles as it spins up, and later than the foot", () => {
+  const e = createEngine({ ...ENGINES.pickup, limit: 2400 }); e.work(Infinity);
+  const sound = listener(), heard = soundEngine(sound, e), whistle = () => sound.log.sets.at(-1).parts.whistle;
+  for (let i = 0; i < 6; i++) heard.update({ revs: 2300, load: 1 });
+  const soon = whistle().vol; for (let i = 0; i < 180; i++) heard.update({ revs: 2300, load: 1 });
+  assert.ok(whistle().vol > 5 * soon && whistle().freq > 6000);
+  assert.ok(!("whistle" in engineOf("minibus").voice().parts));
+});
+
+test("engine: it goes into fried-sound as it is, and its one-offs are sounds like any other", () => {
+  const sound = createSound({ sounds: { ...ENGINE_SOUNDS } }), heard = soundEngine(sound, quick());      // (no sound device in Node: every call does nothing)
+  heard.update({ revs: 1500, load: 0.4 }).update({ revs: 0, burning: false });
+  heard.stop();
+  for (const s of Object.values(ENGINE_SOUNDS)) assert.ok(renderSound(s).length > 500);
+});
+
+test("engine: it needs no other module, and none knows of it", () => {
+  assert.ok(!/^import /m.test(readFileSync(new URL("../addons/fried-engine.js", import.meta.url), "utf8")));
+  for (const f of ["../fried.js", ...readdirSync(new URL("../addons", import.meta.url)).filter((f) => f.endsWith(".js") && f !== "fried-engine.js").map((f) => "../addons/" + f)]) assert.ok(!/from "[^"]*fried-engine/.test(readFileSync(new URL(f, import.meta.url), "utf8")), f);
+});
+
+// ---- the page (examples/engines), run whole on a canvas that isn't there
+
+function page(w, h, options = {}) {
+  const context = new Proxy({ measureText: () => ({ width: 8 }), createImageData: (a, b) => ({ width: a, height: b, data: new Uint8ClampedArray(a * b * 4) }), getImageData: (x, y, a, b) => ({ width: a, height: b, data: new Uint8ClampedArray(a * b * 4) }) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true });
+  const make = () => { const style = {}; return { style, width: 0, height: 0, setPointerCapture() {}, releasePointerCapture() {}, addEventListener() {}, removeEventListener() {}, getContext: () => context, getBoundingClientRect: () => ({ left: parseFloat(style.left) || 0, top: parseFloat(style.top) || 0, width: parseFloat(style.width), height: parseFloat(style.height) }) }; };
+  const canvas = make(), app = createApp({ canvas, size: () => ({ w, h, dpr: 1 }), loopOptions: { raf: () => 0, caf: () => {} }, rendererOptions: { fonts: null, makeCanvas: make }, cars: CARS.map((c) => ({ ...c, make: () => engineOf(c.id) })), ...options });
+  const mouse = createMouse(app.ptr.props, { target: canvas, type: "touch" });
+  let ms = 0;
+  const run = (s) => { for (let i = 0; i < s * 60; i++) app.loop.tick((ms += 1000 / 60)); };
+  const px = (x, y) => { const r = canvas.getBoundingClientRect(); return [r.left + ((x + 0.5) * r.width) / app.grid.cols, r.top + ((y + 0.5) * r.height) / app.grid.rows]; };
+  // (a button's name is the last place it stands: what is said above may hold the word too)
+  const press = (name) => { let p = null; for (let k = 0, q; (q = findText(app.grid, name, k)); k++) p = q; assert.ok(p, `"${name}" is on the screen:\n${gridText(app.grid)}`); mouse.click(px(p.x + 1, p.y)); run(0.1); };
+  return { app, canvas, run, press, mouse, px, text: () => gridText(app.grid) };
+}
+
+for (const [w, h] of [[280, 600], [360, 740], [390, 844], [800, 360]]) test(`engine page at ${w} x ${h}: start, sweep, blip, stall, every engine, and all of it fits`, () => {
+  const { app, canvas, run, press, mouse, px, text } = page(w, h);
+  run(0.3);
+  assert.ok(parseFloat(canvas.style.width) <= w && parseFloat(canvas.style.height) <= h, "nothing wider or taller than the screen");
+  assert.ok((3 * parseFloat(canvas.style.height)) / app.grid.rows >= 40, "a finger finds the buttons");
+  assert.ok(text().includes("Press start"));
+  press("sweep"); assert.equal(app.script, null, "a dead one can only be started");
+  press("start"); assert.ok(text().includes("starter")); run(3);
+  const n = app.engine.numbers; assert.equal(app.now.revs, n.idle); assert.ok(text().includes("at rest"));
+  // The sliders: the revs follow the finger, not at once, and the petrol with them.
+  const row = (word) => { for (let k = 0, p; (p = findText(app.grid, word, k)); k++) if (p.y > 5) return p; }, revs = row("revs"), petrol = row("petrol"), far = w >= 800 ? 20 : app.grid.cols - 8;
+  mouse.click(px(petrol.x + far, petrol.y + 1)); run(0.1); assert.ok(app.now.foot > 0.4, `${app.now.foot}`);
+  mouse.click(px(revs.x + far, revs.y + 1)); const was = app.now.revs; run(1.5); assert.ok(app.now.revs > was + 1000 && app.now.revs < n.limit); assert.ok(text().includes("pulling"));
+  press("sweep"); run(7.4); assert.equal(app.now.revs, n.limit); assert.ok(text().includes("at its limit")); run(7); assert.equal(app.now.revs, n.idle);
+  press("blip"); run(0.35); assert.ok(app.now.revs > 2 * n.idle); run(2);
+  for (const c of CARS) { press(c.id); assert.equal(app.car, c.id); run(0.3); assert.ok(text().includes("#") || text().includes(":"), "its sound is drawn"); assert.ok(app.now.revs >= app.engine.numbers.idle); }
+  press("stall"); run(2); assert.equal(app.now.revs, 0); assert.ok(text().includes("Press start"));
+  press("sound"); assert.equal(app.sound.on, false);
+});

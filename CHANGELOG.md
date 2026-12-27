@@ -7,6 +7,20 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.47.0] - 2026-12-27
+
+### Added
+- `fried-engine`: the sound of an engine, worked out from its numbers, with no recordings. `createEngine(numbers)`
+  follows one cylinder through its two turns and its gas down the pipes, and makes loops for a lasting voice of
+  `fried-sound`, a few milliseconds a frame. `soundEngine(sound, engine)` drives it by revs, load, whether it
+  burns and the starter: starting, at rest, pulling, off the petrol, at the limit, stalling, stopped.
+- Four to start from (`ENGINES`): a 2.7 petrol four in a van, a 3.0 turbo diesel, a V8 and a single cylinder.
+  `enginePull` says what an engine would pull, to check numbers against the maker's.
+- `docs/engine-sounds.md`: why engines sound as they do, with sources, and how to describe one of your own.
+- `examples/engines/`: a page to hear them, with sliders for the revs and the petrol.
+
+Nothing else changed: no other file of fried knows of it.
+
 ## [0.46.0] - 2026-12-27
 
 ### Added

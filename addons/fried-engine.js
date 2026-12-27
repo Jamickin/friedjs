@@ -90,14 +90,14 @@ export const ENGINES = Object.freeze({
     cylinders: 8, order: [1, 8, 4, 3, 6, 5, 7, 2], bore: 102, stroke: 88, squeeze: 9.5, valves: 2, opens: 62, shuts: 62, idle: 650, limit: 5600, cut: Infinity,
     banks: [[1, 3, 5, 7], [2, 4, 6, 8]], runners: [0.5, 0.42, 0.34, 0.26], runner: 41,
     exhaust: [{ long: 1.5, wide: 60 }, { long: 0.45, wide: 160, wool: 0.25 }, { long: 1.2, wide: 57 }],
-    wear: 0.3, pops: 0.25, fan: { blades: 6, ratio: 1.1, loud: 0.12 }, intakeLoud: 0.45, blockLoud: 0.2,
+    wear: 0.3, pops: 0.25, fan: { blades: 6, ratio: 1.1, loud: 0.12 }, intakeLoud: 1.2, blockLoud: 0.6,
   }),
   // A single of 400 cc: one bang every two turns, a short pipe, and it turns fast.
   thumper: Object.freeze({
     cylinders: 1, bore: 90, stroke: 63, squeeze: 11, valves: 4, idle: 1500, limit: 9500, cut: Infinity,
     runners: [0.5], runner: 40, exhaust: [{ long: 0.5, wide: 42 }, { long: 0.42, wide: 110, wool: 0.25 }, { long: 0.08, wide: 34 }],
     intake: [{ long: 0.12, wide: 40 }, { long: 0.05, wide: 44 }, { long: 0.06, wide: 44 }, { long: 0.2, wide: 180, wool: 0.4 }, { long: 0.12, wide: 45 }],
-    wear: 0.2, pops: 0.2, fan: null, whine: [{ order: 21, loud: 0.04 }], teeth: 90, intakeLoud: 0.8, blockLoud: 1.2,
+    wear: 0.2, pops: 0.2, fan: null, whine: [{ order: 21, loud: 0.04 }], teeth: 90, exhaustLoud: 0.12, intakeLoud: 1.5, blockLoud: 0.8,
   }),
 });
 
@@ -142,7 +142,7 @@ function cylinder(e, revs, load, burns) {
   const step = 720 / STEPS, dt = step / (6 * revs), diesel = e.fuel === "diesel", two = e.valves < 4;
   const wayOut = (two ? 0.38 : 0.31) * e.bore / 1000, wayIn = (two ? 0.45 : 0.37) * e.bore / 1000, pair = two ? 1 : 2;
   // what stands before the intake: a petrol engine is throttled, a diesel never is
-  const speed = clamp(revs / e.limit, 0, 1), wide = diesel ? 1 : (burns ? 0.38 : 0.27) + 0.6 * load ** 0.8 + (revs < e.idle ? 0.3 * (1 - revs / e.idle) : 0);
+  const speed = clamp(revs / e.limit, 0, 1), wide = diesel ? 1 : (burns ? 0.38 : 0.3) + 0.6 * load ** 0.8 + (revs < e.idle ? 0.3 * (1 - revs / e.idle) : 0);
   const before = AIR * (Math.min(0.99 - 0.06 * speed * speed, wide) + e.boost * load * clamp((revs - e.idle) / (0.35 * (e.limit - e.idle)), 0, 1)), behind = AIR * (1.01 + 0.18 * load * speed + e.boost * load * 0.7);
   const outAt = 180 - e.opens, outLong = e.opens + 180 + 16, inAt = 348, inLong = 192 + e.shuts;
   const lift = (at, from, long, wideV) => { let x = at - from; x -= Math.floor(x / 720) * 720; if (x >= long) return 0; const l = 0.27 * wideV * Math.sin(Math.PI * x / long) ** 1.05; return pair * Math.min(Math.PI * wideV * l, 0.7 * Math.PI / 4 * wideV * wideV) * 0.68; };
@@ -171,7 +171,7 @@ function cylinder(e, revs, load, burns) {
       let energy = m * cv * t + heat - p * (v1 - v0);
       let gone = 0, come = 0;
       const a = lift(d, outAt, outLong, wayOut), b = lift(d, inAt, inLong, wayIn), even = (q) => Math.abs(p - q) * v1 / (HEAT * GAS * t);
-      if (a > 0) { gone = p > behind ? Math.min(through(a, p, behind, t) * dt, even(behind)) : -Math.min(through(a, behind, p, 700) * dt, even(behind)); energy -= gone * cp * (gone > 0 ? t : 700); m -= gone; }
+      if (a > 0) { gone = p > behind ? Math.min(through(a, p, behind, t) * dt, even(behind)) : -Math.min(0.6 * through(a, behind, p, 700) * dt, even(behind)); energy -= gone * cp * (gone > 0 ? t : 700); m -= gone; }
       if (b > 0) { come = before > p ? Math.min(through(b, before, p, 320) * dt, even(before)) : -Math.min(through(b, p, before, t) * dt, even(before)); energy += come * cp * (come > 0 ? 320 : t); m += come; }
       m = Math.max(m, 1e-7); t = clamp(energy / (m * cv), 180, 3500); was = p; p = m * GAS * t / v1;
       work += (was + p) / 2 * (v1 - v0);
@@ -282,14 +282,14 @@ function* loopWork(e, revs, load, burns, seed) {
   for (let c = 0, at = 0; c < n; c++) { starts[e.order[c] - 1] = at / 720; at += e.gaps[c]; }
   for (let k = 0; k < force.length; k++) {
     force[k] = burns ? (rnd() < miss ? 0 : own[k % n] * (1 + (rnd() + rnd() - 1) * 2 * uneven)) : 0; late[k] = skew[k % n] + (rnd() - 0.5) * (0.002 + sick * 0.02);
-    pop[k] = e.pops && load < 0.5 && (burns || revs >= e.cut) && revs > e.idle * 1.5 && rnd() < e.pops * 0.16 * Math.sin(Math.PI * Math.min(1, revs / e.limit * 1.15)) ? 0.25 + 0.6 * rnd() : 0;
+    pop[k] = e.pops && load < 0.5 && (burns || revs >= e.cut) && revs > e.idle * 1.5 && rnd() < e.pops * 0.16 * Math.sin(Math.PI * Math.min(1, revs / e.limit * 1.15)) ? 0.12 + 0.35 * rnd() : 0;
   }
   const noise = new Float32Array(size); for (let i = 0; i < size; i++) noise[i] = rnd() * 2 - 1;
   // How hot, and so how fast sound is: at the valve, and cooler with every metre; a trickle at idle cools more
   const hot = burns ? live.hot : 420, stream = clamp((0.25 + 0.75 * load) * (0.35 + 0.65 * speed) * 1.4, 0, 1), fast = [speedOf(hot * (0.72 + 0.23 * stream))];
   let far = 0, way = Math.max(...e.runners.slice(0, n)) / fast[0];
   for (const p of e.exhaust) { const v = speedOf(330 + (hot * 0.95 - 330) * Math.exp(-(far + p.long / 2) * (0.42 - 0.27 * stream))); fast.push(v); far += p.long; way += p.long / v; }
-  const ways = e.banks.map((bank, b) => ({ bank: bank.map((c) => c - 1), side: b ? e.second : 1, run: pipework(bank.map((c, j) => e.runners[(e.banks.length > 1 ? j : c - 1) % e.runners.length]), e.runner, e.exhaust.map((p) => (b ? { ...p, long: p.long * 1.12 } : p)), fast, { push: 0.35, back: 0.8 - 0.25 * stream, leak: 0.01 + 0.03 * e.wear, rub: 3 + 7 * stream }) }));
+  const ways = e.banks.map((bank, b) => ({ bank: bank.map((c) => c - 1), side: b ? e.second : 1, run: pipework(bank.map((c, j) => e.runners[(e.banks.length > 1 ? j : c - 1) % e.runners.length]), e.runner, e.exhaust.map((p) => (b ? { ...p, long: p.long * 1.12 } : p)), fast, { push: 0.35, back: 0.75 - 0.1 * stream, leak: 0.01 + 0.03 * e.wear, rub: 5 + 2 * stream }) }));
   // (All cylinders draw through pipes alike, so one as wide as all of them does for them.)
   const gate = diesel ? 0.9 : Math.min(1, 0.04 + 0.96 * load), draw = pipework([0.06], e.intake[0].wide * Math.sqrt(n), e.intake.map((p, k) => (k ? p : { ...p, wide: p.wide * Math.sqrt(n) })), Array(e.intake.length + 1).fill(345), { back: 0.75, gate, gateAt: Math.min(1, e.intake.length - 2) });
   // How long the bang takes to the open end: the loop begins that much later, so loops of all speeds keep step
@@ -368,9 +368,8 @@ function finish(out, revs, rounds) {
   for (let i = 0; i < size; i++) mean += out[i] / size;
   // (twice round: the first time only fills the filters)
   for (let lap = 0; lap < 2; lap++) for (let i = 0; i < size; i++) {
-    const raw = lap ? out[i] : out[i] - mean;
-    if (!lap) { slow += (raw - slow) * k; bass += (raw - slow - bass) * h; continue; }
-    slow += (raw - mean - slow) * k; const v = raw - mean - slow; slower += (v - slower) * k; const w = v - slower; bass += (w - bass) * h; sum += (w - bass * 0.7) ** 2; out[i] = w;
+    const raw = out[i] - mean;
+    slow += (raw - slow) * k; const v = raw - slow; slower += (v - slower) * k; const w = v - slower; bass += (w - bass) * h; if (lap) { sum += (w - bass * 0.7) ** 2; out[i] = w; }
   }
   const loud = Math.sqrt(sum / size), g = loud > 0 ? 0.17 / loud : 0, turn = new Float32Array(128);
   let power = 0;

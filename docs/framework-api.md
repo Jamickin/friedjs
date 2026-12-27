@@ -30,6 +30,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-fluid.js` | water you can stir: currents, waves, ink, a sea |
 | `fried-elements.js` | fire, water and light that act on each other: a candle, a spill, a burning floor, walls |
 | `fried-sound.js` | sounds: short ones, ones that last and bend, heard near or far and behind walls; no files |
+| `fried-engine.js` | the sound of an engine from its numbers: a minibus, a diesel, a V8, a single, or your own |
 | `fried-terrain.js` | ground with height, known only in places: a map to uncover, hills to tilt and turn |
 | `fried-ornate.js` | worked metal: an old game's frame, scrolls, studs and rings, lit from one side |
 | `fried-gilt.js` | fried's own look for a UI: frames, bars, marks, names and a wall of knotwork, in characters |
@@ -1519,6 +1520,73 @@ frame(0); frame(0.1);
 between. What it costs, on a desktop's kind of processor: half a millisecond a step with a whole phone's
 screen on fire, far less for one fire; a lasting voice of five parts, changed every frame, 0.03 ms a frame and
 about 1.5% of one core's audio. Types are in `addons/fried-sound.d.ts`.
+
+## fried-engine.js — optional engine sounds, worked out from an engine's numbers
+
+```js
+import { createEngine, soundEngine, renderEngine, enginePull, ENGINE, ENGINES, ENGINE_SOUNDS, ENGINE_RULES } from "./addons/fried-engine.js";
+```
+
+An engine is a list of numbers: how many cylinders, how big, in which order they fire, how long its pipes
+are, how worn it is. Its sound follows from them, with no recordings: one cylinder is followed through its two turns, the
+gas goes down the pipes and echoes, and the intake, the block, the valves and the fan come on top. The
+answer is some two dozen loops of a second, for one lasting voice of `fried-sound`. `docs/engine-sounds.md`
+says why engines sound as they do and how to describe one of your own.
+
+```js
+import { createSound } from "./addons/fried-sound.js";
+import { createEngine, soundEngine, ENGINES, ENGINE_SOUNDS } from "./addons/fried-engine.js";
+
+const sound = createSound({ sounds: { ...ENGINE_SOUNDS } });
+if (typeof window !== "undefined") sound.attach(window);                  // it wakes at the first tap
+const heard = soundEngine(sound, createEngine({ ...ENGINES.minibus, limit: 5700 }));
+// every frame, with what the game's car knows:
+function frame(car, seconds) { heard.update({ revs: car.revs, load: car.load, burning: car.burning, starter: car.starter }, seconds); }
+frame({ revs: 750, load: 0, burning: true, starter: false }, 1 / 60);
+```
+
+The model of the car stays with the game. `load` is how hard the engine pulls, 0..1, and not how fast it
+goes: foot down in a high gear is 1 at any speed, rolling with the foot off is 0.
+
+- `ENGINES` -> four to start from: `minibus` (2.7 petrol four), `pickup` (3.0 turbo diesel four), `muscle` (5.7 V8), `thumper`
+  (one cylinder of 400 cc). Spread one and change numbers.
+- `ENGINE` -> every number there is, and what it is if you leave it out. A name that isn't there is refused.
+  - The cylinders: `cylinders`, `order`, `gaps` (degrees between firings), `bore` and `stroke` (mm), `squeeze` (compression), `valves`,
+    `opens`, `shuts`, `fuel` (`"petrol"` or `"diesel"`), `boost` (bar).
+  - How it runs: `idle`, `limit`, `cut` (off the petrol nothing burns above these revs; `Infinity` for never).
+  - The pipes, in metres `long` and millimetres `wide`: `runners` (one length for each cylinder) and `runner` (their width), `exhaust` and `intake`
+    (pieces one after another; a silencer is a wide one, `wool` 0..1 in it), `banks` (which cylinders share an exhaust), `second`
+    (how loud the other bank's is), `turbo`.
+  - Wear and noise: `wear`, `pops`, `fan`, `whine`, `teeth`; and what is heard: `exhaustLoud`, `intakeLoud`, `blockLoud`.
+- `createEngine(numbers?, { seed, steps })` -> an engine. It costs nothing until worked on.
+  - Making it: `work(ms)` works for about that long and answers how far it is, 0..1 (`work(Infinity)`: all of it). `ready`, `progress`, `speeds`, `numbers`.
+  - `voice()` -> what `sound.voice()` takes. Its `freq` is revs / 120.
+  - `mix({ revs, load, burning, starter }, into?)` -> how loud each part is now, by name. `loudness(state, even?)` -> the whole, 0..1.
+- `soundEngine(sound, engine, opts?)` -> does all of that: `update(state, seconds)` every frame, `set(rules)`, `ready`, `progress`,
+  `stop()`. Silent until the loops are ready. The state also takes `volume`, `pitch`, `pan`, `dull`, `x` and `y`.
+- `ENGINE_RULES` -> its settings: `volume`, `even` (how near together quiet and loud are, 0.3; 1 is as real, too much for a game), `work` (ms a
+  frame, 4), `foot` (seconds until the sound follows it), `hunt` (how it wanders at rest), `stutter` (times a second the limiter cuts; 0 if
+  your car's own limiter does).
+- `ENGINE_SOUNDS` -> `engineClick`, `engineCatch`, `engineCough` and `engineShudder`, heard once each where they belong, if the player knows them.
+- `enginePull(numbers, revs, load?)` -> `{ torque, power, hot }` (Nm, kW, kelvin in the exhaust), to check numbers against the maker's.
+- `renderEngine(numbers, { revs, load, burning, seed })` -> one loop at once, `{ samples, rate, freq, loud, power }`, for a test or a worker.
+
+To mix it yourself, with a voice of your own:
+
+```js
+import { createEngine, ENGINES } from "./addons/fried-engine.js";
+
+const engine = createEngine(ENGINES.thumper), vols = {};
+while (engine.work(4) < 1);                       // (in a page: once a frame)
+const voice = engine.voice(), parts = Object.fromEntries(Object.keys(voice.parts).map((name) => [name, { vol: 0 }]));
+engine.mix({ revs: 3200, load: 0.6 }, vols);
+for (const name in vols) parts[name].vol = vols[name];           // then: mine.set({ freq: 3200 / 120, volume: 0.6, parts })
+```
+
+What it costs, on one core of a cloud machine: 0.4 to 1.3 seconds of work to make an engine, in pieces of a few
+milliseconds, 2.2 to 2.8 MB for its loops, then under 0.001 ms a frame for the mix, and what `fried-sound` needs for some
+22 loops that keep step. `examples/engines/` is a page to hear all four, with sliders for the revs and the
+petrol; `node examples/engines/build.mjs` makes it one HTML file. Types are in `addons/fried-engine.d.ts`.
 
 ## fried-terrain.js — optional ground with height, in character cells
 

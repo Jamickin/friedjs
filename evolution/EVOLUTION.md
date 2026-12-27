@@ -730,3 +730,23 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-shutter.test.js` (14), on a canvas in arithmetic: the background stays as it is, dark and light, ink spreads along the way and nowhere else, three kinds of screen, a picture that changes size, and nothing drawn at rest; the example's page at 280, 360, 390 and 800 wide.
 - gates run: see the pull request.
 - consumers migrated: none. The taxi has its own; its lengths need turning into CSS pixels.
+
+## 71. Engines, from their numbers (0.47.0)
+- id: 71
+- date: 2026-12-27
+- friction evidence: the owner (2026-12-27), about his taxi game, passed on by its session: "have it create profile for engines or the like, and do deep research on how an engine works, why it works, what sounds it makes because of its mechanics", "digitise the sounds even if none found, from all evidence and understanding", "we use it and create workeable templates from whichwe and eventually many others will use". The game had one engine, drawn by hand in code (`motor.js`), with nothing in it to change for another car.
+- change: `addons/fried-engine.js` and its types, `docs/engine-sounds.md`, `examples/engines/`. Nothing else in fried changed.
+- why the cylinder is worked out and not drawn: a drawn push has to be drawn again for each engine, speed and load. With the gas followed (one volume, valves, heat, half a degree at a time) a diesel's knock, the hollow sound off the petrol, where gas falls back into the cylinders, and a dying engine come out of the same lines. It can also be checked: the minibus pulls 233 Nm and 108 kW where the maker says 241 and 111.
+- why loops, and not an engine that runs live: `fried-sound` plays loops and changes them without a click, for little. Live would need an AudioWorklet, a file of its own that a page has to load, and a phone would work at it all the time.
+- why the pipes are fixed for each loop: the notes of a pipe stay where they are while the revs move. Loops a third apart in speed bend them by a sixth at most.
+- why the loops begin at the moment the push comes out of the pipe: that way takes as long at any speed, which is more of a turn the faster it goes. Without it neighbours pull against each other as they cross.
+- why a loop's pitch is worked out from its length: rounded to the revs asked for, as the taxi's were, two neighbours drift apart by a turn in some minutes, and their crossing begins to beat.
+- why the mix knows how alike two loops are: at equal power two that are alike add up to 3 dB more in the middle. With it, revs up and down on any load keep within 3 dB (the taxi's within 4.5).
+- why the pull and the roll are compared evenly (`even`): flat out it's some 20 dB louder than at rest, as measured in the model; a game with that has no engine at rest.
+- left out: pipes that act back on the cylinders, a body of the car, blow-off valves, gears; and recordings: none of this engine was found under a clear licence, and he asked for code.
+- measured against recordings of other engines (named in the guide): at rest and near it, seven bands are 4.4 dB off on average (the taxi's own sound 5.6), the firing orders 5.5 (5.6). None of an engine that pulls was at hand.
+- not checked: how it sounds to an ear; a real browser or phone, and what 22 loops cost there.
+- cost: 15 KB gzipped, comments and all; nothing for an app that doesn't import it: no other module does.
+- tests: `tests/fried-engine.test.js` (21, four of them the example's page at 280, 360, 390 and 800 wide).
+- gates run: see the pull request.
+- consumers migrated: none. The taxi can put it in the place of its `motor.js`: the guide's numbers are its engine's.
