@@ -10,12 +10,42 @@ globalThis.document = {
 };
 const { css, onCss } = await import("../fried.js");
 
-test("css(): plain rules still dedupe by content", () => {
-  const a = css({ one: "color:red", two: "color:red", three: "color:blue" });
-  assert.equal(a.one, a.two);
-  assert.notEqual(a.one, a.three);
-  const b = css({ again: "color:red" });
-  assert.equal(b.again, a.one);
+// The rule that stands later in the sheet wins on an element with both classes.
+const place = (cls) => inserted.findIndex((r) => r.startsWith(`.${cls}{`));
+
+test("css(): the same block again gives the same classes and adds nothing", () => {
+  const block = () => css({ one: "color:red", "one:hover": "color:pink", three: "color:blue" });
+  const a = block(), n = inserted.length;
+  for (let i = 0; i < 1000; i++) assert.deepEqual(block(), a);
+  assert.equal(inserted.length, n);
+  const mine = block();
+  mine.one += " extra";
+  assert.deepEqual(block(), a, "what a caller does to its map is its own");
+});
+
+test("css(): a class stands where its own block put it, not where another file first used the words", () => {
+  // Another file, read first, happens to have both of these.
+  const other = css({ badge: "top:44px", dot: "color:crimson" });
+  const s = css({ root: "position:absolute;top:0", low: "top:44px", btn: "color:black", danger: "color:crimson" });
+  assert.ok(place(s.low) > place(s.root), "`${s.root} ${s.low}` is 44px down");
+  assert.ok(place(s.danger) > place(s.btn), "`${s.btn} ${s.danger}` is red");
+  assert.notEqual(s.low, other.badge);
+  assert.ok(place(other.badge) < place(s.root), "and the other file's stays where it was");
+  // An app's class over a kit's, though a third file had the words before the kit.
+  const app = css({ mine: "color:crimson" });
+  assert.ok(place(app.mine) > place(s.btn));
+});
+
+test("css(): two names in one block with the same words are two classes, in order", () => {
+  const s = css({ off: "opacity:.4", on: "opacity:1", busy: "opacity:.4" });
+  assert.notEqual(s.off, s.busy);
+  assert.ok(place(s.off) < place(s.on) && place(s.on) < place(s.busy), "`${s.on} ${s.busy}` is faint");
+});
+
+test("css(): blocks alike in text but not in names or order aren't mixed up", () => {
+  const a = css({ x: "a:1", y: "b:2" }), b = css({ y: "b:2", x: "a:1" }), c = css({ x: "a:1y{b:2" });
+  assert.equal(new Set([a.x, b.x, c.x]).size, 3);
+  assert.ok(place(b.y) < place(b.x), "the order written is the order kept");
 });
 
 test("css(): a state or pseudo-element rule attaches to its class and adds no key", () => {
@@ -67,7 +97,7 @@ test("css(): a class changed at a width gets its own name and a media rule after
   const plain = css({ flat: "display:flex" });
   assert.notEqual(plain.flat, s.bar, "the width rule can't leak onto a plain class with the same declarations");
   const n = inserted.length;
-  css({ bar: "display:flex", "bar@(min-width: 640px)": "display:none" });
+  assert.deepEqual(css({ bar: "display:flex", "bar@(min-width: 640px)": "display:none", tabs: "display:none", "tabs@(min-width: 640px)": "display:flex" }), s);
   assert.equal(inserted.length, n, "the same call twice inserts nothing new");
 });
 
