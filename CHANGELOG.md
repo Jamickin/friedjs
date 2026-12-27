@@ -20,6 +20,13 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 
 Nothing else changed: no other file of fried knows of it.
 
+## [0.46.2] - 2026-12-27
+
+### Changed
+- `fried-mesh`: a fine picture is worked out about a sixth faster (646 x 186 characters: 31.7 ms, now 26.7; 326 x 96:
+  9.6, now 8.8), and comes out the same, character for character. No line is looked for inside a face, and a face no
+  lamp shines on gets its brightness worked out once.
+
 ## [0.46.1] - 2026-12-27
 
 ### Changed
