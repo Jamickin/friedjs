@@ -30,6 +30,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-fluid.js` | water you can stir: currents, waves, ink, a sea |
 | `fried-terrain.js` | ground with height, known only in places: a map to uncover, hills to tilt and turn |
 | `fried-ornate.js` | worked metal: an old game's frame, scrolls, studs and rings, lit from one side |
+| `fried-gilt.js` | fried's own look for a UI: frames, bars, marks, names and a wall of knotwork, in characters |
 | `fried-march.js` | a 3D scene made of simple shapes, seen from any angle |
 | `fried-mesh.js` | a 3D model from an STL file |
 | `fried-reel.js` | a cut scene or title sequence: timed shots, skippable |
@@ -584,6 +585,9 @@ integers.
   motion that jumps as 8-bit games move. `kx`, `ky` (cells per unit) and
   `size` (the zoom's share) are on it too. `renderer.sprites(list, view)`
   takes the same object and does this itself; `glow` stays in CSS pixels.
+- `squareGrid(side, cell, ratio, { min, max })` -> `{ cols, rows, side }` for a picture that has
+  to be square or round: cells of whole screen pixels, twice as tall as wide. Give them to
+  `resize(cols, rows, side, side, ratio)`; any other size may round a cell narrower than it's tall.
 - `createGridRenderer({ canvas, overlay?, font?, weight?, alpha?, pixels?, fill? })` -> draws
   grids on a canvas. (Take the size from the canvas's parent
   (`clientWidth`), not from `innerWidth`: a canvas is 300 px wide until it
@@ -1374,6 +1378,8 @@ milliseconds.
     glyphs, inks }`: each cell's glyph and which ink it takes, 0 the darkest, -1
     where there is nothing. `cell` is a cell's size in pixels (1.5 x 3 is fine
     enough for scrollwork), `light` where the light comes from, `inks` how many.
+    `cols` and `rows` give the number of cells, when a grid is there already; `open`
+    is for a sheet whose metal goes on past its edge, so its end isn't lit as one.
 - `paintRelief(grid, cells, inks, paper)`: puts them on a fried-grid grid.
   `paper` is one colour behind them, or one for each ink. Draw a fine one with
   `createGridRenderer({ fill: 1.3 })`.
@@ -1381,6 +1387,58 @@ milliseconds.
   a curl and a Bezier. `RELIEF_GLYPHS`: the glyphs, least ink to most.
 
 Plain data, runs in Node. The types are in `addons/fried-ornate.d.ts`.
+
+## fried-gilt.js — optional look for a UI, carved in characters
+
+```js
+import { ui, css } from "./fried.js";
+import { createGilt, giltRules, drawGauge } from "./addons/fried-gilt.js";
+
+const gilt = createGilt({
+  inks: [0x201008, 0x402810, 0x604018, 0x805820, 0xa07028, 0xc08838, 0xe0a850, 0xffd890],  // dark to bright
+  ground: 0x0a0806,
+});
+gilt.apply(".gilt");                 // the pictures, as custom properties on .gilt
+document.head.append(Object.assign(document.createElement("style"), { textContent: giltRules(".gilt") }));
+
+ui("main", { class: "gilt" }, [
+  ui("section", { "data-frame": "medium" }, ["A card"]),
+  ui("button", { "data-frame": "plaque" }, ["Choose your outfit"]),
+]);
+```
+
+The screen of an old role-playing game: every box in a worked frame, bars that fill
+with liquid, marks cut like stones, and a faint wall of knotwork behind it. All of it is
+characters. Each piece is drawn once, on a small picture, and CSS repeats it, so a page
+of a hundred cards has no canvas in it, no box changes size, and scrolling draws nothing.
+
+- `createGilt({ inks, lit, ground, solid, ornate, cell })` -> the look in one set of
+  colours (`0xRRGGBB`). `lit` is the metal of what's picked, `solid` the colour of a
+  filled button; `ornate: false` gives the plain frames.
+  - `vars()`: the custom properties as text: `--frame-heavy`, `-medium`, `-light`,
+    `-plaque`, `-lit`, `-solid` (each a `border-image`), `--foot-bar`, `--rule`, and
+    `--mark-go`, `-more`, `-less`, `-x` (each a `background`). `""` where nothing can be drawn.
+  - `apply(scope, id)`: puts them on the page; a new look with the same `id` replaces it.
+    Returns whether anything was drawn: until it says so, keep a box's own line.
+  - `wallPart(canvas, width, part, { strength, ratio })`: a strip of the wall,
+    `GILT_WALL.tall` pixels of it; the `GILT_WALL.parts` strips follow on from one another.
+    A strip takes 10 to 30 ms once, so draw them one at a time when the page is idle.
+- `giltRules(scope, drawn)`: the rules for `[data-frame]` (`heavy`, `medium`, `light`,
+  `lit`, `solid`, `plaque`) and `[data-mark]` (`go`, `more`, `less`, `x`). A mark holds
+  its own characters (`[>]`) for a screen reader or a page with no look; under `drawn`
+  they give way to the picture.
+- `drawGauge(canvas, { width, rows, cell, fill, ink, inks, ground })`: a bar filled to
+  `fill` (0 to 1) with `ink`. `paintGauge(grid, look)` is the same on a grid of yours,
+  with `tick` to move its surface.
+- `letterMetal(text, { size, most, font })`: a name in raised letters, a sheet of metal;
+  smaller if it would be wider than `most`, `null` if that would be too small to read.
+- `drawMetal(canvas, metal, look)`, `metalPicture(metal, look)`: any sheet of
+  `fried-ornate`'s, on a canvas or as a picture for CSS.
+- The shapes, plain data: `frameMetal(weight, ornate)`, `barMetal`, `ruleMetal(width)`,
+  `markMetal(kind)`, `wallMetal(width, part)`, and for knotwork of your own
+  `weave(relief, strands)`, `plait(...)` and `knot(x, y, size, loops)`.
+
+The types are in `addons/fried-gilt.d.ts`.
 
 ## fried-grid-ui.js — optional user interface drawn in character cells
 

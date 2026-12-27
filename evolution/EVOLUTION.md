@@ -607,3 +607,17 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-ornate.test.js` (8).
 - gates run: see the pull request.
 - consumers migrated: Pivot's header (draft).
+
+## 63. A look of fried's own (0.39.0)
+- id: 63
+- date: 2026-12-27
+- friction evidence: the owner, of the frames `fried-ornate` made for Pivot (2026-12-27): "This will then be Fried's new kind of posture when it comes to UI. It'll be a native way to render a UI in this very ornate high fantasy style", "still keeping their ASCII form", and of the bars beside them: "That's still using just colors". `fried-ornate` had the metal, and Pivot had written the frames, the marks and the way onto the page by itself; the next app would have again.
+- change: `addons/fried-gilt.js`. The shapes (frames, marks, a rule, a wall, letters, a bar) are plain data; `createGilt` draws each once in one set of colours and gives CSS a `border-image` or a background for it. Pivot's own copies of them went.
+- why pictures and not a canvas for each box: a page of a hundred cards has no canvas in it, nothing is drawn as it scrolls, and a box that has the look keeps its size to the pixel. What a picture can't do is move, so what moves (the bar, if an app wants its liquid to) is a grid.
+- the knotwork: a strand is a run of points with a height. Where it is high it is laid again over what it crosses, with a little cut out either side, which is all an eye needs to see over and under. A trefoil is one curve; its crossings came of themselves.
+- the oval: the owner saw that a round fire "isn't completely round" on a phone with three screen pixels to a CSS pixel. A 2.2-pixel cell there is 6.6 by 13.2 screen pixels, and `resize` rounded each down by itself, to 6 by 13. Such a picture is now asked for in whole pixels (`squareGrid`); a grid that fills a box, and may be any shape, is as it was.
+- the size of a character: the frames were characters from the start, at 1.5 pixels, and read as noise. They are 2 now, on a dark of their own colour, and a glyph can be told from the next on a phone.
+- cost (Node): all the frames and marks, 2 to 11 ms; a strip of wall 360 x 336, 14 to 26 ms, once for each width, and an app can draw the three strips one at a time when it is idle.
+- tests: `tests/fried-gilt.test.js` (9), one more in `tests/fried-ornate.test.js`, one more in `tests/fried-grid.test.js`.
+- gates run: see the pull request.
+- consumers migrated: Pivot's game layout.

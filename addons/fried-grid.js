@@ -406,6 +406,22 @@ function inkBand(c) {
   return band > 7 ? 7 : band;
 }
 
+// The grid for a square (or round) picture `side` CSS pixels across: cells of whole
+// screen pixels, exactly twice as tall as wide. Asked for a size that isn't a whole
+// number of cells, `resize` rounds a cell's width and its height down each by
+// itself, so a circle came out a little narrow or a little flat and short of its
+// box. This gives a size that is: as near `side` as cells of about `cell` go.
+//   const g = squareGrid(60, 2.4, devicePixelRatio);
+//   renderer.resize(g.cols, g.rows, g.side, g.side, ratio);
+export function squareGrid(side, cell, ratio = 1, { min = 2, max = Infinity } = {}) {
+  const px = side * ratio, even = (n) => Math.max(2, 2 * Math.round(n / 2));
+  let cw = Math.max(2, Math.round(cell * ratio));
+  if (even(px / cw) > max) cw = Math.ceil(px / max);
+  else if (even(px / cw) < min) cw = Math.max(2, Math.floor(px / min));
+  const cols = Math.max(min, Math.min(max, even(px / cw)));
+  return { cols, rows: cols / 2, side: cols * cw / ratio };
+}
+
 // (The default type is fried-look's first font, the look fried games are drawn in.)
 const LOOK_FONT = "'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace";
 export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_FONT, weight: weight0 = "400", makeCanvas = null, alpha = false, pixels = false, fill = 1, fonts = undefined }) {

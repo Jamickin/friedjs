@@ -32,6 +32,7 @@ mount(() => ui("button", { onclick: () => { count.value++; } }, ["Pressed " + co
 * `fried-fluid.js`: A water engine, in character cells: a push drags the water beside it, sends a wave across the sea and leaves eddies in its wake; inks are carried round rocks; viscosity, waves, speed, half life, edges and glow are settings; drawn in 8-bit steps.
 * `fried-terrain.js`: Ground with height, in character cells: a map that shows only what is known (round a walked path, say) and leaves the rest dark, with height lines and shaded slopes; seen from above or tilted, turned any way, with paths laid over the hills.
 * `fried-ornate.js`: Worked metal, in character cells: the frames, scrolls, pearls, studs and bevelled plates of an old game's screen, lit from one side and worked out for the box they are in.
+* `fried-gilt.js`: fried's own look for a UI, carved in characters: framed boxes, bars filled with liquid, cut marks, carved names and a faint wall of knotwork. Everything is drawn once onto small pictures that CSS repeats, so scrolling costs nothing.
 * `fried-grid-ui.js`: An immediate-mode user interface drawn in the grid itself: panels, buttons, menus, scrolling text, text fields, lines of text with tappable names.
 * `fried-epub.js`: An EPUB book read into plain paragraphs (title, author, chapters), with no dependencies, in the browser or Node.
 * `fried-lexicon.js`: Names in a text, each with one entry: finds every place a person, place or thing is named, wraps paragraphs with those names still marked, and keeps notes from running ahead of the reader.
