@@ -7,6 +7,19 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.47.0] - 2026-12-27
+
+### Added
+- `fried-far`: a big `fried-mesh` scene seen a long way. `createFar(pieces)` and each picture `view(eye, { reach })`:
+  what is in sight, each piece plainer the farther off it stands (small faces gone, floors in one piece), in steps
+  with slack, so nothing flips to and fro. `keep: true` on a mesh: never smaller than a character (the edge of a
+  road, lamps, a car's lights). `piece` and `of` for what moves, `veil` to fade the world's end. A street with
+  4,000 m in view takes 3.4 ms to work out at 86 x 80 characters, where drawn whole it takes 7.8.
+- `examples/far-road/`: a road to drive with 100 to 2,000 m in view, with it on or off, and what a picture costs
+  on the screen it runs on.
+
+Nothing else changed: no other file of fried knows of it.
+
 ## [0.46.1] - 2026-12-27
 
 ### Changed

@@ -35,6 +35,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-gilt.js` | fried's own look for a UI: frames, bars, marks, names and a wall of knotwork, in characters |
 | `fried-march.js` | a 3D scene made of simple shapes, seen from any angle |
 | `fried-mesh.js` | a 3D model from an STL file |
+| `fried-far.js` | a big scene for fried-mesh, seen a long way: far things drawn plainer |
 | `fried-shutter.js` | speed: a picture that rushes past smears along the way it goes |
 | `fried-reel.js` | a cut scene or title sequence: timed shots, skippable |
 | `fried-tape.js` | a cut scene too dear to work out live: recorded, then played back |
@@ -2063,6 +2064,93 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
 in any look. `node examples/mesh-viewer/build.mjs` makes it one HTML file,
 in its own `dist` folder (or at a path you give it).
 
+## fried-far.js — optional far view for a big fried-mesh scene
+
+A character shows the more of the world the farther off it looks: a kilometre
+away it is metres wide. What is smaller than that can't be seen there, only
+flicker, and costs as much to work out as something near. This keeps a world
+made of pieces (tiles about 50 m across, say) and hands `fried-mesh` only
+what is in sight, each piece plainer the farther off it stands: faces that
+are a small part of a character go, floors that lie on in one plane are one
+piece, and what has to be seen however far (`keep: true`: the edge of a road,
+lamps, the lights of a car) is never smaller than a character.
+
+```js
+import { createFar, veil } from "./addons/fried-far.js";
+import { createCamera } from "./addons/fried-march.js";
+import { createMesh, createMeshRenderer } from "./addons/fried-mesh.js";
+
+const wall = createMesh([0, 0, 0, 50, 0, 0, 50, 3, 0, 0, 0, 0, 50, 3, 0, 0, 3, 0]), lamp = createMesh([20, 5, 1, 21, 5, 1, 21, 6, 1]);
+const tiles = [{ meshes: [{ mesh: wall, color: 0xd8c8a4 }, { mesh: lamp, color: 0xffd08a, emit: true, keep: true }] }];   // and so on, a piece each 50 m
+const far = createFar(tiles);        // once
+const r = createMeshRenderer();
+function draw(grid, camera) {
+  const eye = createCamera(camera, { cols: grid.cols, rows: grid.rows, aspect: 2 });
+  r.render(grid, { camera, meshes: far.view(eye, { reach: 1000 }) }, { aspect: 2 });
+  veil(grid, r.depth, { from: 800, to: 1000 });        // the world's end fades into the ground's colour
+}
+```
+
+- `createFar(pieces, options)`. A piece is `{ meshes }`, its meshes in their
+  place in the world, as `fried-mesh` takes them. It finds each piece's ball
+  itself. `far.view(eye, { reach })` -> the list for `render`'s `meshes`; put
+  what moves behind it. `eye` is `fried-march`'s `createCamera` of the camera
+  you draw with.
+- **How plain** goes by how wide a character is where the piece's nearest
+  point stands, so a finer grid sees farther by itself. It changes in steps,
+  and a piece that has taken one keeps it until it is `slack` nearer again, so
+  nothing flips to and fro. Up close a piece is drawn exactly as you gave it.
+- Settings, given at the start or with `far.set({ ... })`: `on` (false: every
+  piece whole, only what is out of sight left out), `reach` (how far is drawn
+  at all), `from` (1: plainer where a character is a unit wide or more; units
+  are the scene's), `times` (1.5: and plainer still each time that is this much
+  wider), `small` (0.3: a face under this much of a character goes), `slack`
+  (0.15), `flat` (0.02: how much higher or lower a floor made one piece may
+  lie; **less than half of what lies between it and what is painted on it**, or
+  the ground comes up through the road far off) and `even` (0.1: the same,
+  sideways), `aspect` (2), `budget` (1.5).
+- **Getting ready**: a piece is sorted once, the first time it is seen from
+  afar, as many in each picture as fit in `budget` ms and always one; until
+  then it is drawn whole. Better do it while the page loads: `far.ready()`
+  does all of them, `far.ready(8)` as many as fit in 8 ms and returns how many
+  are left, so a loading screen can go on moving (0.9 ms for a piece of 400
+  triangles on a cloud machine, several times that on a phone).
+  `far.stats` is `{ pieces, triangles, waiting }` of the last picture.
+- **What moves**: `const car = far.piece(meshes)` once, its meshes round (0, 0,
+  0); each picture `far.of(car, distance, eye.focal)` gives the meshes to turn
+  and put in place, plainer with distance like the rest. `far.sees(eye, at,
+  radius, reach?)` -> whether a ball can be in the picture.
+- `keep: true` grows each face round its own middle to a character and up to
+  half more. Give it to few things, and in meshes of their own: a wood kept
+  whole is a wall of leaves.
+- `veil(grid, depth, { from, to, color, steps, top })` takes the ink of what
+  lies past `from` to `color` (its own paper if left out) at `to`, in `steps`
+  (6). The sky, where no model shows, is left alone.
+- `sorted(mesh, { flat, even })` is what it does to a mesh, by itself: floors
+  joined, biggest faces first, `over(size)` how many triangles are left.
+
+**What far things cost, and what they don't.** A street of houses, trees and
+walls, camera 4.5 m up, Node 22 on one core of a cloud machine, ms to work a
+picture out:
+
+| in view | 86 x 80, whole | with this | 326 x 96, whole | with this |
+| --- | --- | --- | --- | --- |
+| 300 m | 1.9 | 1.9 | 6.0 | 6.1 |
+| 1,000 m | 3.2 | 2.6 | 7.5 | 7.0 |
+| 2,000 m | 4.8 | 3.0 | 9.3 | 7.7 |
+| 4,000 m | 7.8 | 3.4 | 12.2 | 8.1 |
+
+Most of the rest is by the character, not by the distance. And from low down
+the distance is a small part of the picture: on this street everything past
+100 m shows in about 1 character of 90. To see more of it, put the camera
+higher, narrow its lens, or use smaller characters; `keep` is for what must
+be seen all the same.
+
+`examples/far-road/` is a road to drive, from 100 to 2,000 m in view, with
+this on or off, and what a picture costs on the screen it runs on; `node
+examples/far-road/build.mjs` makes it one HTML file. Types are in
+`addons/fried-far.d.ts`.
+
 ## fried-shutter.js — optional speed blur over a finished picture
 
 Reach for it when the whole picture runs over the screen and should feel
@@ -3112,7 +3200,7 @@ fails, and records the version, the commit and each file's hash in
 the consumer's lock file (fried.lock.json). It warns when a copied file imports one that isn't in the
 list (`fried-grid-ui`, `fried-look`, `fried-cycle`, `fried-fire`, `fried-fluid` and
 `fried-march` need `fried-grid`; `fried-elements` needs grid, fire, fluid and light; `fried-mesh` needs grid, look, raster and
-march; `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
+march, and `fried-far` needs `fried-mesh`; `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
 stops, names the file and the command that shows the change, and writes
 nothing. Make the change here and sync again, or pass `--overwrite` to drop
 it. Also `--dry-run`, `--no-test` and `--force` (keep the new files even when
