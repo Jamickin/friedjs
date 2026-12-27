@@ -2115,15 +2115,15 @@ draw(20);
     more and more blur from there, all of it from `to` on.
   - `share` (null): `(p, x, y) => 0..1`, how much a place gets, for a rule of
     your own; `p` is where it lies in the scene.
-  - `streaks` (5): from this many characters on, a smear is drawn more and
-    more in strokes that lie along it; shorter ones, and all with 0, in the
-    thing's own ramp.
-  - `grit` (0.6): how rough streaks lie beside each other, from 0 (even,
+  - `streaks` (0): a smear is drawn in the thing's own ramp, so a lawn stays
+    a lawn, only softer. Above 0, smears from that many characters on are
+    drawn more and more in strokes that lie along them: 5 is bold.
+  - `grit` (0.45): how rough streaks lie beside each other, from 0 (even,
     the calmest) to 1 (as rough as the sharp picture, and livelier).
   - `most` (12): the longest a smear gets, in characters.
   - `blur.count` is how many characters the last picture had blurred.
-- `STREAKS` -> the strokes a long smear is drawn in, from nothing to dense,
-  for each way it can run (`|`, `-`, `/`, `\\`).
+- `STREAKS` -> the strokes `streaks` draws long smears in, from nothing to
+  dense, for each way it can run (`|`, `-`, `/`, `\\`).
 
 On an entry of `meshes`, `blur: false` keeps that thing sharp and out of what
 is smeared round it (the player's own car), `blur: 0.5` gives it half, and
@@ -2138,7 +2138,7 @@ the grain of the whole picture is asked for before the first glyph is picked.
 A turning camera blurs nothing by itself: only travel does. Measured in Node,
 a street at 74 x 63 characters (a phone 360 wide): 1.7 ms without, 2.6 with
 half of it blurred. `examples/speed-blur/` is that street, with a button for
-the blur; `node examples/speed-blur/build.mjs` makes it one HTML file. Types
+no blur, a soft one and one in strokes; `node examples/speed-blur/build.mjs` makes it one HTML file. Types
 are in `addons/fried-blur.d.ts`.
 
 ## fried-forge.js — optional: the Forge, a site builder

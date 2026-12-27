@@ -8,7 +8,7 @@ export interface BlurSettings {
   amount?: number;
   /** The longest smear, in characters. */
   most?: number;
-  /** From this length on a smear is drawn in STREAKS; 0 never. */
+  /** 0: a smear is drawn in the thing's own glyphs. More: from this length on, in STREAKS. */
   streaks?: number;
   /** 0..1: how rough streaks lie beside each other. */
   grit?: number;

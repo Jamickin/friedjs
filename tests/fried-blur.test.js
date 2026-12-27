@@ -65,17 +65,17 @@ test("fried-blur: what lies along the way stays, what lies across it runs togeth
   assert.equal(kerb(draw([FLOOR, cross], quick), "_‾"), 0);
 });
 
-test("fried-blur: strokes lie along the way, whichever way that is, and only from `streaks` on", () => {
+test("fried-blur: strokes lie along the way, whichever way that is, and only when asked for", () => {
   const texture = (x, y) => (Math.imul(x * 31 + y * 17, 0x9e3779b1) >>> 0) / 4294967296;
   for (const [way, stroke] of [[[0, 0, -8], "|"], [[4, 0, 0], "-"], [[-3, 0, -3], "\\"], [[3, 0, -3], "/"]]) {
-    const g = draw([FLOOR], createBlur({ way }), { grain: texture }), seen = new Map();
+    const g = draw([FLOOR], createBlur({ way, streaks: 5, grit: 1 }), { grain: texture }), seen = new Map();
     for (const c of g.ch) seen.set(c, (seen.get(c) || 0) + 1);
     const count = (list) => list.reduce((n, c) => n + (seen.get(c.codePointAt(0)) || 0), 0);
     const strokes = { "|": ["|", "¦", "‖"], "-": ["~", "≡"], "/": ["/"], "\\": ["\\"] };
     assert.ok(count(strokes[stroke]) > g.n * (stroke === "-" ? 0.02 : 0.2), `${way}: ${gridText(g)}`);
     for (const other in strokes) if (other !== stroke) assert.equal(count(strokes[other]), 0, `${way} has no ${other}`);
-    const own = draw([FLOOR], createBlur({ way, streaks: 0 }), { grain: texture, outline: false });
-    assert.ok([...own.ch].every((c) => " .:-=+*#%@".includes(String.fromCodePoint(c))), "streaks: 0 keeps the thing's own glyphs");
+    const own = draw([FLOOR], createBlur({ way }), { grain: texture, outline: false });
+    assert.ok([...own.ch].every((c) => " .:-=+*#%@".includes(String.fromCodePoint(c))), "unasked, it keeps the thing's own glyphs");
   }
   for (const ramp of Object.values(STREAKS)) assert.ok(ramp[0] === " " && ramp.every((c) => [...c].length === 1));
 });
@@ -210,7 +210,7 @@ for (const [w, h] of [[280, 600], [360, 740], [390, 844], [800, 360]]) test(`spe
   assert.ok(parseFloat(over.style.width) <= w && parseFloat(over.style.height) <= h, "nothing wider or taller than the screen");
   assert.ok(scene.blur.on && scene.blur.count > 200, "it starts blurred");
   const shown = () => gridText(app.hud);
-  for (const word of ["blur on", "less", "more", "behind", "slower", "faster", "90 km/h"]) assert.ok(shown().includes(word), word);
+  for (const word of ["soft", "less", "more", "behind", "slower", "faster", "90 km/h"]) assert.ok(shown().includes(word), word);
   const much = scene.blur.count;
   press("more"); press("more"); assert.equal(scene.blur.amount, 2); press("more"); assert.equal(scene.blur.amount, 2);
   run(0.2); assert.ok(scene.blur.count > much);
@@ -223,11 +223,11 @@ for (const [w, h] of [[280, 600], [360, 740], [390, 844], [800, 360]]) test(`spe
   assert.equal(app.speed, SPEEDS[0]); run(0.2); assert.equal(scene.blur.count, 0, "at 5 km/h it is sharp");
   for (const _ of SPEEDS) press("faster");
   assert.equal(app.speed, SPEEDS.at(-1));
-  // (The status line says "blur on" too, higher up: the button is the last one.)
-  const at = shown().split("\n").findLastIndex((l) => l.includes("blur on")), x = shown().split("\n")[at].indexOf("blur on");
-  app.gui.tap(x + 1, at); run(0.1);
-  assert.equal(scene.blur.on, false);
-  assert.ok(shown().includes("blur off"));
+  // The first button goes round: a soft blur, one in strokes, none. (The words at the top name it too: the button is the last one.)
+  const next = () => { const lines = shown().split("\n"), y = lines.findLastIndex((l) => l.includes("less")); app.gui.tap(4, y); run(0.1); };
+  next(); assert.ok(scene.blur.on && scene.blur.streaks > 0 && shown().includes("strokes"));
+  next(); assert.equal(scene.blur.on, false); assert.ok(shown().includes("no blur")); run(0.2);
+  next(); assert.ok(scene.blur.on && scene.blur.streaks === 0 && shown().includes("soft"));
 });
 
 test("speed-blur page: with motion turned down it waits for a tap", () => {

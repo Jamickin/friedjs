@@ -29,7 +29,7 @@
 import { edgeGlyph } from "./fried-raster.js";
 
 // Strokes from nothing to dense, for each way a streak can run: what a long
-// smear is drawn in, so its glyphs lie along the way and still say how much light there is.
+// smear is drawn in with `streaks`, so its glyphs lie along the way and still say how much light there is.
 export const STREAKS = {
   "|": [" ", ".", ":", "¦", "|", "‖"],
   "-": [" ", ".", "-", "~", "=", "≡"],
@@ -52,8 +52,8 @@ export function createBlur(settings = {}) {
     way: [0, 0, 0],       // how far the camera goes while the shutter is open, in the scene's units
     amount: 1,            // times that; 0 is none
     most: 12,             // no smear longer than this many characters
-    streaks: 5,           // from this length on a smear is drawn in strokes along the way (STREAKS); shorter, and with 0 always, in the thing's own glyphs
-    grit: 0.6,            // how rough streaks lie beside each other: 0 even, 1 as rough as the sharp picture (and livelier)
+    streaks: 0,           // 0: a smear is drawn in the thing's own glyphs. More: from this length on, in strokes that lie along it (STREAKS)
+    grit: 0.45,           // how rough streaks lie beside each other: 0 even, 1 as rough as the sharp picture (and livelier)
     sides: null,          // [from, to]: sharp within `from` of the line ahead, all of the blur from `to` on
     share: null,          // (p, x, y) => 0..1: how much of it a place gets, for a rule of your own
     count: 0,             // how many characters the last picture had blurred

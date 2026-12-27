@@ -1,4 +1,4 @@
-// A street rushing past, to see what fried-blur does to it: blur on and off, more and less of it, faster and slower,
+// A street rushing past, to see what fried-blur does to it: none, a soft one or strokes, more and less, faster and slower,
 // from above and from behind the car.
 import { createGrid, createGridRenderer, TRANSPARENT } from "../../addons/fried-grid.js";
 import { createGridUi } from "../../addons/fried-grid-ui.js";
@@ -7,13 +7,19 @@ import { createPointer } from "../../addons/fried-pointer.js";
 import { createScene, look, VIEWS } from "./scene.js";
 
 export const SPEEDS = [5, 30, 60, 90, 120], AMOUNTS = [0.5, 0.75, 1, 1.5, 2];     // km/h, and times the blur
+// The looks the first button goes round: what the blur is set to, on the button and in the words at the top.
+const LOOKS = [
+  { name: "soft", says: "soft blur", set: { on: true, streaks: 0 } },
+  { name: "strokes", says: "blur in strokes", set: { on: true, streaks: 5 } },
+  { name: "no blur", says: "no blur", set: { on: false } },
+];
 const HEAD = 2;
 
 /** The page on two canvases, the street and the words over it: `size()` says how big it may be (tests give their own). */
 export function createApp({ canvas, over, size, loopOptions = {}, still = false, pointerOptions = {}, rendererOptions = {} }) {
   const street = createGridRenderer({ canvas, pixels: true, fill: 1.1, ...rendererOptions }), words = createGridRenderer({ canvas: over, pixels: true, alpha: true, ...rendererOptions });
   const gui = createGridUi(look.ui), scene = createScene();
-  let grid = null, hud = null, foot = 7, speed = 3, amount = 2, view = 0, asleep = still, dirty = true, cell = 2;
+  let grid = null, hud = null, foot = 7, speed = 3, amount = 2, view = 0, kind = 0, asleep = still, dirty = true, cell = 2;
 
   function fit() {
     const { w, h, dpr } = size();
@@ -48,9 +54,9 @@ export function createApp({ canvas, over, size, loopOptions = {}, still = false,
     hud.fill(0, 0, cols, HEAD, " ", 0, look.ground); hud.fill(0, rows - foot, cols, foot, " ", 0, look.ground);
     gui.begin(hud, ptr.inside ? { x: Math.floor(ptr.at.x), y: Math.floor(ptr.at.y), down: ptr.presses.size > 0 } : { x: -1, y: -1, down: false });
     gui.text(1, 0, asleep ? "Tap a button to drive." : `${SPEEDS[speed]} km/h, seen from ${VIEWS[view]}`, theme.ink);
-    gui.text(1, 1, blur.on ? `blur on, ${Math.round(AMOUNTS[amount] * 100)}%` : "blur off", blur.on ? theme.accent : theme.dim);
+    gui.text(1, 1, LOOKS[kind].says + (blur.on ? `, ${Math.round(AMOUNTS[amount] * 100)}%` : ""), blur.on ? theme.accent : theme.dim);
     const buttons = [
-      { id: "blur", name: blur.on ? "blur on" : "blur off", lit: blur.on, label: blur.on ? "Turn the blur off" : "Turn the blur on", go: () => { blur.on = !blur.on; } },
+      { id: "blur", name: LOOKS[kind].name, lit: blur.on, label: `${LOOKS[kind].says}. Change to ${LOOKS[(kind + 1) % LOOKS.length].says}`, go: () => { kind = (kind + 1) % LOOKS.length; blur.set(LOOKS[kind].set); } },
       { id: "less", name: "less", off: amount === 0 || !blur.on, label: "Less blur", go: () => { amount--; } },
       { id: "more", name: "more", off: amount === AMOUNTS.length - 1 || !blur.on, label: "More blur", go: () => { amount++; } },
       { id: "view", name: VIEWS[1 - view], label: `See it from ${VIEWS[1 - view]}`, go: () => { view = 1 - view; } },
