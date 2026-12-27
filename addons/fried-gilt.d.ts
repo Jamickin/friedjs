@@ -39,6 +39,6 @@ export function createGilt(look: GiltLook): Gilt;
 export function giltRules(scope?: string, drawn?: string): string;
 export function letterMetal(text: string, opts?: { size?: number; most?: number; font?: string; least?: number }): Relief | null;
 export interface GaugeLook { fill: number; ink: number; inks: readonly number[]; ground?: number; tick?: number }
-export function paintGauge<G extends { cols: number; rows: number; clear(ch?: string, fg?: number, bg?: number): unknown; set(x: number, y: number, ch: string, fg: number, bg?: number): void }>(grid: G, look: GaugeLook): G;
+export function paintGauge<G extends { cols: number; rows: number; clear(ch?: string | number, fg?: number, bg?: number): unknown; set(x: number, y: number, ch: string, fg: number, bg?: number): void }>(grid: G, look: GaugeLook): G;
 export function drawGauge(canvas: HTMLCanvasElement, look: GaugeLook & { width: number; rows?: number; cell?: number; ratio?: number; font?: string }): boolean;
 export type { Point };

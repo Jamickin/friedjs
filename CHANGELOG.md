@@ -7,6 +7,12 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.42.0] - 2026-12-27
+
+### Fixed
+- `npm run build` stopped on type errors in `fried-gilt` and `fried-ornate` (since 0.39.0) and
+  one in `fried-pointer`. Nothing draws or behaves differently.
+
 ## [0.41.0] - 2026-12-27
 
 ### Fixed

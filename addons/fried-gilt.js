@@ -45,7 +45,7 @@ export function frameMetal(weight, ornate = true) {
     // Its corners are a quarter of a circle each, and a stud holds the middle of every side.
     m.stroke([[mid + 1, 2.4], [c + 2.4, 2.4], ...Array.from({ length: 7 }, (_, i) => {
       const a = Math.PI * (1.5 - i / 12), r = c;
-      return [c + 2.4 + Math.cos(a) * r, c + 2.4 + Math.sin(a) * r];
+      return /** @type {[number, number]} */ ([c + 2.4 + Math.cos(a) * r, c + 2.4 + Math.sin(a) * r]);
     }), [2.4, c + 2.4], [2.4, mid + 1]], { r: 1.9 });
     if (ornate) m.dome(mid, 2.4, 2.6, { high: 1.6 }).dome(2.4, mid, 2.6, { high: 1.6 });
   } else if (weight === "light") {
@@ -234,7 +234,7 @@ export function drawMetal(canvas, metal, { inks, ground = 0, cell = 2, dark = 0.
   // (Exactly the cells that are drawn: the last ones may go a little past the sheet.)
   const cells = metal.shade({ cell: [cw / ratio, ch / ratio], inks: inks.length, cols, rows, open });
   const grid = createGrid(cols, rows);
-  grid.clear(" ", 0, TRANSPARENT);
+  grid.clear(32, 0, TRANSPARENT);
   paintRelief(grid, cells, inks, dark === null ? undefined : inks.map((c) => mixColor(ground, c, dark)));
   const renderer = createGridRenderer({ canvas, font, weight, alpha: true, fill: 1.3 });
   renderer.resize(cols, rows, cols * cw / ratio, rows * ch / ratio, ratio);
@@ -387,7 +387,7 @@ const DROPS = ".:-=+*%#@";
 // `tick` moves its surface; leave it for one that's still.
 export function paintGauge(grid, { fill, ink, inks, ground = 0, tick = 0 }) {
   const { cols, rows } = grid, n = Math.max(0, Math.min(1, fill)) * (cols - 4), metal = (i) => inks[Math.min(inks.length - 1, i)];
-  grid.clear(" ", 0, TRANSPARENT);
+  grid.clear(32, 0, TRANSPARENT);
   for (let x = 0; x < cols; x++) for (let y = 0; y < rows; y++) {
     const side = Math.min(x, cols - 1 - x), rail = y === 0 || y === rows - 1;
     if (side < 2) {
@@ -408,10 +408,10 @@ export function paintGauge(grid, { fill, ink, inks, ground = 0, tick = 0 }) {
 }
 
 // Draws a bar on a canvas `width` CSS pixels wide, `rows` characters tall.
-export function drawGauge(canvas, { width, rows = 4, cell = 3, ratio = Math.min(3, globalThis.devicePixelRatio || 1), font = FONT, ...look }) {
+export function drawGauge(canvas, { fill, ink, inks, ground, tick, width, rows = 4, cell = 3, ratio = Math.min(3, globalThis.devicePixelRatio || 1), font = FONT }) {
   if (typeof canvas.getContext !== "function" || !canvas.getContext("2d") || !(width > 0)) return false;
   const cw = Math.max(3, Math.round(cell * ratio)), cols = Math.max(8, Math.floor(width * ratio / cw)), grid = createGrid(cols, rows);
-  paintGauge(grid, look);
+  paintGauge(grid, { fill, ink, inks, ground, tick });
   const renderer = createGridRenderer({ canvas, font, weight: "700", alpha: true, fill: 1.15 });
   renderer.resize(cols, rows, cols * cw / ratio, rows * cw * 2 / ratio, ratio);
   renderer.draw(grid);
