@@ -654,3 +654,19 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - change: types only. `shade` takes its options from `fried-ornate.d.ts`; a curve's points are said to be pairs; `drawGauge` names what it hands to `paintGauge`; grids are cleared with a space's code, not a string; a pinch starts with its angle (0, set on the next line).
 - tests: none new; the gate is the build itself.
 - gates run: see the pull request.
+
+## 67. Fire, water and light on one ground (0.43.0)
+- id: 67
+- date: 2026-12-27
+- friction evidence: the owner, of the three engines (2026-12-27): "Should we make a whole lighting engine? Is water and fire engines atm? Do we need more? Does this help gamedev?", and, told that they exist but never touch: "I'd like them to link, I want to build stuff for fried." None of the three imports or mentions another. His game Spellcraft had written the rules between its own fire, water, walls and light by hand (`MATTER`, `ELEMENT_ON`, `matterStep`); the next game would have again.
+- change: `addons/fried-elements.js`. What the engines share is the ground, so that is what it is: five numbers a character (wet, fuel, burn, ash, wall). Each step it reads where `fried-fluid`'s water lies, works out what burns, spreads, goes out and dries, and hands the result back: walls to the water, a bed of fuel to `fried-fire`, lamps and heights to `fried-light`. The names are plain (a wick, not a candle; fuel, not straw), and the numbers are settings.
+- `fried-fluid`: `setWalls`. Its only solid things were round rocks, which push each other apart, so a row of them can't be a wall. A thin wall needs more than solid squares: water is carried by looking back to where it came from, and a quick stream looks right over one. Every such look, and every push, now stops at a wall.
+- `fried-fire`: `setBed`. A source's row is emptied beside its fuel each step, which is right for a hearth and wrong for a floor: the fire nearest the bottom of the screen was cut off by every row above it.
+- why a fire is a few lamps: a lamp for each burning character would be hundreds of shadow sweeps. The ground is cut into squares of 12 x 6 and each gets one, in the middle of what burns there; it stays put until the fire has moved on, so the kept light is worked out again only then. The rest of the glow is `spill`.
+- why wet is kept by the ground and not read from the water: water runs off and thins, and what it wetted stays wet.
+- found on the way: with `boil` under `burn`, a fire dried its way straight through a puddle, one character lighting the next. The defaults are the other way round, and the docs say why.
+- cost (Node 22): 45 x 46, a step 0.5 ms and its light 0.7 ms (medians, a floor on fire); 142 x 44, 1.0 and 0.4 ms. 3.9 KB gzipped, over the three engines it needs. `fried-fluid` grew 0.6 KB and `fried-fire` 0.15 KB.
+- not changed: with neither new call made, old and new water and fire were compared over 112,800 values (three kinds of edges, currents, gravity, rocks, inks, glow; fires with rows and floating) and none differ.
+- tests: `tests/fried-elements.test.js` (13, four of them the example's page at 280, 360, 390 and 800 wide), one more in `tests/fried-fluid.test.js` and in `tests/fried-fire.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none needed: no behaviour change.

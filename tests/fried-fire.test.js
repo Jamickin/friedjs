@@ -421,3 +421,23 @@ test("fried-fire: sparks rise the way up they are given", () => {
     else assert.ok(y < 0 && Math.abs(x) < 3, `${x}, ${y}`);
   }
 });
+
+test("a bed: any cell can burn, what burns below shows through it, and it is read at every step", () => {
+  const cols = 40, rows = 20, bed = new Float32Array(cols * rows), fire = createFire(cols, rows, { height: 4, warm: 0 });
+  assert.throws(() => fire.setBed([1]), /one number for each cell/);
+  fire.setBed(bed);
+  fire.tick(20);
+  assert.equal(fire.top(0, cols - 1, 0.01), -1, "nothing to burn");
+  for (let x = 8; x < 20; x++) for (let y = 12; y < 17; y++) bed[y * cols + x] = 1;
+  fire.tick(30);
+  assert.ok(fire.heat(14, 16) > 0.4 && fire.heat(14, 13) > 0.4, "all of it burns, not its lowest row alone");
+  const top = fire.top(8, 19);
+  assert.ok(top < 12 && top > 0, `and rises off it (${top})`);
+  assert.equal(fire.heat(35, 14), 0);
+  bed.fill(0);
+  fire.tick(60);
+  assert.equal(fire.top(0, cols - 1, 0.01), -1, "taken away, it goes out");
+  fire.setBed(null); fire.setSources([{ x: 10, y: 18, width: 8 }]);
+  fire.tick(20);
+  assert.ok(fire.heat(14, 18) > 0.3, "rows of fuel still work");
+});

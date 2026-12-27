@@ -473,3 +473,39 @@ test("tipped water always comes to rest, with rocks and a wedged float in it, ho
     assert.equal(f.calm, true, `${borders} ${dt} ${viscosity}: ${f.top}`);
   }
 });
+
+test("walls: water, waves and ink stop at them, thin, slanted or with a gap; with none, nothing changes", () => {
+  const W = 60, H = 30, line = (x0, x1) => { const c = new Uint8Array(W * H); for (let y = 0; y < H; y++) c[y * W + Math.round(x0 + ((x1 - x0) * y) / (H - 1))] = 1; return c; };
+  for (const [x0, x1] of [[30, 30], [31, 31], [18, 47], [48, 19], [24, 38]]) {
+    const f = createFluid(W, H, { inks: 1, halfLife: Infinity }), cells = line(x0, x1);
+    f.setWalls(cells);
+    let beyond = 0, quick = 0;
+    for (let i = 0; i < 120; i++) {
+      if (i < 40) { f.stir(3, 15, 16, 14, { dt: 0.1 }); if (i % 10 === 0) f.splash(10, 8, { power: 60 }); }
+      f.step(1 / 8);
+      for (let y = 0; y < H; y++) for (let x = Math.round(x0 + ((x1 - x0) * y) / (H - 1)) + 1; x < W; x++) { beyond = Math.max(beyond, f.ink(x, y)); const v = f.flow(x, y); quick = Math.max(quick, Math.abs(v.x), Math.abs(v.y)); }
+    }
+    assert.equal(beyond, 0, `no ink past ${x0}-${x1}`);
+    assert.ok(quick < 3, `hardly a stir past ${x0}-${x1} (${quick})`);
+    assert.ok(finite(f));
+  }
+  // Through a gap it comes, and only there.
+  const gap = line(30, 30), f = createFluid(W, H, { inks: 1, halfLife: Infinity });
+  for (let y = 13; y < 18; y++) gap[y * W + 30] = 0;
+  f.setWalls(gap);
+  for (let i = 0; i < 60; i++) { if (i < 20) f.stir(14, 15, 27, 15, { dt: 0.1 }); f.step(1 / 8); }
+  assert.ok(f.ink(36, 15) > 0.1);
+  // Drawn by the page, not here.
+  const grid = createGrid(W, H); grid.clear("w", 5);
+  f.draw(grid, { inks: [[1, 2, 3]], sea: { colors: [1, 2, 3, 4, 6] } });
+  assert.equal(String.fromCodePoint(grid.ch[5 * W + 30]) + grid.fg[5 * W + 30], "w5");
+  // Taken away, the water is as it would have been without.
+  const a = createFluid(W, H), b = createFluid(W, H);
+  b.setWalls(gap).setWalls(null); a.setWalls(new Uint8Array(W * H));
+  for (const q of [a, b]) { q.splash(20, 15); run(q, 20); }
+  assert.equal(total(a), total(b));
+  assert.throws(() => a.setWalls([1, 2]), /one number for each character/);
+  a.setWalls(gap).resize(40, 20);
+  a.splash(20, 10); run(a, 20);
+  assert.ok(finite(a));
+});
