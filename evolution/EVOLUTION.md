@@ -688,3 +688,24 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: 8 more in `tests/fried-elements.test.js` (five of them fail on 0.43.0), 2 in `tests/fried-light-relight.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none: `fried-elements` is in no app yet, and `fried-light` lights as it did.
+
+## 69. Sounds (0.45.0)
+- id: 69
+- date: 2026-12-27
+- friction evidence: the owner (2026-12-27): "friedjs sound engine?", and on the offer of a player, placed sound and reactions: "Draft fried's sound". fried had no sound at all. His game Spellcraft has a player of its own (`fried-ascii/src/sfx.js`: 23 recipes and a music box), and his next one, still a sketch, needs sounds that last and are bent while they sound; each would have written the same waking, muting and mixing.
+- change: `addons/fried-sound.js` (and its types). The two shapes of tone and noise come from Spellcraft's player; its names, its room (a reverb: dear on a phone) and its music stay there.
+- why samples and not a graph of nodes for the short ones: worked out once, a crackle is one node to play, and it can be held in steps, which a browser's own oscillators can't. The samples are held by hand (`hold`), since a browser smooths between those of a low rate.
+- why no limiter at the end: a browser's compressor also turns everything up, and it pumps. Instead each sound gets less than what is free (`play`), and lasting voices share one gain.
+- and why a ceiling after all: the first draft let nothing add up past 1, counted as if every peak fell together. They don't, and the taxi came out at a quarter of its own player's loudness, dipping 2 to 3 dB in the middle of each crossing from loop to loop, and quieter while anything else lasted. Parts and voices are now counted by power (the root of the sum of squares), and the rare sum over three quarters is rounded off by a fixed curve that leaves everything under it alone. A voice at 1 is 9 dB louder, a crossing keeps its loudness to 0.3 dB, and a second voice at 0.4 costs the first 0.6 dB instead of 2.9. The example's page is the same as before to one part in a million.
+- no priority for a voice: with that, one hardly turns another down, and a game that wants it can set `volume`.
+- why a field for places: the shortest way from the listener is worked out for every character at once and kept. A thousand things that sound cost a look-up each, and a wall with a door in it sounds like one.
+- why values go over with `setTargetAtTime`, a hundredth of a second ahead: a ramp has to be cancelled in the middle, and then starts from a value that has to be guessed; that guess is the click. One target after another begins wherever the last had got to.
+- why fire is one roar and a few crackles: the owner's last complaint of this page was many lights at once. Everything that burns is summed by how loud it is from here, and the crackles are drawn from it, 14 a second at most.
+- a loop of a game's own samples (`wave: { samples, rate, freq }`) came from the first game to try it, the owner's taxi: one drawn turn repeats to the letter and buzzes, and it needed several that differ, crossing over in step. 14 such loops in one voice, bent every frame: 0.1 ms a frame, 5% of one core.
+- left out: a reverb, music, groups with a volume each, pink noise, more than one filter a part.
+- measured, through a real Web Audio engine in Node (`node-web-audio-api`, not part of fried): a voice whose loudness, pitch or filter jumps at random 60 times a second makes at most 0.0003 above 3 kHz, where a hard jump makes 0.04. The page's floor on fire all over: peak 0.47, never clipped, 8 sounds at most, no louder than one fire close by. A wall between is 10 to 12 dB less. Eight lasting voices of five parts: 0.2 ms a frame, 9% of one core.
+- not checked: how any of it sounds to an ear; a real browser, phone or iPhone.
+- cost: 8 KB gzipped. Nothing for an app that doesn't import it: no other module does.
+- tests: `tests/fried-sound.test.js` (36, four of them the example's page at 280, 360, 390 and 800 wide).
+- gates run: see the pull request.
+- consumers migrated: none needed: nothing else changed.

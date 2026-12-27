@@ -29,6 +29,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-fire.js` | fire, sparks, embers, smoke |
 | `fried-fluid.js` | water you can stir: currents, waves, ink, a sea |
 | `fried-elements.js` | fire, water and light that act on each other: a candle, a spill, a burning floor, walls |
+| `fried-sound.js` | sounds: short ones, ones that last and bend, heard near or far and behind walls; no files |
 | `fried-terrain.js` | ground with height, known only in places: a map to uncover, hills to tilt and turn |
 | `fried-ornate.js` | worked metal: an old game's frame, scrolls, studs and rings, lit from one side |
 | `fried-gilt.js` | fried's own look for a UI: frames, bars, marks, names and a wall of knotwork, in characters |
@@ -1380,7 +1381,7 @@ to change it. The rest of what a ground has:
   goes out when water reaches its foot, and is lit again by fire once it's dry.
 - Time: `update(time)` steps it on to a loop's clock and returns how many steps it took;
   `step(dt)` is one by hand. `happened` lists what the last one did: characters that `caught`,
-  were `doused` or `burnt` out, and wicks `lit` or put `out`, for steam, sounds and words.
+  were `doused` or `burnt` out, and wicks `lit` or put `out`, for steam and words (`fried-sound`'s `soundElements` hears it).
   `calm` is true when nothing burns, runs or dries, so a page can rest; `burning` counts.
 - Light: `relight({ ambient, lights, fields })` gives the finished `fried-light` lighting (`r`,
   `g`, `b`, `lum`), with your own `lights` added: a moon, a headlight. Heights of your own go
@@ -1397,6 +1398,126 @@ At a phone's size (45 x 46) a step and its light take about a millisecond in Nod
 is only on fire can do without water (`water: false`), and saves that. `examples/elements/` is a
 floor to play on: drag the candle, pour, light, lay straw, build. Types are in
 `addons/fried-elements.d.ts`.
+
+## fried-sound.js — optional sounds made in code, heard from a place
+
+```js
+import { createSound, createHearing, soundElements, renderSound, SOUNDS, HEARING_RULES, ELEMENT_SOUNDS } from "./addons/fried-sound.js";
+```
+
+No sound files. A sound is a short list of parts (a wave or noise, its pitch, how long), worked
+out once into samples and kept. Like everything drawn here it goes in steps: pitch and loudness
+are held a sixtieth of a second, the samples are coarse.
+
+```js
+import { createSound, createHearing } from "./addons/fried-sound.js";
+
+const sound = createSound({
+  hearing: createHearing(60, 30, { x: 10, y: 5 }),              // a ground of characters, and who listens where
+  sounds: { knock: { vol: 0.6, parts: [{ wave: "triangle", freq: 160, to: 60, dur: 0.12 }] } },
+});
+if (typeof window !== "undefined") sound.attach(window);        // it wakes at the first tap
+sound.play("knock");
+sound.play("crackle", { x: 40, y: 8 });                         // from there: quieter, and to the right
+const hum = sound.voice({ freq: 90, parts: { tone: { wave: "saw", vol: 0.6 }, air: { wave: "noise", cut: 900, vol: 0.4 } } });
+hum.set({ volume: 0.5, freq: 120 });                            // as often as you like, every frame too
+sound.set({ on: false });                                       // give the person a button for this
+```
+
+**What a browser does.** It lets no page sound before the first tap or key: `attach` waits for
+that, and what is played before it is dropped, not saved up. (On a touch screen a tap counts when
+the finger goes up.) A phone can take the sound away, for a call say; the next tap brings it
+back. While the page is hidden it is silent. An iPhone's mute switch silences it as well.
+
+- `createSound(opts?)` -> a player. `sounds` (your own, by name, beside `SOUNDS` or in their place),
+  `hearing`, `on` (true), `volume` (0.8), `voices` (how many played once sound together at most,
+  12), `least` (too faint to start, 0.01), `rest` (seconds of silence before the device sleeps, 20;
+  0 for never), `seed`, `rate`, `hold`, `bits` and `frame` as in `renderSound`, `context` (makes the
+  AudioContext: an `OfflineAudioContext`, to measure what comes out). Where there is no Web Audio, in
+  Node or a test, every call does nothing.
+- `SOUNDS` -> what it comes with: `crackle`, `pop`, `roar` (goes on), `hiss`, `flare`, `snuff`, `drip`
+  and `tap`. Each is data: `vol`, `parts`, and if you like `pitch` (the range each playing is picked
+  from), `takes` (how many different ones are made), `gap` (least seconds between two), `loop`.
+- `renderSound(sound, { rate, hold, bits, frame, seed })` -> its samples, a `Float32Array` whose loudest
+  is 1. A part: `wave` (`"sine"`, `"triangle"`, `"saw"`, `"square"`, `"noise"`), `freq`, `to`, `dur`,
+  `at`, `vol`, `attack`, `low`, `flutter`. `hold` and `bits` are the grain: 1 and 16 for none.
+
+A player has:
+
+- To wake it and to stop: `attach(target)`, `wake()` (what `attach` calls at a tap), `set({ on, volume })`, `close()`; `on`, `volume`, `awake` (would a sound be
+  heard now), `sounding` (how many), `level` (how much of the whole is taken, 0..1), `names`.
+- Once: `play(name, { volume, pitch, wait, x, y, dull, pan })`. True if it was started.
+- One that lasts: `voice(what, first)`, below.
+
+**It never clips.** A sound played once gets less than what is free of one whole, so a hundred at
+once don't add up past it. Lasting voices leave room for those, and share what they have. If the sum
+still goes over three quarters it's rounded off, never cut; under that nothing is touched. When `voices` sound, a louder one takes the faintest one's
+place. What is too faint is never started, so what is far off costs nothing.
+
+### Voices that last
+
+`sound.voice(what, first)`: `what` is the name of a sound that has `loop`, or parts stacked up,
+`{ freq, vol, cut, drive, ease, parts: { name: part } }`. A part is a tone, noise (`wave: "noise"`) or
+a `sound` that has `loop`:
+
+- Its `wave`: one of the five, a list of how loud each whole multiple is (`[1, 0.5, 0.25]`), or a function
+  of one turn, 0..1 in and about -1..1 out. Give the same function each time, not a new one.
+- Or a loop of your own: `wave: { samples, rate, freq }`, a `Float32Array` of whatever length, worked out or
+  recorded. `freq` is the pitch it has as it is, and it follows the voice from there; without one it is only
+  looped, as rain would be. One turn drawn once repeats to the letter and buzzes: several turns that differ
+  a little sound alive. Loops of one voice begin together and stay in step, at `vol: 0` too, so you
+  can go over from one to the next.
+- Its pitch: `ratio` (times the voice's `freq`) or a `freq` of its own. Two parts of the same wave and ratio
+  start together and stay together.
+- Its share: `vol`, counted by power: 0.71 and 0.71 are 1, so one part can go over into another at equal
+  power (`Math.cos` and `Math.sin` of a quarter turn) and stay as loud. Past 1 they're all turned down.
+- What it's let through: `filter` (`"low"`, `"high"`, `"band"`), `cut` (Hz) and `q`. A narrow band is something that rings.
+- Its beat: `pulse: { ratio, rate, depth, shape }`, in time with the voice (`ratio`) or at `rate` a second.
+
+`set({ volume, freq, pitch, cut, drive, x, y, dull, pan, ease, parts: { name: { vol, freq, ratio, cut, q, rate, depth } } })`
+changes any of it while it sounds, without a click: each value goes over within about three times `ease`
+(0.012 seconds). Only what differs is sent on. `drive` pushes a voice until it grates, if it was made
+with one, and is the way to have it louder. Say `pan`, `x` or `y` from the start if it will ever have a side. At `volume: 0` it's put away, and comes back by itself; `stop()` ends it. Voices
+are counted by power too: one at 1 and another at 0.4 are 1.08, and only past 1 are all of them turned
+down, alike. (Copies of one voice, begun at the same moment, add up twice as fast: give each its own `freq`.)
+
+### Where it's heard from
+
+- `createHearing(cols, rows, opts?)` -> who listens, on a ground seen from above. `moveTo(x, y)`,
+  `setWalls(cells)` (one number a character, above 0 for a wall: `fried-elements`' `wall` as it is), `set(rules)`,
+  `at(x, y)` -> `{ gain, dull, pan }`, `field` for the whole ground. It is worked out once when the
+  listener or a wall has moved, and then costs nothing, however many things sound.
+- `HEARING_RULES` -> `far` (rows away where it's silent, 40), `fade`, `through` (how much comes through
+  a wall, 0.2), `bend` (rows of way round at which it's wholly dull), `wide` (rows to the side for
+  all the way left or right), `levels` (steps of loudness, 16; make it 200 for a voice that moves
+  smoothly).
+
+Sound finds the shortest way round a wall. A little of it comes straight through, dull.
+
+### Fire and water that are heard
+
+- `soundElements(sound, world, opts?)` -> gives a ground of `fried-elements` its sounds: what burns roars
+  and crackles, water that puts it out hisses, wicks catch and go out. Call `update(seconds)` after
+  each `world.update` that took a step (nothing to do but that), and `stop()` when the ground is put
+  away. It only reads the ground, and hands its walls to the hearing. A floor on fire is one roar
+  and a few crackles a second, not a sound for each character.
+- `ELEMENT_SOUNDS` -> its settings: `roar`, `crackles` (a second, at most), `crackle`, `pops`, `half` (how
+  many burning characters are half of a big fire), `wick` (0 for a silent candle), `hiss`, `snuff`, `flare`.
+
+```js
+import { createElements } from "./addons/fried-elements.js";
+import { createSound, createHearing, soundElements } from "./addons/fried-sound.js";
+
+const world = createElements(60, 30), sound = createSound({ hearing: createHearing(60, 30) }), heard = soundElements(sound, world);
+world.paint("fuel", 4, 20, 55, 20, { radius: 1 }); world.ignite(5, 20);
+function frame(time) { const steps = world.update(time); if (steps) heard.update(steps / 10); }
+frame(0); frame(0.1);
+```
+
+`examples/elements/` is heard from where its candle stands: drag it to the fire, or build a wall
+between. What it costs, on a desktop's kind of processor: half a millisecond a step with a whole phone's
+screen on fire, far less for one fire; a lasting voice of five parts, changed every frame, 0.03 ms a frame and
+about 1.5% of one core's audio. Types are in `addons/fried-sound.d.ts`.
 
 ## fried-terrain.js — optional ground with height, in character cells
 

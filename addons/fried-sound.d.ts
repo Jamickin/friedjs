@@ -1,0 +1,70 @@
+// Types for fried-sound.js, for consumers written in TypeScript.
+import type { Elements } from "./fried-elements.js";
+
+export type Wave = "sine" | "triangle" | "saw" | "square" | "noise";
+/** One part of a sound that is played once (or of one with `loop`). */
+export interface SoundPart { wave?: Wave; freq: number; to?: number; dur: number; at?: number; vol?: number; attack?: number; low?: boolean; flutter?: number }
+export interface SoundRecipe { vol?: number; parts: readonly SoundPart[]; pitch?: readonly [number, number]; takes?: number; gap?: number; loop?: boolean }
+export const SOUNDS: Readonly<Record<"crackle" | "pop" | "roar" | "hiss" | "flare" | "snuff" | "drip" | "tap", SoundRecipe>>;
+export interface Grain { rate?: number; hold?: number; bits?: number; frame?: number }
+export function renderSound(sound: SoundRecipe | readonly SoundPart[], opts?: Grain & { seed?: number }): Float32Array;
+
+export interface HearingRules { far: number; fade: number; through: number; bend: number; wide: number; levels: number }
+export const HEARING_RULES: Readonly<HearingRules>;
+export interface Hearing {
+  readonly cols: number;
+  readonly rows: number;
+  readonly rules: HearingRules;
+  readonly x: number;
+  readonly y: number;
+  moveTo(x: number, y: number): Hearing;
+  setWalls(cells: ArrayLike<number> | null): Hearing;
+  set(next: Partial<HearingRules>): Hearing;
+  at(x: number, y: number): { gain: number; dull: number; pan: number };
+  readonly field: { gain: Float32Array; dull: Float32Array };
+}
+export function createHearing(cols: number, rows: number, opts?: Partial<HearingRules> & { x?: number; y?: number }): Hearing;
+
+/** One part of a voice that lasts: a tone, noise, or a sound that has `loop`. */
+export interface VoicePart {
+  wave?: Wave | readonly number[] | ((turn: number) => number) | { samples: Float32Array; rate?: number; freq?: number };
+  sound?: string;
+  vol?: number; freq?: number; ratio?: number;
+  cut?: number; filter?: "low" | "high" | "band"; q?: number;
+  pulse?: { ratio?: number; rate?: number; depth?: number; shape?: (turn: number) => number };
+}
+export interface VoiceSpec { freq?: number; vol?: number; cut?: number; drive?: number; ease?: number; parts: Record<string, VoicePart> }
+export interface VoiceChange {
+  volume?: number; freq?: number; pitch?: number; cut?: number; drive?: number; ease?: number;
+  x?: number; y?: number; dull?: number; pan?: number;
+  parts?: Record<string, { vol?: number; freq?: number; ratio?: number; cut?: number; q?: number; rate?: number; depth?: number }>;
+}
+export interface Voice { set(next?: VoiceChange): Voice; readonly sounding: boolean; stop(): void }
+
+export interface SoundOptions extends Grain {
+  sounds?: Record<string, SoundRecipe>;
+  hearing?: Hearing | null;
+  on?: boolean; volume?: number; voices?: number; least?: number; rest?: number; seed?: number;
+  context?: () => BaseAudioContext | null;
+}
+export interface Sound {
+  on: boolean;
+  readonly volume: number;
+  readonly awake: boolean;
+  readonly names: string[];
+  readonly sounding: number;
+  readonly level: number;
+  hearing: Hearing | null;
+  attach(target?: EventTarget): () => void;
+  wake(): Sound;
+  play(name: string, opts?: { x?: number; y?: number; volume?: number; pitch?: number; wait?: number; dull?: number; pan?: number }): boolean;
+  voice(what: string | VoiceSpec, first?: VoiceChange): Voice;
+  set(next?: { on?: boolean; volume?: number }): Sound;
+  close(): void;
+}
+export function createSound(opts?: SoundOptions): Sound;
+
+export interface ElementSoundRules { roar: number; crackles: number; crackle: number; pops: number; half: number; wick: number; hiss: number; snuff: number; flare: number }
+export const ELEMENT_SOUNDS: Readonly<ElementSoundRules>;
+export interface ElementSounds { readonly rules: ElementSoundRules; set(next: Partial<ElementSoundRules>): ElementSounds; update(dt?: number): ElementSounds; stop(): void }
+export function soundElements(sound: Sound, world: Elements, opts?: Partial<ElementSoundRules> & { seed?: number }): ElementSounds;
