@@ -386,15 +386,28 @@ export function render(undefined) {
 }
 
 // -- CSS Engine ----------------------------------------------------------
-// css(rules) injects a <style> tag once, dedupes by content, returns class map.
+// css(rules) injects a <style> tag once, returns class map. The same block
+// again gives the same classes; any other block gets classes of its own.
 // cssVar(name, val?) gets/sets CSS custom properties — zero re-render cost.
+//
+// Two classes on one element that set the same thing: the browser goes by
+// which rule stands later in the sheet, not by the order in `class`. So the
+// sheet has to stand in the order the code was read, or a "danger" loses to
+// the "btn" it was written after. Until 0.41.0 a class was shared with
+// whoever had used the same words first, and stood where *they* had put it.
 
 let _sheet = null;
-const _cssCache = new Map(); // decl string → generated class name
+const _cssBlocks = new Map(); // a whole css({ ... }), as text → its class map
+const _cssAts = new Set(); // at-rules, inserted once
+const _cssMade = []; // [selector, declarations] of every class and state, for onCss()
+let _cssNames = 0;
 
 // Who hears of every class css() makes: onCss().
 const _cssHear = new Set();
-const heard = (sel, decl) => { for (const fn of _cssHear) fn(sel, decl); };
+function heard(sel, decl) {
+  _cssMade.push([sel, decl]);
+  for (const fn of _cssHear) fn(sel, decl);
+}
 
 function ensureSheet() {
   if (_sheet) return;
@@ -408,15 +421,12 @@ function ensureSheet() {
 // building a game HUD: a hover state and a blinking caret had no home):
 //   "btn:hover", "row::after", "item:not(:last-child)"
 //       a state or pseudo-element of the class named before the first colon,
-//       which must be a plain key of the same call. That class is then NOT
-//       deduped by content: it gets a name of its own, so the pseudo rule
-//       can't leak onto another name that happens to share its declarations.
+//       which must be a plain key of the same call.
 //   "@keyframes blink", "@media (max-width: 700px)"
 //       an at-rule, inserted once, verbatim; its value is the rule's body.
 //   "bar@(min-width: 640px)"  (0.27.0)
 //       the class named before the "@", changed at that width (any media
-//       query in the brackets). Like a state, the class then gets a name of
-//       its own. This is what a utility framework's "sm:" prefix gives: the
+//       query in the brackets). This is what a utility framework's "sm:" prefix gives: the
 //       generated class names can't be written into a plain @media body.
 // None of these kinds adds a key to the returned map.
 const atWidth = (name) => {
@@ -441,64 +451,47 @@ function insertRule(text) {
 }
 
 export function css(rules) {
-  ensureSheet();
-  const out = {};
-  // The name a state or width key belongs to -> all of its own such rules.
-  let withStates = null;
   const keys = Object.keys(rules);
+  // A component may call css() on every draw: the same words, the same classes.
+  let block = "";
+  for (const name of keys) block += name + "\0" + rules[name] + "\0";
+  const had = _cssBlocks.get(block);
+  if (had !== undefined) return { ...had };
+  ensureSheet();
+  const out = {}, states = [];
   for (const name of keys) {
-    if (typeof rules[name] !== "string") say(`css(): "${name}" should be CSS text ("color: red; padding: 8px"), not ${describe(rules[name])}.`);
-    if (name.charAt(0) === "@") continue;
+    const decl = rules[name];
+    if (typeof decl !== "string") say(`css(): "${name}" should be CSS text ("color: red; padding: 8px"), not ${describe(decl)}.`);
+    if (name.charAt(0) === "@") {
+      const text = `${name}{${decl}}`;
+      if (!_cssAts.has(text)) { _cssAts.add(text); insertRule(text); }
+      continue;
+    }
     const at = atWidth(name), cut = at > 0 ? at : stateCut(name);
     if (cut > 0) {
       const base = name.slice(0, cut);
-      if (!withStates) withStates = new Map();
-      withStates.set(base, (withStates.get(base) || "") + "}" + name + "{" + rules[name]);
       if (rules[base] === undefined) say(`css(): "${name}" is left out: it needs a plain "${base}" in the same css({ ... }) (its text may be empty).`);
-    } else {
-      const first = /^([\w-]+)[\s>+~.#]+\S/.exec(name);
-      if (first && rules[first[1]] !== undefined) say(`css(): "${name}" is taken as one name, not a selector. Give the inner element a class of its own, or nest it: ${first[1]}: "...; & ${name.slice(first[1].length).trim()} { ... }".`);
-    }
-  }
-  for (const name of keys) {
-    const decl = rules[name];
-    if (name.charAt(0) === "@") {
-      const key = name + "{" + decl;
-      if (!_cssCache.has(key)) { _cssCache.set(key, ""); insertRule(`${name}{${decl}}`); }
+      else states.push([name, base, at > 0, cut]);
       continue;
     }
-    if (atWidth(name) > 0 || stateCut(name) > 0) continue;
-    // A class with states is shared only with one that has the same states:
-    // two files may both have a "btn" that looks alike until it is hovered.
-    const states = withStates !== null ? withStates.get(name) : undefined;
-    const key = states !== undefined ? name + "{" + decl + states : decl;
-    let cls = _cssCache.get(key);
-    if (!cls) {
-      cls = "f" + _cssCache.size.toString(36);
-      _cssCache.set(key, cls);
-      insertRule(`.${cls}{${decl}}`);
-      heard(`.${cls}`, decl);
-      if (_cssCache.size === 3000) say("css() has made 3,000 rules and never takes one away. Give a value that keeps changing (a position, a width) to style or cssVar() instead.");
-    }
-    out[name] = cls;
+    const first = /^([\w-]+)[\s>+~.#]+\S/.exec(name);
+    if (first && rules[first[1]] !== undefined) say(`css(): "${name}" is taken as one name, not a selector. Give the inner element a class of its own, or nest it: ${first[1]}: "...; & ${name.slice(first[1].length).trim()} { ... }".`);
+    const cls = out[name] = "f" + (_cssNames++).toString(36);
+    insertRule(`.${cls}{${decl}}`);
+    heard(`.${cls}`, decl);
   }
-  if (withStates !== null) {
-    for (const name of keys) {
-      if (name.charAt(0) === "@") continue;
-      const at = atWidth(name), cut = at > 0 ? at : stateCut(name);
-      if (cut <= 0) continue;
-      const plain = name.slice(0, cut), base = out[plain];
-      if (!base) continue;
-      // "btn:hover, btn:focus" names the class again after the comma.
-      const rest = at > 0 ? name.slice(at + 1).trim() : name.slice(cut).replace(/(,\s*)([\w-]+)(?=[:[])/g, (all, comma, word) => (word === plain ? comma + "." + base : all));
-      const key = base + (at > 0 ? "@" : "") + rest + "{" + rules[name];
-      if (_cssCache.has(key)) continue;
-      _cssCache.set(key, "");
-      insertRule(at > 0 ? `@media ${rest}{.${base}{${rules[name]}}}` : `.${base}${rest}{${rules[name]}}`);
-      if (at < 0) heard(`.${base}${rest}`, rules[name]);
-    }
+  for (const [name, base, wide, cut] of states) {
+    const cls = out[base], decl = rules[name];
+    if (!cls) continue;
+    if (wide) { insertRule(`@media ${name.slice(cut + 1).trim()}{.${cls}{${decl}}}`); continue; }
+    // "btn:hover, btn:focus" names the class again after the comma.
+    const rest = name.slice(cut).replace(/(,\s*)([\w-]+)(?=[:[])/g, (all, comma, word) => (word === base ? comma + "." + cls : all));
+    insertRule(`.${cls}${rest}{${decl}}`);
+    heard(`.${cls}${rest}`, decl);
   }
-  return out;
+  _cssBlocks.set(block, out);
+  if (_cssBlocks.size === 1000) say("css() has been given 1,000 different blocks, and never takes one away. Give a value that keeps changing (a position, a width) to style or cssVar() instead.");
+  return { ...out };
 }
 
 // Hears of every class css() has made and every one to come, states too
@@ -507,12 +500,7 @@ export function css(rules) {
 // from one place, with rules of its own, and no component names it. Not told
 // of at-rules or width keys. Returns a stop.
 export function onCss(fn) {
-  for (const [key, cls] of _cssCache) {
-    if (!cls) {
-      const state = /^([\w-]+[:[][^{]*)\{([^]*)$/.exec(key);
-      if (state) fn(`.${state[1]}`, state[2]);
-    } else fn(`.${cls}`, key.replace(/^[\w-]+\{([^}]*)[^]*$/, "$1"));
-  }
+  for (const [sel, decl] of _cssMade.slice()) fn(sel, decl);
   _cssHear.add(fn);
   return () => { _cssHear.delete(fn); };
 }

@@ -634,6 +634,19 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - gates run: see the pull request.
 - consumers migrated: Pivot's game layout.
 
+## 65. The class written later wins (0.41.0)
+- id: 65
+- date: 2026-12-27
+- friction evidence: Pivot's walk map (its PR 54): the place's name was hidden under the header, because `css()` gave the bar's `top` the class another page had already made for the same words, and that stood above `root` in the sheet. Worked around there with an inline `top`. The owner: "Check and fix it".
+- how far it went: read out of Pivot's own bundle (104 `css()` calls, 2,516 names, 408 of them sharing), 13 pairs of classes that are put on one element had the wrong winner for that reason: Delete buttons and error words in the ordinary colour, headings of number columns to the left, done items not greyed. One was right by luck (the board's `note` with `warn`, which is written above it) and has to be swapped when Pivot takes this. It depends on which file is read first, so an edit in one screen could change another.
+- change: `fried.js` `css()`. What is remembered is the whole block, not each declaration. The same block gives the same classes; anything else gets new ones, in the order written. The rule that a class with states isn't shared (entry 16) isn't needed any more and went, with the key it was kept under; `onCss` has a list instead of taking the cache's keys apart.
+- why not only share when it's safe: whether a rule in between sets the same thing means knowing every shorthand, and a component that calls `css()` on each draw would find its own later rules in between and add new ones for ever.
+- why not tell files apart by the call's place in the stack: it would also separate two files with one and the same block (`docs/known-limitations.md`), but it costs a stack on every call, in a row template too, and each browser writes one its own way. No app has such a pair: 0 of Pivot's 104 blocks, 0 of Orchestra's.
+- cost: a rule for each name, 19% more in Pivot. A block with one changing value in it is new as a whole; none of the owner's apps has one.
+- tests: `tests/css-states.test.js` (3 more, 2 changed), one line in `tests/fried-habits.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none; each takes it when it next copies fried.
+
 ## 66. The build's type check passes again (0.42.0)
 - id: 66
 - date: 2026-12-27
