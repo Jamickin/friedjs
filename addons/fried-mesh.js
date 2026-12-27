@@ -259,7 +259,7 @@ const grainOf = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = Mat
 
 /**
  * @typedef {{ top?: number, rows?: number, aspect?: number, look?: any, pick?: (cell: any) => { ch: number|string, fg: number },
- *   edgeInk?: (fg: number, albedo: number, fade: number) => number, ground?: number, grain?: (x: number, y: number) => number,
+ *   edgeInk?: (fg: number, albedo: number, fade: number) => number, ground?: number, grain?: (x: number, y: number, p?: number[]) => number,
  *   cull?: boolean, fade?: number }} MeshOptions
  */
 /** @param {MeshOptions} [defaults] options every render starts from */
@@ -270,7 +270,8 @@ export function createMeshRenderer(defaults = {}) {
    * Draws `scene` into rows [top, top + rows) of `grid`. Returns `{ cells, hits, triangles }` (triangles: how many
    * show in at least one character).
    * scene: { camera: { pos, look, fov }, meshes: [{ mesh, color?, ramp?, id?, emit? }], sun?, lights?, ambient?,
-   *   outline? (true), creases? (40: degrees between two faces that makes an edge a line; 0 for none) }.
+   *   outline? (true), creases? (40: degrees between two faces that makes an edge a line; 0 for none),
+   *   blur? (createBlur's, from fried-blur: what rushes past runs out into streaks; `blur: false` or `way` on a mesh) }.
    */
   function render(grid, scene, opts = {}) {
     const o = /** @type {MeshOptions} */ ({ ...defaults, ...opts });
@@ -360,6 +361,15 @@ export function createMeshRenderer(defaults = {}) {
     const glyph = new Uint32Array(n), ink = new Uint32Array(n), alb = new Uint32Array(n), shine = new Uint8Array(n), nrm = new Float32Array(n * 3);
     // (An id may be a name, "lid": the lines and `ids` work on numbers, so a name is given one.)
     const names = [], idOf = (id, m) => { if (id === undefined) return m + 1; let k = names.indexOf(id); if (k < 0) k = names.push(id) - 1; return (1 << 20) + k; };
+    // With `blur` the light and the grain are kept for every character, to be spread along the way it moves, and only
+    // then (4) is a glyph chosen.
+    const blur = scene.blur && scene.blur.on ? scene.blur : null, lit = blur ? new Float32Array(n * 3) : null, rough = blur ? new Float32Array(n) : null;
+    if (blur && typeof blur.spread !== "function") throw new TypeError("fried-mesh: scene.blur is what createBlur() from fried-blur.js gives: const blur = createBlur({ way: [0, 0, 2] })");
+    const choose = (i, cx, cy, lr, lg, lb, albedo, ramp, rub, p) => {
+      const lum = lr * 0.3 + lg * 0.59 + lb * 0.11, tone = lum <= 0 ? 0 : 1 - Math.exp(-lum * 1.85);
+      const r = pick({ x: cx, y: cy, tone, light: [lr, lg, lb], albedo, ramp, ch: 0, emit: 0, own: 0, fade, grain: rub, p });
+      glyph[i] = cp(r.ch) || BLANK; ink[i] = r.fg; alb[i] = albedo;
+    };
     let hits = 0;
     const seen = new Set();
     for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) {
@@ -377,7 +387,7 @@ export function createMeshRenderer(defaults = {}) {
       if (nx * d[0] + ny * d[1] + nz * d[2] > 0) { nx = -nx; ny = -ny; nz = -nz; }
       nrm[i * 3] = nx; nrm[i * 3 + 1] = ny; nrm[i * 3 + 2] = nz;
       const albedo = entry.color === undefined ? 0xb8b0a0 : entry.color;
-      if (entry.emit) { glyph[i] = (typeof entry.emit === "object" && entry.emit.ch ? cp(entry.emit.ch) : 0x2a); ink[i] = look ? look.shine(albedo) : albedo; shine[i] = 1; continue; }
+      if (entry.emit) { glyph[i] = star(entry.emit); ink[i] = look ? look.shine(albedo) : albedo; shine[i] = 1; if (blur) { lit[i * 3] = lit[i * 3 + 1] = lit[i * 3 + 2] = 1; alb[i] = albedo; rough[i] = 0.5; } continue; }
       let lr = amb[0], lg = amb[1], lb = amb[2];
       const sk = Math.max(0, -(nx * sun.dir[0] + ny * sun.dir[1] + nz * sun.dir[2])) * (sun.power === undefined ? 1 : sun.power);
       lr += sun.col[0] * sk; lg += sun.col[1] * sk; lb += sun.col[2] * sk;
@@ -389,12 +399,12 @@ export function createMeshRenderer(defaults = {}) {
         lr += L.col[0] * k; lg += L.col[1] * k; lb += L.col[2] * k;
       }
       lr *= fade; lg *= fade; lb *= fade;
-      const lum = lr * 0.3 + lg * 0.59 + lb * 0.11, tone = lum <= 0 ? 0 : 1 - Math.exp(-lum * 1.85);
-      const r = pick({ x: cx, y: cy, tone, light: [lr, lg, lb], albedo, ramp: entry.ramp || RAMPS.dense, ch: 0, emit: 0, own: 0, fade, grain: grain(cx, cy) });
-      glyph[i] = cp(r.ch) || BLANK; ink[i] = r.fg; alb[i] = albedo;
+      if (blur) { lit[i * 3] = lr; lit[i * 3 + 1] = lg; lit[i * 3 + 2] = lb; alb[i] = albedo; rough[i] = grain(cx, cy, p); }
+      else choose(i, cx, cy, lr, lg, lb, albedo, entry.ramp || RAMPS.dense, grain(cx, cy, p), p);
     }
     // 3. Lines: where a model stands in front of something farther off (or of nothing), and along a fold sharper
     //    than `creases` degrees, which way the line runs picked as fried-raster picks an edge's glyph.
+    const mark = scene.outline !== false || blur ? new Uint32Array(n) : null;
     if (scene.outline !== false) {
       const farther = (a, b) => tri[b] < 0 || (ids[b] !== ids[a] && depth[b] - depth[a] > Math.max(1e-6, depth[a] * 0.02)) || (depth[b] - depth[a] > depth[a] * 0.12 && !runsOn(a, b));
       // Whether b only lies farther because one flat face runs away from the eye (a floor seen low along it, which
@@ -408,7 +418,6 @@ export function createMeshRenderer(defaults = {}) {
         return Math.abs(flat(da) / flat(db) * depth[a] - depth[b]) < depth[b] * 0.05;
       };
       const creaseCos = Math.cos((scene.creases === undefined ? 40 : scene.creases) * Math.PI / 180), creases = scene.creases !== 0;
-      const mark = new Uint32Array(n);
       for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) {
         const i = cy * W + cx;
         if (tri[i] < 0 || shine[i]) continue;
@@ -431,8 +440,21 @@ export function createMeshRenderer(defaults = {}) {
           break;
         }
       }
-      for (let i = 0; i < n; i++) if (mark[i]) { glyph[i] = mark[i]; ink[i] = edgeInk(ink[i], alb[i], fade); }
     }
+    // 4. Speed: all that ran through each character while the shutter was open, and the glyphs for that. A line that
+    //    lies along the way stays a line; one across it is gone.
+    if (blur) {
+      const pic = { W, H, aspect, cam, look: scene.camera.look, depth, mid, meshes, lit, alb, grain: rough, mark, shine, long: null, line: null, who: null, stroke: null, ramp: null };
+      const moved = blur.spread(pic);
+      for (let cy = 0, i = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++, i++) {
+        const far = moved ? pic.long[i] : 0, m = far ? pic.who[i] : mid[i];
+        if (far) { mark[i] = m >= 0 && pic.line[i] ? cp(pic.stroke(i)) : 0; if (m < 0) { glyph[i] = BLANK; ink[i] = ground; } }
+        if (m < 0 || (shine[i] && !far)) continue;
+        const d = cam.ray(cx + 0.5, cy + 0.5), along = (mid[i] < 0 ? 1 : depth[i]) / (d[0] * fw[0] + d[1] * fw[1] + d[2] * fw[2]);
+        choose(i, cx, cy, lit[i * 3], lit[i * 3 + 1], lit[i * 3 + 2], alb[i], (far && pic.ramp(i)) || meshes[m].ramp || (meshes[m].emit ? [star(meshes[m].emit), star(meshes[m].emit)] : RAMPS.dense), rough[i], [pos[0] + d[0] * along, pos[1] + d[1] * along, pos[2] + d[2] * along]);
+      }
+    }
+    if (mark) for (let i = 0; i < n; i++) if (mark[i]) { glyph[i] = mark[i]; ink[i] = edgeInk(ink[i], alb[i], fade); }
     for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) { const i = cy * W + cx; grid.set(cx, top + cy, glyph[i], quantize(ink[i], 6), ground); }
     return { cells: n, hits, triangles: seen.size };
   }
@@ -446,5 +468,6 @@ export function createMeshRenderer(defaults = {}) {
   };
 }
 
+const star = (emit) => (typeof emit === "object" && emit.ch ? cp(emit.ch) : 0x2a);
 const cp = (c) => (typeof c === "number" ? c : typeof c === "string" ? c.codePointAt(0) || BLANK : BLANK);
 function norm(v) { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }

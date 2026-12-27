@@ -7,6 +7,21 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.46.0] - 2026-12-27
+
+### Added
+- `fried-blur`: speed blur for a scene drawn by `fried-mesh`. `createBlur()` goes into the scene as
+  `blur`, is told how far the camera travels while the shutter is open (`way`), and what rushes past runs
+  out into streaks: near things further than far ones, light, colour and grain averaged before a glyph is
+  picked, so that it is drawn in the scene's own look. `amount`, `sides`, `share`, `streaks`, `grit`,
+  `most` and `on` are settings; nothing that moves less than two characters changes at all.
+- `fried-mesh`: `scene.blur`, and on a mesh `blur: false` (sharp, and never smeared into what is round it),
+  `blur: 0.5` and `way` (how far the thing itself goes).
+- `fried-mesh`: `grain(x, y, p)` and `pick`'s `cell.p` get the place in the scene a character shows.
+- `examples/speed-blur/`: a street rushing past, with buttons for the blur, the speed and the view.
+
+A scene without `blur` is drawn as it was, to the last character.
+
 ## [0.45.0] - 2026-12-27
 
 ### Added
