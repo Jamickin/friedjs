@@ -2070,8 +2070,9 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   With both, `pick` and `grain` get the grid's own columns and rows.
   **What a picture throws away** a phone has to stop and clear, so a renderer keeps
   what it works with: about 0.1 MB a picture, where it was 3 to 9 until 0.48.0.
-  `pick` is handed one cell, filled in anew for each character: copy what you
-  want to keep of it. What your own `grain` and `pick` make comes on top: a new
+  `pick` is handed one cell, every field of it set anew for each character: write
+  to them as you like (`light` may be swapped for a list of your own), and copy what
+  you want to keep. `Math.hypot` leaves boxes too, `Math.sqrt` doesn't. What your own `grain` and `pick` make comes on top: a new
   `{ ch, fg }` or `[r, g, b]` for each character, or a number with a fraction that
   is kept outside the function or handed on. Answer in one object of your own
   (`look.cell(cell, out)` fills it), and keep such numbers in a `Float64Array`.

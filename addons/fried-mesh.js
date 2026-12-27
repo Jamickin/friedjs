@@ -344,7 +344,7 @@ function corner(k, j, E) {
 
 // Lights each character by the face it shows and has `pick` choose its glyph and ink.
 function shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick, grain, only, offX, offY }) {
-  const { depth, ids, tri, mid, glyph, ink, alb, shine, nrm, cell } = B, inv = depth, px0 = E[0], py0 = E[1], pz0 = E[2], light = cell.light, focal = E[12], aspect = E[15];
+  const { depth, ids, tri, mid, glyph, ink, alb, shine, nrm, cell, light } = B, inv = depth, px0 = E[0], py0 = E[1], pz0 = E[2], focal = E[12], aspect = E[15];
   alb.fill(0); shine.fill(0);
   // (An id may be a name, "lid": the lines and `ids` work on numbers, so a name is given one.)
   const names = [], idOf = (id, m) => { if (typeof id === "number") return id; if (id === undefined) return m + 1; let k = names.indexOf(id); if (k < 0) k = names.push(id) - 1; return (1 << 20) + k; };
@@ -359,7 +359,6 @@ function shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick,
   let hits = 0, count = 0;
   // The model and the triangle of the character before, and what holds for all of it: most of a row is a few triangles.
   let wasM = -1, wasT = -1, entry = null, id = 0, albedo = 0, nx = 0, ny = 0, nz = 0, r0 = 0, g0 = 0, b0 = 0, tone = -1;
-  cell.fade = fade; cell.ch = 0; cell.emit = 0; cell.own = 0;
   for (let cy = 0, i = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++, i++) {
     const t = tri[i];
     glyph[i] = BLANK; ink[i] = ground;
@@ -399,7 +398,8 @@ function shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick,
     lr *= fade; lg *= fade; lb *= fade;
     // (Without lamps a face is as bright all over: its tone is worked out once.)
     if (sees || tone < 0) { const lum = lr * 0.3 + lg * 0.59 + lb * 0.11; tone = lum <= 0 ? 0 : 1 - Math.exp(-lum * 1.85); }
-    cell.x = cx; cell.y = cy; cell.tone = tone; light[0] = lr; light[1] = lg; light[2] = lb; cell.albedo = albedo; cell.ramp = entry.ramp || RAMPS.dense; cell.grain = grain(cx, cy);
+    // (Every field, each time: a pick may have written to any of them, or put a list of its own in `light`'s place.)
+    cell.x = cx; cell.y = cy; cell.tone = tone; cell.light = light; light[0] = lr; light[1] = lg; light[2] = lb; cell.albedo = albedo; cell.ramp = entry.ramp || RAMPS.dense; cell.ch = 0; cell.emit = 0; cell.own = 0; cell.fade = fade; cell.grain = grain(cx, cy);
     const r = pick(cell);
     glyph[i] = cp(r.ch) || BLANK; ink[i] = r.fg; alb[i] = albedo;
   }
@@ -463,7 +463,7 @@ export function createMeshRenderer(defaults = {}) {
   // What a picture is worked out in, kept from one to the next: a phone stops now and then to clear away what was thrown out, and at sixty
   // pictures a second that adds up. (cell: what `pick` is handed, filled anew for each character. mine: what fried's own picks answer in.)
   const E = new Float64Array(17), mine = { ch: 0, fg: 0 };
-  const B = { depth: null, ids: null, tri: null, mid: null, glyph: null, ink: null, alb: null, shine: null, nrm: null, mark: null, shows: new Uint8Array(0), cell: { x: 0, y: 0, tone: 0.5, light: [0.5, 0.5, 0.5], albedo: 0, ramp: null, ch: 0, emit: 0, own: 0, fade: 0.5, grain: 0.5 } };
+  const B = { depth: null, ids: null, tri: null, mid: null, glyph: null, ink: null, alb: null, shine: null, nrm: null, mark: null, shows: new Uint8Array(0), light: [0.5, 0.5, 0.5], cell: { x: 0, y: 0, tone: 0.5, light: [0.5, 0.5, 0.5], albedo: 0, ramp: null, ch: 0, emit: 0, own: 0, fade: 0.5, grain: 0.5 } };
 
   /**
    * Draws `scene` into rows [top, top + rows) of `grid`. Returns `{ cells, hits, triangles }` (triangles: how many

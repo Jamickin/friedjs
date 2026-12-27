@@ -333,7 +333,7 @@ export function createMarcher(defaults = {}) {
       for (let cx = 0; cx < W; cx++) {
         const di = cy * W + cx, sx = cx + 0.5 - W / 2, sy = (H / 2 - cy - 0.5) * aspect;
         let dx = fw[0] * focal + rt[0] * sx + up[0] * sy, dy = fw[1] * focal + rt[1] * sx + up[1] * sy, dz = fw[2] * focal + rt[2] * sx + up[2] * sy;
-        const dl = Math.hypot(dx, dy, dz) || 1;
+        const dl = Math.sqrt(dx * dx + dy * dy + dz * dz) || 1;
         dx /= dl; dy /= dl; dz /= dl;
         // Where this ray crosses the flat top, if it does within its bounds.
         let tTop = Infinity;

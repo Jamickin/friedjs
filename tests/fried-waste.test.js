@@ -24,6 +24,16 @@ test("fried-mesh: `pick` is handed one cell, filled in anew for each character, 
   for (const [x, y, tone, lr, , , albedo, ramp, ch, emit, own, fade, grain] of told) { assert.ok(tone < 1 && lr < 7); assert.deepEqual([albedo, ramp, ch, emit, own, fade, grain], [0x336699, RAMPS.wall, 0, 0, 0, 1, (x + y * 40) / 800]); }
 });
 
+test("fried-mesh: a pick may put a list of its own in `light`'s place, and write to every other field: the next character is as it would have been", () => {
+  const mesh = createMesh(box(4, 4, 4)), scene = { camera: { pos: [6, 5, 8], look: [0, 2, 0], fov: 45 }, meshes: [{ mesh, color: 0x336699 }, { mesh: createMesh(box(1, 9, 1)), color: 0xaa7744, ramp: RAMPS.wall }], lights: [{ p: [3, 3, 6], power: 1, r: 5 }] };
+  const told = (spoil) => { const all = [], g = createGrid(40, 20); createMeshRenderer().render(g, scene, { fade: 0.8, pick: (c) => { all.push({ ...c, light: [...c.light] }); spoil(c); return pickLit({ ...all[all.length - 1] }); } }); return { all, ch: [...g.ch], fg: [...g.fg] }; };
+  const want = told(() => {}), own = [1, 0, 0];
+  assert.ok(want.all.length > 50); assert.ok(want.all.every((c) => c.light.length === 3 && !c.light.includes(undefined)));
+  assert.deepEqual(told((c) => { c.light = own; }), want); assert.deepEqual(own, [1, 0, 0], "the game's own list is never written to");
+  assert.deepEqual(told((c) => { c.light = null; }), want);
+  for (const k of Object.keys(want.all[0])) assert.deepEqual(told((c) => { c[k] = 77; }), want, k);
+});
+
 test("fried-look: `cell` answers as `bare` does, into what it is given; pickLit too", () => {
   let s = 9; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
   for (const { id } of LOOKS) { const look = createLook(id), out = { ch: 1, fg: 1 }, { bare, cell } = look; for (let k = 0; k < 300; k++) { const c = { ramp: k % 2 ? RAMPS.dense : RAMPS.wall, albedo: Math.floor(rnd() * 0xffffff), tone: rnd(), grain: rnd(), light: k % 3 ? [rnd(), rnd(), rnd()] : null }, want = bare(c.ramp, c.albedo, c.tone, c.grain - 0.5, c.light); assert.equal(cell(c, out), out); assert.deepEqual(out, want); assert.notEqual(cell(c), out); assert.deepEqual(cell(c), want); } }

@@ -193,7 +193,7 @@ export function strokePoly(put, pts, opts = {}) {
       const px = a[0] + dx * k / steps, py = a[1] + dy * k / steps;
       // Just under half a cell inside the true edge; at a sharp tip, where
       // that cell's centre is still outside, a little further in.
-      const ox = px - cx, oy = py - cy, len = Math.hypot(ox, oy) || 1;
+      const ox = px - cx, oy = py - cy, len = Math.sqrt(ox * ox + oy * oy) || 1;
       let x = 0, y = 0, found = false;
       for (const inset of [0.49, 1, 1.6]) {
         const k = Math.min(inset, len) / len;
