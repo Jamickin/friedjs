@@ -35,6 +35,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-gilt.js` | fried's own look for a UI: frames, bars, marks, names and a wall of knotwork, in characters |
 | `fried-march.js` | a 3D scene made of simple shapes, seen from any angle |
 | `fried-mesh.js` | a 3D model from an STL file |
+| `fried-shutter.js` | speed: a picture that rushes past smears along the way it goes |
 | `fried-reel.js` | a cut scene or title sequence: timed shots, skippable |
 | `fried-tape.js` | a cut scene too dear to work out live: recorded, then played back |
 | **Text, sites and records** | |
@@ -2061,6 +2062,91 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
 (`samples.js`), or an STL you open, turned in steps by a button or a drag,
 in any look. `node examples/mesh-viewer/build.mjs` makes it one HTML file,
 in its own `dist` folder (or at a path you give it).
+
+## fried-shutter.js — optional speed blur over a finished picture
+
+Reach for it when the whole picture runs over the screen and should feel
+fast: a road, a runner, a fall. It lays the picture's own smear over it, on a
+canvas of its own, as a camera with its shutter open would photograph it. The
+picture is never touched and no character is picked anew, so nothing flickers.
+
+```js
+import { createShutter } from "./addons/fried-shutter.js";
+
+// <div style="position: relative"><canvas id="game"></canvas><canvas id="smear" style="position: absolute; left: 0; top: 0"></canvas></div>
+const OPEN = 0.05;                                       // seconds the shutter is open
+const shutter = createShutter({
+  canvas: document.querySelector("#smear"), from: document.querySelector("#game"),
+  ground: 0x070605, clear: 60, full: 160,                // sharp within 60 px of the way ahead, all smear from 160 on
+});
+
+function drawn(car) {                                    // each frame, after the picture is drawn
+  shutter.draw({ dx: -car.vx * OPEN, dy: -car.vy * OPEN, at: [car.x, car.y] });   // pixels a second over the screen, and where the car is on it
+}
+```
+
+- `createShutter({ canvas, from, ...settings })`: `from` is the canvas the
+  picture is on, `canvas` an empty one of its own right over it. It takes the
+  picture's size by itself, also when that changes; placing it is up to the
+  page (and clipping it, if the picture is). Taps go through it.
+- `shutter.draw({ dx, dy, at, keep })` -> true when there is a smear.
+  - `dx`, `dy`: how far the picture runs over the screen while the shutter is
+    open: its speed times that many seconds. Take the speed from the game: a
+    camera that stands on whole characters moves none or one from frame to
+    frame, and such a smear would come and go.
+  - `at` (the middle): `[x, y]`, the point the clear way goes through.
+  - `keep`: `[[x, y, wide, high], ...]`, what stays sharp wherever it is: words.
+- Every length is in CSS pixels, so it looks the same on any screen. The
+  settings, given here, with `shutter.set({ ... })`, or set on it straight:
+  - `on` (true): false hides it.
+  - `amount` (1): times `dx` and `dy`; the one number to turn for more or less.
+  - `ground` (null): the picture's own background, as `0xrrggbb`, dark or
+    light. Give it: a thin stroke spread over 50 pixels has a fiftieth of its
+    strength, an eye would not see it so, and only with the background known
+    can the ink get it back and the background stay as it is. (On a middling
+    grey with ink both darker and lighter than it, leave it out.)
+  - `bright` (1): how much of their strength strokes keep; 0 none of it.
+  - `clear` (0), `full` (0): sharp within `clear` of the way ahead, more and
+    more smear from there, all of it from `full` on. Both 0: smear everywhere.
+  - `middle` (0): how much of the smear the clear part gets all the same, 0 to 1.
+  - `start` ([1.5, 4]): no smear shorter than the first, all of it from the
+    second on, so it never pops.
+  - `fine` (0.5): how many pixels to a CSS pixel it is worked out in. The first
+    thing to turn down on a slow machine; 1 is finer and costs four times as much.
+  - `moments` (125): how many moments at most lie over one another. Fewer cost
+    a little less and leave ghosts in a long smear.
+- `shutter.shown`: whether there is a smear on the screen now.
+
+At rest, off, or with a picture of no size its canvas is hidden and nothing is
+drawn. Otherwise it costs about 20 drawings of a picture half as wide and high
+in CSS pixels, however long the smear; the browser's own canvas does them.
+
+All of the picture runs the same way and as far, so it fits a camera that looks
+down on things from some way off. It doesn't fit one near the ground, where
+the verge runs further than the hills, or one that looks where it goes, where
+everything runs outwards: that needs the depth of each character, and so a
+blur worked out inside `fried-mesh` (tried, not part of fried: entry 70 in
+`evolution/EVOLUTION.md`). A thing that should stay sharp away from the clear
+way goes on a canvas above this one, or in `keep`.
+
+How much at which speed is the game's to say. What felt right in a taxi game,
+seen from above, with the car on a canvas over the smear (`v` in metres a
+second, lengths in metres, to be turned into pixels):
+
+```js
+const clamp = (v) => Math.max(0, Math.min(1, v));
+function atSpeed(v) {
+  const fast = clamp((v - 18) / 40);                     // from 65 km/h on, all of it at 210
+  return {
+    open: 0.03 * clamp((v - 7) / 14) * (1 + 1.5 * fast), // seconds: none at walking pace; dx, dy = the picture's speed times this
+    clear: 5.2 - 3.2 * fast, full: 17 - 8 * fast, middle: 0.55 * fast * fast,   // the sharp part closes in, and smears a little too
+  };
+}
+```
+
+Twice as long (0.06) was too much there. `examples/shutter/` is a street from 5
+to 220 km/h with this in it, and buttons for a short blur, none and a long one; `node examples/shutter/build.mjs` makes it one HTML
+file. Types are in `addons/fried-shutter.d.ts`.
 
 ## fried-forge.js — optional: the Forge, a site builder
 

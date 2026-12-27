@@ -709,3 +709,24 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-sound.test.js` (36, four of them the example's page at 280, 360, 390 and 800 wide).
 - gates run: see the pull request.
 - consumers migrated: none needed: nothing else changed.
+
+## 70. Speed, as a photograph (0.46.0)
+- id: 70
+- date: 2026-12-27
+- friction evidence: the owner (2026-12-27), about his taxi game, passed on by its session: "need to have better feeling of speed, maybe fried lets the world start blurring on the sides". Of the game's own smear of the finished picture: "Looks and feels much btter", "the car can go up to 200km/h if not 220, blur can go alot on high speeds, must feel fast", and of its two lengths: "blur on default looks great, the one up is too much". This is that smear, made for any game, and the example starts on that default.
+- change: `addons/fried-shutter.js` and its types, `examples/shutter/`. Nothing else in fried changed.
+- why the finished picture: the first try (draft pull request 36, `fried-blur`) averaged light, colour and grain inside `fried-mesh` and picked glyphs from what came out. Small things turned to mush, and a camera that zooms picks every character anew at each step, blurred or not, so the whole picture boiled. A smear of pixels leaves each character what it is.
+- when the other kind would fit all the same: a camera near the ground, or one that looks where it goes. There each spot runs its own way, and only the renderer knows its depth. It is in that pull request if a game needs it.
+- why goes of five: laying 125 moments over one another one by one is 125 drawings, and each weighs less than an 8-bit colour can tell. Five far apart, that result five times closer together, and that five times closer still, make the same 125 in 15. The taxi's version had two goes and 36 moments, which left ghosts in a long smear on a sharp screen.
+- why the background is taken off first: a thin stroke spread out goes dim, and making the picture brighter to answer that lifts the background too. The taxi's version brightened all of it and took the background off after, which only works on a dark one and makes the rounding brighter as well. Less its background, a picture is ink on black: it can be made stronger without anything else moving, and put back on a dark background or taken from a light one.
+- why CSS pixels everywhere: the taxi's lengths were pixels of the picture, so each game had to work out for itself what a screen with three to a CSS pixel needs. Now a length means the same on any screen, and a phone's picture of 1110 x 1890 is worked out in 185 x 315.
+- why how much at which speed isn't in it: that is the game's to say, and the taxi's answer is a few lines (`atSpeed` in the example and in the docs).
+- why the shrinking is done well (`imageSmoothingQuality`): at three pixels to one, plain shrinking steps over strokes or hits them by chance. The same street came out 40% too bright.
+- why the middle moment is laid first: the others run off the edge of the picture and would leave it thinner there.
+- not made: blur outwards from a point, for a camera that looks ahead; a smear for each thing. Nobody asked yet.
+- measured in Node 22 with `@napi-rs/canvas` (Skia, which Chrome draws with too, here on one core of a cloud machine's Xeon at 2.1 GHz and no graphics chip; not part of fried), the example's picture at 220 km/h with the short blur, medians: 1.8 ms at 280 wide, 2.6 at 360, 6.1 at 390 (all three pixels to a CSS pixel), 11 at 1280 x 800, 26 at 1920 x 1080. The taxi's own version on the same pictures: 2.5, 3.5, 10.6, 9 and 22. Off or at rest: 0.001 ms.
+- not checked: a real browser, phone or graphics chip. The numbers above say what it costs where the browser draws canvases without one.
+- cost: 3.4 KB gzipped, comments and all; nothing for an app that doesn't import it: no other module does.
+- tests: `tests/fried-shutter.test.js` (14), on a canvas in arithmetic: the background stays as it is, dark and light, ink spreads along the way and nowhere else, three kinds of screen, a picture that changes size, and nothing drawn at rest; the example's page at 280, 360, 390 and 800 wide.
+- gates run: see the pull request.
+- consumers migrated: none. The taxi has its own; its lengths need turning into CSS pixels.

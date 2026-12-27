@@ -252,7 +252,7 @@ function freshPage() {
   document.body.appendChild(app);
   document.getElementById = () => app;
   document.createElement = (tag) => (tag === "canvas" ? pretendCanvas() : plain(tag));
-  document.querySelector = (what) => (what === "canvas" ? pretendCanvas() : null);
+  document.querySelector = (what) => (/^(canvas|#game|#smear)$/.test(what) ? pretendCanvas() : null);
   return app;
 }
 // An IndexedDB with nothing in it that takes everything.
