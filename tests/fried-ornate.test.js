@@ -76,3 +76,12 @@ test("fried-grid: `fill` draws a glyph larger in the same cell", () => {
   const draw = (fill) => { sizes.length = 0; const r = createGridRenderer({ canvas: canvas(), makeCanvas: canvas, fonts: null, ...(fill ? { fill } : {}) }); r.resize(2, 1, 20, 20); const g = createGrid(2, 1); g.clear("#", 0xffffff, 0); r.draw(g); return sizes[0]; };
   assert.equal(draw(), 17); assert.equal(draw(1.3), 22);
 });
+
+test("fried-ornate: asked for its cells it gives exactly those, and an open sheet has no lit edge at its end", () => {
+  const r = createRelief(30, 30).stroke([[-4, 15], [34, 15]], { r: 6 });
+  const c = r.shade({ cell: [1.7, 3.4], inks: 8, cols: 18, rows: 9 });
+  assert.equal(c.cols, 18); assert.equal(c.rows, 9); assert.equal(c.inks.length, 162);
+  const end = (open) => { const s = r.shade({ cell, inks: 8, open }); return [s.inks[12 * 30 + 29], s.inks[12 * 30 + 15]]; };
+  assert.equal(...end(true));
+  assert.notEqual(...end(false));
+});

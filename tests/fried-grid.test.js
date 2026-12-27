@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   rgb, hex, litColor, addColor, mixColor, scaleColor, luma, quantize, cssColor, ramp,
-  createGrid, countDirty, createLight, shade, createDots, createGridRenderer,
+  createGrid, countDirty, createLight, shade, createDots, createGridRenderer, squareGrid,
 } from "../addons/fried-grid.js";
 
 test("fried-grid: colour helpers", () => {
@@ -171,4 +171,15 @@ test("fried-grid: a light with no radius adds nothing (and no NaN)", () => {
   const L = createLight(8, 4);
   L.clear(0); L.point(4.5, 2.5, 0, [1, 1, 1]);
   assert.ok(L.r.every((v) => v === 0));
+});
+
+test("fried-grid: squareGrid: whole pixels to a cell, twice as tall as wide, and as near the size asked for as they go", () => {
+  for (const ratio of [1, 1.5, 2, 2.625, 3]) for (const side of [28, 33, 60, 88, 104.6, 300]) for (const cell of [1.5, 2, 2.4, 6]) {
+    const g = squareGrid(side, cell, ratio), wide = g.side * ratio / g.cols;
+    assert.ok(Math.abs(wide - Math.round(wide)) < 1e-9, "whole pixels");
+    assert.equal(g.rows * 2, g.cols);
+    assert.ok(Math.abs(g.side - side) <= wide / ratio + 1e-9, `${g.side} for ${side}`);
+  }
+  assert.equal(squareGrid(300, 1, 3, { max: 100 }).cols <= 100, true);
+  assert.equal(squareGrid(20, 9, 1, { min: 8 }).cols >= 8, true);
 });

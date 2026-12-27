@@ -148,10 +148,12 @@ export function createRelief(width, height) {
     },
     // The sheet as characters. cell: a cell's size in pixels; light: where it comes
     // from (x, y, and how high it stands); inks: how many, dark to bright; soft: how
-    // gently the slopes take the light. `inks[i]` is -1 where there is nothing.
-    shade({ cell = [2.5, 5], light = [-0.55, -0.7, 0.6], inks = 4, soft = 1.3, contrast = 1.25, glyphs = RELIEF_GLYPHS } = {}) {
-      const cols = Math.max(1, Math.round(w / cell[0])), rows = Math.max(1, Math.round(h / cell[1]));
-      const cw = w / cols, ch = h / rows, half = 0.5 / soft, ll = Math.hypot(...light) || 1, [lx, ly, lz] = light.map((v) => v / ll);
+    // gently the slopes take the light. `inks[i]` is -1 where there is nothing. The cells are
+    // fitted to the sheet; given `cols` and `rows` they are exactly `cell`, and may end past it.
+    // open: the metal goes on past the sheet's sides (a piece of something longer), not down to nothing.
+    shade({ cell = [2.5, 5], cols: across, rows: down, light = [-0.55, -0.7, 0.6], inks = 4, soft = 1.3, contrast = 1.25, glyphs = RELIEF_GLYPHS, open = false } = {}) {
+      const cols = across ?? Math.max(1, Math.round(w / cell[0])), rows = down ?? Math.max(1, Math.round(h / cell[1]));
+      const cw = across ? cell[0] : w / cols, ch = down ? cell[1] : h / rows, half = 0.5 / soft, ll = Math.hypot(...light) || 1, [lx, ly, lz] = light.map((v) => v / ll);
       const outGlyphs = new Array(cols * rows).fill(" "), outInks = new Int8Array(cols * rows).fill(-1);
       for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
         const x0 = Math.floor(c * cw), x1 = Math.max(x0 + 1, Math.floor((c + 1) * cw)), y0 = Math.floor(r * ch), y1 = Math.max(y0 + 1, Math.floor((r + 1) * ch));
@@ -163,7 +165,7 @@ export function createRelief(width, height) {
           on++;
           if (v > most) most = v;
           const k = y * w + x;
-          const gx = ((x + 1 < w ? z[k + 1] : 0) - (x > 0 ? z[k - 1] : 0)) * half, gy = ((y + 1 < h ? z[k + w] : 0) - (y > 0 ? z[k - w] : 0)) * half;
+          const past = open ? v : 0, gx = ((x + 1 < w ? z[k + 1] : past) - (x > 0 ? z[k - 1] : past)) * half, gy = ((y + 1 < h ? z[k + w] : past) - (y > 0 ? z[k - w] : past)) * half;
           const lit = (-gx * lx - gy * ly + lz) / Math.sqrt(gx * gx + gy * gy + 1);
           sum += Math.max(0, lit);
         }

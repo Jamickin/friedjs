@@ -7,6 +7,25 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.39.0] - 2026-12-27
+
+### Added
+- `fried-gilt`: fried's own look for a UI, the screen of an old role-playing game carved in
+  characters. Frames in four weights (and one lit, one filled), a plate for the one thing to
+  press, bars that fill with liquid between carved rails, chevrons and crosses cut like
+  stones, a name in raised letters, and a wall of mirrored knotwork for behind it all.
+  `createGilt(colours)` draws each once onto a small picture and hands CSS the lot;
+  `giltRules()` are the rules that use them.
+- `fried-grid`: `squareGrid(side, cell, ratio)`, the columns, rows and size for a picture that
+  has to be square or round.
+- `fried-ornate`: `shade` takes `cols` and `rows`, to fill a grid that is already there, and
+  `open`, for a sheet whose metal goes on past its edge.
+
+### Fixed
+- Round pictures were a little oval on screens with a density of 2.6 or 3: `resize` rounds a
+  cell's width and its height down each by itself. `squareGrid` gives a size where neither
+  needs it. `resize` itself does what it did.
+
 ## [0.38.0] - 2026-12-26
 
 ### Added

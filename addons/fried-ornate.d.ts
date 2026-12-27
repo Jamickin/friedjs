@@ -2,8 +2,8 @@
 export type Point = readonly [number, number];
 export interface Laid { high?: number; cut?: boolean }
 export interface ShadeOptions {
-  cell?: readonly [number, number]; light?: readonly [number, number, number];
-  inks?: number; soft?: number; contrast?: number; glyphs?: string;
+  cell?: readonly [number, number]; cols?: number; rows?: number; light?: readonly [number, number, number];
+  inks?: number; soft?: number; contrast?: number; glyphs?: string; open?: boolean;
 }
 export interface ReliefCells { cols: number; rows: number; glyphs: string[]; inks: Int8Array }
 export interface Relief {
