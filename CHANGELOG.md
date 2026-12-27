@@ -7,6 +7,15 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.40.0] - 2026-12-27
+
+### Added
+- `fried-gilt`: two frames small enough for a word. `tag`, a thin plate for a status, a kind or
+  a count, and `seal`, rounded like a signet ring's face, for a person's initials. They take no
+  room of their own (`giltRules` gives them no border width), so a word that gets one keeps its
+  place in its line, and with nothing to draw on it is the words alone. `createGilt` hands CSS
+  `--frame-tag` and `--frame-seal` beside the others.
+
 ## [0.39.0] - 2026-12-27
 
 ### Added
