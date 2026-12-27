@@ -1277,7 +1277,7 @@ gravity / `bed` rows a second:
 ```js
 import { createFluid } from "./addons/fried-fluid.js";
 
-const water = createFluid({ cols: 60, rows: 40 });
+const water = createFluid(60, 40);
 water.set({ borders: "open", gravityY: 4, bed: 0.02 });   // a river, down the page
 water.set({ gravityX: 3, gravityY: -2 });                 // tipped: it swings round to run that way
 water.set({ gravityX: 0, gravityY: 0 });                  // level: it slows, and lies calm
