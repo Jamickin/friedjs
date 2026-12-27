@@ -16,6 +16,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
   burns and the starter: starting, at rest, pulling, off the petrol, at the limit, stalling, stopped.
 - Four to start from (`ENGINES`): a 2.7 petrol four in a van, a 3.0 turbo diesel, a V8 and a single cylinder.
   `enginePull` says what an engine would pull, to check numbers against the maker's.
+- `rollLoud` in an engine's numbers: how loud it is off the petrol, at low revs and at high, so a change down is heard.
 - `docs/engine-sounds.md`: why engines sound as they do, with sources, and how to describe one of your own.
 - `examples/engines/`: a page to hear them, with sliders for the revs and the petrol.
 

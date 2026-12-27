@@ -34,6 +34,16 @@ export const SCRIPTS = {
     if (t < 0.45) return { revs: from + (top - from) * (t / 0.45) ** 1.4, foot: 1, burning: true };
     return t < 2 ? { revs: n.idle + (top - n.idle) * Math.exp(-(t - 0.45) / 0.42), foot: 0, burning: true } : null;
   },
+  // Changing down with the foot off, twice: the wheels drag the engine up, and nothing burns.
+  shift(t, n, from) {
+    const at = (share) => n.idle + share * (n.limit - n.idle), go = (a, b, t0, t1) => a + (b - a) * ((t - t0) / (t1 - t0));
+    if (t < 1.2) return { revs: go(from, at(0.5), 0, 1.2), foot: 0.8, burning: true };
+    if (t < 2.4) return { revs: go(at(0.5), at(0.42), 1.2, 2.4), foot: 0, burning: true };
+    if (t < 2.65) return { revs: go(at(0.42), at(0.9), 2.4, 2.65), foot: 0, burning: true };
+    if (t < 4.6) return { revs: go(at(0.9), at(0.55), 2.65, 4.6), foot: 0, burning: true };
+    if (t < 4.85) return { revs: go(at(0.55), at(0.95), 4.6, 4.85), foot: 0, burning: true };
+    return t < 8 ? { revs: go(at(0.95), n.idle, 4.85, 8), foot: 0, burning: true } : null;
+  },
   sweep(t, n) {
     if (t < 7) return { revs: n.idle + (n.limit - n.idle) * (t / 7), foot: 1, burning: true };
     if (t < 8) return { revs: n.limit, foot: 1, burning: true };
@@ -110,6 +120,7 @@ export function createApp({ canvas, size, cars = CARS, loopOptions = {}, pointer
     if (now.starter) return "the starter turns it";
     if (!now.burning) return now.revs > 0 ? "it has stalled" : "Off. Press start.";
     if (now.revs >= n.limit && now.foot > 0.15) return "at its limit: the petrol comes and goes";
+    if (script === "shift" && !now.foot) return "changing down, foot off";
     if (now.revs < n.idle * 0.9) return "it's dying";
     if (now.revs < n.idle * 1.15 && now.foot < 0.1) return "at rest";
     return now.foot > 0.66 ? "pulling hard" : now.foot > 0.1 ? "pulling" : now.revs >= n.cut ? "rolling, nothing burnt" : "rolling, foot off";
@@ -119,7 +130,9 @@ export function createApp({ canvas, size, cars = CARS, loopOptions = {}, pointer
     const { cols, rows } = grid, theme = gui.theme, n = engine().numbers, wide = cols >= 60;
     const acts = Object.keys(SCRIPTS).map((id) => ({ id, on: script === id, off: id === "start" ? now.burning : !now.burning, go: () => run(id) }));
     const picks = cars.map((c, k) => ({ id: c.id, on: k === car, off: false, go: () => choose(k) }));
-    const lines = cols >= 9 * (acts.length + picks.length) + 1 ? [[...acts, ...picks]] : [acts, ...(cols >= 11 * picks.length + 1 ? [picks] : [picks.slice(0, Math.ceil(picks.length / 2)), picks.slice(Math.ceil(picks.length / 2))])];
+    const split = (list, least) => (cols >= least * list.length + 1 ? [list] : [list.slice(0, Math.ceil(list.length / 2)), list.slice(Math.ceil(list.length / 2))]);
+    const room = (list) => list.reduce((sum, b) => sum + b.id.length + 3, 0);             // (a name, its frame and a gap)
+    const lines = cols >= room([...acts, ...picks]) + 1 ? [[...acts, ...picks]] : [...split(acts, 8), ...split(picks, 11)];
     foot = (wide ? 3 : 6) + 3 * lines.length;
     grid.fill(0, 0, cols, rows, " ", 0, look.ground);
 
@@ -150,12 +163,14 @@ export function createApp({ canvas, size, cars = CARS, loopOptions = {}, pointer
     }
     let pressed = false;
     lines.forEach((line, r) => {
-      const w = Math.min(14, Math.floor((cols - 1) / line.length)), left = Math.floor((cols - w * line.length + 1) / 2), y = rows - 3 * (lines.length - r);
-      line.forEach((b, k) => {
-        const x = left + k * w, spot = gui.region(b.id, x, y, w - 1, 3, { label: b.id + (b.on ? ", chosen" : "") }), ink = b.off ? theme.faint : b.on ? theme.accent : spot.hot ? theme.ink : theme.dim, edge = "+" + (b.on ? "=" : "-").repeat(w - 3) + "+";
+      const even = Math.min(14, Math.floor((cols - 1) / line.length)), tight = line.some((b) => b.id.length + 3 > even);       // as wide as one another, if every name fits
+      let x = Math.floor((cols - (tight ? room(line) : even * line.length) + 1) / 2); const y = rows - 3 * (lines.length - r);
+      line.forEach((b) => {
+        const w = tight ? b.id.length + 3 : even, spot = gui.region(b.id, x, y, w - 1, 3, { label: b.id + (b.on ? ", chosen" : "") }), ink = b.off ? theme.faint : b.on ? theme.accent : spot.hot ? theme.ink : theme.dim, edge = "+" + (b.on ? "=" : "-").repeat(w - 3) + "+";
         grid.put(x, y, edge, ink); grid.put(x, y + 2, edge, ink); grid.put(x, y + 1, "|", ink); grid.put(x + w - 2, y + 1, "|", ink);
         gui.text(x + Math.max(0, Math.floor((w - 1 - b.id.length) / 2)), y + 1, b.id, ink);
         if (spot.clicked && !b.off) { b.go(); pressed = true; }
+        x += w;
       });
     });
     gui.end();

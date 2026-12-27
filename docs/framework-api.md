@@ -1557,11 +1557,12 @@ goes: foot down in a high gear is 1 at any speed, rolling with the foot off is 0
   - The pipes, in metres `long` and millimetres `wide`: `runners` (one length for each cylinder) and `runner` (their width), `exhaust` and `intake`
     (pieces one after another; a silencer is a wide one, `wool` 0..1 in it), `banks` (which cylinders share an exhaust), `second`
     (how loud the other bank's is), `turbo`.
-  - Wear and noise: `wear`, `pops`, `fan`, `whine`, `teeth`; and what is heard: `exhaustLoud`, `intakeLoud`, `blockLoud`.
+  - Wear and noise: `wear`, `pops`, `fan`, `whine`, `teeth`; and what is heard: `exhaustLoud`, `intakeLoud`, `blockLoud`, and
+    `rollLoud` (off the petrol, how loud beside pulling at the same revs: `[at rest, at the limit]`, so a change down is heard; `null`: as worked out).
 - `createEngine(numbers?, { seed, steps })` -> an engine. It costs nothing until worked on.
   - Making it: `work(ms)` works for about that long and answers how far it is, 0..1 (`work(Infinity)`: all of it). `ready`, `progress`, `speeds`, `numbers`.
   - `voice()` -> what `sound.voice()` takes. Its `freq` is revs / 120.
-  - `mix({ revs, load, burning, starter }, into?)` -> how loud each part is now, by name. `loudness(state, even?)` -> the whole, 0..1.
+  - `mix({ revs, load, burning, starter }, into?)` -> how loud each part is now, by name. `loudness(state, even?)` -> the whole, 0..1, by `rollLoud` off the petrol.
 - `soundEngine(sound, engine, opts?)` -> does all of that: `update(state, seconds)` every frame, `set(rules)`, `ready`, `progress`,
   `stop()`. Silent until the loops are ready. The state also takes `volume`, `pitch`, `pan`, `dull`, `x` and `y`.
 - `ENGINE_RULES` -> its settings: `volume`, `even` (how near together quiet and loud are, 0.3; 1 is as real, too much for a game), `work` (ms a

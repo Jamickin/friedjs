@@ -67,6 +67,8 @@ export const ENGINE = Object.freeze({
   teeth: 120,                // on the wheel the starter turns
   // where the ear is: how much of each it hears
   exhaustLoud: 1, intakeLoud: 0.5, blockLoud: 0.4,
+  // with the foot off, how loud it is beside pulling at the same revs: where it rests, and at the limit. 1 is as loud; null leaves it as worked out
+  rollLoud: null,            // [0.75, 1]: closer the faster it turns, so a change down at high revs is heard
 });
 
 /** Engines to start from. Spread one and change what differs: `{ ...ENGINES.minibus, limit: 5700 }`. */
@@ -76,7 +78,7 @@ export const ENGINES = Object.freeze({
     cylinders: 4, order: [1, 3, 4, 2], bore: 95, stroke: 95, squeeze: 9.6, valves: 4, idle: 750, limit: 5500, cut: 1500,
     runners: [0.34, 0.47, 0.42, 0.3], runner: 40,
     exhaust: [{ long: 0.9, wide: 50 }, { long: 0.15, wide: 110, wool: 0.3 }, { long: 1.1, wide: 50 }, { long: 0.55, wide: 170, wool: 0.35 }, { long: 1.3, wide: 48 }],
-    wear: 0.45, fan: { blades: 7, ratio: 1.15, loud: 0.25 }, whine: [{ order: 18, loud: 0.05 }],
+    wear: 0.45, fan: { blades: 7, ratio: 1.15, loud: 0.25 }, whine: [{ order: 18, loud: 0.05 }], rollLoud: [0.75, 1],
   }),
   // A 3.0 litre turbo diesel four: it knocks, and the turbine swallows the exhaust.
   pickup: Object.freeze({
@@ -121,6 +123,7 @@ function whole(numbers) {
     if (!Array.isArray(e[what]) || !e[what].length) throw new Error(`fried-engine: ${what} is a list of pieces of pipe, at least one`);
     for (const p of e[what]) { number(`the long of a piece of ${what}`, p.long, 0.02, 10); number(`the wide of a piece of ${what}`, p.wide, 5, 1000); }
   }
+  if (e.rollLoud !== null) { if (!Array.isArray(e.rollLoud) || e.rollLoud.length !== 2) throw new Error("fried-engine: rollLoud is two numbers, where it rests and at the limit, or null"); for (const v of e.rollLoud) number("rollLoud", v, 0, 2); }
   for (const r of e.runners) number("a runner", r, 0.02, 3);
   return e;
 }
@@ -410,10 +413,11 @@ export function createEngine(numbers = {}, { seed = 7, steps = 1.36 } = {}) {
   const top = limit * 1.02, many = Math.max(2, Math.round(Math.log(top / idle) / Math.log(steps))), speeds = [0.42 * idle, 0.7 * idle];
   for (let i = 0; i <= many; i++) speeds.push(idle * (top / idle) ** (i / many));
   /** @type {any[]} */ const plan = [];
-  const add = (kind, revs, work) => { const l = { name: kind + Math.round(revs), revs, work, done: null, at: plan.length }; plan.push(l); return l; };
+  const add = (kind, revs, work) => { const l = { name: kind + Math.round(revs), revs, work, done: null, beside: null, at: plan.length }; plan.push(l); return l; };
   let count = seed;
   const loop = (kind, revs, load, burns) => add(kind, revs, loopWork(e, revs, load, burns, ++count * 31));
   const pull = speeds.slice(1).map((r) => loop("pull", r, 1, true)), roll = speeds.map((r) => loop("roll", r, 0, r < cut));
+  roll.forEach((l, i) => { l.beside = pull[Math.max(0, i - 1)]; });      // (what pulls at the same revs)
   // What only turns: at the speed of the starter, where it rests, and above that what rolls with nothing burnt anyway.
   const spare = roll.filter((l) => l.revs >= cut), dead = [0.3 * idle, idle].concat(spare.length ? [] : [2.7 * idle, top]).filter((r) => !spare.length || r < spare[0].revs).map((r) => loop("dead", r, 0, false)).concat(spare);
   const starter = add("starter", 0.3 * idle, starterWork(e, 0.3 * idle, seed)), n = plan.length;
@@ -424,6 +428,13 @@ export function createEngine(numbers = {}, { seed = 7, steps = 1.36 } = {}) {
   function compare() {
     for (const l of plan) if (l !== starter) most = Math.max(most, l.done.loud);
     for (const a of plan) for (const b of plan) { let s = 0; for (let q = 0; q < 128; q++) s += a.done.turn[q] * b.done.turn[q]; alike[a.at * n + b.at] = a === b ? a.done.power : s / 128; }
+  }
+  /** How loud a loop is to be heard, as a logarithm: a real one's loudness brought nearer together, and off the petrol what `rollLoud` says. */
+  function heardAt(l, even) {
+    const own = (/** @type {any} */ q) => even * Math.log(Math.max(1e-6, q.done.loud / most));
+    if (!e.rollLoud || !l.beside) return own(l);
+    const [slow, quick] = e.rollLoud, k = clamp((l.revs - idle) / (limit - idle), 0, 1);
+    return own(l.beside) + Math.log(Math.max(1e-3, slow + (quick - slow) * k));
   }
   function weigh({ revs, load = 0, burning = true, starter: turning = false }) {
     if (next < n) throw new Error("fried-engine: it isn't ready yet: call work() until it answers 1");
@@ -467,11 +478,11 @@ export function createEngine(numbers = {}, { seed = 7, steps = 1.36 } = {}) {
     },
     /** How loud each loop is at this moment, by name: `{ pull1000: 0.7, ... }`, for `voice.set({ parts })` as `vol`. Give the same `into` each time and nothing is made anew. */
     mix(state, into = /** @type {Record<string, number>} */ ({})) { const v = weigh(state); for (const l of plan) into[l.name] = v[l.at]; return into; },
-    /** How loud it is as a whole, 0..1, its loudest being 1. A real one is a hundred times as loud flat out as at rest; `even` 0.3 brings that nearer together, 1 leaves it. */
+    /** How loud it is as a whole, 0..1, its loudest being 1. A real one is a hundred times as loud flat out as at rest; `even` 0.3 brings that nearer together, 1 leaves it. Off the petrol it goes by the engine's `rollLoud`. */
     loudness(state, even = 0.3) {
       const v = weigh({ ...state, starter: false }); let s = 0, sum = 0;
-      for (const l of plan) if (v[l.at]) { const p = v[l.at] ** 2; s += Math.log(Math.max(1e-6, l.done.loud / most)) * p; sum += p; }
-      return Math.exp(even * s / (sum || 1));
+      for (const l of plan) if (v[l.at]) { const p = v[l.at] ** 2; s += heardAt(l, even) * p; sum += p; }
+      return Math.min(1, Math.exp(s / (sum || 1)));
     },
   };
   return engine;

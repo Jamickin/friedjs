@@ -59,6 +59,14 @@ again near rest. Then nothing burns: the cylinders suck against a shut throttle,
 exhaust valve opens, and gas falls *back* into them. It sounds hollow. An old or a tuned one goes on
 burning a little, late, some of it in the pipe: pops.
 
+**Changing down.** With the foot off, a lower gear makes the wheels drag the engine up by a thousand or two
+thousand revs in a moment. Nothing burns, and still it gets louder: all its strokes come that much faster, and at
+high revs the load matters least [6]. `rollLoud` says how much of that is heard: two numbers, how loud it is off the
+petrol beside pulling at the same revs, where it rests and at the limit. Left to itself the model is 6.5 dB
+quieter off the petrol at 1,000 revs, 8.7 at 2,000, 6 at 4,000 and 5 at 5,000, brought nearer together for a game
+by `even`. `minibus` has `[0.75, 1]`: a lift of the foot in town is a little quieter, and a change down at high revs
+is as loud as pulling there. That is a choice for the game, louder than the model alone would have it, and no measurement.
+
 **Starting.** A small motor with a cog of about ten teeth turns the big wheel (120 or so) at 200 to 250 revs.
 You hear the teeth, dragged slower each time a cylinder is squeezed: *rr-rr-rr*. Then it catches, runs up,
 and settles.
@@ -92,8 +100,8 @@ number, how much of the fuel's heat does work, was set to come near them. The re
 ## What recordings say
 
 No recording of that engine was found under a licence that clearly allows reuse. These were close, and were
-only measured: none is in fried. All are five-second pieces from the ESC-50 collection, each under its own
-licence.
+only measured: none is in fried. All are five-second pieces from the ESC-50 collection (Karol J. Piczak; the collection
+as a whole is CC BY-NC), made from recordings on freesound.org, each under its own licence.
 
 | Recording | By | Licence |
 | --- | --- | --- |
@@ -103,6 +111,12 @@ licence.
 | A 1964 V8 at its exhaust, 240671 | lonemonk | CC BY |
 | A diesel car driving, 243773 | fastson | CC0 |
 | A diesel truck at rest, 128160 | ibirdfilm | CC0 |
+
+Also measured, for the pitch and how it's spread, and not leaned on for a number here, as the engine isn't named, another
+noise is over it or its beat couldn't be followed: a 1951 V8 (62565), a 1953 car at its silencer (201988) and a
+1971 motorcycle starting (107228), all by lonemonk, CC BY; a sports car (232272) by wikusv, CC BY; a car engine (235507) by ceberation, CC BY; a
+rattling diesel (259622) by Stevious42, CC BY; a car at rest (154758) by jpkweli, CC0; a motorbike at rest (119455) by
+lmbubec, CC0; three of an engine at rest and running up (186936, made from a bulldozer's, 186962 and 186938) by ReadeOnly, CC0.
 
 How loud each order is, in dB under the loudest of them, near 1,300 revs off the petrol:
 
@@ -152,7 +166,7 @@ const engine = createEngine(van);
 1. **Look up** the cylinders, firing order, bore, stroke, compression, idle and redline. These are nearly always published.
 2. **Check it** with `enginePull` against the maker's torque. Within a tenth is good. Far off, look at `bore`, `stroke` and `boost`.
 3. **Guess the exhaust**: the length of the car behind the engine, 40 to 60 mm wide for a car, one or two wide pieces.
-4. **Say how it lives**: `wear`, `pops`, `fan`, and how much of the exhaust, intake and block is heard.
+4. **Say how it lives**: `wear`, `pops`, `fan`, how much of the exhaust, intake and block is heard, and how loud it is off the petrol (`rollLoud`).
 5. **Listen**, on the page in `examples/engines/`: add it to `CARS`.
 
 What to turn when it sounds wrong:
@@ -166,6 +180,7 @@ What to turn when it sounds wrong:
 | like a broken one | less `wear` |
 | like a diesel, and it isn't | less `blockLoud` |
 | too tame off the petrol | `pops` 0.2 to 0.6 |
+| too quiet changing down, or too loud | `rollLoud`: its second number; the first is for low revs |
 | like a fan | less `fan.loud` |
 | a V8 without its burble | `banks` right, `second` lower |
 

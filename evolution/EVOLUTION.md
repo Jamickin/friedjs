@@ -743,10 +743,11 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - why a loop's pitch is worked out from its length: rounded to the revs asked for, as the taxi's were, two neighbours drift apart by a turn in some minutes, and their crossing begins to beat.
 - why the mix knows how alike two loops are: at equal power two that are alike add up to 3 dB more in the middle. With it, revs up and down on any load keep within 3 dB (the taxi's within 4.5).
 - why the pull and the roll are compared evenly (`even`): flat out it's some 20 dB louder than at rest, as measured in the model; a game with that has no engine at rest.
+- why how loud it is off the petrol is a number (`rollLoud`): the owner of the taxi, of its present sound: "When downshifting and revs are high, cant hear it, revs are high if petrol or not, then must make the appropriate amount of noise". Worked out, it's 5 to 9 dB quieter than pulling. The minibus closes that gap as the revs climb: 2.6 dB under pulling at 1,000 as it's heard in a game, 0.3 at 5,000, and dragged up from 2,700 to 4,900 it gains 3.
 - left out: pipes that act back on the cylinders, a body of the car, blow-off valves, gears; and recordings: none of this engine was found under a clear licence, and he asked for code.
 - measured against recordings of other engines (named in the guide): at rest and near it, seven bands are 4.4 dB off on average (the taxi's own sound 5.6), the firing orders 5.5 (5.6). None of an engine that pulls was at hand.
 - not checked: how it sounds to an ear; a real browser or phone, and what 22 loops cost there.
 - cost: 15 KB gzipped, comments and all; nothing for an app that doesn't import it: no other module does.
-- tests: `tests/fried-engine.test.js` (22, four of them the example's page at 280, 360, 390 and 800 wide).
+- tests: `tests/fried-engine.test.js` (23, four of them the example's page at 280, 360, 390 and 800 wide).
 - gates run: see the pull request.
 - consumers migrated: none. The taxi can put it in the place of its `motor.js`: the guide's numbers are its engine's.

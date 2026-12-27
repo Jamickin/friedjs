@@ -107,8 +107,19 @@ test("engine: what is heard when: the starter, at rest, pulling, rolling, and de
   assert.ok(e.loudness({ revs: 750 }, 1) < e.loudness({ revs: 750 }, 0.3), "as it really is, rest is far quieter");
 });
 
+test("engine: off the petrol it's as loud as its number says: a little quieter at low revs, and heard in full when it's dragged up", () => {
+  const e = engineOf("minibus"), beside = (revs) => e.loudness({ revs, load: 0 }) / e.loudness({ revs, load: 1 });
+  assert.ok(beside(1000) < 0.82 && beside(1000) > 0.7, `${beside(1000)}`);
+  assert.ok(beside(3000) > beside(1500) && beside(5000) > 0.95, `${beside(1500)}, ${beside(3000)}, ${beside(5000)}`);
+  // Two gears down with the foot off: the revs jump from 2,700 to 4,900, and it's clearly louder. Switched off it's the same: nothing burnt before either.
+  const jump = 20 * Math.log10(e.loudness({ revs: 4900 }) / e.loudness({ revs: 2700 }));
+  assert.ok(jump > 3, `${jump} dB`);
+  assert.equal(e.loudness({ revs: 4900 }), e.loudness({ revs: 4900, burning: false }));
+  for (let r = 300, was = e.loudness({ revs: 300 }); r < 5800; r += 10) { const v = e.loudness({ revs: r }); assert.ok(Math.abs(v - was) < 0.02 && v <= 1); was = v; }
+});
+
 test("engine: a slip in its numbers is said at once", () => {
-  for (const [numbers, says] of [[{ cilinders: 4 }, /no number called cilinders/], [{ cylinders: 2.5 }, /whole number/], [{ order: [1, 2, 2, 3] }, /once/], [{ gaps: [100, 100, 100, 100] }, /720/], [{ fuel: "coal" }, /petrol or diesel/], [{ exhaust: [] }, /at least one/], [{ exhaust: [{ long: 1 }] }, /wide/], [{ wear: 2 }, /wear/], [{ limit: 700 }, /above idle/], [{ banks: [[1, 2], [2, 3]] }, /each cylinder once/]]) assert.throws(() => createEngine(numbers), says);
+  for (const [numbers, says] of [[{ cilinders: 4 }, /no number called cilinders/], [{ cylinders: 2.5 }, /whole number/], [{ order: [1, 2, 2, 3] }, /once/], [{ gaps: [100, 100, 100, 100] }, /720/], [{ fuel: "coal" }, /petrol or diesel/], [{ exhaust: [] }, /at least one/], [{ exhaust: [{ long: 1 }] }, /wide/], [{ wear: 2 }, /wear/], [{ rollLoud: 0.8 }, /two numbers/], [{ rollLoud: [1, 3] }, /rollLoud/], [{ limit: 700 }, /above idle/], [{ banks: [[1, 2], [2, 3]] }, /each cylinder once/]]) assert.throws(() => createEngine(numbers), says);
   assert.throws(() => renderEngine({}, { revs: NaN }), /revs/);
   assert.ok(Object.isFrozen(ENGINE) && Object.isFrozen(ENGINES.minibus));
 });
@@ -202,7 +213,7 @@ function page(w, h, options = {}) {
   return { app, canvas, run, press, mouse, px, text: () => gridText(app.grid) };
 }
 
-for (const [w, h] of [[280, 600], [360, 740], [390, 844], [800, 360]]) test(`engine page at ${w} x ${h}: start, sweep, blip, stall, every engine, and all of it fits`, () => {
+for (const [w, h] of [[280, 600], [360, 740], [390, 844], [800, 360]]) test(`engine page at ${w} x ${h}: start, sweep, shift, blip, stall, every engine, and all of it fits`, () => {
   const { app, canvas, run, press, mouse, px, text } = page(w, h);
   run(0.3);
   assert.ok(parseFloat(canvas.style.width) <= w && parseFloat(canvas.style.height) <= h, "nothing wider or taller than the screen");
@@ -216,6 +227,7 @@ for (const [w, h] of [[280, 600], [360, 740], [390, 844], [800, 360]]) test(`eng
   mouse.click(px(petrol.x + far, petrol.y + 1)); run(0.1); assert.ok(app.now.foot > 0.4, `${app.now.foot}`);
   mouse.click(px(revs.x + far, revs.y + 1)); const was = app.now.revs; run(1.5); assert.ok(app.now.revs > was + 1000 && app.now.revs < n.limit); assert.ok(text().includes("pulling"));
   press("sweep"); run(7.4); assert.equal(app.now.revs, n.limit); assert.ok(text().includes("at its limit")); run(7); assert.equal(app.now.revs, n.idle);
+  press("shift"); run(2.2); const rolling = app.now.revs; assert.equal(app.now.foot, 0); run(0.4); assert.ok(app.now.revs > 1.6 * rolling && app.now.foot === 0, "dragged up with the foot off"); assert.ok(text().includes("changing down")); run(7);
   press("blip"); run(0.35); assert.ok(app.now.revs > 2 * n.idle); run(2);
   for (const c of CARS) { press(c.id); assert.equal(app.car, c.id); run(0.3); assert.ok(text().includes("#") || text().includes(":"), "its sound is drawn"); assert.ok(app.now.revs >= app.engine.numbers.idle); }
   press("stall"); run(2); assert.equal(app.now.revs, 0); assert.ok(text().includes("Press start"));

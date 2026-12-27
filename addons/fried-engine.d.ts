@@ -12,7 +12,7 @@ export interface EngineNumbers {
   runners: readonly number[]; runner: number; banks: readonly (readonly number[])[] | null; second: number; exhaust: readonly PipePiece[]; intake: readonly PipePiece[];
   turbo: { high: number; loud: number; spool?: number } | null;
   wear: number; pops: number; fan: { blades: number; ratio: number; loud: number } | null; whine: readonly { order: number; loud: number }[]; teeth: number;
-  exhaustLoud: number; intakeLoud: number; blockLoud: number;
+  exhaustLoud: number; intakeLoud: number; blockLoud: number; rollLoud: readonly [number, number] | null;
 }
 export const ENGINE: Readonly<EngineNumbers>;
 export const ENGINES: Readonly<Record<"minibus" | "pickup" | "muscle" | "thumper", Readonly<Partial<EngineNumbers>>>>;
