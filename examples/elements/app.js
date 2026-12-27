@@ -1,9 +1,10 @@
-// One candle, one spill, one flame: a small floor to try fried-elements on.
+// One candle, one spill, one flame: a small floor to try fried-elements on, and to hear with fried-sound.
 // Everything on the screen is one fried-grid, the words and buttons too.
 import { createGrid, createGridRenderer } from "../../addons/fried-grid.js";
 import { createGridUi, wrapText } from "../../addons/fried-grid-ui.js";
 import { createLoop } from "../../addons/fried-loop.js";
 import { createPointer } from "../../addons/fried-pointer.js";
+import { createHearing, createSound, soundElements } from "../../addons/fried-sound.js";
 import { createScene, look } from "./scene.js";
 
 export const TOOLS = [
@@ -16,9 +17,9 @@ const HEAD = 3, FOOT = 4;                      // rows for the words above and t
 const START = "Drag the candle, or pick a tool and draw on the floor.";
 
 /** The page on a canvas: `size()` says how big it may be, `schedule` how frames come (tests give their own). */
-export function createApp({ canvas, size, loopOptions = {}, still = false, pointerOptions = {}, rendererOptions = {} }) {
-  const renderer = createGridRenderer({ canvas, pixels: true, ...rendererOptions }), gui = createGridUi(look.ui);
-  let grid = null, scene = null, tool = "water", words = still ? "Your device asks for less motion. Touch the floor to start." : START, said = 0;
+export function createApp({ canvas, size, loopOptions = {}, still = false, pointerOptions = {}, rendererOptions = {}, soundOptions = {} }) {
+  const renderer = createGridRenderer({ canvas, pixels: true, ...rendererOptions }), gui = createGridUi(look.ui), sound = createSound(soundOptions);
+  let grid = null, scene = null, heard = null, tool = "water", words = still ? "Your device wants less motion. Touch the floor to start." : START, said = 0;
   let asleep = still, dirty = true, held = null, from = null;
 
   function fit() {
@@ -31,6 +32,10 @@ export function createApp({ canvas, size, loopOptions = {}, still = false, point
       const old = scene && grid.cols === cols && Math.abs(grid.rows - rows) < 9 ? scene : null;
       grid = createGrid(cols, rows);
       scene = createScene(cols, rows, { y0: HEAD, y1: rows - FOOT }, old);
+      // (It is heard from where the candle stands, and the candle itself burns in silence.)
+      heard?.stop();
+      sound.hearing = createHearing(cols, rows, { far: 56 });
+      heard = soundElements(sound, scene.world, { wick: 0 });
       held = null;
     }
     renderer.resize(cols, rows, cols * cw, rows * cw * 2, dpr);
@@ -45,7 +50,7 @@ export function createApp({ canvas, size, loopOptions = {}, still = false, point
   function use(a, b, x, y, dt) {
     const { world, floor } = scene, on = y >= floor.y0 && y < floor.y1;
     if (!on) return;
-    if (tool === "water") world.pour(a, b, x, y, { dt, radius: 1.6 });
+    if (tool === "water") { world.pour(a, b, x, y, { dt, radius: 1.6 }); sound.play("drip", { x, y }); }
     else if (tool === "straw") world.paint("fuel", a, b, x, y, { radius: 1 });
     else if (tool === "wall") world.paint("wall", a, b, x, y, held && held.away ? { radius: 1, to: 0 } : { radius: 0.5 });
     else {
@@ -97,11 +102,15 @@ export function createApp({ canvas, size, loopOptions = {}, still = false, point
     // The floor's edges are plain ground: flames and steam don't write over the words.
     grid.fill(0, 0, cols, HEAD, " ", 0, look.ground); grid.fill(0, rows - FOOT, cols, FOOT, " ", 0, look.ground);
     gui.begin(grid, ptr.inside ? { x: Math.floor(ptr.at.x), y: Math.floor(ptr.at.y), down: ptr.presses.size > 0 } : { x: -1, y: -1, down: false });
+    const noise = gui.region("sound", cols - 15, 0, 7, HEAD, { label: sound.on ? "Turn the sound off" : "Turn the sound on" });
+    gui.text(cols - 14, 1, "sound", noise.hot ? theme.accent : theme.ink);
+    gui.text(cols - 14, 2, sound.on ? "=on==" : "-off-", sound.on ? theme.accent : theme.dim);
+    if (noise.clicked) { sound.set({ on: !sound.on }); sound.play("tap"); say(sound.on ? "Sound on. You hear from the candle." : "Sound off."); }
     const again = gui.region("again", cols - 8, 0, 8, HEAD, { label: "Start again" });
     gui.text(cols - 7, 1, "again", again.hot ? theme.accent : theme.ink);
     grid.put(cols - 7, 2, "=====", theme.faint);
     if (again.clicked) { scene.begin(); say(START); }
-    wrapText(words, cols - 10).slice(0, HEAD).forEach((line, k) => gui.text(1, k, line, theme.ink));
+    wrapText(words, cols - 16).slice(0, HEAD).forEach((line, k) => gui.text(1, k, line, theme.ink));
     const wide = Math.min(18, Math.floor((cols - 1) / TOOLS.length)), left = Math.floor((cols - wide * TOOLS.length + 1) / 2);
     TOOLS.forEach((t, k) => {
       const x = left + k * wide, y = rows - FOOT, w = wide - 1, on = tool === t.id;
@@ -121,7 +130,9 @@ export function createApp({ canvas, size, loopOptions = {}, still = false, point
       if (asleep || !scene) return;
       // Held in one place, water goes on pouring.
       if (held && !held.candle && tool === "water" && from && time - held.t > 0.25) { use(from.x, from.y, from.x, from.y, 0.1); held.t = time; }
-      scene.world.update(time);
+      sound.hearing.moveTo(scene.candle.x, scene.candle.y);
+      const steps = scene.world.update(time);
+      if (steps) heard.update(steps / 10);
       scene.rise(time);
       tell();
     },
@@ -139,7 +150,7 @@ export function createApp({ canvas, size, loopOptions = {}, still = false, point
   });
   fit();
   const detach = canvas.ownerDocument ? gui.attach(canvas, () => { dirty = true; }) : () => {};
-  return { fit, loop, ptr, gui, renderer, detach, get grid() { return grid; }, get scene() { return scene; }, get tool() { return tool; }, get words() { return words; } };
+  return { fit, loop, ptr, gui, renderer, sound, detach, get grid() { return grid; }, get scene() { return scene; }, get tool() { return tool; }, get words() { return words; } };
 }
 
 if (typeof document !== "undefined" && document.getElementById("view")) {
@@ -150,6 +161,7 @@ if (typeof document !== "undefined" && document.getElementById("view")) {
     still: matchMedia("(prefers-reduced-motion: reduce)").matches,
   });
   for (const [name, fn] of Object.entries(app.ptr.props)) canvas.addEventListener(name.slice(2), fn);
+  app.sound.attach(window);
   new ResizeObserver(() => app.fit()).observe(stage);
   app.loop.start();
 }

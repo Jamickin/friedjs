@@ -7,6 +7,21 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.45.0] - 2026-12-27
+
+### Added
+- `fried-sound`: sounds made in code, no files. `createSound()` plays short ones (`play`) and voices
+  that last and can be changed every frame without a click (`voice`: tones, a wave drawn by hand, noise,
+  filters, a beat). However many sound, together they can't distort. Silent until the first tap, off
+  with `set({ on: false })`, asleep while the page is hidden.
+- `fried-sound`: `createHearing(cols, rows)`, where things are heard from: quieter further off, quieter
+  and duller behind a wall, round the corner of one the shortest way.
+- `fried-sound`: `soundElements(sound, world)` lets a ground of `fried-elements` be heard: fire roars and
+  crackles, water that puts it out hisses.
+- `examples/elements/` has its sound, heard from the candle, and a button that turns it off.
+
+Nothing else changed: no other file of fried knows of it, and an app that doesn't use it has no sound.
+
 ## [0.44.0] - 2026-12-27
 
 ### Fixed
