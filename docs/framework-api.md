@@ -121,21 +121,25 @@ import { mount, state, action, ui, uid, css, cssVar, onRender } from "./fried.js
 - `nextTick(fn?)` -> runs `fn` (or resolves a promise, if no `fn`) after
   the current render batch flushes.
 - `css(rules)` -> a tiny CSS-in-JS engine. `rules` is `{ name: "decl;" }`;
-  returns `{ name: "generatedClassName" }`. Injects one `<style>` tag,
-  dedupes identical declaration strings by content, so calling `css(...)`
-  with the same rules twice never grows the stylesheet. Two more kinds of
+  returns `{ name: "generatedClassName" }`. Injects one `<style>` tag.
+  On an element with two classes that set the same thing, **the one written
+  later wins**: later in its block, or in a file read later (a file is read
+  after the ones it imports, so an app's class goes over its kit's). The
+  order in `class` doesn't matter. The same block again gives the same
+  classes, so a component may call `css(...)` on every draw and the
+  stylesheet doesn't grow; a block with anything changed in it is a new one,
+  all its classes too, so give a value that keeps changing to `style` or
+  `cssVar()`. (Until 0.41.0 a class was shared with whichever file had used
+  the same words first, and lost to everything between.) Two more kinds of
   key (0.6.0), neither of which adds a name to the returned map:
   `"btn:hover"`, `"row::after"`, `"item:not(:last-child)"` (and, since
   0.27.0, `"tab[aria-current=page]"`) are a state or pseudo-element of the
   class named before the first colon or bracket (which must be
-  a plain key of the same call, and then gets a class of its own instead
-  of a shared, deduped one, so the state cannot leak onto another name
-  with the same declarations); `"@keyframes blink"` or `"@media (...)"` is
+  a plain key of the same call); `"@keyframes blink"` or `"@media (...)"` is
   an at-rule, inserted once, verbatim, its value being the rule's body.
   Since 0.27.0, `"bar@(min-width: 640px)"` changes the class named before
   the `@` at that width (any media query in the brackets), the way a
-  utility framework's `sm:` prefix does; like a state, it gives the class a
-  name of its own.
+  utility framework's `sm:` prefix does.
 - `onCss(fn)` -> calls `fn(selector, declarations)` for every class `css()` has
   made and every one to come, states too (`.f3:hover`), and returns a stop
   (0.38.0). It's how a whole-app look dresses what already reads the same, from
@@ -169,6 +173,8 @@ too: some are said there.
 - **`state` sees reassignment only.** `list.value.push(x)` in an `action`
   does redraw a `mount()` page, but no scoped root and no `derived`; write
   `list.value = [...list.value, x]` and it always works.
+- **Two `css` classes on one element: the later written wins**, whatever
+  their order in `class`. Put `danger` below `btn` in the block.
 - **`"name:hover"` in `css` needs `name`** as a key of the same call,
   or the rule is dropped.
 - **Every submit button submits.** A button in a form that isn't the one that

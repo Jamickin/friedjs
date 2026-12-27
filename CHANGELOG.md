@@ -7,6 +7,24 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.41.0] - 2026-12-27
+
+### Fixed
+- `css()`: on an element with two classes, the one written later wins, always. A class used to
+  be shared with whichever file had used the same words first and stood in the sheet where that
+  file had put it, so a `danger: "color: red"` lost to the `btn` above it as soon as any file
+  read earlier had a `"color: red"` of its own. Every block now has classes of its own; the same
+  block again still gives the same ones and adds nothing.
+
+### Changed
+- **Looks can change when an app takes this version**, where two classes on one element set the
+  same thing and the wrong one was winning, or the right one was by luck. Put the one that
+  should win lower in its block.
+- `css()`: two names with the same words are two classes, so there are some more rules (Pivot:
+  2,516 for 2,108). `onCss` hears of each.
+- `css()`: the word of warning about a stylesheet that keeps growing comes at 1,000 different
+  blocks instead of 3,000 rules, which a large app can have without anything being wrong.
+
 ## [0.40.0] - 2026-12-27
 
 ### Added

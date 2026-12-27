@@ -21,6 +21,11 @@ and, mostly, fixed. Keep it up to date: write down what happened.
 - **`mount()` redraws the whole page on every change.** Fine up to a few
   hundred rows; past that use `fried-virtual`, or `createRoot` and `island`
   so each area redraws alone ("Whole-tree re-render" below has the numbers).
+- **Two files with the very same `css({ ... })` block share its classes**:
+  every name and every word alike, in the same order. fried can't tell that
+  from one component called twice. Their rules stand where the first file
+  put them, so they lose to a class written between the two. Mostly a block
+  of one name (`{ hidden: "display:none" }`); a different name is enough.
 - **The patcher finds a `ui(...)` call only by a `key` written as a plain
   string**, a `.map()` function only by its name, and that one only when its
   last statement is `return ui(...)`.

@@ -113,6 +113,7 @@ test("css: a rule the browser refuses is left out, states never leak, mistakes a
   assert.match((await heard(() => css({ row: "", "row > li": "color:red" })))[0], /not a selector/);
   assert.match((await heard(() => css({ obj: { color: "red" } })))[0], /CSS text/);
   assert.match((await heard(() => cssVar("accent", "red")))[0], /two dashes/);
+  assert.match((await heard(() => { for (let i = 0; i < 1000; i++) css({ bar: `width:${i}px` }); })).join(), /1,000 different blocks/);
 });
 
 test("a store's values are there for JSON and a spread; NaN is no change", async () => {
