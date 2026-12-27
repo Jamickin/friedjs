@@ -1,6 +1,6 @@
 // Types for fried-gilt.js.
 import type { Point, Relief } from "./fried-ornate.js";
-export type GiltFrame = "heavy" | "medium" | "light" | "plaque";
+export type GiltFrame = "heavy" | "medium" | "light" | "plaque" | "tag" | "seal";
 export type GiltMark = "go" | "more" | "less" | "x";
 export type Strand = readonly (readonly [number, number, number])[];
 export const GILT_FRAMES: Record<GiltFrame, { corner: number; edge: number; over: number }>;

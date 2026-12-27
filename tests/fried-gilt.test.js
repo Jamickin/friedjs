@@ -98,6 +98,13 @@ test("fried-gilt: the rules name every frame and mark, only inside their scope",
   for (const rule of text.split("}").filter(Boolean)) assert.ok(rule.startsWith("[data-"));
 });
 
+test("fried-gilt: a word's frame is smaller than a row's, takes no room in its line, and a seal has no square corner", () => {
+  for (const w of ["tag", "seal"]) assert.ok(GILT_FRAMES[w].corner < GILT_FRAMES.light.corner);
+  assert.ok(giltRules("[data-x]").includes("[data-x] :is([data-frame=tag],[data-frame=seal]){border-width:0}"));
+  assert.ok(at(frameMetal("tag"), 1, 1) > 0);
+  assert.equal(at(frameMetal("seal"), 1, 1), 0);
+});
+
 test("fried-gilt: with nothing to draw on it says so, and a page keeps its plain lines", () => {
   const gilt = createGilt({ inks });
   assert.equal(gilt.vars(), ""); assert.equal(gilt.apply(), false);

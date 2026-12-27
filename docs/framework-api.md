@@ -1421,7 +1421,7 @@ of a hundred cards has no canvas in it, no box changes size, and scrolling draws
   colours (`0xRRGGBB`). `lit` is the metal of what's picked, `solid` the colour of a
   filled button; `ornate: false` gives the plain frames.
   - `vars()`: the custom properties as text: `--frame-heavy`, `-medium`, `-light`,
-    `-plaque`, `-lit`, `-solid` (each a `border-image`), `--foot-bar`, `--rule`, and
+    `-plaque`, `-tag`, `-seal`, `-lit`, `-solid` (each a `border-image`), `--foot-bar`, `--rule`, and
     `--mark-go`, `-more`, `-less`, `-x` (each a `background`). `""` where nothing can be drawn.
   - `apply(scope, id)`: puts them on the page; a new look with the same `id` replaces it.
     Returns whether anything was drawn: until it says so, keep a box's own line.
@@ -1429,9 +1429,11 @@ of a hundred cards has no canvas in it, no box changes size, and scrolling draws
     `GILT_WALL.tall` pixels of it; the `GILT_WALL.parts` strips follow on from one another.
     A strip takes 10 to 30 ms once, so draw them one at a time when the page is idle.
 - `giltRules(scope, drawn)`: the rules for `[data-frame]` (`heavy`, `medium`, `light`,
-  `lit`, `solid`, `plaque`) and `[data-mark]` (`go`, `more`, `less`, `x`). A mark holds
+  `lit`, `solid`, `plaque`, `tag`, `seal`) and `[data-mark]` (`go`, `more`, `less`, `x`). A mark holds
   its own characters (`[>]`) for a screen reader or a page with no look; under `drawn`
-  they give way to the picture.
+  they give way to the picture. `tag` (a word or two: a status, a count) and `seal` (a
+  person's initials) take no border width, so they fit in a line of words; give them a
+  few pixels of padding. Colour alone doesn't say how a thing is: put a sign with it.
 - `drawGauge(canvas, { width, rows, cell, fill, ink, inks, ground })`: a bar filled to
   `fill` (0 to 1) with `ink`. `paintGauge(grid, look)` is the same on a grid of yours,
   with `tick` to move its surface.

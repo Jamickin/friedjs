@@ -621,3 +621,15 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-gilt.test.js` (9), one more in `tests/fried-ornate.test.js`, one more in `tests/fried-grid.test.js`.
 - gates run: see the pull request.
 - consumers migrated: Pivot's game layout.
+
+## 64. Frames for a word (0.40.0)
+- id: 64
+- date: 2026-12-27
+- friction evidence: the owner, of the status tags and contact badges in Pivot, the last things there still a plain block of colour (2026-12-27): "Carve the tags too", and his standing rule that "ascii is entire style". The four frames of 0.39.0 start at 10 pixels a corner: round a word of 10 pixels they are all corner.
+- change: `addons/fried-gilt.js`. `tag`, a corner of 6 pixels, and `seal`, a corner of 8 that is a quarter of a circle.
+- no room of their own: a tag sits in a line with other words. A border would push them apart, and a page that swaps a coloured tag for a carved one would move. The picture is laid over the box's own edge and a little past it instead.
+- what isn't in fried: which colour means what, and its sign (Pivot's are x, !, + and -). That is an app's own.
+- cost (Node): two more pictures of 20 and 24 pixels a side, drawn once.
+- tests: `tests/fried-gilt.test.js` (10; the ones over every frame take these too).
+- gates run: see the pull request.
+- consumers migrated: Pivot's game layout.

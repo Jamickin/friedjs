@@ -12,7 +12,7 @@
 //   ui("section", { "data-frame": "medium" }, [...]);
 //
 // `giltRules()` are the rules that use them, for a stylesheet of yours: [data-frame]
-// (heavy, medium, light, lit, solid, plaque) and [data-mark] (go, more, less, x).
+// (heavy, medium, light, lit, solid, plaque, tag, seal) and [data-mark] (go, more, less, x).
 // `gauge` draws a bar, `wallPart` the wall. The shapes themselves are plain data
 // (`frameMetal`, `markMetal`, `wallMetal`...), worked out in Node as well.
 import { createGrid, createGridRenderer, mixColor, TRANSPARENT } from "./fried-grid.js";
@@ -25,6 +25,8 @@ export const GILT_FRAMES = {
   medium: { corner: 18, edge: 12, over: 3 },    // cards and pop-ups
   light: { corner: 10, edge: 12, over: 1 },     // rows, buttons, fields
   plaque: { corner: 18, edge: 12, over: 2 },    // a plate with pointed ends, for the one thing to press
+  tag: { corner: 6, edge: 8, over: 1 },         // a word or two: a status, a kind, a count
+  seal: { corner: 8, edge: 8, over: 3 },        // a person's initials: rounded, as a signet ring's face
 };
 
 // A frame as small as it goes: four corners and one piece of each edge.
@@ -35,7 +37,18 @@ export function frameMetal(weight, ornate = true) {
     m.stroke([[from, at], [mid + 1, at]], { r });
     m.stroke([[at, from], [at, mid + 1]], { r });
   };
-  if (weight === "light") {
+  if (weight === "tag") {
+    // As thin as it can be and still be metal, a stone on each corner: small words sit in it.
+    bar(2, 1.2);
+    if (ornate) m.dome(2.6, 2.6, 2.8, { high: 1.6 });
+  } else if (weight === "seal") {
+    // Its corners are a quarter of a circle each, and a stud holds the middle of every side.
+    m.stroke([[mid + 1, 2.4], [c + 2.4, 2.4], ...Array.from({ length: 7 }, (_, i) => {
+      const a = Math.PI * (1.5 - i / 12), r = c;
+      return [c + 2.4 + Math.cos(a) * r, c + 2.4 + Math.sin(a) * r];
+    }), [2.4, c + 2.4], [2.4, mid + 1]], { r: 1.9 });
+    if (ornate) m.dome(mid, 2.4, 2.6, { high: 1.6 }).dome(2.4, mid, 2.6, { high: 1.6 });
+  } else if (weight === "light") {
     bar(2, 1.7);
     if (ornate) m.dome(3.4, 3.4, 3.4).dome(3.4, 3.4, 1.5, { high: 1.9 });
   } else if (weight === "plaque") {
@@ -322,7 +335,9 @@ export function createGilt({ inks, lit = inks, ground = 0, solid = lit[Math.floo
 // draw on, a box keeps a plain line and a mark its own characters.
 export const giltRules = (scope = ".gilt", drawn = scope) => [
   `${scope} [data-frame]{border:1px solid var(--edge,currentColor);border-radius:0}`,
-  ...["heavy", "medium", "light", "lit", "solid", "plaque"].map((w) => `${scope} [data-frame][data-frame=${w}]{border-image:var(--frame-${w},none)}`),
+  ...["heavy", "medium", "light", "lit", "solid", "plaque", "tag", "seal"].map((w) => `${scope} [data-frame][data-frame=${w}]{border-image:var(--frame-${w},none)}`),
+  // (A word's own frame takes no room in its line: without a drawing it's the words alone.)
+  `${scope} :is([data-frame=tag],[data-frame=seal]){border-width:0}`,
   `${drawn} [data-mark]{flex:none;display:inline-block;width:${GILT_MARK.wide}px;height:${GILT_MARK.tall}px;font-size:0;background:var(--mark-go)}`,
   ...["more", "less", "x"].map((k) => `${drawn} [data-mark=${k}]{background:var(--mark-${k})}`),
 ].join("");
