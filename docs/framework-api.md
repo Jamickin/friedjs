@@ -1434,7 +1434,8 @@ back. While the page is hidden it is silent. An iPhone's mute switch silences it
 - `createSound(opts?)` -> a player. `sounds` (your own, by name, beside `SOUNDS` or in their place),
   `hearing`, `on` (true), `volume` (0.8), `voices` (how many played once sound together at most,
   12), `least` (too faint to start, 0.01), `rest` (seconds of silence before the device sleeps, 20;
-  0 for never), `seed`, `rate`, `hold`, `bits` and `frame` as in `renderSound`, `context` (makes the
+  0 for never), `latency` (how much the device keeps in reserve: `"interactive"`, the least, `"balanced"`, `"playback"` or
+  seconds; see below), `seed`, `rate`, `hold`, `bits` and `frame` as in `renderSound`, `context` (makes the
   AudioContext: an `OfflineAudioContext`, to measure what comes out). Where there is no Web Audio, in
   Node or a test, every call does nothing.
 - `SOUNDS` -> what it comes with: `crackle`, `pop`, `roar` (goes on), `hiss`, `flare`, `snuff`, `drip`
@@ -1468,7 +1469,8 @@ a `sound` that has `loop`:
   recorded. `freq` is the pitch it has as it is, and it follows the voice from there; without one it is only
   looped, as rain would be. One turn drawn once repeats to the letter and buzzes: several turns that differ
   a little sound alive. Loops of one voice begin together and stay in step, at `vol: 0` too, so you
-  can go over from one to the next.
+  can go over from one to the next. One at `vol: 0` isn't played but counted: it costs nothing, and comes back where it would have been.
+  (`ready: true` beside `parts` keeps all of them running.) Noise at `vol: 0` rests too; a tone or a part with a beat goes on.
 - Its pitch: `ratio` (times the voice's `freq`) or a `freq` of its own. Two parts of the same wave and ratio
   start together and stay together.
 - Its share: `vol`, counted by power: 0.71 and 0.71 are 1, so one part can go over into another at equal
@@ -1515,6 +1517,12 @@ world.paint("fuel", 4, 20, 55, 20, { radius: 1 }); world.ignite(5, 20);
 function frame(time) { const steps = world.update(time); if (steps) heard.update(steps / 10); }
 frame(0); frame(0.1);
 ```
+
+**When it breaks up.** A device works a little ahead of what is heard: on a phone about 5 to 20 thousandths of a second. If the page and
+the game keep the processor busy for longer than that, there's a gap. `createSound({ latency: 0.04 })` asks for 40: a good start for a game
+with an engine on a phone, and all sounds are heard some 30 later, which a hum hides and a tap on a button just shows. It's
+asked when the device is made, and can't be changed after. The browser gives what it can; `voice` sets its changes as far ahead as
+it says.
 
 `examples/elements/` is heard from where its candle stands: drag it to the fire, or build a wall
 between. What it costs, on a desktop's kind of processor: half a millisecond a step with a whole phone's
@@ -1586,7 +1594,7 @@ for (const name in vols) parts[name].vol = vols[name];           // then: mine.s
 
 What it costs, on one core of a cloud machine: 0.4 to 1.3 seconds of work to make an engine, in pieces of a few
 milliseconds, 2.2 to 2.8 MB for its loops, then under 0.001 ms a frame for the mix, and what `fried-sound` needs for some
-22 loops that keep step. `examples/engines/` is a page to hear all four, with sliders for the revs and the
+22 loops, of which the 2 to 4 that are heard run. `examples/engines/` is a page to hear all four, with sliders for the revs and the
 petrol; `node examples/engines/build.mjs` makes it one HTML file. Types are in `addons/fried-engine.d.ts`.
 
 ## fried-terrain.js — optional ground with height, in character cells

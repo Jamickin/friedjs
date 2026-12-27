@@ -213,6 +213,14 @@ function page(w, h, options = {}) {
   return { app, canvas, run, press, mouse, px, text: () => gridText(app.grid) };
 }
 
+test("engine page: only the loops that are heard, or all of them, at a press and without a stop", () => {
+  const { app, press, run, text } = page(280, 600, { compare: true });
+  press("start"); run(3);
+  const was = app.heard; press("all loops"); assert.notEqual(app.heard, was); assert.ok(app.heard.ready && app.now.burning); run(0.2);
+  const all = app.heard; press("all loops"); assert.equal(app.heard, all, "it is so already");
+  press("only heard"); assert.notEqual(app.heard, all); assert.ok(text().includes("only heard") && text().includes("thumper"));
+});
+
 for (const [w, h] of [[280, 600], [360, 740], [390, 844], [800, 360]]) test(`engine page at ${w} x ${h}: start, sweep, shift, blip, stall, every engine, and all of it fits`, () => {
   const { app, canvas, run, press, mouse, px, text } = page(w, h);
   run(0.3);

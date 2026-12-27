@@ -147,7 +147,7 @@ How loud each order is, in dB under the loudest of them, near 1,300 revs off the
    rise in pressure. Ticks, fan and whine are added to those.
 4. **Loops**: that is done at some ten speeds, on and off the petrol, for about a second each. In a game the revs
    lie between two loops and the load between two more. All start at the same moment of the crank, so they stay in
-   step, and the mix knows how much each pair is alike, so nothing swells or dips on the way.
+   step, and the mix knows how much each pair is alike, so nothing swells or dips on the way. Only those that are heard are played.
 
 A page never waits for it: the work is cut into pieces of a few milliseconds.
 

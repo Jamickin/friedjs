@@ -33,7 +33,7 @@ export interface VoicePart {
   cut?: number; filter?: "low" | "high" | "band"; q?: number;
   pulse?: { ratio?: number; rate?: number; depth?: number; shape?: (turn: number) => number };
 }
-export interface VoiceSpec { freq?: number; vol?: number; cut?: number; drive?: number; ease?: number; parts: Record<string, VoicePart> }
+export interface VoiceSpec { ready?: boolean; freq?: number; vol?: number; cut?: number; drive?: number; ease?: number; parts: Record<string, VoicePart> }
 export interface VoiceChange {
   volume?: number; freq?: number; pitch?: number; cut?: number; drive?: number; ease?: number;
   x?: number; y?: number; dull?: number; pan?: number;
@@ -45,6 +45,7 @@ export interface SoundOptions extends Grain {
   sounds?: Record<string, SoundRecipe>;
   hearing?: Hearing | null;
   on?: boolean; volume?: number; voices?: number; least?: number; rest?: number; seed?: number;
+  latency?: "interactive" | "balanced" | "playback" | number;
   context?: () => BaseAudioContext | null;
 }
 export interface Sound {

@@ -706,7 +706,7 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - measured, through a real Web Audio engine in Node (`node-web-audio-api`, not part of fried): a voice whose loudness, pitch or filter jumps at random 60 times a second makes at most 0.0003 above 3 kHz, where a hard jump makes 0.04. The page's floor on fire all over: peak 0.47, never clipped, 8 sounds at most, no louder than one fire close by. A wall between is 10 to 12 dB less. Eight lasting voices of five parts: 0.2 ms a frame, 9% of one core.
 - not checked: how any of it sounds to an ear; a real browser, phone or iPhone.
 - cost: 8 KB gzipped. Nothing for an app that doesn't import it: no other module does.
-- tests: `tests/fried-sound.test.js` (36, four of them the example's page at 280, 360, 390 and 800 wide).
+- tests: `tests/fried-sound.test.js` (36, four of them the example's page at 280, 360, 390 and 800 wide), and three more in `tests/fried-sound.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none needed: nothing else changed.
 
@@ -744,10 +744,13 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - why the mix knows how alike two loops are: at equal power two that are alike add up to 3 dB more in the middle. With it, revs up and down on any load keep within 3 dB (the taxi's within 4.5).
 - why the pull and the roll are compared evenly (`even`): flat out it's some 20 dB louder than at rest, as measured in the model; a game with that has no engine at rest.
 - why how loud it is off the petrol is a number (`rollLoud`): the owner of the taxi, of its present sound: "When downshifting and revs are high, cant hear it, revs are high if petrol or not, then must make the appropriate amount of noise". Worked out, it's 5 to 9 dB quieter than pulling. The minibus closes that gap as the revs climb: 2.6 dB under pulling at 1,000 as it's heard in a game, 0.3 at 5,000, and dragged up from 2,700 to 4,900 it gains 3.
+- why only the loops that are heard run: the owner, driving on his phone with this in the taxi (passed on by its session): "Getting some juttering, don't know what it is. Seems everything jumps. Sound breaks on high speed and revs." All 22 loops ran at once, 18 to 20 of them silent, the slowest read ten times as fast as made. Now 2 to 4 do. It's done in `fried-sound`, for every voice. A browser won't say where a loop is, so it's worked out: the device reads a loop's speed once in 128 samples, and a speed that changes in straight lines makes that a plain sum. Along a curve, as before, browsers differ by up to such a block in where it begins.
+- why it may not be the whole cause: the arithmetic of 22 loops is 6 to 9% of a cloud machine's core, and 2 to 3% now. A phone that is drawing a game has 5 to 20 ms of sound in reserve, and any longer pause is heard. So `latency` as well, which the game picks.
+- how it was checked without a browser: `tests/helpers/offline-audio.js` renders the graph by the standard's rules (held beside Chromium's source, by eye). All loops running beside only the heard ones, over a sweep, two changes down, a stall and the limiter, in blocks of 1, 3 and 8: 43 dB or more apart. Beside 0.46's player: within 0.1 dB in seven bands, within 0.3 dB in loudness, but for the last turns of a stall.
 - left out: pipes that act back on the cylinders, a body of the car, blow-off valves, gears; and recordings: none of this engine was found under a clear licence, and he asked for code.
 - measured against recordings of other engines (named in the guide): at rest and near it, seven bands are 4.4 dB off on average (the taxi's own sound 5.6), the firing orders 5.5 (5.6). None of an engine that pulls was at hand.
-- not checked: how it sounds to an ear; a real browser or phone, and what 22 loops cost there.
+- not checked: how it sounds to an ear; a real browser or phone, and what it costs there.
 - cost: 15 KB gzipped, comments and all; nothing for an app that doesn't import it: no other module does.
-- tests: `tests/fried-engine.test.js` (23, four of them the example's page at 280, 360, 390 and 800 wide).
+- tests: `tests/fried-engine.test.js` (24, five of them the example's page at 280, 360, 390 and 800 wide), and three more in `tests/fried-sound.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none. The taxi can put it in the place of its `motor.js`: the guide's numbers are its engine's.

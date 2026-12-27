@@ -51,17 +51,18 @@ export const SCRIPTS = {
   },
 };
 
-/** The page on a canvas: `size()` says how big it may be (tests give their own), `cars` which engines there are. */
-export function createApp({ canvas, size, cars = CARS, loopOptions = {}, pointerOptions = {}, rendererOptions = {}, soundOptions = {} }) {
+/** The page on a canvas: `size()` says how big it may be (tests give their own), `cars` which engines there are, `compare` a switch for how many of their loops run. */
+export function createApp({ canvas, size, cars = CARS, compare = false, loopOptions = {}, pointerOptions = {}, rendererOptions = {}, soundOptions = {} }) {
   const renderer = createGridRenderer({ canvas, pixels: true, ...rendererOptions }), gui = createGridUi(look.ui), sound = createSound({ ...soundOptions, sounds: { ...ENGINE_SOUNDS } });
   const engines = cars.map(() => null), now = { revs: 0, foot: 0, burning: false, starter: false };
-  let grid = null, car = 0, heard = null, script = null, began = 0, from = 0, held = null, want = 0, drawn = -1, dirty = true, rested = false, foot = 0, trace = null;
+  let grid = null, car = 0, heard = null, script = null, began = 0, from = 0, held = null, want = 0, drawn = -1, dirty = true, rested = false, foot = 0, trace = null, every = false;
 
   const engine = () => engines[car] ?? (engines[car] = cars[car].make());
+  // (All its loops all the time, heard or not, or only those that are: they should sound alike, and one costs a tenth.)
+  function hear() { heard?.stop(); const e = engine(); heard = soundEngine(sound, every ? Object.create(e, { voice: { value: () => ({ ...e.voice(), ready: true }) } }) : e); dirty = true; }
   function choose(k) {
     const last = engines[car]?.numbers;
-    heard?.stop();
-    car = k; heard = soundEngine(sound, engine()); trace = null;
+    car = k; hear(); trace = null;
     // (At the same share of its revs, to hold one against another.)
     const n = engine().numbers;
     if (last && now.burning) { const share = clamp((now.revs - last.idle) / (last.limit - last.idle), 0, 1); now.revs = want = n.idle + share * (n.limit - n.idle); }
@@ -133,6 +134,7 @@ export function createApp({ canvas, size, cars = CARS, loopOptions = {}, pointer
     const split = (list, least) => (cols >= least * list.length + 1 ? [list] : [list.slice(0, Math.ceil(list.length / 2)), list.slice(Math.ceil(list.length / 2))]);
     const room = (list) => list.reduce((sum, b) => sum + b.id.length + 3, 0);             // (a name, its frame and a gap)
     const lines = cols >= room([...acts, ...picks]) + 1 ? [[...acts, ...picks]] : [...split(acts, 8), ...split(picks, 11)];
+    if (compare) lines.push([["only heard", false], ["all loops", true]].map(([id, all]) => ({ id, on: every === all, off: false, go: () => { if (every !== all) { every = all; hear(); } } })));
     foot = (wide ? 3 : 6) + 3 * lines.length;
     grid.fill(0, 0, cols, rows, " ", 0, look.ground);
 
@@ -206,9 +208,9 @@ export function createApp({ canvas, size, cars = CARS, loopOptions = {}, pointer
 }
 
 /** Puts the page on its canvas in a browser. */
-export function open(cars = CARS) {
+export function open(cars = CARS, options = {}) {
   const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById("engines")), stage = canvas.parentElement;
-  const app = createApp({ canvas, cars, size: () => ({ w: stage.clientWidth, h: stage.clientHeight, dpr: window.devicePixelRatio || 1 }) });
+  const app = createApp({ canvas, cars, ...options, size: () => ({ w: stage.clientWidth, h: stage.clientHeight, dpr: window.devicePixelRatio || 1 }) });
   for (const [name, fn] of Object.entries(app.ptr.props)) canvas.addEventListener(name.slice(2), fn);
   app.sound.attach(window);
   new ResizeObserver(() => app.fit()).observe(stage);

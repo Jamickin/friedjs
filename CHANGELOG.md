@@ -20,7 +20,14 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - `docs/engine-sounds.md`: why engines sound as they do, with sources, and how to describe one of your own.
 - `examples/engines/`: a page to hear them, with sliders for the revs and the petrol.
 
-Nothing else changed: no other file of fried knows of it.
+### Changed
+- `fried-sound`: a voice's loops and noise that are at `vol: 0` no longer run. A loop comes back in step, as if it had never
+  stopped. An engine plays 2 to 4 loops at a time where it played 22. `ready: true` keeps all of a voice's parts running.
+- `fried-sound`: a loop's speed goes to a new value in a straight line of 18 ms, not along a curve, so where it is can be worked out. A
+  stand-in for an AudioContext in a test needs `setValueAtTime`, `linearRampToValueAtTime` and `cancelScheduledValues` on its parameters.
+- `fried-sound`: `createSound({ latency })`, how much the device keeps in reserve. What a voice changes is set at least that far ahead.
+
+Nothing else changed.
 
 ## [0.46.0] - 2026-12-27
 
