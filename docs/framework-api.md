@@ -1275,6 +1275,9 @@ back for every row the water runs) keeps a river to about the square root of
 gravity / `bed` rows a second:
 
 ```js
+import { createFluid } from "./addons/fried-fluid.js";
+
+const water = createFluid({ cols: 60, rows: 40 });
 water.set({ borders: "open", gravityY: 4, bed: 0.02 });   // a river, down the page
 water.set({ gravityX: 3, gravityY: -2 });                 // tipped: it swings round to run that way
 water.set({ gravityX: 0, gravityY: 0 });                  // level: it slows, and lies calm
@@ -1391,15 +1394,17 @@ Plain data, runs in Node. The types are in `addons/fried-ornate.d.ts`.
 ## fried-gilt.js — optional look for a UI, carved in characters
 
 ```js
-import { ui, css } from "./fried.js";
-import { createGilt, giltRules, drawGauge } from "./addons/fried-gilt.js";
+import { ui } from "./fried.js";
+import { createGilt, giltRules } from "./addons/fried-gilt.js";
 
 const gilt = createGilt({
   inks: [0x201008, 0x402810, 0x604018, 0x805820, 0xa07028, 0xc08838, 0xe0a850, 0xffd890],  // dark to bright
   ground: 0x0a0806,
 });
 gilt.apply(".gilt");                 // the pictures, as custom properties on .gilt
-document.head.append(Object.assign(document.createElement("style"), { textContent: giltRules(".gilt") }));
+const rules = document.createElement("style");
+rules.textContent = giltRules(".gilt");
+document.head.appendChild(rules);
 
 ui("main", { class: "gilt" }, [
   ui("section", { "data-frame": "medium" }, ["A card"]),
@@ -1433,10 +1438,13 @@ of a hundred cards has no canvas in it, no box changes size, and scrolling draws
 - `letterMetal(text, { size, most, font })`: a name in raised letters, a sheet of metal;
   smaller if it would be wider than `most`, `null` if that would be too small to read.
 - `drawMetal(canvas, metal, look)`, `metalPicture(metal, look)`: any sheet of
-  `fried-ornate`'s, on a canvas or as a picture for CSS.
+  `fried-ornate`'s, on a canvas or as a picture for CSS. `framePicture(weight, look,
+  { ornate, solid })`: one frame as a `border-image`.
 - The shapes, plain data: `frameMetal(weight, ornate)`, `barMetal`, `ruleMetal(width)`,
   `markMetal(kind)`, `wallMetal(width, part)`, and for knotwork of your own
   `weave(relief, strands)`, `plait(...)` and `knot(x, y, size, loops)`.
+- Their sizes, in CSS pixels: `GILT_FRAMES` (each frame's `corner`, the `edge` that repeats,
+  and how far `over` the box's edge it stands), `GILT_BAR`, `GILT_MARK` and `GILT_WALL`.
 
 The types are in `addons/fried-gilt.d.ts`.
 

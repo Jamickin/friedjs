@@ -305,7 +305,7 @@ export function createGilt({ inks, lit = inks, ground = 0, solid = lit[Math.floo
       const el = document.getElementById(id) ?? document.createElement("style");
       el.id = id;
       el.textContent = `${scope}{${text}}`;
-      document.head.append(el);
+      document.head.appendChild(el);
       return true;
     },
     // One strip of the wall on a canvas (GILT_WALL.parts of them, one under another), very
