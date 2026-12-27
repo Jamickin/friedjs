@@ -33,21 +33,23 @@ export interface FarSettings {
 }
 /** fried-march's createCamera(camera, { cols, rows, aspect }). */
 export interface FarEye { pos: readonly number[]; fw: readonly number[]; rt: readonly number[]; up: readonly number[]; focal: number; cols: number; rows: number; aspect: number }
-export interface FarPiece { at: number[]; r: number; meshes: FarMesh[]; step: number }
+/** fried-fine's part of a picture, in characters. */
+export interface FarPart { x: number; y: number; wide: number; high: number; shows?: ((x0: number, y0: number, x1: number, y1: number, z: number) => boolean) | null }
+export interface FarPiece { at: number[]; r: number; meshes: FarMesh[]; step: number; small: number }
 export interface Far {
   readonly stats: { pieces: number; triangles: number; waiting: number };
   readonly settings: Required<FarSettings>;
   set(settings: FarSettings): void;
   /** The meshes for this picture, for fried-mesh's `meshes`. */
-  view(eye: FarEye, options?: { reach?: number }): FarMesh[];
+  view(eye: FarEye, options?: { reach?: number; from?: number; part?: FarPart | null }): FarMesh[];
   /** Pieces got ready before they are asked for, for a page that is loading: for `ms` at most, or all of them. Returns how many are left. */
   ready(ms?: number): number;
-  /** Whether a ball round `at` can be in the picture, no farther than `reach`. */
-  sees(eye: FarEye, at: readonly number[], r: number, reach?: number): boolean;
+  /** Whether a ball round `at` can be in the picture, or in a part of it, no farther than `reach`. */
+  sees(eye: FarEye, at: readonly number[], r: number, reach?: number, part?: FarPart | null): boolean;
   /** A thing that moves, ready for `of`: its meshes round (0, 0, 0). */
   piece(meshes: FarMesh[]): FarPiece;
-  /** What a piece shows from `distance` away, for the game to put in its place. */
-  of(piece: FarPiece, distance: number, focal: number): FarMesh[];
+  /** What a piece shows from `distance` away, for the game to put in its place. small: in fried-fine's picture of small characters. */
+  of(piece: FarPiece, distance: number, focal: number, small?: boolean): FarMesh[];
 }
 export function createFar(pieces: { meshes: FarMesh[] }[], options?: FarSettings): Far;
 export function sorted(mesh: Mesh, options?: { flat?: number; even?: number }): { mesh: Mesh; faces: { q: number[][]; size: number }[]; over(size: number): number };

@@ -299,7 +299,7 @@ function lay(m, t, inv, tri, mid, W, H, cull) {
 /**
  * @typedef {{ top?: number, rows?: number, aspect?: number, look?: any, pick?: (cell: any) => { ch: number|string, fg: number },
  *   edgeInk?: (fg: number, albedo: number, fade: number) => number, ground?: number, grain?: (x: number, y: number) => number,
- *   cull?: boolean, fade?: number }} MeshOptions
+ *   cull?: boolean, fade?: number, part?: { x: number, y: number, cols: number, rows: number } | null, only?: ArrayLike<number> | null }} MeshOptions
  */
 /** @param {MeshOptions} [defaults] options every render starts from */
 export function createMeshRenderer(defaults = {}) {
@@ -327,10 +327,12 @@ export function createMeshRenderer(defaults = {}) {
       glyph = new Uint32Array(n); ink = new Uint32Array(n); alb = new Uint32Array(n); shine = new Uint8Array(n); nrm = new Float32Array(n * 3); mark = new Uint32Array(n);
     }
     const inv = depth; inv.fill(0); tri.fill(-1); mid.fill(-1); ids.fill(0);
-    const cam = createCamera(scene.camera, { cols: W, rows: H, aspect });
+    // (The grid may show a part of a picture that is larger: the camera is the whole picture's, and only its corner lies elsewhere.)
+    const part = o.part || null, wideW = part ? part.cols : W, tallH = part ? part.rows : H, offX = part ? part.x : 0, offY = part ? part.y : 0, only = o.only || null;
+    const cam = createCamera(scene.camera, { cols: wideW, rows: tallH, aspect });
     const pos = cam.pos, fw = cam.fw, rt = cam.rt, up = cam.up, focal = cam.focal;
     const meshes = scene.meshes || [];
-    const [px0, py0, pz0] = pos, [fx, fy, fz] = fw, [rx, ry, rz] = rt, [ux, uy, uz] = up, midX = W / 2, midY = H / 2;
+    const [px0, py0, pz0] = pos, [fx, fy, fz] = fw, [rx, ry, rz] = rt, [ux, uy, uz] = up, midX = wideW / 2 - offX, midY = tallH / 2 - offY;
     // How near the eye a triangle that runs past it is cut off: a small part of the way to what is looked at.
     const cut = Math.max(1e-6, Math.hypot(scene.camera.look[0] - pos[0], scene.camera.look[1] - pos[1], scene.camera.look[2] - pos[2]) * 1e-3);
     // 1. Every triangle onto the characters whose middles it covers, nearest kept (by 1/depth, exact under perspective).
@@ -398,10 +400,11 @@ export function createMeshRenderer(defaults = {}) {
       depth[i] = zz;
       ids[i] = id;
       nrm[i * 3] = nx; nrm[i * 3 + 1] = ny; nrm[i * 3 + 2] = nz;
+      if (only && !only[i]) continue;                         // (not asked for: it only stands in the way of others)
       if (entry.emit) { glyph[i] = (typeof entry.emit === "object" && entry.emit.ch ? cp(entry.emit.ch) : 0x2a); ink[i] = look ? look.shine(albedo) : albedo; shine[i] = 1; continue; }
       let lr = r0, lg = g0, lb = b0;
       if (sees) {
-        const d = cam.ray(cx + 0.5, cy + 0.5), along = zz / (d[0] * fx + d[1] * fy + d[2] * fz), x = px0 + d[0] * along, y = py0 + d[1] * along, z = pz0 + d[2] * along;
+        const d = cam.ray(cx + 0.5 + offX, cy + 0.5 + offY), along = zz / (d[0] * fx + d[1] * fy + d[2] * fz), x = px0 + d[0] * along, y = py0 + d[1] * along, z = pz0 + d[2] * along;
         for (const L of lights) {
           const vx = L.p[0] - x, vy = L.p[1] - y, vz = L.p[2] - z, dist = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1e-6;
           const nd = Math.max(0, (nx * vx + ny * vy + nz * vz) / dist);
@@ -435,13 +438,15 @@ export function createMeshRenderer(defaults = {}) {
         return tri[b] < 0 || (ids[b] !== ids[a] && by > 1e-6) || (by > near * 0.12 && !runsOn(a, b));
       };
       const creaseCos = Math.cos((scene.creases === undefined ? 40 : scene.creases) * Math.PI / 180), creases = scene.creases !== 0;
+      // (A line where the picture ends, but not where only this part of it does.)
+      const endL = offX <= 0, endR = offX + W >= wideW, endU = offY <= 0, endD = offY + H >= tallH;
       mark.fill(0);
       for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) {
         const i = cy * W + cx, t = tri[i], m = mid[i];
-        if (t < 0 || shine[i]) continue;
+        if (t < 0 || shine[i] || (only && !only[i])) continue;
         // (The same face on all four sides: no line and no fold can be here. In a fine picture that is most of it.)
         if (cx > 0 && cy > 0 && cx < W - 1 && cy < H - 1 && tri[i - 1] === t && tri[i + 1] === t && tri[i - W] === t && tri[i + W] === t && mid[i - 1] === m && mid[i + 1] === m && mid[i - W] === m && mid[i + W] === m) continue;
-        const fl = cx === 0 || farther(i, i - 1), fr = cx === W - 1 || farther(i, i + 1), fu = cy === 0 || farther(i, i - W), fd = cy === H - 1 || farther(i, i + W);
+        const fl = cx === 0 ? endL : farther(i, i - 1), fr = cx === W - 1 ? endR : farther(i, i + 1), fu = cy === 0 ? endU : farther(i, i - W), fd = cy === H - 1 ? endD : farther(i, i + W);
         if (fl || fr || fu || fd) {
           const ex = (fr ? 1 : 0) - (fl ? 1 : 0), ey = (fd ? 1 : 0) - (fu ? 1 : 0);
           mark[i] = (ex && ey ? (ex * ey > 0 ? "/" : "\\") : ex ? "|" : ey > 0 ? "_" : ey < 0 ? "‾" : fl && fr ? "|" : "-").codePointAt(0);
@@ -462,7 +467,7 @@ export function createMeshRenderer(defaults = {}) {
       }
       for (let i = 0; i < n; i++) if (mark[i]) { glyph[i] = mark[i]; ink[i] = edgeInk(ink[i], alb[i], fade); }
     }
-    for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) { const i = cy * W + cx; grid.set(cx, top + cy, glyph[i], quantize(ink[i], 6), ground); }
+    for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) { const i = cy * W + cx; if (!only || only[i]) grid.set(cx, top + cy, glyph[i], quantize(ink[i], 6), ground); }
     return { cells: n, hits, triangles: count };
   }
 

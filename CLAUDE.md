@@ -79,7 +79,7 @@ and timers are plain JavaScript. Everything else is optional, in `addons/`:
   moves every frame): `fried-grid.js`, `fried-loop.js`, `fried-pointer.js`,
   `fried-grid-ui.js`, `fried-raster.js`, `fried-light.js`, `fried-look.js`,
   `fried-cycle.js`, `fried-fire.js`, `fried-fluid.js`, `fried-elements.js`, `fried-sound.js`, `fried-terrain.js`, `fried-ornate.js`, `fried-gilt.js`, `fried-march.js`,
-  `fried-mesh.js`, `fried-far.js`, `fried-shutter.js`, `fried-reel.js`, `fried-tape.js`. Use `fried-look.js` for any new one
+  `fried-mesh.js`, `fried-far.js`, `fried-fine.js`, `fried-shutter.js`, `fried-reel.js`, `fried-tape.js`. Use `fried-look.js` for any new one
   unless the owner asks for another style.
 - **Text, sites, records**: `fried-epub.js`, `fried-lexicon.js`,
   `fried-forge.js`, `fried-brain.js`.

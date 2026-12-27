@@ -108,7 +108,7 @@ function page(w, h, options = {}) {
   const context = new Proxy({ measureText: () => ({ width: 8 }), createImageData: (a, b) => ({ width: a, height: b, data: new Uint8ClampedArray(a * b * 4) }), getImageData: (x, y, a, b) => ({ width: a, height: b, data: new Uint8ClampedArray(a * b * 4) }) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true });
   const make = () => { const style = {}; return { style, width: 0, height: 0, setPointerCapture() {}, releasePointerCapture() {}, addEventListener() {}, removeEventListener() {}, getContext: () => context, getBoundingClientRect: () => ({ left: parseFloat(style.left) || 0, top: parseFloat(style.top) || 0, width: parseFloat(style.width), height: parseFloat(style.height) }) }; };
   const canvas = make(), over = make(); let ms = 0;
-  const app = createApp({ canvas, over, size: () => ({ w, h, dpr: 1 }), loopOptions: { raf: () => 0, caf: () => {} }, now: () => ms, rendererOptions: { fonts: null, makeCanvas: make }, sceneOptions: { length: 700 }, ...options });
+  const app = createApp({ canvas, over, size: () => ({ w, h, dpr: w < 500 ? 3 : 1 }), loopOptions: { raf: () => 0, caf: () => {} }, now: () => ms, rendererOptions: { fonts: null, makeCanvas: make }, sceneOptions: { length: 700 }, ...options });
   const mouse = createMouse(app.ptr.props, { target: over, type: "touch" }), run = (s) => { for (let i = 0; i < s * 20; i++) app.loop.tick((ms += 50)); };
   const press = (name) => { const p = findText(app.hud, name); assert.ok(p, `"${name}" is on the screen:\n${gridText(app.hud)}`); const r = over.getBoundingClientRect(); mouse.click([r.left + ((p.x + 1.5) * r.width) / app.hud.cols, r.top + ((p.y + 0.5) * r.height) / app.hud.rows]); run(0.1); };
   return { app, canvas, over, run, press, says: () => gridText(app.hud) };
@@ -121,8 +121,11 @@ for (const [w, h] of [[280, 600], [360, 740], [390, 844], [800, 360], [1920, 108
   assert.ok((3 * parseFloat(over.style.height)) / app.hud.rows >= 40, "a finger finds the buttons");
   for (const word of ["nearer", "farther", "on", "slower", "faster", "fine", "100 km/h, 1000 m in view", "ms a picture"]) assert.ok(says().includes(word), word + "\n" + says());
   const from = scene.s; run(1); assert.ok(Math.abs(scene.s - from - 100 / 3.6) < 3, "28 metres a second");
-  for (const _ of REACH) press("farther"); assert.equal(app.reach, 2000); for (const _ of REACH) press("nearer"); assert.equal(app.reach, 100); assert.equal(scene.reach, 100);
+  for (const _ of REACH) press("farther"); assert.equal(app.reach, 4000); for (const _ of REACH) press("nearer"); assert.equal(app.reach, 100); assert.equal(scene.reach, 100);
   const many = scene.far.settings; press("LOD on"); assert.equal(many.on, false); press("LOD off"); assert.equal(many.on, true);
+  // Small characters far off: on a phone, whose characters have the pixels for it.
+  run(1); assert.ok(says().includes("road past 100, 300, 1000 m:") && / characters/.test(says()), says());
+  if (scene.fine.per > 1) { press("tiny on"); assert.equal(scene.fine.settings.on, false); press("tiny off"); assert.equal(scene.fine.settings.on, true); } else { assert.ok(w > 500 && h < 500); press("no tiny"); }
   const before = app.grid.n; press("fine"); assert.equal(app.fine, "finer"); assert.ok(app.grid.n > before); press("finer"); assert.equal(app.fine, "finest"); press("finest"); assert.equal(app.fine, FINE[0].name);
   for (const _ of SPEEDS) press("faster"); assert.equal(app.speed, 220); for (const _ of SPEEDS) press("slower"); assert.equal(app.speed, 0);
   const still = createGrid(app.grid.cols, app.grid.rows).copyFrom(app.grid); scene.others.forEach((o) => { o.speed = 0; }); run(0.2); still.copyFrom(app.grid); run(0.5); assert.equal(apart(still, app.grid), 0, "standing still, nothing moves");

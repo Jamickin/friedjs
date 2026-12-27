@@ -36,6 +36,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-march.js` | a 3D scene made of simple shapes, seen from any angle |
 | `fried-mesh.js` | a 3D model from an STL file |
 | `fried-far.js` | a big scene for fried-mesh, seen a long way: far things drawn plainer |
+| `fried-fine.js` | smaller characters where a picture shows what is far off |
 | `fried-shutter.js` | speed: a picture that rushes past smears along the way it goes |
 | `fried-reel.js` | a cut scene or title sequence: timed shots, skippable |
 | `fried-tape.js` | a cut scene too dear to work out live: recorded, then played back |
@@ -637,6 +638,8 @@ integers.
   draw nothing, and each says so once on the console.
   `fill` is how large a glyph is in its cell (1; about 1.3 for a picture of
   very small cells, which the usual margin round each glyph would leave dim).
+  `draw(grid, { small })` puts small characters in the cells whose glyph is
+  `SMALL` (see `fried-fine`; only with `pixels: true`).
   With `pixels: true` nothing is blitted: each glyph is kept as a mask (which
   pixels of a cell get ink, and how much), a changed cell is written straight
   into one `ImageData`, and each band of changed rows goes to the canvas in
@@ -2036,7 +2039,7 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   360. fried turns things a jump at a time, never smoothly.
 - `createMeshRenderer(defaults?)` -> `{ render, depth, ids }`.
   `render(grid, scene, { top, rows, aspect, look, pick, edgeInk, ground,
-  grain, cull, fade })` draws rows `top..top+rows` of `grid` and returns
+  grain, cull, fade, part, only })` draws rows `top..top+rows` of `grid` and returns
   `{ cells, hits, triangles }` (characters, characters showing a model,
   triangles showing in at least one). `scene` is `{ camera, meshes, sun,
   lights, ambient, outline, creases }`: `camera` as fried-march takes it
@@ -2058,6 +2061,12 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   (which model it shows; 0 for nothing) are the last render's, row by
   row. Measured in Node at 90 x 60: 20,000 triangles in about 2 ms, 400,000
   in about 18; draw only when the angle or the model changes.
+  `part: { x, y, cols, rows }` says that the grid is a part of a picture of
+  `cols` x `rows` characters, its corner at (x, y): what is drawn is that part,
+  character for character (no line is ruled where only the part ends).
+  `only`, a number for each character of the grid, works out those that
+  aren't 0 and leaves the others as they are; they still stand in the way.
+  With both, `pick` and `grain` get the grid's own columns and rows.
 
 `examples/mesh-viewer/` is a page that uses it: three models made in code
 (`samples.js`), or an STL you open, turned in steps by a button or a drag,
@@ -2126,6 +2135,10 @@ function draw(grid, camera) {
 - `veil(grid, depth, { from, to, color, steps, top })` takes the ink of what
   lies past `from` to `color` (its own paper if left out) at `to`, in `steps`
   (6). The sky, where no model shows, is left alone.
+- With `fried-fine`: `view(eye, { reach, from, part })` gives only what is at
+  least `from` off and can show in that part, `of(car, distance, focal, true)`
+  and `sees(eye, at, radius, reach, part)` the same for what moves. The small
+  picture's steps are its own.
 - `sorted(mesh, { flat, even })` is what it does to a mesh, by itself: floors
   joined, biggest faces first, `over(size)` how many triangles are left.
 
@@ -2143,13 +2156,96 @@ picture out:
 Most of the rest is by the character, not by the distance. And from low down
 the distance is a small part of the picture: on this street everything past
 100 m shows in about 1 character of 90. To see more of it, put the camera
-higher, narrow its lens, or use smaller characters; `keep` is for what must
-be seen all the same.
+higher, narrow its lens, or use smaller characters where the far things are
+(`fried-fine`); `keep` is for what must be seen all the same.
 
-`examples/far-road/` is a road to drive, from 100 to 2,000 m in view, with
-this on or off, and what a picture costs on the screen it runs on; `node
+`examples/far-road/` is a road to drive, from 100 to 4,000 m in view, with
+this and `fried-fine` on or off, and what a picture costs on the screen it runs on; `node
 examples/far-road/build.mjs` makes it one HTML file. Types are in
 `addons/fried-far.d.ts`.
+
+## fried-fine.js — optional smaller characters for what is far off
+
+A road a kilometre away is a character or none, however far one can see. On a
+phone a character is a dozen pixels wide, and a small one can do with four. So
+where a character shows something far off, 3 x 3 small ones stand in its
+place and show nine times as much of it; what is near stays as it is. Sizes
+change where the distance does, along the edge of a house or across the
+ground, a whole character at a time.
+
+```js
+import { createFine } from "./addons/fried-fine.js";
+import { createFar } from "./addons/fried-far.js";
+import { createGridRenderer } from "./addons/fried-grid.js";
+import { createCamera } from "./addons/fried-march.js";
+import { createMeshRenderer } from "./addons/fried-mesh.js";
+
+function createView(canvas, tiles) {
+  const renderer = createGridRenderer({ canvas, pixels: true }), far = createFar(tiles), big = createMeshRenderer(), little = createMeshRenderer();
+  const fine = createFine({ per: 3, from: 100 });
+  return {
+    resize(cols, rows, w, h, ratio) { renderer.resize(cols, rows, w, h, ratio); fine.fit(renderer.cell.w * ratio); },
+    draw(grid, camera, look) {
+      const eye = createCamera(camera, { cols: grid.cols, rows: grid.rows, aspect: 2 });
+      big.render(grid.clear(" ", 0, look.ground), { camera, meshes: far.view(eye) }, { look, aspect: 2 });
+      fine.draw(grid, big.depth, ({ grid: small, part, only, from }) => {
+        const eye2 = createCamera(camera, { cols: part.cols, rows: part.rows, aspect: 2 });
+        little.render(small, { camera, meshes: far.view(eye2, { part, from }) }, { look, aspect: 2, part, only });
+      });
+      renderer.draw(grid, { small: fine });          // words written over the grid before this cover small characters too
+    },
+  };
+}
+```
+
+- `createFine({ per, from, least, on })`: `per` (3) small ones side by side,
+  `from` (100) how far off a thing has to be, in the scene's units, `least`
+  (4) the fewest screen pixels a small one may be wide. `fine.set({ ... })`
+  changes them at once.
+- `fine.fit(pixels)` after every resize, with a character's width in the
+  screen's own pixels: 13 has room for three, 8 for two, 6 for none, and then
+  nothing is split or drawn twice. It returns how many. A desktop screen with
+  small characters has no room; a phone nearly always has.
+- `fine.draw(grid, depth, paint, { top, columns })`, once the big characters
+  are in the grid and before anything is written over them. `paint` gets
+  `{ grid, part, only, from }`: a small grid, cleared to the picture's own ground,
+  the part of the picture it is, which characters of it will show, and
+  `from`. Draw the scene again in it, with a renderer of its own, and what you
+  do to the big one afterwards (`veil`, light) to it too, by its own `depth`.
+  A `pick` or `grain` that works out where a character lies has to add
+  `part.x` and `part.y`, and count from `part.cols` and `part.rows`. A
+  character of sky right over something far is split too, if anything reaches up
+  into it. `columns: [from, to]` keeps it to a strip.
+- `renderer.draw(grid, { small: fine })` draws them, into the same canvas, so
+  `fried-shutter` and all else that takes the canvas works as it did. It needs
+  `pixels: true`. By hand: a cell whose glyph is `SMALL` (exported by
+  `fried-grid`) shows `per` x `per` characters of `small.grid`, whose corner is
+  cell (`small.x`, `small.y`). Anything written into the cell covers them.
+- **It does not flash**: on `examples/far-road` at 100 km/h 6 characters in a
+  picture of 86 x 80 change size (27 at most), where the driving itself changes
+  1,560; one in five pictures has one that changes and goes straight back.
+  Standing still, none.
+
+What it gives and costs on that road, camera 4.5 m up, the horizon a quarter of
+the way down; the server of the tables above, ms to work a picture out:
+
+| | characters of road past 100 m | past 300 m | 1,000 m in view | 4,000 m in view |
+| --- | --- | --- | --- | --- |
+| 86 x 80, as it was | 7 | 0.1 | 3.2 | 4.3 |
+| half size | 22 | 1.6 | 6.1 | 9.4 |
+| a third | 52 | 4.2 | 7.2 | 11.2 |
+| a third, from 200 m on | 16 | 2.8 | 6.5 | 9.3 |
+| 126 x 140, as it was | 21 | 0.7 | 5.7 | 7.3 |
+| half size | 75 | 6.5 | 10.1 | 13.8 |
+
+Putting it on the canvas takes 0.2 to 0.6 ms more. Nearly all of the cost is the far
+triangles, worked out a second time: the middle third of the columns alone saves
+about 1 ms of the 4, the middle fifth 1.7, half size 1. **What no size of
+character gives** is the surface of a flat road past a kilometre: from 4.5 m up it
+is seen so nearly edge on that all of it is less than one small character high. What
+shows there is what stands up beside it, and a road that climbs.
+
+Types are in `addons/fried-fine.d.ts`.
 
 ## fried-shutter.js — optional speed blur over a finished picture
 
@@ -3200,7 +3296,7 @@ fails, and records the version, the commit and each file's hash in
 the consumer's lock file (fried.lock.json). It warns when a copied file imports one that isn't in the
 list (`fried-grid-ui`, `fried-look`, `fried-cycle`, `fried-fire`, `fried-fluid` and
 `fried-march` need `fried-grid`; `fried-elements` needs grid, fire, fluid and light; `fried-mesh` needs grid, look, raster and
-march, and `fried-far` needs `fried-mesh`; `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
+march, `fried-far` needs `fried-mesh`, and `fried-fine` needs `fried-grid`; `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
 stops, names the file and the command that shows the change, and writes
 nothing. Make the change here and sync again, or pass `--overwrite` to drop
 it. Also `--dry-run`, `--no-test` and `--force` (keep the new files even when
