@@ -35,6 +35,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-gilt.js` | fried's own look for a UI: frames, bars, marks, names and a wall of knotwork, in characters |
 | `fried-march.js` | a 3D scene made of simple shapes, seen from any angle |
 | `fried-mesh.js` | a 3D model from an STL file |
+| `fried-blur.js` | speed: what rushes past in a `fried-mesh` scene runs out into streaks |
 | `fried-reel.js` | a cut scene or title sequence: timed shots, skippable |
 | `fried-tape.js` | a cut scene too dear to work out live: recorded, then played back |
 | **Text, sites and records** | |
@@ -2037,7 +2038,7 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   grain, cull, fade })` draws rows `top..top+rows` of `grid` and returns
   `{ cells, hits, triangles }` (characters, characters showing a model,
   triangles showing in at least one). `scene` is `{ camera, meshes, sun,
-  lights, ambient, outline, creases }`: `camera` as fried-march takes it
+  lights, ambient, outline, creases, blur }`: `camera` as fried-march takes it
   (`orbitCamera` makes one); `meshes` a list of `{ mesh, color, ramp, id,
   emit }` (`id` for `ids`, default its place plus one; `emit` draws it as
   shining); `sun` `{ dir, col, power }` (default: from the viewer's upper
@@ -2048,7 +2049,10 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   the characters whose middles it covers, the nearest kept (exactly, under
   perspective; one that runs past the eye is cut off there, so a camera can
   stand inside a model); a face is lit as one (facets) and from either side, so a
-  model wound the wrong way still shows. `cull: true` skips faces turned
+  model wound the wrong way still shows. `blur` is a `createBlur` from
+  `fried-blur` (below). `grain(x, y, p)` and `pick`'s `cell.p` are told where
+  in the scene a character lies (`p`, `[x, y, z]`), for grain that stays on
+  the ground while the camera moves. `cull: true` skips faces turned
   away from the eye. `look` (a `createLook`) picks glyphs, inks and the
   ground in that look; without it, `pick` and `edgeInk` work as
   fried-march's do (default `pickLit`). `depth` (how far along the line of
@@ -2061,6 +2065,81 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
 (`samples.js`), or an STL you open, turned in steps by a button or a drag,
 in any look. `node examples/mesh-viewer/build.mjs` makes it one HTML file,
 in its own `dist` folder (or at a path you give it).
+
+## fried-blur.js — optional: speed blur for a fried-mesh scene
+
+```js
+import { createBlur, STREAKS } from "./addons/fried-blur.js";
+```
+
+While a camera's shutter is open, each spot of the world runs some way over
+the screen, and a character shows all that ran through it. This works that
+out **before the characters are chosen**: how far each one's spot moves, from
+its own depth, so near things run further than far ones; then the light, the
+colour and the grain along that way, averaged; and only then a glyph, in the
+scene's own look. Edges that lie along the way stay lines, edges across it
+dissolve. Plain data: runs in Node.
+
+```js
+import { createGrid } from "./addons/fried-grid.js";
+import { createLook } from "./addons/fried-look.js";
+import { createMesh, createMeshRenderer } from "./addons/fried-mesh.js";
+import { createBlur } from "./addons/fried-blur.js";
+
+const grid = createGrid(80, 40), look = createLook("scratch"), mesh = createMeshRenderer();
+const ground = createMesh([-50, 0, 50, 50, 0, 50, 50, 0, -50, -50, 0, 50, 50, 0, -50, -50, 0, -50]);
+const car = createMesh([-1, 1, 2, 1, 1, 2, 0, 1, -2]);
+const SHUTTER = 0.3;                                     // seconds; longer than a real camera's: a character is a coarse thing
+const blur = createBlur({ sides: [3, 12] });             // sharp within 3 of the way ahead, all of the blur from 12 on
+
+function draw(speed) {                                   // units a second, towards -z
+  blur.way = [0, 0, -speed * SHUTTER];
+  mesh.render(grid, {
+    camera: { pos: [0, 20, 20], look: [0, 0, 0], fov: 40 }, blur,
+    meshes: [{ mesh: ground, color: 0x60a050 }, { mesh: car, color: 0xe0a020, blur: false }],
+  }, { look });
+}
+draw(20);
+```
+
+- `createBlur(settings?)` -> a blur, for `scene.blur`. Its settings can be
+  given here, with `blur.set({ ... })`, or set on it straight:
+  - `way` (`[0, 0, 0]`): how far the camera goes in the scene while the
+    shutter is open: its speed times that many seconds. Take the speed from the
+    game, not from two frames: a camera that stands on whole characters
+    moves none or one from frame to frame, and such a blur would come and go.
+  - `amount` (1): times that; the one number to turn for more or less.
+  - `on` (true): false draws the scene as if there were no blur.
+  - `sides` (null): `[from, to]` in the scene's units from the line ahead
+    (through what the camera looks at, along `way`): sharp up to `from`,
+    more and more blur from there, all of it from `to` on.
+  - `share` (null): `(p, x, y) => 0..1`, how much a place gets, for a rule of
+    your own; `p` is where it lies in the scene.
+  - `streaks` (5): from this many characters on, a smear is drawn more and
+    more in strokes that lie along it; shorter ones, and all with 0, in the
+    thing's own ramp.
+  - `grit` (0.6): how rough streaks lie beside each other, from 0 (even,
+    the calmest) to 1 (as rough as the sharp picture, and livelier).
+  - `most` (12): the longest a smear gets, in characters.
+  - `blur.count` is how many characters the last picture had blurred.
+- `STREAKS` -> the strokes a long smear is drawn in, from nothing to dense,
+  for each way it can run (`|`, `-`, `/`, `\\`).
+
+On an entry of `meshes`, `blur: false` keeps that thing sharp and out of what
+is smeared round it (the player's own car), `blur: 0.5` gives it half, and
+`way` is how far the thing itself goes meanwhile: a car coming the other way
+blurs more, one that keeps pace with the camera not at all.
+
+A spot that moves less than two characters stays exactly as sharp as it
+was, so nothing stirs at walking pace, and with no `blur` in the scene
+`fried-mesh` draws what it always drew. Give grain that lies on the ground
+(`grain(x, y, p)`), or the streaks stand still on the screen. With `blur` on,
+the grain of the whole picture is asked for before the first glyph is picked.
+A turning camera blurs nothing by itself: only travel does. Measured in Node,
+a street at 74 x 63 characters (a phone 360 wide): 1.7 ms without, 2.6 with
+half of it blurred. `examples/speed-blur/` is that street, with a button for
+the blur; `node examples/speed-blur/build.mjs` makes it one HTML file. Types
+are in `addons/fried-blur.d.ts`.
 
 ## fried-forge.js — optional: the Forge, a site builder
 
@@ -3026,7 +3105,7 @@ fails, and records the version, the commit and each file's hash in
 the consumer's lock file (fried.lock.json). It warns when a copied file imports one that isn't in the
 list (`fried-grid-ui`, `fried-look`, `fried-cycle`, `fried-fire`, `fried-fluid` and
 `fried-march` need `fried-grid`; `fried-elements` needs grid, fire, fluid and light; `fried-mesh` needs grid, look, raster and
-march; `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
+march; `fried-blur` needs raster; `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
 stops, names the file and the command that shows the change, and writes
 nothing. Make the change here and sync again, or pass `--overwrite` to drop
 it. Also `--dry-run`, `--no-test` and `--force` (keep the new files even when

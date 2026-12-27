@@ -709,3 +709,24 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-sound.test.js` (36, four of them the example's page at 280, 360, 390 and 800 wide).
 - gates run: see the pull request.
 - consumers migrated: none needed: nothing else changed.
+
+## 70. Speed blur (0.46.0)
+- id: 70
+- date: 2026-12-27
+- friction evidence: the owner (2026-12-27), about his taxi game, passed on by its session: "need to have better feeling of speed, maybe fried lets the world start blurring on the sides, something like that", and of the game's own first try, which smeared the finished characters into strokes: "blur is weird, needs more granular approach, engine level, looks weird and doesnt feel like its part of the game".
+- change: `addons/fried-blur.js` (and its types), `scene.blur` in `fried-mesh`, and `blur` and `way` on its meshes. `fried-mesh` keeps light and grain for each character, hands them over, and picks glyphs from what comes back.
+- why before the glyphs are picked: a finished character can only be copied along, and every copy is as loud as the first. Light, colour and grain can be averaged, and the look then picks a glyph for the result as it does for anything else: a tiled roof goes soft and stays a roof. The cost is one gather over the picture, no second render.
+- why `way` comes from the game: the taxi's camera stands on whole characters (between them, edges on the ground flicker one by one at walking pace), so from one frame to the next it moves none or one, and now and then jumps a zoom step. A blur from two frames would come and go with that. The game knows its speed.
+- why nothing under two characters: half a character can't be drawn. What moves less is left exactly as it was, so walking pace has the sharp picture to the last bit.
+- why a floor's edges stay: lines are found on the sharp picture, and one is kept where more than half of what ran through a character was line. A kerb along the way is that; the front of a roof across it is not.
+- why strokes come in lane by lane: with every character past a length drawn as a stroke, the sides were one even hatch with a hard rim where it began, which is what had looked weird. Now three lanes in eight begin, six at most, and the thing's own glyphs run between them.
+- why streaks run on fixed steps: a slant is rounded to eighths of a character a row, and each streak is the same staircase wherever on it one starts. Rounded for each character by itself, neighbours saw different streaks and the slant broke up.
+- why some grain is put back (`grit`): an average of grain is flat, and flat has no streaks. All of it back flickers nearly as much as the sharp picture does (light that changes from frame to frame in the taxi's street at 72 km/h: 108 sharp, 92 with all of it, 79 with 0.6, 64 with 0.3).
+- why near things spread first: a post one character wide ran through eight, and the seven beside it knew nothing of it. What is nearer now tells what lies behind it, and what is left out neither gives nor takes, so the player's car has no trail and no hole round it.
+- not made: blur for a turning camera; blur for `fried-march`; a helper that guesses `way` from the camera.
+- measured in Node 22 on a cloud machine (Xeon, 2.3 GHz), `examples/speed-blur` at 120 km/h from above, medians: 74 x 63 characters (a phone 360 wide) 1.65 ms without, 2.58 with 2,700 characters blurred; 58 x 54 1.23 and 1.82; 185 x 54 3.22 and 6.10. In the taxi's own street, 76 x 84, at 72 km/h: 2.72 and 3.69. At 5 km/h, with nothing to blur, 0.3 ms at 360 wide. A blurred picture has about 5% more characters to draw again than a sharp one, and up to 20% on a computer screen: their ink changes in small steps.
+- not checked: a real phone or browser before the owner's.
+- cost: 4 KB gzipped, comments and all; nothing for an app that doesn't import it: `fried-mesh` doesn't.
+- tests: `tests/fried-blur.test.js` (20): the picture without blur against 0.45.0's by its checksum, five ways to have none, and the example's page at 280, 360, 390 and 800 wide.
+- gates run: see the pull request.
+- consumers migrated: none. The taxi tries it in its own copy.

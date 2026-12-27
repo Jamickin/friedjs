@@ -134,7 +134,7 @@ export function createBlur(settings = {}) {
       const far = long[i];
       if (!far) continue;
       const s = slope[i], flat = across[i], z = mid[i] < 0 ? Infinity : depth[i], from = -(far >> 1), mine = own[i] / 2;
-      let r = 0, g = 0, b = 0, ar = 0, ag = 0, ab = 0, gr = 0, lines = 0, some = 0, none = 0, shone = 0, first = Infinity, whose = mid[i];
+      let r = 0, g = 0, b = 0, ar = 0, ag = 0, ab = 0, gr = 0, lines = 0, ran = 0, none = 0, shone = 0, first = Infinity, whose = mid[i];
       for (let k = from; k < from + far; k++) {
         const j = k ? step(x, y, k, s, flat, W, H) : i;
         if (j < 0 || lock[j]) continue;
@@ -143,13 +143,13 @@ export function createBlur(settings = {}) {
         if (!(reach <= own[j] / 2 || (depth[j] >= z * 0.97 && reach <= mine) || !k)) continue;
         const c = alb[j], w = shine[j] ? 3 : 1;
         r += lit[j * 3] * w; g += lit[j * 3 + 1] * w; b += lit[j * 3 + 2] * w; ar += ((c >> 16) & 255) * w; ag += ((c >> 8) & 255) * w; ab += (c & 255) * w;
-        gr += grain[j]; some += w; if (mark[j]) lines++; if (shine[j]) shone++;
+        gr += grain[j]; ran += w; if (mark[j]) lines++; if (shine[j]) shone++;
         if (mid[i] < 0 && depth[j] < first) { first = depth[j]; whose = mid[j]; }
       }
-      if (!some) { long[i] = 0; continue; }
-      const all = some - shone * 2;
-      light[i * 3] = r / some; light[i * 3 + 1] = g / some; light[i * 3 + 2] = b / some;
-      tint[i] = (Math.round(ar / some) << 16) | (Math.round(ag / some) << 8) | Math.round(ab / some);
+      if (!ran) { long[i] = 0; continue; }
+      const all = ran - shone * 2;
+      light[i * 3] = r / ran; light[i * 3 + 1] = g / ran; light[i * 3 + 2] = b / ran;
+      tint[i] = (Math.round(ar / ran) << 16) | (Math.round(ag / ran) << 8) | Math.round(ab / ran);
       // (An average of grain is hardly any grain: some of what was lost is put back, and it lies in streaks.)
       rough[i] = Math.max(0, Math.min(1, 0.5 + (gr / all - 0.5) * Math.sqrt(all) * blur.grit));
       line[i] = lines * 2 > all ? 1 : 0;         // (an edge that lies along the way is an edge still)
@@ -160,7 +160,14 @@ export function createBlur(settings = {}) {
     pic.long = long; pic.line = line; pic.who = who;
     // Which stroke lies along a smear, and the ramp it is drawn in (null: the thing's own).
     pic.stroke = (i) => { const s = slope[i] / SLOPES; return across[i] ? edgeGlyph(1, s, aspect) : edgeGlyph(s, 1, aspect); };
-    pic.ramp = (i) => (blur.streaks && long[i] >= blur.streaks ? STREAKS[pic.stroke(i)] : null);
+    // (Strokes come in a lane at a time, more of them the longer the smear, so there is no rim where they begin, and
+    // between them the thing still shows what it's made of.)
+    pic.ramp = (i) => {
+      const over = long[i] - blur.streaks;
+      if (!blur.streaks || over < 0) return null;
+      const x = i % W, y = (i - x) / W, lane = across[i] ? y - Math.floor(slope[i] * x / SLOPES) : x - Math.floor(slope[i] * y / SLOPES);
+      return ((Math.imul(lane, 0x9e3779b1) >>> 16) & 7) < Math.min(6, 3 + over) ? STREAKS[pic.stroke(i)] : null;
+    };
     return true;
   }
 }

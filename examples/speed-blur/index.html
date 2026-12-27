@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Speed blur</title>
+  <meta name="claude:search" content="A street drawn in text characters rushing past a car, to try fried's speed blur on. Buttons switch the blur on and off, give more or less of it, go faster or slower from 5 to 120 km/h, and look from above or from behind the car. Houses, trees, lawns and walls at the sides run out into streaks the faster it goes, while the road ahead and the car stay sharp.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400&display=swap">
+  <style>
+    html, body { margin: 0; height: 100%; background: #070605; overflow: hidden; }
+    #stage { position: fixed; inset: 0; overflow: hidden; }
+    #stage canvas { position: absolute; }
+    #words { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  </style>
+</head>
+<body>
+  <div id="stage"><canvas id="street" role="img" aria-label="A street rushing past a yellow car."></canvas><canvas id="words" role="img" aria-label="How fast it goes and how much blur there is, with buttons for both."></canvas></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

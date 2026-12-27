@@ -387,7 +387,7 @@ export function createMeshRenderer(defaults = {}) {
       if (nx * d[0] + ny * d[1] + nz * d[2] > 0) { nx = -nx; ny = -ny; nz = -nz; }
       nrm[i * 3] = nx; nrm[i * 3 + 1] = ny; nrm[i * 3 + 2] = nz;
       const albedo = entry.color === undefined ? 0xb8b0a0 : entry.color;
-      if (entry.emit) { glyph[i] = (typeof entry.emit === "object" && entry.emit.ch ? cp(entry.emit.ch) : 0x2a); ink[i] = look ? look.shine(albedo) : albedo; shine[i] = 1; if (blur) { lit[i * 3] = lit[i * 3 + 1] = lit[i * 3 + 2] = 1; alb[i] = albedo; rough[i] = 0.5; } continue; }
+      if (entry.emit) { glyph[i] = star(entry.emit); ink[i] = look ? look.shine(albedo) : albedo; shine[i] = 1; if (blur) { lit[i * 3] = lit[i * 3 + 1] = lit[i * 3 + 2] = 1; alb[i] = albedo; rough[i] = 0.5; } continue; }
       let lr = amb[0], lg = amb[1], lb = amb[2];
       const sk = Math.max(0, -(nx * sun.dir[0] + ny * sun.dir[1] + nz * sun.dir[2])) * (sun.power === undefined ? 1 : sun.power);
       lr += sun.col[0] * sk; lg += sun.col[1] * sk; lb += sun.col[2] * sk;
@@ -451,7 +451,7 @@ export function createMeshRenderer(defaults = {}) {
         if (far) { mark[i] = m >= 0 && pic.line[i] ? cp(pic.stroke(i)) : 0; if (m < 0) { glyph[i] = BLANK; ink[i] = ground; } }
         if (m < 0 || (shine[i] && !far)) continue;
         const d = cam.ray(cx + 0.5, cy + 0.5), along = (mid[i] < 0 ? 1 : depth[i]) / (d[0] * fw[0] + d[1] * fw[1] + d[2] * fw[2]);
-        choose(i, cx, cy, lit[i * 3], lit[i * 3 + 1], lit[i * 3 + 2], alb[i], (far && pic.ramp(i)) || meshes[m].ramp || RAMPS.dense, rough[i], [pos[0] + d[0] * along, pos[1] + d[1] * along, pos[2] + d[2] * along]);
+        choose(i, cx, cy, lit[i * 3], lit[i * 3 + 1], lit[i * 3 + 2], alb[i], (far && pic.ramp(i)) || meshes[m].ramp || (meshes[m].emit ? [star(meshes[m].emit), star(meshes[m].emit)] : RAMPS.dense), rough[i], [pos[0] + d[0] * along, pos[1] + d[1] * along, pos[2] + d[2] * along]);
       }
     }
     if (mark) for (let i = 0; i < n; i++) if (mark[i]) { glyph[i] = mark[i]; ink[i] = edgeInk(ink[i], alb[i], fade); }
@@ -468,5 +468,6 @@ export function createMeshRenderer(defaults = {}) {
   };
 }
 
+const star = (emit) => (typeof emit === "object" && emit.ch ? cp(emit.ch) : 0x2a);
 const cp = (c) => (typeof c === "number" ? c : typeof c === "string" ? c.codePointAt(0) || BLANK : BLANK);
 function norm(v) { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }
