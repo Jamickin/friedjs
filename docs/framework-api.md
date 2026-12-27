@@ -1461,6 +1461,11 @@ a `sound` that has `loop`:
 
 - Its `wave`: one of the five, a list of how loud each whole multiple is (`[1, 0.5, 0.25]`), or a function
   of one turn, 0..1 in and about -1..1 out. Give the same function each time, not a new one.
+- Or a loop of your own: `wave: { samples, rate, freq }`, a `Float32Array` of whatever length, worked out or
+  recorded. `freq` is the pitch it has as it is, and it follows the voice from there; without one it is only
+  looped, as rain would be. One turn drawn once repeats to the letter and buzzes: several turns that differ
+  a little sound alive. Loops of one voice begin together and stay in step, at `vol: 0` too, so you
+  can go over from one to the next.
 - Its pitch: `ratio` (times the voice's `freq`) or a `freq` of its own. Two parts of the same wave and ratio
   start together and stay together.
 - Its share: `vol`. Together 1 at most; above that they're all turned down.

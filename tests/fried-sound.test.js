@@ -261,6 +261,22 @@ test("sound: a voice's parts follow it, and only what changed is sent on", () =>
   assert.equal(v.sounding, false);
 });
 
+test("sound: loops of a game's own samples begin together, keep step, and follow the voice's pitch", () => {
+  const { sound, dev } = player(), loop = (freq) => ({ samples: Float32Array.from({ length: 2205 }, (_, i) => 1.5 * Math.sin((i * 2 * Math.PI * freq) / 22050)), rate: 22050, freq });
+  const v = sound.voice({ freq: 40, parts: { slow: { wave: loop(40), vol: 1 }, quick: { wave: loop(80), vol: 0 }, rain: { wave: { samples: new Float32Array(500).fill(0.1) }, vol: 0 } } }, { volume: 1 });
+  const s = dev.log.starts.map((q) => q.node), vol = () => dev.made.filter((q) => q.kind === "gain" && q.to[0]?.kind === "filter").map((q) => q.gain.value);
+  assert.deepEqual(dev.log.starts.map((q) => q.at), [0, 0, 0]);
+  assert.deepEqual(s.map((q) => q.playbackRate.value), [1, 0.5, 1]);
+  assert.ok(Math.abs(vol()[0] - 1 / 1.5) < 1e-6 && vol()[1] === 0, "never over the top");
+  v.set({ freq: 100, parts: { slow: { vol: 0.5 }, quick: { vol: 0.5 } } });
+  assert.deepEqual(s.map((q) => q.playbackRate.value), [2.5, 1.25, 1], "the silent one kept step");
+  assert.ok(Math.abs(vol()[0] - 0.5 / 1.5) < 1e-6, "the shares count as they are now");
+  v.set({ parts: { slow: { vol: 0 }, quick: { vol: 1 } } });
+  assert.deepEqual(vol().map((q) => +q.toFixed(3)), [0, 0.667, 0]);
+  assert.throws(() => sound.voice({ parts: { a: { wave: { samples: new Float32Array(9), rate: 100 } } } }), /rate of "a" is a number from 8000/);
+  assert.throws(() => sound.voice({ parts: { a: { wave: { samples: new Float32Array(0) } } } }), /needs a wave/);
+});
+
 test("sound: mistakes in a voice say what is wrong", () => {
   const { sound } = player(), v = sound.voice(HUM);
   assert.throws(() => sound.voice("tap"), /played once/);

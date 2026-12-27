@@ -27,7 +27,7 @@ export function createHearing(cols: number, rows: number, opts?: Partial<Hearing
 
 /** One part of a voice that lasts: a tone, noise, or a sound that has `loop`. */
 export interface VoicePart {
-  wave?: Wave | readonly number[] | ((turn: number) => number);
+  wave?: Wave | readonly number[] | ((turn: number) => number) | { samples: Float32Array; rate?: number; freq?: number };
   sound?: string;
   vol?: number; freq?: number; ratio?: number;
   cut?: number; filter?: "low" | "high" | "band"; q?: number;

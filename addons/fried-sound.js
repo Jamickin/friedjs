@@ -346,6 +346,18 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
     return t;
   }
 
+  /** Samples of your own as the device takes them. */
+  function laid(wave) {
+    let t = turns.get(wave.samples);
+    if (t) return t;
+    const { samples } = wave, buffer = ctx.createBuffer(1, samples.length, wave.rate ?? 22050);
+    let peak = 1;                                         // (as loud as they are, unless that's over the top)
+    for (let i = 0; i < samples.length; i++) peak = Math.max(peak, Math.abs(number("a sample", samples[i], -1e6)));
+    buffer.getChannelData(0).set(samples);
+    turns.set(samples, (t = { buffer, mean: 0, peak }));
+    return t;
+  }
+
   function hiss() {
     if (hush) return hush;
     hush = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
@@ -470,6 +482,8 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
      * - a tone: `wave` "sine", "triangle", "saw" or "square", a list of how loud each of its whole
      *   multiples is ([1, 0.5, 0.25]), or a function of one turn (0..1 to -1..1). It sounds at the
      *   voice's `freq` times its `ratio` (1), or at a `freq` of its own;
+     * - a loop of your own, `wave: { samples, rate, freq }`: `freq` is the pitch it has as it is, and it
+     *   follows the voice from there; leave it out for one with no pitch, like rain;
      * - `wave: "noise"`; or `sound`, the name of one with `loop`.
      * Any part takes `vol` (its share: together 1 at most, or all are turned down), `cut` (Hz) with
      * `filter` ("low", "high" or "band") and `q`, and `pulse`: it beats, at the voice's `freq`
@@ -490,7 +504,8 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
       if (named && !recipe(what).loop) throw new Error(`fried-sound: "${what}" is played once; one that lasts has loop: true`);
       const parts = new Map();
       for (const [name, p] of list) {
-        if (p.sound !== undefined ? !recipe(p.sound).loop : p.wave !== "noise" && !TURNS[p.wave] && !Array.isArray(p.wave) && typeof p.wave !== "function") throw new Error(`fried-sound: the part "${name}" needs a wave (noise, ${Object.keys(TURNS).join(", ")}, a list or a function) or a sound that has loop`);
+        if (p.sound !== undefined ? !recipe(p.sound).loop : p.wave !== "noise" && !TURNS[p.wave] && !Array.isArray(p.wave) && typeof p.wave !== "function" && !p.wave?.samples?.length) throw new Error(`fried-sound: the part "${name}" needs a wave (noise, ${Object.keys(TURNS).join(", ")}, a list, a function or { samples }) or a sound that has loop`);
+        if (p.wave?.samples) { number(`the rate of "${name}"`, p.wave.rate ?? 22050, 8000, 96000); if (p.wave.freq !== undefined) number(`the freq of "${name}"`, p.wave.freq, 0.001); }
         if (p.filter && !FILTERS[p.filter]) throw new Error(`fried-sound: a filter is ${Object.keys(FILTERS).join(", ")} (got ${p.filter})`);
         parts.set(name, { ...p, pulse: p.pulse ? { ...p.pulse } : null });
       }
@@ -512,7 +527,11 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
         for (const p of parts.values()) {
           const one = { p, gain: null, turn: null, cut: null, q: null, beat: null, deep: null, floor: null }, g = ctx.createGain();
           let src, end;
-          if (p.sound !== undefined || p.wave === "noise") {
+          if (p.wave?.samples) {
+            src = ctx.createBufferSource(); src.buffer = laid(p.wave).buffer; src.loop = true;
+            one.turn = slot(src.playbackRate);
+            begin(src, now);                               // (all from their first sample: what was made to go together does)
+          } else if (p.sound !== undefined || p.wave === "noise") {
             src = ctx.createBufferSource(); src.buffer = p.sound !== undefined ? take(p.sound, 0).buffer : hiss(); src.loop = true;
             if (p.sound !== undefined) one.turn = slot(src.playbackRate);
             begin(src, now, rng() * src.buffer.duration);
@@ -542,9 +561,13 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
         let sum = 0;
         for (const p of parts.values()) sum += p.vol ?? 1;
         for (const { p, gain, turn, cut, q, beat, deep, floor } of run.all) {
-          const top = Array.isArray(p.wave) || typeof p.wave === "function" ? turnOf(p.wave).peak : 1;
+          const own = p.wave?.samples, top = own ? laid(p.wave).peak : Array.isArray(p.wave) || typeof p.wave === "function" ? turnOf(p.wave).peak : 1;
           to(gain, (p.vol ?? 1) / Math.max(1, sum) / top, now, over);
-          if (turn) to(turn, p.sound !== undefined ? clamp(want.pitch, 0.01, 16) : hz((p.freq ?? want.freq * (p.ratio ?? 1)) * want.pitch), now, over);
+          if (turn) {
+            const f = (p.freq ?? want.freq * (p.ratio ?? 1)) * want.pitch;
+            // (A loop with a pitch of its own is played as much faster as the voice is higher; one with none, as it is.)
+            to(turn, own ? clamp(p.wave.freq ? f / p.wave.freq : want.pitch, 0, 64) : p.sound !== undefined ? clamp(want.pitch, 0.01, 16) : hz(f), now, over);
+          }
           if (cut) { to(cut, hz(p.cut ?? most), now, over); to(q, p.q ?? (p.filter === "band" ? 1 : -3), now, over); }
           if (beat) {
             const { mean, peak } = turnOf(p.pulse.shape ?? BLOW), d = clamp(p.pulse.depth ?? 1, 0, 1), high = mean + peak / 1.1;
