@@ -747,6 +747,6 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - measured against recordings of other engines (named in the guide): at rest and near it, seven bands are 4.4 dB off on average (the taxi's own sound 5.6), the firing orders 5.5 (5.6). None of an engine that pulls was at hand.
 - not checked: how it sounds to an ear; a real browser or phone, and what 22 loops cost there.
 - cost: 15 KB gzipped, comments and all; nothing for an app that doesn't import it: no other module does.
-- tests: `tests/fried-engine.test.js` (21, four of them the example's page at 280, 360, 390 and 800 wide).
+- tests: `tests/fried-engine.test.js` (22, four of them the example's page at 280, 360, 390 and 800 wide).
 - gates run: see the pull request.
 - consumers migrated: none. The taxi can put it in the place of its `motor.js`: the guide's numbers are its engine's.
