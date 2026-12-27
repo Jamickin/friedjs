@@ -7,6 +7,16 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.46.0] - 2026-12-27
+
+### Added
+- `fried-shutter`: speed blur for a finished picture. `createShutter({ canvas, from })` lays the picture's own
+  smear over it, along the way it runs over the screen (`draw({ dx, dy, at, keep })`): sharp along the way
+  ahead (`clear`, `full`, `middle`), words kept, thin strokes as strong as an eye sees them (`ground`, `bright`).
+  Works over any canvas, dark or light, in CSS pixels. No character is picked anew, so nothing flickers.
+  At rest or off, nothing is drawn.
+- `examples/shutter/`: a street rushing past, with buttons for a short blur, none, a long one, and the speed.
+
 ## [0.45.0] - 2026-12-27
 
 ### Added
