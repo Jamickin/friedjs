@@ -7,6 +7,16 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.46.1] - 2026-12-27
+
+### Changed
+- `fried-grid`, with `pixels: true`: a picture where every character changes is drawn in about a third of the
+  time (326 x 96 characters of 6 x 12 pixels, each in a colour of its own: 17.7 ms, now 5.7), to the same pixels.
+  Only the pixels a glyph inks are worked out; the paper round them is laid a whole row of characters at once.
+  It no longer keeps up to 4 MB of finished cells.
+- `fried-mesh`: a picture takes about a third less time where there are many characters (326 x 96: 12.8 ms, now
+  8.7), and comes out the same, character for character. What holds for a whole face is worked out once a face.
+
 ## [0.46.0] - 2026-12-27
 
 ### Added

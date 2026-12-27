@@ -166,7 +166,7 @@ test("fried-grid: setFont draws in another font from then on, both ways of drawi
   assert.equal(early.font, "Gamma");
 });
 
-test("fried-grid pixels: a cell copied from one already worked out is the same cell", () => {
+test("fried-grid pixels: a cell is the same however often it was drawn before", () => {
   const { r, at, masks } = make(true);
   const g = createGrid(20, 10);
   // More pairs of colours than are kept, over and over, on paper and on none.
@@ -186,4 +186,26 @@ test("fried-grid pixels: a cell copied from one already worked out is the same c
   r.draw(g);
   assert.equal(r.stats.drawn, 200);
   assert.ok(masks.greys.length > asked);
+});
+
+test("fried-grid pixels: every cell of a picture that changes all over is paper and ink by the sum, light on dark, dark on light and on nothing", () => {
+  const puts = [], canvas = pixelCanvas(puts);
+  // A font of its own: each glyph inks some pixels of its cell by some amounts, the same every time.
+  const some = (c, k) => { const h = Math.imul(c * 31 + k, 0x9e3779b1) >>> 0; return h % 5 < 2 ? 0 : h % 5 === 2 ? 255 : 1 + (h >>> 9) % 254; };
+  const maker = () => { const c = pixelCanvas([]), x = c.getContext(); let last = 0; x.clearRect = () => { last = 0; }; x.fillText = (t) => { last = t.codePointAt(0); }; x.getImageData = (a, b, w, h) => { const data = new Uint8ClampedArray(w * h * 4); for (let i = 0; i < w * h; i++) data[i * 4 + 3] = last ? some(last, i) : 0; return { data }; }; return c; };
+  const r = createGridRenderer({ canvas, makeCanvas: maker, pixels: true, alpha: true }), g = createGrid(24, 9);
+  let img = null; canvas.getContext().putImageData = (i) => { img = i; };
+  r.resize(24, 9, 24 * 5, 9 * 10, 1);
+  let s = 3; const rnd = (n) => Math.floor((s = (s * 16807) % 2147483647) / 2147483647 * n);
+  for (let frame = 0; frame < 8; frame++) {
+    const paper = [0x070605, 0xf4efe0, 0x406080, TRANSPARENT];
+    for (let i = 0; i < g.n; i++) if (frame % 2 === 0 || rnd(3) === 0) { g.ch[i] = rnd(6) ? 65 + rnd(20) : 32; g.fg[i] = [rnd(0x1000000), 0x080606, 0, 0xffffff][rnd(4)]; g.bg[i] = paper[frame < 4 ? frame : rnd(4)]; }
+    r.draw(g);
+    for (let i = 0; i < g.n; i++) for (let k = 0; k < 50; k++) {
+      const f = g.fg[i], b = g.bg[i], a = g.ch[i] === 32 || f === b ? 0 : some(g.ch[i], k), o = ((Math.floor(i / 24) * 10 + Math.floor(k / 5)) * 120 + (i % 24) * 5 + k % 5) * 4;
+      const want = b === TRANSPARENT ? (a ? [f >> 16, f >> 8 & 255, f & 255, a] : [0, 0, 0, 0]) : [16, 8, 0].map((n) => { const p = b >> n & 255, q = f >> n & 255; return a === 255 ? q : p + (((q - p) * a + 127) / 255 | 0); }).concat(255);
+      const got = [...img.data.subarray(o, o + 4)];
+      if (got.some((v, j) => v !== want[j])) assert.deepEqual(got, want, `frame ${frame}, cell ${i}, pixel ${k}, ${a} of ink`);
+    }
+  }
 });

@@ -636,16 +636,16 @@ integers.
   draw nothing, and each says so once on the console.
   `fill` is how large a glyph is in its cell (1; about 1.3 for a picture of
   very small cells, which the usual margin round each glyph would leave dim).
-  With `pixels: true` nothing is blitted: each glyph is kept as a mask (how
-  much ink each pixel of a cell gets), a changed cell is written straight
+  With `pixels: true` nothing is blitted: each glyph is kept as a mask (which
+  pixels of a cell get ink, and how much), a changed cell is written straight
   into one `ImageData`, and each band of changed rows goes to the canvas in
   one `putImageData`. A frame then costs the pixels that changed, not two
   canvas calls a cell: measured on a 313 x 101 grid of 3 x 6 pixel cells,
   1,300 changed cells cost 5.5 ms without it and 0.5 ms with it, and a
   full repaint 149 ms and 5 ms. Use it for a fine grid, or one where a
-  light moves. It keeps a second copy of the whole picture and up to 4 MB of
-  finished cells, so for a small grid that changes little the plain way takes
-  less memory. The picture is the same to within a few levels: a browser
+  light moves, or where every character changes in every picture (a camera
+  that drives). It keeps a second copy of the whole picture, so for a small
+  grid that changes little the plain way takes less memory. The picture is the same to within a few levels: a browser
   gives dark text less ink than light text, so a glyph drawn as text has
   eight masks, one for each band of ink brightness (`stats.atlas` counts
   masks). It needs a real 2D canvas (`createImageData`, `getImageData`,
