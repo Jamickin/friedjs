@@ -61,6 +61,8 @@ export interface Fluid {
   stir(x0: number, y0: number, x1: number, y1: number, opts?: { dt?: number; ink?: number; amount?: number; radius?: number; force?: number }): Fluid;
   splash(x: number, y: number, opts?: { ink?: number; amount?: number; radius?: number; power?: number; jets?: number; turn?: number; wide?: number; deep?: number }): Fluid;
   setRocks(rocks?: readonly FluidRock[]): Fluid;
+  /** Walls the page draws itself: one number a character, 0 for none; null for no walls. */
+  setWalls(cells: Uint8Array | Float32Array | readonly number[] | null): Fluid;
   rockAt(x: number, y: number, slack?: number): number;
   holdRock(k: number): Fluid;
   moveRock(k: number, x: number, y: number, dt?: number): Fluid;

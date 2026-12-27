@@ -7,6 +7,23 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.43.0] - 2026-12-27
+
+### Added
+- `fried-elements`: light, fire and water that act on each other. `createElements(cols, rows)`
+  is a ground that remembers how wet each character is, what there is to burn, what burns and
+  where a wall stands, and it runs `fried-fire`, `fried-fluid` and `fried-light` on it: fire
+  spreads along what burns and throws light, water puts it out, walls stop fire, water and
+  light, and what is wet doesn't burn until it's dry. Candles and torches are `addWick`. Every
+  rule is a setting (`ELEMENT_RULES`).
+- `fried-fluid`: `setWalls(cells)`, walls a character at a time, which the page draws itself.
+  Water, waves and ink stop at them, however thin or slanted, and come through a gap.
+- `fried-fire`: `createFire(...).setBed(cells)`, fuel in any cell and not only along rows, for
+  a ground that burns.
+- `examples/elements/`: one candle, one spill, one flame, to play with on a phone.
+
+With neither of the two new calls made, water and fire are what they were, to the last bit.
+
 ## [0.42.0] - 2026-12-27
 
 ### Fixed

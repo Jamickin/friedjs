@@ -32,6 +32,9 @@
 // edges. One made with `float: true` drifts on the current, bobs and rolls on
 // the waves, and is nudged by each ring that reaches it.
 //
+// Walls are given a character at a time (`setWalls`), for a room, a street or a ditch: water
+// goes along them, and through a gap.
+//
 // Tip it and it runs: `gravityX` and `gravityY` are which way is down along the water,
 // and may change at every step, as a phone in a hand does. With open edges it is a
 // river, and `bed`, the ground under it, keeps it to a speed; between walls it runs to
@@ -75,6 +78,7 @@ export const INK_GLYPHS = Object.freeze([
 // A rock, from its dark side to its lit one.
 const ROCK_GLYPHS = Object.freeze([":", "-", "=", "*", "%", "#", "@"]);
 const LIT = ROCK_GLYPHS.length, FLOAT = 16;   // (in rockShade, a float's shades start at FLOAT)
+const WALL = 255;                             // (and there: a wall, which the page draws itself)
 const ROCK_CODES = ROCK_GLYPHS.map((c) => c.charCodeAt(0));
 // Foam, thin to thick, and a fleck on the stream: its head by heading, then its tail.
 const FOAM = [".'", "'*", "*o", "o%"].map((g) => [...g].map((c) => c.charCodeAt(0)));
@@ -165,6 +169,7 @@ export function createFluid(cols, rows, opts = {}) {
   let shore = [];                   // squares of water against a rock
   let flecks = new Float32Array(0), fleckLife = new Float32Array(0), shed = 0; // TAIL places each, in squares; how long each has left
   let rocks = [];
+  /** @type {Uint8Array | null} */ let walls = null;   // characters: 1 where a wall stands (null: none anywhere, and none of it costs anything)
   /** @type {Float32Array[]} */ let inks = [];
   /** @type {Float32Array[]} */ let inks2 = [];
   let most = new Float32Array(count);   // the thickest each ink is anywhere (0: none, so it costs nothing)
@@ -240,6 +245,24 @@ export function createFluid(cols, rows, opts = {}) {
     for (let i = 0; i < nx; i++) v[ny * nx + i] = v[i];
   }
 
+  // How far along the straight way from one place to another (in characters) no wall is in the
+  // way: 1 is all of it. A step across a corner between two wall characters is stopped too, so
+  // a wall one character thick holds at any slant.
+  function clearTo(x0, y0, x1, y1) {
+    const dx = x1 - x0, dy = y1 - y0, n = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))), wrap = o.borders === "wrap";
+    const at = (x, y) => {
+      if (wrap) { x = mod(x, cols); y = mod(y, rows); }
+      return x >= 0 && y >= 0 && x < cols && y < rows && walls[y * cols + x] === 1;
+    };
+    let px = Math.floor(x0), py = Math.floor(y0);
+    for (let q = 1; q <= n; q++) {
+      const x = Math.floor(x0 + (dx * q) / n), y = Math.floor(y0 + (dy * q) / n);
+      if (at(x, y) || (x !== px && y !== py && at(x, py) && at(px, y))) return (q - 1) / n;
+      px = x; py = y;
+    }
+    return 1;
+  }
+
   // The sea's own course: a stream function, so as much always flows in as out. It wanders:
   // each part of it swells and fades in its own time, and the whole is never the same twice.
   function chart() {
@@ -281,7 +304,7 @@ export function createFluid(cols, rows, opts = {}) {
       for (let j = 0; j < ny; j++) { u[j * U] = 0; u[j * U + nx] = 0; }
       for (let i = 0; i < nx; i++) { v[i] = 0; v[ny * nx + i] = 0; }
     }
-    if (rocks.length) {
+    if (rocks.length || walls) {
       for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
         const c = j * nx + i;
         if (!solid[c]) continue;
@@ -452,6 +475,7 @@ export function createFluid(cols, rows, opts = {}) {
       const r = j * w, l = i ? i - 1 : wrap ? w - 1 : 0, q = i < w ? i : wrap ? 0 : w - 1;
       const a = uu[j * W + i], b = (vv[r + l] + vv[r + q] + vv[r + w + l] + vv[r + w + q]) * 0.25;
       let x = i - a * dt, y = j - b * dt;
+      if (walls && Math.abs(x - i) + Math.abs(y - j) > 0.75) { const k = clearTo(i * 2, j + 0.5, x * 2, y + 0.5); x = i + (x - i) * k; y = j + (y - j) * k; }
       if (wrap) { x = mod(x, w); y = mod(y, H); } else { if (x < 0) x = 0; else if (x > ex) x = ex; if (y < 0) y = 0; else if (y > ey) y = ey; }
       const x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0, p = y0 * W + x0, px = x0 < ex ? 1 : 0, py = y0 < ey ? W : wrap ? -y0 * W : 0;
       const n = uu[p] + (uu[p + px] - uu[p]) * fx, m = uu[p + py] + (uu[p + py + px] - uu[p + py]) * fx;
@@ -462,6 +486,7 @@ export function createFluid(cols, rows, opts = {}) {
       const up = (j ? j - 1 : wrap ? ey : 0) * W + i, dn = (j < H ? j : wrap ? 0 : ey) * W + i;
       const b = vv[j * w + i], a = (uu[up] + uu[up + 1] + uu[dn] + uu[dn + 1]) * 0.25;
       let x = i - a * dt, y = j - b * dt;
+      if (walls && Math.abs(x - i) + Math.abs(y - j) > 0.75) { const k = clearTo(i * 2 + 1, j, x * 2 + 1, y); x = i + (x - i) * k; y = j + (y - j) * k; }
       if (wrap) { x = mod(x, w); y = mod(y, H); } else { if (x < 0) x = 0; else if (x > w - 1) x = w - 1; if (y < 0) y = 0; else if (y > H) y = H; }
       const x0 = x | 0, y0 = y | 0, fx = x - x0, fy = y - y0, p = y0 * w + x0, px = x0 < w - 1 ? 1 : wrap ? -x0 : 0, py = y0 < H ? w : 0;
       const n = vv[p] + (vv[p + px] - vv[p]) * fx, m = vv[p + py] + (vv[p + py + px] - vv[p + py]) * fx;
@@ -590,11 +615,18 @@ export function createFluid(cols, rows, opts = {}) {
         if (mi < 0) mi = 0; else if (mi >= w) mi = w - 1; if (mj < 0) mj = 0; else if (mj >= R) mj = R - 1;
         const m = mj * w + mi;
         let sx = x - (a + U0[m]) * dt, sy = y - (b + V0[m]) * 0.5 * dt;
+        // (It can't have come through a wall: from as far as there was a way.)
+        if (walls) { const k = clearTo(x + 0.5, y + 0.5, sx + 0.5, sy + 0.5); sx = x + (sx - x) * k; sy = y + (sy - y) * k; }
         if (wrap) { sx = mod(sx, C); sy = mod(sy, R); }
         else if (open && (sx < 0 || sy < 0 || sx > C - 1 || sy > R - 1)) { from[at] = -1; continue; }
         else { if (sx < 0) sx = 0; else if (sx > C - 1) sx = C - 1; if (sy < 0) sy = 0; else if (sy > R - 1) sy = R - 1; }
         const xx = sx | 0, yy = sy | 0;
         from[at] = yy * C + xx; partX[at] = sx - xx; partY[at] = sy - yy;
+        if (walls) {
+          // Between two characters of a wall, corner to corner: what lies on this side of it alone.
+          const p = from[at], x1 = xx + 1 < C ? 1 : wrap ? 1 - C : 0, y1 = yy + 1 < R ? C : wrap ? C - all : 0;
+          if ((walls[p] && walls[p + y1 + x1]) || (walls[p + x1] && walls[p + y1])) { partX[at] = Math.round(partX[at]); partY[at] = Math.round(partY[at]); }
+        }
       }
       for (let y = y0s, at = y0s * C; y <= y1s; y++) {
         let any = 0;
@@ -676,8 +708,13 @@ export function createFluid(cols, rows, opts = {}) {
       }
       r.laidX = r.x; r.laidY = r.y; r.laidA = r.rollX; r.laidB = r.rollY; r.laidU = r.vx; r.laidV = r.vy;
     }
+    if (walls) for (let y = 0, at = 0; y < rows; y++) for (let x = 0; x < cols; x++, at++) {
+      if (!walls[at]) continue;
+      const c = y * nx + (x >> 1);
+      solid[c] = 1; su[c] = sv[c] = 0; rockShade[at] = WALL;
+    }
     shore = [];
-    if (rocks.length) for (let j = 0, c = 0; j < ny; j++) for (let i = 0; i < nx; i++, c++) {
+    if (rocks.length || walls) for (let j = 0, c = 0; j < ny; j++) for (let i = 0; i < nx; i++, c++) {
       if (!solid[c] && ((i && solid[c - 1]) || (i < nx - 1 && solid[c + 1]) || (j && solid[c - nx]) || (j < ny - 1 && solid[c + nx]))) shore.push(c);
     }
     openings();
@@ -789,7 +826,7 @@ export function createFluid(cols, rows, opts = {}) {
     const cx = x / 2;
     for (let j = Math.max(0, Math.floor(y - wide)); j <= Math.min(ny - 1, Math.ceil(y + wide)); j++) for (let i = Math.max(0, Math.floor(cx - wide)); i <= Math.min(nx - 1, Math.ceil(cx + wide)); i++) {
       const w = 1 - ((i + 0.5 - cx) * (i + 0.5 - cx) + (j + 0.5 - y) * (j + 0.5 - y)) / (wide * wide), c = j * nx + i;
-      if (w > 0 && !solid[c]) { high[c] = clamp(high[c] + deep * w, -1.2, 1.6); if (Math.abs(high[c]) > steep) steep = Math.abs(high[c]); }
+      if (w > 0 && !solid[c] && !(walls && clearTo(x, y, i * 2 + 1, j + 0.5) < 1)) { high[c] = clamp(high[c] + deep * w, -1.2, 1.6); if (Math.abs(high[c]) > steep) steep = Math.abs(high[c]); }
     }
   }
 
@@ -807,8 +844,8 @@ export function createFluid(cols, rows, opts = {}) {
         let jj = j, ii = i;
         if (wrap) { jj = mod(j, ny); ii = mod(i, nx); }
         const du = (i - cx) * (i - cx) + (j + 0.5 - y) * (j + 0.5 - y), dv = (i + 0.5 - cx) * (i + 0.5 - cx) + (j - y) * (j - y);
-        if (jj >= 0 && jj < ny && ii >= 0 && ii <= nx) { const w = 1 - du * inv; if (w > 0) { const at = jj * U + ii; u[at] += (vx - u[at]) * w * w * force; } }
-        if (jj >= 0 && jj <= ny && ii >= 0 && ii < nx) { const w = 1 - dv * inv; if (w > 0) { const at = jj * nx + ii; v[at] += (vy - v[at]) * w * w * force; } }
+        if (jj >= 0 && jj < ny && ii >= 0 && ii <= nx) { const w = 1 - du * inv; if (w > 0 && !(walls && clearTo(x, y, i * 2, j + 0.5) < 1)) { const at = jj * U + ii; u[at] += (vx - u[at]) * w * w * force; } }
+        if (jj >= 0 && jj <= ny && ii >= 0 && ii < nx) { const w = 1 - dv * inv; if (w > 0 && !(walls && clearTo(x, y, i * 2 + 1, j) < 1)) { const at = jj * nx + ii; v[at] += (vy - v[at]) * w * w * force; } }
       }
     }
     if (ink < 0 || !(amount > 0)) return;
@@ -821,7 +858,7 @@ export function createFluid(cols, rows, opts = {}) {
       if (wrap) { gx = mod(xx, cols); gy = mod(yy, rows); } else if (gx < 0 || gy < 0 || gx >= cols || gy >= rows) continue;
       const dx = (xx + 0.5 - x) / 2, dy = yy + 0.5 - y, w = 1 - (dx * dx + dy * dy) * inv;
       const at = gy * cols + gx;
-      if (w <= 0 || rockShade[at]) continue;
+      if (w <= 0 || rockShade[at] || (walls && clearTo(x, y, xx + 0.5, yy + 0.5) < 1)) continue;
       const ww = w * w;
       if (f[at] < amount) f[at] += (amount - f[at]) * ww;
       if (f[at] > most[ink]) most[ink] = f[at];
@@ -883,7 +920,7 @@ export function createFluid(cols, rows, opts = {}) {
         o.borders = next.borders;
         edges();
         course = -1;
-        if (rocks.length) { for (const r of rocks) keepIn(r); layRocks(); } else openings();
+        if (rocks.length || walls) { for (const r of rocks) keepIn(r); layRocks(); } else openings();
       }
       return fluid;
     },
@@ -986,6 +1023,20 @@ export function createFluid(cols, rows, opts = {}) {
     setRocks(list = []) {
       rocks = list.map(asRock);
       layRocks();
+      return fluid;
+    },
+    /**
+     * Walls: one number for each character of the grid, 0 for none (null: no walls at all).
+     * Water, waves and ink stop at them, however thin or slanted they stand; ink under a new
+     * one is gone. They're not drawn: `draw` leaves their characters as the grid has them.
+     * They are copied, so call it again when they change. (A float doesn't feel them.)
+     */
+    setWalls(cells) {
+      if (cells && cells.length !== cols * rows) throw new Error(`fried-fluid: walls are one number for each character, ${cols * rows} of them for ${cols} x ${rows} (got ${cells.length})`);
+      const had = walls;
+      walls = null;
+      if (cells) for (let at = 0; at < cells.length; at++) if (cells[at] > 0) { if (!walls) walls = new Uint8Array(cols * rows); walls[at] = 1; for (const f of inks) f[at] = 0; }
+      if (had || walls) { layRocks(); hold(); for (let c = 0; c < high.length; c++) if (solid[c]) high[c] = 0; }
       return fluid;
     },
     get rocks() { return rocks.map(({ x, y, r, float, seed }) => ({ x, y, r, float, seed })); },
@@ -1165,6 +1216,7 @@ export function createFluid(cols, rows, opts = {}) {
         for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
           const at = y * cols + x;
           if (rockShade[at]) {
+            if (rockShade[at] === WALL) continue;
             const adrift = rockShade[at] > FLOAT, level = rockShade[at] - 1 - (adrift ? FLOAT : 0), band = level >= LIT, face = band ? level - LIT : level, r = adrift ? buoy : rock;
             ch[at] = ROCK_CODES[face];
             fg[at] = band ? r[r.length - 1] : r[Math.min(r.length - 1, Math.floor((face / LIT) * r.length))];
@@ -1215,16 +1267,17 @@ export function createFluid(cols, rows, opts = {}) {
       if (sea && (o.current > 0 || (heavy && quick > 0.5))) drawn += drawFlecks(ch, fg, sea.colors, min);
       return drawn;
     },
-    /** Another size: the water starts again, still and clear. Rocks keep their place as a share of it. */
+    /** Another size: the water starts again, still and clear. Rocks keep their place as a share of it; walls go (`setWalls` again). */
     resize(c, r) {
       if (!(Number.isInteger(c) && c > 3 && Number.isInteger(r) && r > 3)) throw new Error(`fried-fluid: water needs whole cols and rows above 3 (got ${c} x ${r})`);
       const fx = c / cols, fy = r / rows;
       cols = c; rows = r;
+      walls = null;
       alloc();
       if (rocks.length) { for (const k of rocks) { k.x *= fx; k.y *= fy; keepIn(k); } layRocks(); }
       return fluid;
     },
-    /** Still and clear again. The rocks stay. */
+    /** Still and clear again. The rocks and walls stay. */
     clear() {
       for (const f of [u, v, u2, v2, cu, cv, curl, fast, high, slidX, slidY, white, level, wave, flecks, fleckLife, ...inks, ...inks2]) f.fill(0);
       riverX = riverY = rested = 0; most.fill(0); quick = fresh = steep = slid = whitest = 0; course = -1; inkTop = rows; inkEnd = -1;

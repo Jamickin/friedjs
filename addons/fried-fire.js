@@ -124,6 +124,7 @@ export function createFire(cols, rows, opts = {}) {
   let coolRows = rows * 2 + 8;
   let cool = new Float32Array(cols * coolRows);
   let scroll = 0, ticks = 0, last = null;
+  /** @type {Float32Array | null} */ let bed = null;   // how hard each cell burns by itself, when the fuel is a whole ground and not rows
 
   function makeCooling() {
     const r = seeded(seed * 7919 + 13);
@@ -201,6 +202,13 @@ export function createFire(cols, rows, opts = {}) {
         next[row + x] = Math.max(next[row + x], Math.min(1.2, s.power * shape * (wob + flare)));
       }
     }
+    // A burning ground: every cell of it is fuel, and what rises from the cells under it passes through.
+    if (bed) for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) {
+      const p = bed[i];
+      if (!(p > 0)) continue;
+      const v = Math.min(1.2, p * (0.62 + 0.48 * noise1(x * 0.45 + y * 2.7 + t * 2.1, seed + 11) + (rand() < 0.06 ? 0.35 : 0)));
+      if (v > next[i]) next[i] = v;
+    }
     const swap = heat; heat = next; next = swap;
   }
 
@@ -209,6 +217,7 @@ export function createFire(cols, rows, opts = {}) {
     if (!(c >= 1 && r >= 2)) return fire;       // (a page not laid out yet is no size at all: it keeps the one it has)
     if (c === cols && r === rows) return fire;
     cols = c; rows = r;
+    bed = null;
     heat = new Float32Array(cols * rows);
     next = new Float32Array(cols * rows);
     // (Kept in step with the grid: a fire made taller and then shortened read
@@ -227,6 +236,17 @@ export function createFire(cols, rows, opts = {}) {
     get ticks() { return ticks; },
     get sources() { return sources.map((s) => ({ ...s })); },
     setSources,
+    /**
+     * Fuel anywhere on the grid, for a ground that burns: one number a cell, 0 for none, up to
+     * 1 (and a little over) for a full flame. Unlike a source's row, it lets the heat of what
+     * burns below it pass. The array itself is read at every step, so change it in place; null
+     * for none. A fire can have `sources` as well. `resize` lets go of it.
+     */
+    setBed(cells) {
+      if (cells && cells.length !== cols * rows) throw new Error(`fried-fire: a bed is one number for each cell, ${cols * rows} of them for ${cols} x ${rows} (got ${cells.length})`);
+      bed = cells || null;
+      return fire;
+    },
     /** Changes how the fire burns from the next step: { height, rate, turbulence, wind, flicker }. */
     set(o = {}) {
       height = Math.max(1, num(o.height, height));

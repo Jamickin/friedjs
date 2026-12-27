@@ -31,6 +31,8 @@ export interface Fire {
   readonly ticks: number;
   readonly sources: Required<FireSource>[];
   setSources(sources: readonly FireSource[]): Fire;
+  /** Fuel anywhere: one number a cell, read again at every step; null for none. */
+  setBed(cells: Float32Array | readonly number[] | null): Fire;
   set(opts: { height?: number; rate?: number; turbulence?: number; wind?: number; flicker?: number }): Fire;
   tick(n?: number): Fire;
   update(time: number): number;

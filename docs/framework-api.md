@@ -28,6 +28,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-cycle.js` | water, rain, a glow: colours that flow through a still drawing |
 | `fried-fire.js` | fire, sparks, embers, smoke |
 | `fried-fluid.js` | water you can stir: currents, waves, ink, a sea |
+| `fried-elements.js` | fire, water and light that act on each other: a candle, a spill, a burning floor, walls |
 | `fried-terrain.js` | ground with height, known only in places: a map to uncover, hills to tilt and turn |
 | `fried-ornate.js` | worked metal: an old game's frame, scrolls, studs and rings, lit from one side |
 | `fried-gilt.js` | fried's own look for a UI: frames, bars, marks, names and a wall of knotwork, in characters |
@@ -1119,7 +1120,10 @@ renderer.sprites(sparks.sprites());                                          // 
   `top(x0?, x1?, min?)` (the highest row that hot between two columns, for
   where sparks start; -1 for none), `setSources(list)`, `set({ height,
   rate, turbulence, wind, flicker })`, `resize(cols, rows)` (the size it has, or none yet, changes nothing), `clear()`,
-  `cols`, `rows`, `ticks`, `sources`. Mistakes (no size, a source with no
+  `cols`, `rows`, `ticks`, `sources`. `setBed(cells)` is fuel anywhere, for a
+  ground that burns: one number a cell (0 none, 1 a full flame) in an array
+  read again at every step, null for none; unlike a source's row it lets the
+  heat of what burns below it pass, and `resize` lets go of it. Mistakes (no size, a source with no
   width, no colours) throw and say which.
 - `createFlame(cols, rows, { x?, y?, radius?, wide?, up?, aspect?, height?, sway?, power?, rate?, turbulence?, flicker?, seed?, warm? })`
   -> one flame off a round core, like a ball of fire, that burns any way up.
@@ -1255,6 +1259,11 @@ renderer.draw(grid);
   `letGo(k)` lets it slide on (a rock soon stops) and settle with a ring.
   `addRock(rock, { splash })` drops one in and returns which it is; `removeRock(k)`
   sinks one. They knock into each other and the walls.
+- Walls: `setWalls(cells)` takes one number for each character, 0 for none (null: no
+  walls). Water, waves and ink stop at them, however thin or slanted they stand, and come
+  through a gap. The page draws them: `draw` leaves their characters as the grid has them.
+  They are copied, so call it again when they change; `resize` drops them. A rock or a
+  float doesn't feel them.
 - Readings: `ink(x, y, k?)`, `flow(x, y)`, `height(x, y)`, `top`, `ticks`,
   `rocks` and `settings` say how it is; `resize(cols, rows)` starts the water
   again at another size with the rocks where they were, `clear()` empties it.
@@ -1297,6 +1306,87 @@ water beside slow. `calm` turns true once it rests, and false as soon as gravity
 changes. Leave `current` at 0 with it: that is a course of its own, laid over the rest.
 
 Types for TypeScript consumers are in `addons/fried-fluid.d.ts`.
+
+## fried-elements.js — optional: fire, water and light that act on each other
+
+```js
+import { createElements, ELEMENT_RULES, ELEMENT_FIELDS } from "./addons/fried-elements.js";
+```
+
+`fried-fire`, `fried-fluid` and `fried-light` each draw one thing and know nothing of the
+others. This is the ground they share, seen from above. For every character it remembers
+how `wet` it is, how much `fuel` there is, how hard it is burning (`burn`), whether it has burnt
+(`ash`) and how high a `wall` stands there, and it runs the three engines on that:
+
+- fire spreads along what burns, burns it up and throws light;
+- water wets the ground it lies on; wet ground goes out, and won't catch until it's dry;
+- a fire beside it dries it sooner;
+- a wall stops the fire and the water, and throws a shadow.
+
+```js
+import { createGrid } from "./addons/fried-grid.js";
+import { createLook, RAMPS, toneOf } from "./addons/fried-look.js";
+import { createElements } from "./addons/fried-elements.js";
+
+const grid = createGrid(60, 30), look = createLook(), world = createElements(60, 30);
+world.paint("fuel", 4, 20, 55, 20, { radius: 1 });       // a trail of straw
+world.paint("wall", 40, 8, 40, 16);                      // a wall
+const candle = world.addWick({ x: 46, y: 10 });          // a flame that doesn't run out
+world.ignite(5, 20);
+world.pour(28, 18, 28, 22, { dt: 0.2 });                 // a finger went from here to there
+
+function frame(time) {                                   // a loop's clock, in seconds
+  if (!world.update(time)) return;                       // (ten pictures a second: nothing new yet)
+  const L = world.relight({ ambient: 0.05 });
+  for (let i = 0; i < world.n; i++) {                    // the ground is yours to draw
+    const { ch, fg } = look.bare(world.wall[i] ? RAMPS.wall : RAMPS.floor, world.wet[i] > 0.25 ? 0x4a6470 : 0x8c7a68, toneOf(L.lum[i]), 0, [L.r[i], L.g[i], L.b[i]]);
+    grid.ch[i] = ch; grid.fg[i] = fg;
+  }
+  world.draw(grid, { water: [0x1c5364, 0x2f8296, 0xa9e6ea], fire: [0x6e1c08, 0xe8640f, 0xffe08a] });
+}
+frame(0); frame(0.1);
+```
+
+- `createElements(cols, rows, opts?)` -> a ground. `opts` is any of `ELEMENT_RULES`, `rate`
+  (steps a second, 10), `seed`, `water` (settings for its `createFluid`, or `false` for
+  none), `fire` (settings for its `createFire`) and `lighting: false` for no light. After a
+  resize make another.
+- `ELEMENT_RULES` -> how it all goes, and the defaults of `set({ ... })`: `burn` (seconds a full
+  load of fuel lasts), `spread` (seconds a flame needs to light what is dry a row away), `ragged`
+  (0..1, how uneven its front is), `soak` (how thick water lies to wet the ground through),
+  `damp` (0..1, how wet is too wet to burn), `dry` and `boil` (seconds wet ground takes to dry by
+  itself, and beside a flame: keep `boil` above `burn`, or fire creeps through the wet),
+  `flame` (rows), and for the light `reach`, `lift` (rows above the ground: lower, longer
+  shadows), `lamps` (the most a fire is made into), `shadows` (how many of them throw one),
+  `glow`, `flicker` and `color`.
+- `ELEMENT_FIELDS` -> the names of its fields: `wet`, `fuel`, `burn`, `ash` and `wall`.
+
+The fields are arrays, one number a character: read them to draw the ground, write into them
+to change it. The rest of what a ground has:
+
+- Changing it: `paint(field, x0, y0, x1, y1, { radius, to })` lays a field along a line (`to: 0`
+  takes it away; a wall is 2 rows high unless you say), `pour(x0, y0, x1, y1, { dt, radius,
+  amount })` pours water along a stroke (in one place, it splashes), `ignite(x, y, radius)` says how
+  many characters and wicks it lit: 0 where all is bare, wet or wall.
+- Wicks (a candle, a torch, a pilot light): `addWick({ x, y, tall, power, reach, color, lit })`
+  returns an id for `setWick(id, { ... })` and `removeWick(id)`. A wick lights what is beside it,
+  goes out when water reaches its foot, and is lit again by fire once it's dry.
+- Time: `update(time)` steps it on to a loop's clock and returns how many steps it took;
+  `step(dt)` is one by hand. `happened` lists what the last one did: characters that `caught`,
+  were `doused` or `burnt` out, and wicks `lit` or put `out`, for steam, sounds and words.
+  `calm` is true when nothing burns, runs or dries, so a page can rest; `burning` counts.
+- Light: `relight({ ambient, lights, fields })` gives the finished `fried-light` lighting (`r`,
+  `g`, `b`, `lum`), with your own `lights` added: a moon, a headlight. Heights of your own go
+  into `lighting.height`. `lights()` is the list of lamps alone, for a lighting you already have.
+- Drawing: `draw(grid, { water, fire, least })` puts the lit water and then the flames over
+  what the grid holds. Each is a ramp of colours or that engine's own `draw` options.
+- The engines themselves are on it, as `water`, `fire` and `lighting`, for whatever isn't here: rain is
+  `water.splash` here and there, a wind is `fire.set({ wind })`, a slope `water.set({ gravityY })`.
+
+At a phone's size (45 x 46) a step and its light take about a millisecond in Node. A ground that
+is only on fire can do without water (`water: false`), and saves that. `examples/elements/` is a
+floor to play on: drag the candle, pour, light, lay straw, build. Types are in
+`addons/fried-elements.d.ts`.
 
 ## fried-terrain.js — optional ground with height, in character cells
 
@@ -2804,7 +2894,7 @@ are optional. It runs the test afterwards and puts everything back when that
 fails, and records the version, the commit and each file's hash in
 the consumer's lock file (fried.lock.json). It warns when a copied file imports one that isn't in the
 list (`fried-grid-ui`, `fried-look`, `fried-cycle`, `fried-fire`, `fried-fluid` and
-`fried-march` need `fried-grid`; `fried-mesh` needs grid, look, raster and
+`fried-march` need `fried-grid`; `fried-elements` needs grid, fire, fluid and light; `fried-mesh` needs grid, look, raster and
 march; `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
 stops, names the file and the command that shows the change, and writes
 nothing. Make the change here and sync again, or pass `--overwrite` to drop
