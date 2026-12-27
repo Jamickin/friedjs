@@ -1,8 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync, readdirSync } from "node:fs";
-import { createEngine, ENGINE, ENGINE_RULES, ENGINE_SOUNDS, ENGINES, enginePull, renderEngine, soundEngine } from "../addons/fried-engine.js";
+import { BODY, createEngine, ENGINE, ENGINE_RULES, ENGINE_SOUNDS, ENGINES, enginePull, renderEngine, soundEngine } from "../addons/fried-engine.js";
 import { createSound, renderSound } from "../addons/fried-sound.js";
+import { offline } from "./helpers/offline-audio.js";
 import { createMouse, findText, gridText } from "../addons/fried-probe.js";
 import { CARS, createApp } from "../examples/engines/app.js";
 
@@ -116,6 +117,34 @@ test("engine: off the petrol it's as loud as its number says: a little quieter a
   assert.ok(jump > 3, `${jump} dB`);
   assert.equal(e.loudness({ revs: 4900 }), e.loudness({ revs: 4900, burning: false }));
   for (let r = 300, was = e.loudness({ revs: 300 }); r < 5800; r += 10) { const v = e.loudness({ revs: r }); assert.ok(Math.abs(v - was) < 0.02 && v <= 1); was = v; }
+});
+
+test("engine: what it sits in: booms by its size, takes off the top, and buzzes where the bangs meet a boom", () => {
+  const { shell } = engineOf("minibus").voice(), cuts = shell.filters.map((f) => Math.round(f.cut));
+  assert.deepEqual(cuts, [75, 101, 112, 500], "343 m/s, there and back in 4.6 m twice and three times, and once across 1.7");
+  assert.ok(shell.filters[3].gain === -12 && shell.filters[0].gain > shell.filters[2].gain);
+  const buzz = (id, revs, body = 1) => Object.entries(engineOf(id).mix({ revs, load: 1, body })).find(([k]) => k.startsWith("rattle"))?.[1];
+  assert.ok(buzz("minibus", 2237) > 0.3 && buzz("minibus", 2700) === 0 && buzz("minibus", 2237, 0) === 0);
+  assert.equal(buzz("thumper", 3000), undefined, "a helmet doesn't");
+  // Without one all is as it was, and it says nothing of a shell.
+  const bare = createEngine({ ...ENGINES.minibus, body: null }); bare.work(Infinity);
+  assert.equal(bare.voice().shell, undefined);
+  const a = bare.mix({ revs: 2237, load: 0.7 }), b = engineOf("minibus").mix({ revs: 2237, load: 0.7 });
+  for (const k in a) { assert.equal(a[k], b[k]); assert.deepEqual(bare.voice().parts[k].wave.samples, engineOf("minibus").voice().parts[k].wave.samples); }
+  for (const [wrong, says] of /** @type {[any, RegExp][]} */ ([[{ size: 3 }, /no number called size/], [{ muffle: -3 }, /muffle of a body/], [{ rings: [{ hz: 5, loud: 3 }] }, /hz of a ring/]])) assert.throws(() => createEngine({ body: wrong }), says);
+  assert.deepEqual(createEngine({ body: {} }).numbers.body, { ...BODY });
+});
+
+for (const id of Object.keys(ENGINES)) test(`engine: ${id}: about as loud in its body as out of it, and never near the ceiling`, () => {
+  const n = ENGINES[id], play = (revs, body) => {
+    const dev = offline({ burst: 4 }), heard = soundEngine(createSound({ context: () => dev, rest: 0 }).wake(), engineOf(id), { hunt: 0, body }), out = new Float32Array(24000);
+    for (let i = 0; i < out.length; i = dev.render(out, i)) heard.update({ revs, load: 1 }, 0.04);
+    let bass = 0, sum = 0, most = 0; for (let i = 0; i < out.length; i++) { bass += (out[i] - bass) * 0.0117; if (i > 8000) { sum += (out[i] - 0.7 * bass) ** 2; most = Math.max(most, Math.abs(out[i])); } }
+    return { loud: 10 * Math.log10(sum), most };
+  };
+  let all = 0;
+  for (const share of [0.1, 0.3, 0.5, 0.7, 0.9]) { const revs = n.idle + share * (n.limit - n.idle), out = play(revs, 0), inside = play(revs, 1), d = inside.loud - out.loud; all += d / 5; assert.ok(Math.abs(d) < 5 && inside.most < 0.75, `${revs}: ${d} dB, ${inside.most}`); }
+  assert.ok(Math.abs(all) < 1.6, `${all} dB`);
 });
 
 test("engine: a slip in its numbers is said at once", () => {
@@ -236,6 +265,7 @@ for (const [w, h] of [[280, 600], [360, 740], [390, 844], [800, 360]]) test(`eng
   mouse.click(px(revs.x + far, revs.y + 1)); const was = app.now.revs; run(1.5); assert.ok(app.now.revs > was + 1000 && app.now.revs < n.limit); assert.ok(text().includes("pulling"));
   press("sweep"); run(7.4); assert.equal(app.now.revs, n.limit); assert.ok(text().includes("at its limit")); run(7); assert.equal(app.now.revs, n.idle);
   press("shift"); run(2.2); const rolling = app.now.revs; assert.equal(app.now.foot, 0); run(0.4); assert.ok(app.now.revs > 1.6 * rolling && app.now.foot === 0, "dragged up with the foot off"); assert.ok(text().includes("changing down")); run(7);
+  press("body"); assert.equal(app.body, 1); assert.ok(text().includes("body on")); press("body"); assert.equal(app.body, 0); assert.ok(text().includes("body off"));
   press("blip"); run(0.35); assert.ok(app.now.revs > 2 * n.idle); run(2);
   for (const c of CARS) { press(c.id); assert.equal(app.car, c.id); run(0.3); assert.ok(text().includes("#") || text().includes(":"), "its sound is drawn"); assert.ok(app.now.revs >= app.engine.numbers.idle); }
   press("stall"); run(2); assert.equal(app.now.revs, 0); assert.ok(text().includes("Press start"));

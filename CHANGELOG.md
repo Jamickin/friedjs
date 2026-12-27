@@ -18,6 +18,9 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
   `enginePull` says what an engine would pull, to check numbers against the maker's.
 - `rollLoud` in an engine's numbers: how loud it is off the petrol, at low revs and at high, so a change down is heard.
 - `docs/engine-sounds.md`: why engines sound as they do, with sources, and how to describe one of your own.
+- `body` in an engine's numbers: what it sits in, a van's cabin, a cab or a helmet, which takes off the top, booms at some revs and rattles.
+  `body: 1` in `update` puts it on, 0 (as it is unless you say) takes it off, while it plays.
+- `fried-sound`: `shell` for a voice, a few filters it can be heard through or not.
 - `examples/engines/`: a page to hear them, with sliders for the revs and the petrol.
 
 ### Changed

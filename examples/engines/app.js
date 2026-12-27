@@ -55,7 +55,7 @@ export const SCRIPTS = {
 export function createApp({ canvas, size, cars = CARS, compare = false, loopOptions = {}, pointerOptions = {}, rendererOptions = {}, soundOptions = {} }) {
   const renderer = createGridRenderer({ canvas, pixels: true, ...rendererOptions }), gui = createGridUi(look.ui), sound = createSound({ ...soundOptions, sounds: { ...ENGINE_SOUNDS } });
   const engines = cars.map(() => null), now = { revs: 0, foot: 0, burning: false, starter: false };
-  let grid = null, car = 0, heard = null, script = null, began = 0, from = 0, held = null, want = 0, drawn = -1, dirty = true, rested = false, foot = 0, trace = null, every = false;
+  let grid = null, car = 0, heard = null, script = null, began = 0, from = 0, held = null, want = 0, drawn = -1, dirty = true, rested = false, foot = 0, trace = null, every = false, body = 0;
 
   const engine = () => engines[car] ?? (engines[car] = cars[car].make());
   // (All its loops all the time, heard or not, or only those that are: they should sound alike, and one costs a tenth.)
@@ -132,9 +132,12 @@ export function createApp({ canvas, size, cars = CARS, compare = false, loopOpti
     const acts = Object.keys(SCRIPTS).map((id) => ({ id, on: script === id, off: id === "start" ? now.burning : !now.burning, go: () => run(id) }));
     const picks = cars.map((c, k) => ({ id: c.id, on: k === car, off: false, go: () => choose(k) }));
     const split = (list, least) => (cols >= least * list.length + 1 ? [list] : [list.slice(0, Math.ceil(list.length / 2)), list.slice(Math.ceil(list.length / 2))]);
-    const room = (list) => list.reduce((sum, b) => sum + b.id.length + 3, 0);             // (a name, its frame and a gap)
+    const named = (b) => b.says ?? b.id, room = (list) => list.reduce((sum, b) => sum + named(b).length + 3, 0);             // (a name, its frame and a gap)
     const lines = cols >= room([...acts, ...picks]) + 1 ? [[...acts, ...picks]] : [...split(acts, 8), ...split(picks, 11)];
-    if (compare) lines.push([["only heard", false], ["all loops", true]].map(([id, all]) => ({ id, on: every === all, off: false, go: () => { if (every !== all) { every = all; hear(); } } })));
+    // Through what it sits in or not, and beside it, on a page that compares, how many loops run
+    const last = [{ id: "body", says: body ? "body on" : "body off", on: !!body, off: !n.body, go: () => { body = body ? 0 : 1; } }, ...(compare ? [["only heard", false], ["all loops", true]] : []).map(([id, all]) => ({ id, on: every === all, off: false, go: () => { if (every !== all) { every = all; hear(); } } }))];
+    if (room(last) + 5 > cols) last[0].says = "body";
+    lines.push(last);
     foot = (wide ? 3 : 6) + 3 * lines.length;
     grid.fill(0, 0, cols, rows, " ", 0, look.ground);
 
@@ -165,12 +168,12 @@ export function createApp({ canvas, size, cars = CARS, compare = false, loopOpti
     }
     let pressed = false;
     lines.forEach((line, r) => {
-      const even = Math.min(14, Math.floor((cols - 1) / line.length)), tight = line.some((b) => b.id.length + 3 > even);       // as wide as one another, if every name fits
+      const even = Math.min(14, Math.floor((cols - 1) / line.length)), tight = line.some((b) => named(b).length + 3 > even);       // as wide as one another, if every name fits
       let x = Math.floor((cols - (tight ? room(line) : even * line.length) + 1) / 2); const y = rows - 3 * (lines.length - r);
       line.forEach((b) => {
-        const w = tight ? b.id.length + 3 : even, spot = gui.region(b.id, x, y, w - 1, 3, { label: b.id + (b.on ? ", chosen" : "") }), ink = b.off ? theme.faint : b.on ? theme.accent : spot.hot ? theme.ink : theme.dim, edge = "+" + (b.on ? "=" : "-").repeat(w - 3) + "+";
+        const w = tight ? named(b).length + 3 : even, spot = gui.region(b.id, x, y, w - 1, 3, { label: b.id + (b.on ? ", chosen" : "") }), ink = b.off ? theme.faint : b.on ? theme.accent : spot.hot ? theme.ink : theme.dim, edge = "+" + (b.on ? "=" : "-").repeat(w - 3) + "+";
         grid.put(x, y, edge, ink); grid.put(x, y + 2, edge, ink); grid.put(x, y + 1, "|", ink); grid.put(x + w - 2, y + 1, "|", ink);
-        gui.text(x + Math.max(0, Math.floor((w - 1 - b.id.length) / 2)), y + 1, b.id, ink);
+        gui.text(x + Math.max(0, Math.floor((w - 1 - named(b).length) / 2)), y + 1, named(b), ink);
         if (spot.clicked && !b.off) { b.go(); pressed = true; }
         x += w;
       });
@@ -187,7 +190,7 @@ export function createApp({ canvas, size, cars = CARS, compare = false, loopOpti
       else if (script) { now.starter = false; if (script === "stall") { now.revs = 0; now.burning = false; } else now.revs = engine().numbers.idle; now.foot = 0; want = now.revs; script = null; }
       // (A slider is where it should go: the engine gets there as an engine does, not at once.)
       else if (now.burning) now.revs += clamp(want - now.revs, -9000 * dt, 9000 * dt);
-      heard.update({ revs: now.revs, load: now.foot, burning: now.burning, starter: now.starter }, dt);
+      heard.update({ revs: now.revs, load: now.foot, burning: now.burning, starter: now.starter, body: engine().numbers.body ? body : 0 }, dt);
     },
     render() {
       const tick = Math.floor(loop.time * 15);
@@ -204,7 +207,7 @@ export function createApp({ canvas, size, cars = CARS, compare = false, loopOpti
   choose(0);
   widgets();
   const detach = canvas.ownerDocument ? gui.attach(canvas, () => { dirty = true; }) : () => {};
-  return { fit, loop, ptr, gui, sound, detach, run, choose, slide, now, get heard() { return heard; }, get engine() { return engine(); }, get car() { return cars[car].id; }, get script() { return script; }, get grid() { return grid; } };
+  return { fit, loop, ptr, gui, sound, detach, run, choose, slide, now, get heard() { return heard; }, get engine() { return engine(); }, get body() { return body; }, get car() { return cars[car].id; }, get script() { return script; }, get grid() { return grid; } };
 }
 
 /** Puts the page on its canvas in a browser. */

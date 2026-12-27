@@ -33,9 +33,11 @@ export interface VoicePart {
   cut?: number; filter?: "low" | "high" | "band"; q?: number;
   pulse?: { ratio?: number; rate?: number; depth?: number; shape?: (turn: number) => number };
 }
-export interface VoiceSpec { ready?: boolean; freq?: number; vol?: number; cut?: number; drive?: number; ease?: number; parts: Record<string, VoicePart> }
+/** What a voice can be heard through: `gain` in dB. */
+export interface Shell { vol?: number; filters?: readonly { filter: "low" | "high" | "band" | "peak" | "shelf"; cut: number; q?: number; gain?: number }[] }
+export interface VoiceSpec { ready?: boolean; shell?: Shell | null; freq?: number; vol?: number; cut?: number; drive?: number; ease?: number; parts: Record<string, VoicePart> }
 export interface VoiceChange {
-  volume?: number; freq?: number; pitch?: number; cut?: number; drive?: number; ease?: number;
+  volume?: number; freq?: number; pitch?: number; cut?: number; drive?: number; ease?: number; shell?: number;
   x?: number; y?: number; dull?: number; pan?: number;
   parts?: Record<string, { vol?: number; freq?: number; ratio?: number; cut?: number; q?: number; rate?: number; depth?: number }>;
 }

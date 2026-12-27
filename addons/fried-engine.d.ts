@@ -3,6 +3,9 @@ import type { Sound, SoundRecipe, VoiceSpec } from "./fried-sound.js";
 
 /** A piece of pipe: metres long, millimetres wide, `wool` 0..1 in it. */
 export interface PipePiece { long: number; wide: number; wool?: number }
+/** What an engine sits in: metres, dB, Hz. `rings` are booms of your own. */
+export interface EngineBody { long: number; wide: number; boom: number; muffle: number; from: number; rattle: number; rings: readonly { hz: number; loud: number; q?: number }[] }
+export const BODY: Readonly<EngineBody>;
 /** An engine as numbers. Millimetres for what is wide, metres for what is long, revs a minute. */
 export interface EngineNumbers {
   cylinders: number; order: readonly number[] | null; gaps: readonly number[] | null;
@@ -12,7 +15,7 @@ export interface EngineNumbers {
   runners: readonly number[]; runner: number; banks: readonly (readonly number[])[] | null; second: number; exhaust: readonly PipePiece[]; intake: readonly PipePiece[];
   turbo: { high: number; loud: number; spool?: number } | null;
   wear: number; pops: number; fan: { blades: number; ratio: number; loud: number } | null; whine: readonly { order: number; loud: number }[]; teeth: number;
-  exhaustLoud: number; intakeLoud: number; blockLoud: number; rollLoud: readonly [number, number] | null;
+  exhaustLoud: number; intakeLoud: number; blockLoud: number; rollLoud: readonly [number, number] | null; body: Partial<EngineBody> | null;
 }
 export const ENGINE: Readonly<EngineNumbers>;
 export const ENGINES: Readonly<Record<"minibus" | "pickup" | "muscle" | "thumper", Readonly<Partial<EngineNumbers>>>>;
@@ -23,7 +26,7 @@ export interface EngineLoop { samples: Float32Array; rate: number; freq: number;
 export function renderEngine(numbers: Partial<EngineNumbers>, at: { revs: number; load?: number; burning?: boolean; seed?: number }): EngineLoop;
 
 /** What the engine does at this moment. */
-export interface EngineState { revs: number; load?: number; burning?: boolean; starter?: boolean }
+export interface EngineState { revs: number; load?: number; burning?: boolean; starter?: boolean; /** 0..1: heard through its body. */ body?: number }
 export interface Engine {
   readonly numbers: EngineNumbers;
   readonly ready: boolean;
@@ -37,7 +40,7 @@ export interface Engine {
 export function createEngine(numbers?: Partial<EngineNumbers>, opts?: { seed?: number; steps?: number }): Engine;
 
 export const ENGINE_SOUNDS: Readonly<Record<"engineClick" | "engineCatch" | "engineCough" | "engineShudder", SoundRecipe>>;
-export interface EngineRules { volume: number; even: number; work: number; foot: number; hunt: number; stutter: number }
+export interface EngineRules { volume: number; even: number; work: number; foot: number; body: number; hunt: number; stutter: number }
 export const ENGINE_RULES: Readonly<EngineRules>;
 export interface EngineSound {
   readonly ready: boolean;

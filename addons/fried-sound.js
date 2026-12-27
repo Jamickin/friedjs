@@ -249,6 +249,7 @@ const GONE = 0.12;                     // seconds until what was turned down to 
 const FAINT = 1e-4;                    // a part's share under this is nothing
 const LASTING = 0.6;                   // the most that lasting voices take away from the room for the others
 const FILTERS = { low: "lowpass", high: "highpass", band: "bandpass" };
+const SHELLS = { ...FILTERS, peak: "peaking", shelf: "highshelf" };
 const SOFT = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(((i - 512) / 512) * 8));      // bends what is loud, and lets what is soft by
 // The ceiling: up to three quarters all is as it was, above that it's rounded off towards 1. (It takes twice the whole.)
 const CEILING = Float32Array.from({ length: 4097 }, (_, i) => { const v = (i - 2048) / 1024, a = Math.abs(v); return a <= 0.75 ? v : Math.sign(v) * (0.75 + 0.25 * Math.tanh((a - 0.75) / 0.25)); });
@@ -532,10 +533,14 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
      * `filter` ("low", "high" or "band") and `q`, and `pulse`: it beats, at the voice's `freq`
      * times `pulse.ratio` or at `pulse.rate` a second, `depth` deep (0..1), `shape` one beat of it.
      *
+     * `shell: { vol, filters: [{ filter, cut, q, gain }] }` beside `parts` is what it can be heard through: a cabin, a box, a wall. `filter` is
+     * "low", "high", "band", "peak" (`gain` dB more round `cut`) or "shelf" (`gain` dB more above it, less if it's under 0).
+     * `set({ shell: 1 })` puts it on and 0 takes it off, without a click; off it costs nothing.
+     *
      * `cut` (Hz) takes the top off all of it, and `drive` (0 up; only if the voice was made with one)
      * pushes it until it grates.
      *
-     * `set({ volume, freq, pitch, cut, drive, x, y, dull, pan, ease, parts: { name: { vol, freq, ratio, cut, q, rate, depth } } })`
+     * `set({ volume, freq, pitch, cut, drive, x, y, dull, pan, ease, shell, parts: { name: { vol, freq, ratio, cut, q, rate, depth } } })`
      * changes any of it while it sounds, every frame if you like, without a click. `stop()` ends it. What
      * can't be heard costs nothing: it's put away, and comes back by itself. So does each loop or noise in it whose `vol` is 0:
      * a loop of your own comes back in step with the others, as if it had never stopped. `ready: true` keeps them all running.
@@ -553,7 +558,9 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
         if (p.filter && !FILTERS[p.filter]) throw new Error(`fried-sound: a filter is ${Object.keys(FILTERS).join(", ")} (got ${p.filter})`);
         parts.set(name, { ...p, pulse: p.pulse ? { ...p.pulse } : null });
       }
-      const want = { volume: 0, freq: spec.freq ?? 220, pitch: 1, cut: spec.cut ?? Infinity, drive: spec.drive ?? 0, ease: spec.ease ?? EASE }, vol = named ? recipe(what).vol ?? 1 : spec.vol ?? 1;
+      const want = { volume: 0, freq: spec.freq ?? 220, pitch: 1, cut: spec.cut ?? Infinity, drive: spec.drive ?? 0, ease: spec.ease ?? EASE, shell: 0 }, vol = named ? recipe(what).vol ?? 1 : spec.vol ?? 1;
+      const shell = spec.shell ?? null;
+      if (shell) for (const f of shell.filters ?? []) { if (!SHELLS[f.filter]) throw new Error(`fried-sound: a shell's filter is ${Object.keys(SHELLS).join(", ")} (got ${f.filter})`); number("the cut of a shell's filter", f.cut, 10, 24000); }
       let done = false, run = null;
 
       // Each value that can change, with where it has to be: only what differs is sent on.
@@ -567,11 +574,13 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
       function build(now, sided) {
         const out = ctx.createGain(), side = (sided && ctx.createStereoPanner?.()) || null, dim = ctx.createBiquadFilter();
         out.gain.value = 0; dim.type = "lowpass"; dim.Q.value = -6;
-        dim.connect(side ?? out); side?.connect(out); out.connect(bus);
+        dim.connect(side ?? out); side?.connect(out);
+        const dry = shell ? ctx.createGain() : null;
+        if (dry) { out.connect(dry); dry.connect(bus); } else out.connect(bus);
         let into = dim, drive = null;
         if (spec.drive !== undefined) { const bend = ctx.createWaveShaper(), push = ctx.createGain(); bend.curve = SOFT; push.connect(bend); bend.connect(dim); into = push; drive = slot(push.gain); }
         const all = [...parts.values()].map((p) => { if (p.wave?.samples) laid(p.wave); return { p, on: null, clock: null, quiet: 0 }; });
-        return { fresh: true, clock: null, sided, out: slot(out.gain), cut: coarse(dim.frequency), drive, pan: side && slot(side.pan), all, into, node: out };
+        return { fresh: true, clock: null, sided, out: slot(out.gain), cut: coarse(dim.frequency), drive, pan: side && slot(side.pan), all, into, node: out, dry: dry && slot(dry.gain), wet: null };
       }
       /** Starts one part, silent: a loop of samples where it would be by beat `k` had it never stopped. */
       function begin({ p, clock }, now, k) {
@@ -608,6 +617,20 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
         }
         on.src = src; on.gain = slot(on.node.gain); end.connect(on.node); on.node.connect(run.into);
         return on;
+      }
+      // The shell round all of it, there only while it's heard: the filters one after another, beside the straight way.
+      function cover() {
+        const wet = ctx.createGain(); let end = run.node, first = null;
+        for (const { filter, cut, q, gain } of shell.filters ?? []) { const f = ctx.createBiquadFilter(); f.type = SHELLS[filter]; f.frequency.value = Math.min(cut, ctx.sampleRate / 2); f.Q.value = q ?? 1; if (gain !== undefined) f.gain.value = gain; end.connect(f); end = f; first ??= f; }
+        end.connect(wet); wet.connect(bus); wet.gain.value = 0;
+        return { gain: { p: wet.gain, is: 0 }, first: first ?? wet, last: wet, quiet: 0 };
+      }
+      function wrap(now, over) {
+        const much = clamp(want.shell, 0, 1), slow = Math.max(over, 0.03);
+        if (much > 0) run.wet ??= cover();
+        else if (run.wet && !run.wet.gain.is && now > run.wet.quiet) { run.node.disconnect(run.wet.first); run.wet.last.disconnect(); run.wet = null; }
+        to(run.dry, 1 - much, now, slow);
+        if (run.wet) { if (much || run.wet.gain.is) run.wet.quiet = now + 10 * slow; to(run.wet.gain, much * (shell.vol ?? 1), now, slow); }
       }
       const tell = (param, points, own) => { for (const [t, v] of points) param.linearRampToValueAtTime(v / own, t); };
       function put(now) {                                    // everything where it is wanted
@@ -648,6 +671,7 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
         to(run.cut, Math.min(tone(s.dull), Math.max(10, want.cut)), now, over);
         if (run.drive) to(run.drive, (1 + Math.max(0, want.drive)) / 8, now, over);
         if (run.pan) to(run.pan, s.pan ?? 0, now, over);
+        if (run.dry) wrap(now, over);
       }
       const b = {
         gain: 0,
@@ -678,7 +702,7 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
       const handle = {
         set(next = {}) {
           if (done) return handle;
-          for (const k of ["volume", "freq", "pitch", "cut", "drive", "x", "y", "dull", "pan", "ease"]) if (next[k] !== undefined) { if (Number.isNaN(next[k]) || typeof next[k] !== "number") throw new Error(`fried-sound: ${k} is a number (got ${next[k]})`); want[k] = next[k]; }
+          for (const k of ["volume", "freq", "pitch", "cut", "drive", "x", "y", "dull", "pan", "ease", "shell"]) if (next[k] !== undefined) { if (Number.isNaN(next[k]) || typeof next[k] !== "number") throw new Error(`fried-sound: ${k} is a number (got ${next[k]})`); want[k] = next[k]; }
           for (const [name, change] of Object.entries(next.parts ?? {})) {
             const p = parts.get(name);
             if (!p) throw new Error(`fried-sound: this voice has no part "${name}": ${[...parts.keys()].join(", ")}`);

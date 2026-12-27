@@ -76,6 +76,46 @@ and settles.
 **Stalling.** Under about half its resting speed a cylinder no longer carries the next one over the top. The
 bangs come apart, some are missed, the body shakes, and it rocks back once as it stops.
 
+## What it sits in
+
+All of the above is heard from outside, near the car. In the driver's seat it's another sound, and `body` in an engine's numbers
+is what makes it so. It's off until you say `body: 1`, and goes on and off while it plays.
+
+**The panels take off the top.** A closed car let through 24 dB less at 500 Hz, 38 less at 1,000 and 45 less at 2,500. With the
+driver's window open it was 4, 18 and 9 [12]. In 23 other cars it was 21 to 35 at 1,000 Hz [13]. Another was measured from 80 Hz up: hardly
+anything below that, then more and more to about 34 dB at 1,000 Hz, and no more above [14]. That is for noise from outside. An engine also shakes the car
+it hangs in: up to some 400 Hz that way in wins, above it the air [15]. So the lows come in whole and the highs don't.
+
+**The cabin booms.** The air in it swings from end to end like the air in an organ pipe, where half a wave fits between, and again at twice
+and three times that. In a small hatchback that was measured at 73 Hz lengthwise, 136 up or down and 142 for the second lengthwise [16]. In a
+city bus, much longer, it's 14 Hz and then every 14 or so [17]. When the bangs come as often as that, the whole cabin hums: "booming". A four
+bangs twice a turn, so 75 Hz is 2,250 revs. In one car with a four it lay at 3,500 to 4,200 revs [18].
+
+**Panels rattle** at 200 to 2,000 Hz, shaken from below 100 Hz [19]. A loose one buzzes at some revs and is still at others.
+
+**A helmet** does a little of the same: below 250 Hz it holds back nothing, and up to 400 it even makes things louder. Above
+500 Hz it takes off 8 or 9 dB more with each octave, 30 at 8,000 Hz [20].
+
+What `body` holds, and where the numbers of the four come from:
+
+| | minibus | pickup | muscle | thumper | From |
+| --- | --- | --- | --- | --- | --- |
+| `long`, `wide` (metres inside) | 4.6, 1.7 | 1.9, 1.5 | 2.4, 1.4 | none | guesses; the van's from its outside, 5.38 by 1.88 [21] |
+| Booms at (Hz) | 75, 101, 112 | 90, 114, 181 | 71, 123, 143 | 250, by hand | 343 m/s, there and back; what lies under 45 Hz is left out |
+| `boom` (dB, the lowest) | 6 | 5 | 6 | 4 | a choice |
+| `muffle` (dB off the top), round `from` (Hz) | 12, 500 | 16, 400 | 12, 500 | 14, 1,500 | a choice: a third to a half of what was measured |
+| `rattle` | 0.35 | 0.15 | 0.1 | 0 | taste: a taxi |
+
+The minibus's engine is in with the people: in the model with this engine it's under the front seats. (When someone put a V12 in one, it
+went behind them, as it didn't fit under them [22]. The next model has it further forward, ahead of them [23].) That is one reason to take off less than was
+measured. The other is that with all of it an engine on a telephone's loudspeaker would be gone.
+
+How it's done: four filters at most, one after another, on the whole engine, and not a second set of loops. A boom stays at its pitch while the revs climb through it,
+so it can't be part of a loop, whose pitches climb along. The rattle is one more loop, heard only near the revs where the bangs meet a boom. It's
+as loud on as off, on average over the revs: single speeds are up to 5 dB louder or quieter, as that is what a boom is.
+
+Which to use is the game's to say: off for a camera outside, on for one in the seat, or as the player likes.
+
 ## The minibus: which engine it is
 
 The taxi game's numbers are 2.7 litres, four cylinders, petrol, 111 kW at 4,800 and 241 Nm at 3,800, in a
@@ -167,7 +207,8 @@ const engine = createEngine(van);
 2. **Check it** with `enginePull` against the maker's torque. Within a tenth is good. Far off, look at `bore`, `stroke` and `boost`.
 3. **Guess the exhaust**: the length of the car behind the engine, 40 to 60 mm wide for a car, one or two wide pieces.
 4. **Say how it lives**: `wear`, `pops`, `fan`, how much of the exhaust, intake and block is heard, and how loud it is off the petrol (`rollLoud`).
-5. **Listen**, on the page in `examples/engines/`: add it to `CARS`.
+5. **Say what it sits in**, if it's to be heard from inside: `body: { long, wide, boom, muffle, from, rattle }`.
+6. **Listen**, on the page in `examples/engines/`: add it to `CARS`.
 
 What to turn when it sounds wrong:
 
@@ -182,6 +223,9 @@ What to turn when it sounds wrong:
 | too tame off the petrol | `pops` 0.2 to 0.6 |
 | too quiet changing down, or too loud | `rollLoud`: its second number; the first is for low revs |
 | like a fan | less `fan.loud` |
+| in its body, like a blanket over it | `body`: less `muffle`, or a higher `from` |
+| in its body, no different | more `muffle` and `boom` |
+| buzzing at some revs | less `rattle` in `body` |
 | a V8 without its burble | `banks` right, `second` lower |
 
 Kinds of engine, in numbers:
@@ -197,7 +241,9 @@ Kinds of engine, in numbers:
 - The pipes don't act back on the cylinders, so an exhaust that is tuned for power changes the sound here and not the pull.
 - One speed per loop: it doesn't know how quickly the revs change.
 - `pops` repeat with their loop, about once a second at a steady speed off the petrol.
-- Where the listener stands, the body of the car, the road and the walls are the game's to add (`dull`, `pan`, `x`, `y`).
+- A body is one way through for all of it. In a real one the exhaust comes in from behind and is held back more than the engine under your seat.
+  That would need a second set of loops, twice the memory and twice the time to make them.
+- Where the listener stands, the road and the walls are the game's to add (`dull`, `pan`, `x`, `y`).
 
 ## Sources
 
@@ -212,6 +258,18 @@ Kinds of engine, in numbers:
 9. "2TR-FE", australiancar.reviews/?p=52386
 10. HiAce 2007, "Powertrain and performance", carexpert.com.au
 11. "Toyota TR engine", Wikipedia
+12. Simon Moore, "Wayside horn noise investigation", Proceedings of Acoustics 2012, Fremantle, table 8
+13. Jones, Quindry and Rinkinen, "Summary report on emergency vehicle sirens", National Bureau of Standards, 1974
+14. "CARLAcoustics: an open-source, modular approach to dynamic acoustic generation for the CARLA simulator", arXiv 2612.14923
+15. Putra, Wong and Abdul Jalil, "Measurement of structure-borne noise from road input in a motor vehicle cabin", ASEAN Engineering Journal, 2014
+16. F. R. Whear, "An investigation of the structurally induced acoustic field in a car passenger compartment", thesis, Oxford Brookes University, 1994, table 6.1
+17. González González and Magnusson, "Impact of cavity modes on the acoustic environment of a bus cabin", thesis, Chalmers, 2022
+18. Akın Oktav, "The effects of secondary components on the interior noise characteristics of automobiles", Journal of Vibroengineering, 2017
+19. Shin, Cheong, Jung and Kang, on rattle and squeak in car interiors, Transactions of the Korean Society for Noise and Vibration Engineering, 2012
+20. Özer, Terzioğlu and Öztürk, "Experimental evaluation on noise reduction performance of a motorcycle helmet", 2019, and Młyński and others as quoted there
+21. "Toyota Hiace V (H200)", auto-data.net
+22. "Toyota HiAce gets a V12 engine swap", motor1.com, 2022
+23. "Toyota's new-generation HiAce hits the road", fullyloaded.com.au, 2019
 
 On making engine sounds in code: Baldan, Lachambre, Delle Monache and Boussard, "Physically informed car engine
 sound synthesis for virtual and augmented environments", 2015 (core.ac.uk/download/53578982.pdf), whose pipes

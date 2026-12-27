@@ -1476,9 +1476,11 @@ a `sound` that has `loop`:
 - Its share: `vol`, counted by power: 0.71 and 0.71 are 1, so one part can go over into another at equal
   power (`Math.cos` and `Math.sin` of a quarter turn) and stay as loud. Past 1 they're all turned down.
 - What it's let through: `filter` (`"low"`, `"high"`, `"band"`), `cut` (Hz) and `q`. A narrow band is something that rings.
+- All of it can be heard through something, a cabin or a box: `shell: { vol, filters: [{ filter, cut, q, gain }] }` beside `parts`, with `filter`
+  `"low"`, `"high"`, `"band"`, `"peak"` or `"shelf"` and `gain` in dB for the last two. `set({ shell: 1 })` puts it on and 0 takes it off, in about a tenth of a second.
 - Its beat: `pulse: { ratio, rate, depth, shape }`, in time with the voice (`ratio`) or at `rate` a second.
 
-`set({ volume, freq, pitch, cut, drive, x, y, dull, pan, ease, parts: { name: { vol, freq, ratio, cut, q, rate, depth } } })`
+`set({ volume, freq, pitch, cut, drive, x, y, dull, pan, ease, shell, parts: { name: { vol, freq, ratio, cut, q, rate, depth } } })`
 changes any of it while it sounds, without a click: each value goes over within about three times `ease`
 (0.012 seconds). Only what differs is sent on. `drive` pushes a voice until it grates, if it was made
 with one, and is the way to have it louder. Say `pan`, `x` or `y` from the start if it will ever have a side. At `volume: 0` it's put away, and comes back by itself; `stop()` ends it. Voices
@@ -1532,7 +1534,7 @@ about 1.5% of one core's audio. Types are in `addons/fried-sound.d.ts`.
 ## fried-engine.js — optional engine sounds, worked out from an engine's numbers
 
 ```js
-import { createEngine, soundEngine, renderEngine, enginePull, ENGINE, ENGINES, ENGINE_SOUNDS, ENGINE_RULES } from "./addons/fried-engine.js";
+import { createEngine, soundEngine, renderEngine, enginePull, ENGINE, BODY, ENGINES, ENGINE_SOUNDS, ENGINE_RULES } from "./addons/fried-engine.js";
 ```
 
 An engine is a list of numbers: how many cylinders, how big, in which order they fire, how long its pipes
@@ -1567,14 +1569,16 @@ goes: foot down in a high gear is 1 at any speed, rolling with the foot off is 0
     (how loud the other bank's is), `turbo`.
   - Wear and noise: `wear`, `pops`, `fan`, `whine`, `teeth`; and what is heard: `exhaustLoud`, `intakeLoud`, `blockLoud`, and
     `rollLoud` (off the petrol, how loud beside pulling at the same revs: `[at rest, at the limit]`, so a change down is heard; `null`: as worked out).
+  - What it sits in: `body`, any of `BODY`'s numbers, or `null`. `long` and `wide` (metres inside), `boom` (dB where its air swings along), `muffle` (dB
+    off the top) round `from` (Hz), `rattle` (0..1), `rings` (`[{ hz, loud, q }]`, booms by hand). Heard only with `body: 1`, below.
 - `createEngine(numbers?, { seed, steps })` -> an engine. It costs nothing until worked on.
   - Making it: `work(ms)` works for about that long and answers how far it is, 0..1 (`work(Infinity)`: all of it). `ready`, `progress`, `speeds`, `numbers`.
   - `voice()` -> what `sound.voice()` takes. Its `freq` is revs / 120.
-  - `mix({ revs, load, burning, starter }, into?)` -> how loud each part is now, by name. `loudness(state, even?)` -> the whole, 0..1, by `rollLoud` off the petrol.
+  - `mix({ revs, load, burning, starter, body }, into?)` -> how loud each part is now, by name. `loudness(state, even?)` -> the whole, 0..1, by `rollLoud` off the petrol.
 - `soundEngine(sound, engine, opts?)` -> does all of that: `update(state, seconds)` every frame, `set(rules)`, `ready`, `progress`,
-  `stop()`. Silent until the loops are ready. The state also takes `volume`, `pitch`, `pan`, `dull`, `x` and `y`.
+  `stop()`. Silent until the loops are ready. The state also takes `body` (0 to 1: heard through what it sits in; change it any time, it doesn't click), `volume`, `pitch`, `pan`, `dull`, `x` and `y`.
 - `ENGINE_RULES` -> its settings: `volume`, `even` (how near together quiet and loud are, 0.3; 1 is as real, too much for a game), `work` (ms a
-  frame, 4), `foot` (seconds until the sound follows it), `hunt` (how it wanders at rest), `stutter` (times a second the limiter cuts; 0 if
+  frame, 4), `foot` (seconds until the sound follows it), `body` (0: what `update` takes if it isn't told), `hunt` (how it wanders at rest), `stutter` (times a second the limiter cuts; 0 if
   your car's own limiter does).
 - `ENGINE_SOUNDS` -> `engineClick`, `engineCatch`, `engineCough` and `engineShudder`, heard once each where they belong, if the player knows them.
 - `enginePull(numbers, revs, load?)` -> `{ torque, power, hot }` (Nm, kW, kelvin in the exhaust), to check numbers against the maker's.
@@ -1589,7 +1593,7 @@ const engine = createEngine(ENGINES.thumper), vols = {};
 while (engine.work(4) < 1);                       // (in a page: once a frame)
 const voice = engine.voice(), parts = Object.fromEntries(Object.keys(voice.parts).map((name) => [name, { vol: 0 }]));
 engine.mix({ revs: 3200, load: 0.6 }, vols);
-for (const name in vols) parts[name].vol = vols[name];           // then: mine.set({ freq: 3200 / 120, volume: 0.6, parts })
+for (const name in vols) parts[name].vol = vols[name];           // then: mine.set({ freq: 3200 / 120, volume: 0.6, parts }), and shell: 1 for its body
 ```
 
 What it costs, on one core of a cloud machine: 0.4 to 1.3 seconds of work to make an engine, in pieces of a few

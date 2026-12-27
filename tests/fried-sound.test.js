@@ -6,6 +6,8 @@ import { createApp } from "../examples/elements/app.js";
 import { findText, gridText } from "../addons/fried-probe.js";
 import { offline } from "./helpers/offline-audio.js";
 
+const TAU = Math.PI * 2;
+
 // ---- a sound device that writes down what it's told
 
 function device({ state = "running" } = {}) {
@@ -307,6 +309,27 @@ test("sound: a loop nobody hears is put away, and comes back in step as if it ha
     assert.ok(off / sum < 1e-4, `${10 * Math.log10(off / sum)} dB between them, one on its own`);
     assert.ok(few.calls < all.calls * 0.7, `${few.calls} calls for ${all.calls}`);
   }
+});
+
+test("sound: a shell is heard through or not, without a click, and off it's as if it weren't there", () => {
+  const tones = { samples: Float32Array.from({ length: 22050 }, (_, i) => 0.3 * Math.sin((TAU * 100 * i) / 22050) + 0.1 * Math.sin((TAU * 3000 * i) / 22050)), rate: 22050 };
+  const shell = { vol: 1.1, filters: [{ filter: "peak", cut: 100, q: 3, gain: 6 }, { filter: "shelf", cut: 700, gain: -18 }] };
+  const play = (spec, on) => {
+    const dev = offline(), v = createSound({ context: () => dev, rest: 0 }).wake().voice({ freq: 1, parts: { a: { wave: tones } }, ...spec }), out = new Float32Array(3 * 48000);
+    for (let i = 0, f = 0; i < out.length; i = dev.render(out, i)) for (; f * 800 <= i; f++) v.set({ volume: 0.7, ...(on ? { shell: on(f / 60) } : {}) });
+    return out;
+  };
+  const strength = (a, hz, from, to) => { let c = 0, s = 0; for (let i = from; i < to; i++) { c += a[i] * Math.cos((TAU * hz * i) / 48000); s += a[i] * Math.sin((TAU * hz * i) / 48000); } return (2 * Math.hypot(c, s)) / (to - from); };
+  const none = play({}), off = play({ shell }, () => 0), flip = play({ shell }, (t) => (t >= 1 && t < 2 ? 1 : 0));
+  assert.deepEqual(off, none);
+  const low = strength(flip, 100, 72000, 96000) / strength(flip, 100, 24000, 48000), high = strength(flip, 3000, 72000, 96000) / strength(flip, 3000, 24000, 48000);
+  assert.ok(low > 1.9 && low < 2.3 && high < 0.2 && high > 0.1, `${low} and ${high}`);
+  // (A click is a step no wave here would make.)
+  let edge = 0, own = 0;
+  for (let i = 24000; i < flip.length; i++) { edge = Math.max(edge, Math.abs(flip[i] - 2 * flip[i - 1] + flip[i - 2])); own = Math.max(own, Math.abs(none[i] - 2 * none[i - 1] + none[i - 2])); }
+  assert.ok(edge < own * 1.1, `${edge} for ${own}`);
+  for (let i = 120000; i < flip.length; i++) assert.ok(Math.abs(flip[i] - none[i]) < 1e-5, "off again, it is as it was");
+  assert.throws(() => player().sound.voice({ parts: { a: { wave: "sine" } }, shell: { filters: [{ filter: "peek", cut: 100 }] } }), /a shell's filter is low, high, band, peak, shelf/);
 });
 
 test("sound: noise nobody hears isn't started, a tone is, to keep its beat", () => {
