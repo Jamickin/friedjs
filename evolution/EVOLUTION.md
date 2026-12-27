@@ -670,3 +670,21 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-elements.test.js` (13, four of them the example's page at 280, 360, 390 and 800 wide), one more in `tests/fried-fluid.test.js` and in `tests/fried-fire.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none needed: no behaviour change.
+
+## 68. Many lights at once (0.44.0)
+- id: 68
+- date: 2026-12-27
+- friction evidence: the owner, with `examples/elements/` on his phone (2026-12-27): "Just some lighting issues when there's lots of sources, opportunity for optimization.", and, asked whether it looked wrong or got slow: "Looked wrong".
+- measured first (Node, the example's floor at 360 x 740, N fires spread over it, 6 seconds; tone is `toneOf`, 0..1). With 16 fires, 4.4% of the ground leapt by more than 0.15 of the whole range at each step, by up to 0.60, and a third of the fires had less than half the light round them that the brightest had. With 32 torches half the ground was above 0.96, with no shadows left to see.
+- cause: `lights()` sorted the squares that burn by size and kept six. Which six changed whenever two fires were about as big; a fire's reach grew in steps of 3 rows, and which four threw shadows went by the same order.
+- change, `addons/fried-elements.js`: a lamp for every square that burns, and bigger squares on a bigger ground, so nothing is ever left out or traded. The reach is one number. How bright: all that burns round about is weighed, and each square gives its part of that, so what matters is how much burns and not how the squares happen to cut it. Squares are cut at walls too: a lamp stands on something that burns, on its own side.
+- change, `addons/fried-light.js`: `shareLight`. The other way, squeezing each character's brightness after it's added up, was left: it flattens a shadow and the light beside it toward each other. Turned down lamp by lamp, both go down alike.
+- `hold`: every flame jumping at every step had the ground redrawn ten times a second. Each now holds three steps, in its own time.
+- after, the same runs: nothing leaps by more than 0.15 with any number of fires (the most, 0.09 with separate fires and 0.13 on a floor that burns all over), and no fire has less than half the light of the brightest. With 32 torches the tones run from 0.73 to 0.91.
+- characters drawn again at each step, of 2,070: 2 fires 484, now 267; 8 fires 1,080, now 700; 32 fires 1,345, now 1,259.
+- cost of the light at 45 x 46 (medians, Node 22): 1 fire 0.24 ms, now 0.38; 8 fires 0.44, now 0.28; 32 fires 0.54, now 0.32, with up to five times the lamps: a lamp that only changes its strength is added up again, never swept. When a whole floor catches at once, one step takes 2 to 3 ms.
+- not changed: `relight` old and new gave the same light in 30 million values (60 rooms, lamps that move, come and go, things put up and taken away).
+- not checked: a real phone or browser before the owner's.
+- tests: 8 more in `tests/fried-elements.test.js` (five of them fail on 0.43.0), 2 in `tests/fried-light-relight.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none: `fried-elements` is in no app yet, and `fried-light` lights as it did.

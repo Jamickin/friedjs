@@ -121,6 +121,25 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
     for (let tx = xa; tx <= xb; tx++) { ray(vis, x, y, h, tx, ya, xa, xb, ya, yb); if (yb !== ya) ray(vis, x, y, h, tx, yb, xa, xb, ya, yb); }
     for (let ty = ya + 1; ty < yb; ty++) { ray(vis, x, y, h, xa, ty, xa, xb, ya, yb); if (xb !== xa) ray(vis, x, y, h, xb, ty, xa, xb, ya, yb); }
   }
+  // Nothing stands in the box, so nothing throws a shadow in it (a lamp over open road).
+  function bare(xa, xb, ya, yb) {
+    const H = L.height;
+    for (let cy = ya; cy <= yb; cy++) for (let i = cy * cols + xa, z = cy * cols + xb; i <= z; i++) if (H[i] !== 0) return false;
+    return true;
+  }
+  // Which way each ray of a kept light's rim points, in the order they are
+  // swept: worked out when a part of them is wanted, once for each place it
+  // stands (a light that moves at every step never needs it).
+  function rimOf(s) {
+    if (!s.turned) return s.rimA;
+    s.turned = false;
+    const { x, y, xa, xb, ya, yb } = s, count = (xb - xa + 1) * (yb !== ya ? 2 : 1) + Math.max(0, yb - ya - 1) * (xb !== xa ? 2 : 1);
+    if (!s.rimA || s.rimA.length < count) s.rimA = new Float32Array(count);
+    let k = 0;
+    for (let tx = xa; tx <= xb; tx++) { s.rimA[k++] = Math.atan2(ya + 0.5 - y, tx + 0.5 - x); if (yb !== ya) s.rimA[k++] = Math.atan2(yb + 0.5 - y, tx + 0.5 - x); }
+    for (let ty = ya + 1; ty < yb; ty++) { s.rimA[k++] = Math.atan2(ty + 0.5 - y, xa + 0.5 - x); if (xb !== xa) s.rimA[k++] = Math.atan2(ty + 0.5 - y, xb + 0.5 - x); }
+    return s.rimA;
+  }
   // Where the straight line from (ax, ay) to (bx, by) enters the box, as a
   // part of the way along it (0..1); -1 if it never does.
   function enters(ax, ay, bx, by, x0, y0, x1, y1) {
@@ -392,7 +411,7 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
           if (!whole) {
             if (amax < amin) continue;                         // (no changed row in its reach)
             // The rays in those directions. (Where each ray of the rim points is kept with the lamp.)
-            const rim = K.rim, rimA = s.rimA, a0 = amin - 1e-4, a1 = amax + 1e-4;
+            const rim = K.rim, rimA = rimOf(s), a0 = amin - 1e-4, a1 = amax + 1e-4;
             let m = 0, total = 0;
             const take = (tx, ty) => {
               let a = rimA[total++] - ref;
@@ -442,13 +461,9 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
         }
         if (whole) {
           if (shadowed) {
-            sweep(s.vis, x, y, h, xa, xb, ya, yb); done.rays += (xb - xa + yb - ya) * 2;
-            // Which way each ray of its rim points, in the order they are swept.
-            const count = (xb - xa + 1) * (yb !== ya ? 2 : 1) + Math.max(0, yb - ya - 1) * (xb !== xa ? 2 : 1);
-            if (!s.rimA || s.rimA.length < count) s.rimA = new Float32Array(count);
-            let k = 0;
-            for (let tx = xa; tx <= xb; tx++) { s.rimA[k++] = Math.atan2(ya + 0.5 - y, tx + 0.5 - x); if (yb !== ya) s.rimA[k++] = Math.atan2(yb + 0.5 - y, tx + 0.5 - x); }
-            for (let ty = ya + 1; ty < yb; ty++) { s.rimA[k++] = Math.atan2(ty + 0.5 - y, xa + 0.5 - x); if (xb !== xa) s.rimA[k++] = Math.atan2(ty + 0.5 - y, xb + 0.5 - x); }
+            if (bare(xa, xb, ya, yb)) for (let cy = ya; cy <= yb; cy++) s.vis.fill(1, cy * cols + xa, cy * cols + xb + 1);
+            else { sweep(s.vis, x, y, h, xa, xb, ya, yb); done.rays += (xb - xa + yb - ya) * 2; }
+            s.turned = true;
           }
           factors(s.f, shadowed ? s.vis : null, x, y, h, radius, xa, xb, ya, yb);
           grow(xa, ya, xb, yb);
@@ -556,6 +571,27 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
     },
   };
   return L;
+}
+
+/**
+ * Many lights in one place, kept from adding up to plain white: each is given back with
+ * its power turned down by as much as the light where it stands (its own and its
+ * neighbours') is over `most`. Lights that stand apart keep the power they had, shadows and
+ * the dark between stay as dark beside the light as they were, and one that comes or goes turns the
+ * others down or up only by its own part. Takes the lights `relight` takes; the list and the lights in it are
+ * left as they were.
+ */
+export function shareLight(lights, { most = 1.6, aspect = 2 } = {}) {
+  if (!(most > 0)) return lights.slice();
+  const own = lights.map((q) => { const c = tint(q.color), p = (q.power === undefined ? 1 : q.power) * Math.max(c[0], c[1], c[2]); return p > 0 ? p : 0; });
+  return lights.map((q) => {
+    let all = 0;
+    for (let j = 0; j < lights.length; j++) {
+      const o = lights[j], r = o.radius === undefined ? 20 : o.radius, dx = (o.x - q.x) / aspect, dy = o.y - q.y, k = 1 - (dx * dx + dy * dy) / (r * r);
+      if (k > 0) all += own[j] * k * k;
+    }
+    return all > most ? { ...q, power: (q.power === undefined ? 1 : q.power) * (most / all) } : q;
+  });
 }
 
 // A glyph for a brightness: chars is a ramp from nothing to dense, t is 0..1,

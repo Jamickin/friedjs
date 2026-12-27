@@ -7,7 +7,7 @@
 // asks the three engines what they are doing and tells each what the others
 // did:
 //
-//   - fire throws light: what burns becomes a few lamps for fried-light;
+//   - fire throws light: what burns becomes lamps for fried-light, however much of it burns;
 //   - water puts it out: where fried-fluid's water lies, the ground is wet,
 //     and wet ground goes out and won't catch;
 //   - walls block both: the same wall stops the flames from spreading, turns
@@ -37,7 +37,7 @@
 import { litColor } from "./fried-grid.js";
 import { createFire } from "./fried-fire.js";
 import { createFluid } from "./fried-fluid.js";
-import { createLighting } from "./fried-light.js";
+import { createLighting, shareLight } from "./fried-light.js";
 
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 
@@ -53,19 +53,21 @@ export const ELEMENT_RULES = Object.freeze({
   flame: 3,            // rows a flame off one character reaches; off a wide fire they go twice as high
   reach: 14,           // rows a big fire's light reaches
   lift: 3,             // rows above the ground a fire's light stands: lower, longer shadows
-  lamps: 6,            // the most lamps a fire is made into, however wide it burns
-  shadows: 4,          // how many of the brightest of them throw shadows
+  bright: 1.6,         // the most light that many flames together throw on one place: past it, each gives its share
+  lamps: 96,           // the most squares the ground is cut into: whatever burns in one is one lamp
+  shadows: 96,         // how many of those lamps throw shadows
   glow: 0.35,          // how much each burning character lights those beside it
   flicker: 0.25,       // 0..1, how much the light of a flame jumps, in steps
+  hold: 3,             // steps it stays as bright before it jumps again, each flame in its own time
   color: 0xff9a48,     // the light of a fire
 });
 /** The fields of the ground, by name: what `paint` takes. */
 export const ELEMENT_FIELDS = Object.freeze(["wet", "fuel", "burn", "ash", "wall"]);
 
-const LEAST = { burn: 0.1, spread: 0.02, soak: 0.02, damp: 0.01, dry: 0.1, boil: 0.1, flame: 1, reach: 1, lift: 0.1 };
-const MOST = { ragged: 1, damp: 1, lamps: 32, shadows: 32, flicker: 1 };
+const LEAST = { burn: 0.1, spread: 0.02, soak: 0.02, damp: 0.01, dry: 0.1, boil: 0.1, flame: 1, reach: 1, lift: 0.1, bright: 0.1, hold: 1 };
+const MOST = { ragged: 1, damp: 1, lamps: 1024, shadows: 1024, flicker: 1 };
 const BESIDE = [[-1, 0], [1, 0], [0, -1], [0, 1], [-2, 0], [2, 0], [-3, 0], [3, 0]];   // what a wick can light, and be lit by: about a row and a half each way
-const BLOCK_X = 12, BLOCK_Y = 6;      // the squares a wide fire is cut into, one lamp each
+const BLOCK = 6;                      // rows a square of the ground is high, twice as many columns wide: one lamp each
 
 /** A cell's own number, 0..1, always the same. */
 function hash(x, y, s) {
@@ -113,6 +115,7 @@ export function createElements(cols, rows, opts = {}) {
       stood[i] = h;
       if (L) L.height[i] = h > 0 ? h : 0;
     }
+    if (changed) cut = 0;
     if (changed && water) water.setWalls(wall);
   }
 
@@ -183,41 +186,88 @@ export function createElements(cols, rows, opts = {}) {
     }
   }
 
-  // The light a flame gives this step: it jumps in steps, never glides.
-  const jump = (k, much) => Math.round((1 - rules.flicker * much * hash(k, ticks, seed + 5)) * 10) / 10;
+  // The light a flame gives this step: it jumps in steps, never glides, and holds each a while. (Were
+  // they all to jump at every step, many flames would have the whole ground drawn again each time.)
+  const jump = (k, much) => Math.round((1 - rules.flicker * much * hash(k, Math.floor(ticks / rules.hold + hash(k, 7, seed)), seed + 5)) * 10) / 10;
 
-  // What burns as a few lamps: the ground in squares, a lamp in the middle of what burns in each.
+  // The ground in squares, a lamp for each that burns, so that no fire is left without one and none
+  // takes another's: on a big ground the squares are bigger, not fewer of them lit. A wall through a
+  // square makes two of it: a fire on one side has nothing to do with the light on the other.
+  // `square` has, for each character, its square's name: the first character in it.
+  const square = new Int32Array(n), walk = [];
+  let cut = 0;
+  function cutUp() {
+    cut = rules.lamps;
+    const most = Math.max(1, Math.floor(cut));
+    let high = BLOCK;
+    while (Math.ceil(cols / (high * 2)) * Math.ceil(rows / high) > most) high++;
+    const wide = high * 2, across = Math.ceil(cols / wide);
+    square.fill(-1);
+    let names = 0;
+    for (let i = 0; i < n; i++) {
+      if (square[i] >= 0 || wall[i] > 0) continue;
+      names++;
+      const bx = Math.floor((i % cols) / wide), by = Math.floor(i / cols / high);
+      square[i] = i; walk.push(i);
+      while (walk.length) {
+        const j = walk.pop(), x = j % cols, y = (j - x) / cols;
+        const to = (a, b) => { const q = b * cols + a; if (inside(a, b) && square[q] < 0 && !(wall[q] > 0) && Math.floor(a / wide) === bx && Math.floor(b / high) === by) { square[q] = i; walk.push(q); } };
+        to(x - 1, y); to(x + 1, y); to(x, y - 1); to(x, y + 1);
+      }
+    }
+    // (All nooks and corners: the squares alone, or there would be a lamp for each.)
+    if (names > most * 2) for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) square[i] = -2 - (Math.floor(y / high) * across + Math.floor(x / wide));
+  }
+
   function lights() {
-    const out = [], found = [];
-    if (burning) {
-      const across = Math.ceil(cols / BLOCK_X), sums = new Map();
+    const out = [], found = new Map();
+    sayWalls();
+    if (burning && rules.lamps > 0) {
+      if (cut !== rules.lamps) cutUp();
       for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) {
         if (!(burn[i] > 0)) continue;
-        const k = Math.floor(y / BLOCK_Y) * across + Math.floor(x / BLOCK_X);
-        let s = sums.get(k);
-        if (!s) sums.set(k, (s = { k, sum: 0, x: 0, y: 0 }));
+        const k = square[i];
+        let s = found.get(k);
+        if (!s) found.set(k, (s = { k, sum: 0, x: 0, y: 0, near: 0, i: 0, far: Infinity }));
         s.sum += burn[i]; s.x += burn[i] * (x + 0.5); s.y += burn[i] * (y + 0.5);
       }
-      found.push(...sums.values());
-      found.sort((a, b) => b.sum - a.sum || a.k - b.k);
-      found.length = Math.min(found.length, rules.lamps);
+      for (const s of found.values()) {
+        s.x /= s.sum; s.y /= s.sum;
+        // (A lamp that moves is worked out afresh, so it stays where it is until its fire has moved on.)
+        const at = lamps.get(s.k);
+        s.at = at && Math.abs(at.x - s.x) <= 3 && Math.abs(at.y - s.y) <= 1.5 ? at : null;
+      }
+      // It stands on what burns nearest the middle of it: the middle itself may be a wall, or bare.
+      for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) {
+        if (!(burn[i] > 0)) continue;
+        const s = found.get(square[i]);
+        if (s.at) continue;
+        const far = ((x + 0.5 - s.x) / 2) ** 2 + (y + 0.5 - s.y) ** 2;
+        if (far < s.far) { s.far = far; s.i = i; }
+      }
+      for (const s of found.values()) if (!s.at) lamps.set(s.k, (s.at = { x: (s.i % cols) + 0.5, y: Math.floor(s.i / cols) + 0.5, shadows: lamps.get(s.k)?.shadows ?? false }));
     }
-    const kept = new Set();
-    found.forEach((s, place) => {
-      // (A lamp that moves is worked out afresh, so it stays where it is until its fire has moved on.)
-      const x = s.x / s.sum, y = s.y / s.sum, big = Math.min(1, Math.sqrt(s.sum / 24));
-      let at = lamps.get(s.k);
-      if (!at || Math.abs(at.x - x) > 2 || Math.abs(at.y - y) > 1) lamps.set(s.k, (at = { x: Math.floor(x) + 0.5, y: Math.floor(y) + 0.5 }));
-      kept.add(s.k);
-      out.push({ id: "fire " + s.k, x: at.x, y: at.y, h: rules.lift, radius: Math.max(2, Math.round((rules.reach * (0.45 + 0.55 * big)) / 3) * 3), color: rules.color, power: (0.35 + 0.65 * big) * jump(s.k, 1), shadows: place < rules.shadows });
-    });
-    for (const k of lamps.keys()) if (!kept.has(k)) lamps.delete(k);
+    let casting = 0;
+    for (const [k, at] of lamps) if (!found.has(k)) lamps.delete(k); else if (at.shadows) casting++;
+    // How bright: by all that burns round about, each square giving its part of it, so that a fire
+    // that crosses from one square into the next neither flares nor dips.
+    const list = [...found.values()], reach = rules.reach;
+    for (const s of list) for (const o of list) {
+      const q = 1 - (((o.at.x - s.at.x) / 2) ** 2 + (o.at.y - s.at.y) ** 2) / (reach * reach);
+      if (q > 0) s.near += o.sum * q * q;
+    }
+    for (const s of list) {
+      // (One that throws shadows goes on throwing them, or they would come and go.)
+      if (s.at.shadows ? casting > rules.shadows : casting < rules.shadows) { casting += s.at.shadows ? -1 : 1; s.at.shadows = !s.at.shadows; }
+      const big = Math.sqrt(s.near / 6);
+      out.push({ id: "fire " + s.k, x: s.at.x, y: s.at.y, h: rules.lift, radius: reach, color: rules.color, power: ((rules.bright * big) / (1 + big)) * (s.sum / s.near) * jump(s.k, 1), shadows: s.at.shadows });
+    }
     for (const w of wicks) {
       if (!w.lit) continue;
       const x = Math.floor(w.x), y = Math.floor(w.y), under = inside(x, y) ? wall[y * cols + x] : 0;
       out.push({ id: "wick " + w.id, x: x + 0.5, y: y + 0.5, h: under + w.tall + 1.5, radius: w.reach, color: w.color, power: 0.9 * jump(w.id + 1000, 0.6), shadows: true });
     }
-    return out;
+    return shareLight(out, { most: rules.bright });
   }
   const wickOf = (id) => {
     const w = wicks.find((q) => q.id === id);
@@ -338,7 +388,7 @@ export function createElements(cols, rows, opts = {}) {
     },
     removeWick(id) { wicks.splice(wicks.indexOf(wickOf(id)), 1); flames = wicks.filter((q) => q.lit).length; return world; },
     get wicks() { return wicks.map(({ hot: _, ...w }) => w); },
-    /** The lamps the fires and wicks are now, as fried-light takes them: for a lighting of your own. */
+    /** The lamps the fires and wicks are now, as fried-light takes them, sharing `bright` among them: for a lighting of your own. */
     lights,
     /**
      * Lights the ground: walls throw shadows, fires and wicks shine. `ambient` is the light
@@ -347,7 +397,6 @@ export function createElements(cols, rows, opts = {}) {
      */
     relight({ ambient = 0.04, lights: own = [], fields: steady = [] } = {}) {
       if (!L) throw new Error("fried-elements: this ground was made with lighting: false; use lights() with a lighting of your own");
-      sayWalls();
       L.relight({ ambient, fields: steady, lights: own.concat(lights()) });
       L.restore();
       if (burning && rules.glow > 0) {

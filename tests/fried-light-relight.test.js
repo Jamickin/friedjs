@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createLighting } from "../addons/fried-light.js";
+import { createLighting, shareLight } from "../addons/fried-light.js";
 
 // A seeded source of chance, so a failure can be run again.
 function rng(seed) { let s = seed >>> 0; return () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296); }
@@ -158,4 +158,40 @@ test("fried-light relight: a long thin thing seen end on costs a narrow wedge, n
   // most of the lamp's view of the far wall; the arm itself, a sliver of it.
   if (process.env.SHOW) console.log("rays a step", (rays / steps).toFixed(0), "of", rim);
   assert.ok(rays / steps < rim * 0.3, "rays a step: " + (rays / steps).toFixed(0) + " of " + rim + " on the rim");
+});
+
+test("fried-light relight: over bare ground nothing is swept, and what is put up there later throws its shadow all the same", () => {
+  const L = createLighting(80, 40), what = { ambient: 0.05, lights: [{ id: "a", x: 20.5, y: 12.5, h: 4, radius: 14 }, { id: "b", x: 60.5, y: 25.5, h: 4, radius: 14 }] };
+  L.height[39 * 80] = 3;                                // far from both
+  const first = L.relight(what);
+  assert.deepEqual([first.full, first.rays], [2, 0]);
+  assert.equal(apart(L, fresh(L, what)), 0);
+  for (let k = 0; k < 8; k++) {                         // a wall goes up by one lamp, a character at a time
+    L.height[(8 + k) * 80 + 30] = 3;
+    const done = L.relight(what);
+    assert.equal(done.partial, 1);
+    assert.equal(apart(L, fresh(L, what)), 0, `at ${k}`);
+  }
+  what.lights[0].x = 40.5;
+  L.relight(what); L.height[10 * 80 + 34] = 3; L.relight(what);
+  assert.equal(apart(L, fresh(L, what)), 0, "moved, and then something new");
+});
+
+test("fried-light shareLight: a crowd shares what there may be; lights apart keep all they had", () => {
+  const alone = { x: 200, y: 5, radius: 10, power: 0.9, id: "far" }, list = [alone];
+  for (let k = 0; k < 20; k++) list.push({ id: k, x: 20 + k, y: 10 + (k % 3), radius: 14, power: 1, color: 0xff9a48 });
+  const was = JSON.stringify(list), out = shareLight(list, { most: 1.5 });
+  assert.equal(JSON.stringify(list), was, "what it is given is left alone");
+  assert.equal(out[0], alone);
+  assert.ok(out.slice(1).every((q, k) => q.power < 0.2 && q.id === k && q.color === 0xff9a48));
+  const L = createLighting(60, 24);
+  const top = (lights) => { L.relight({ lights }); return Math.max(...L.kept.r); };
+  assert.ok(top(list) > 10 && top(out) < 1.5 * 1.4, `${top(list)} to ${top(out)}`);
+  // One more makes the rest a little dimmer, not a lot.
+  const more = shareLight([...list, { x: 30, y: 11, radius: 14 }], { most: 1.5 });
+  assert.ok(more[5].power < out[5].power && more[5].power > out[5].power * 0.9);
+  // No power, no radius, no colour said: as relight takes them. No ceiling: as they were.
+  assert.ok(shareLight([{ x: 1, y: 1 }, { x: 1, y: 1 }, { x: 1, y: 1 }]).every((q) => Math.abs(q.power - 1.6 / 3) < 1e-9));
+  assert.deepEqual(shareLight([{ x: 1, y: 1, power: 9 }], { most: 0 }), [{ x: 1, y: 1, power: 9 }]);
+  assert.deepEqual(shareLight([]), []);
 });
