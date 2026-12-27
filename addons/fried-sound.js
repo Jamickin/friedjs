@@ -23,8 +23,8 @@
 //   const heard = soundElements(sound, world);
 //   if (world.update(loop.time)) heard.update();
 //
-// Many at once: whatever sounds is given its part of one whole, so it can't distort, and what
-// is too faint to hear is never started. A thousand burning characters are one low roar and
+// Many at once: whatever sounds is given its part of one whole, and what still comes out over
+// three quarters is rounded off, never cut. What is too faint to hear is never started. A thousand burning characters are one low roar and
 // a few crackles, not a thousand sounds. Where there is no Web Audio (Node, a test) every
 // call does nothing. Nothing in here touches the page until `createSound` is called.
 
@@ -245,9 +245,11 @@ const EVENTS = ["pointerdown", "pointerup", "touchend", "click", "keydown"];
 const EASE = 0.012;                    // how quickly what sounds goes over to a new value, in seconds: at once is a click
 const LEAD = 0.01;                     // and how soon that begins: what is due already begins in the middle of things, and clicks
 const GONE = 0.12;                     // seconds until what was turned down to nothing is nothing
-const LASTING = 0.6;                   // the most that all lasting voices together take of the whole
+const LASTING = 0.6;                   // the most that lasting voices take away from the room for the others
 const FILTERS = { low: "lowpass", high: "highpass", band: "bandpass" };
 const SOFT = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(((i - 512) / 512) * 8));      // bends what is loud, and lets what is soft by
+// The ceiling: up to three quarters all is as it was, above that it's rounded off towards 1. (It takes twice the whole.)
+const CEILING = Float32Array.from({ length: 4097 }, (_, i) => { const v = (i - 2048) / 1024, a = Math.abs(v); return a <= 0.75 ? v : Math.sign(v) * (0.75 + 0.25 * Math.tanh((a - 0.75) / 0.25)); });
 const TURNS = { sine: "sine", triangle: "triangle", saw: "sawtooth", square: "square" };
 /** A blow that dies away, once a turn: what a pulse is unless you say. */
 const BLOW = (p) => Math.exp(-6 * p);
@@ -308,9 +310,10 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
     for (const v of playing) sum += left(v, now);
     return sum + Math.min(LASTING, wanted());
   }
-  const wanted = () => { let sum = 0; for (const b of lasting) sum += b.gain; return sum; };
+  // How loud they are together, counted as sounds add up that have nothing to do with each other: two alike are 1.4 times one, not twice.
+  const wanted = () => { let sum = 0; for (const b of lasting) sum += b.gain * b.gain; return Math.sqrt(sum); };
   // Lasting voices that want more than there is are all turned down alike, in one place.
-  function share(now) { const to = Math.min(1, LASTING / Math.max(1e-6, wanted())); if (Math.abs(to - shared) > 0.002) { ease(bus.gain, to, now); shared = to; } }
+  function share(now) { const to = 1 / Math.max(1, wanted()); if (Math.abs(to - shared) > 0.002) { ease(bus.gain, to, now); shared = to; } }
 
   // What stands between a source and the loudspeaker: only as much of it as is needed.
   function wire(src, gain, dull, pan) {
@@ -455,7 +458,9 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
       if (!ctx) {
         try { ctx = make(); } catch { /* no sound device, or too many of them open */ }
         if (!ctx) { broken = true; return sound; }
-        master = ctx.createGain(); master.gain.value = volume; master.connect(ctx.destination);
+        master = ctx.createGain(); master.gain.value = volume;
+        const half = ctx.createGain(), top = ctx.createWaveShaper();
+        half.gain.value = 0.5; top.curve = CEILING; master.connect(half); half.connect(top); top.connect(ctx.destination);
         bus = ctx.createGain(); bus.connect(master);
       }
       whenAwake(() => { for (const b of lasting) b.apply(); linger(); return true; }, true);
@@ -485,7 +490,7 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
      * - a loop of your own, `wave: { samples, rate, freq }`: `freq` is the pitch it has as it is, and it
      *   follows the voice from there; leave it out for one with no pitch, like rain;
      * - `wave: "noise"`; or `sound`, the name of one with `loop`.
-     * Any part takes `vol` (its share: together 1 at most, or all are turned down), `cut` (Hz) with
+     * Any part takes `vol` (its share, counted by power: 0.71 and 0.71 are 1; past 1 all are turned down), `cut` (Hz) with
      * `filter` ("low", "high" or "band") and `q`, and `pulse`: it beats, at the voice's `freq`
      * times `pulse.ratio` or at `pulse.rate` a second, `depth` deep (0..1), `shape` one beat of it.
      *
@@ -517,8 +522,8 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
       const slot = (p) => ({ p, is: NaN });
       // (A filter works its curve out again for each new value: once in 128 samples is plenty, and a quarter of the work.)
       const coarse = (p) => { try { p.automationRate = "k-rate"; } catch { /* as fine as it likes */ } return slot(p); };
-      function build(now) {
-        const out = ctx.createGain(), side = ctx.createStereoPanner?.() ?? null, dim = ctx.createBiquadFilter(), all = [], srcs = [];
+      function build(now, sided) {
+        const out = ctx.createGain(), side = (sided && ctx.createStereoPanner?.()) || null, dim = ctx.createBiquadFilter(), all = [], srcs = [];
         out.gain.value = 0; dim.type = "lowpass"; dim.Q.value = -6;
         dim.connect(side ?? out); side?.connect(out); out.connect(bus);
         let into = dim, drive = null;
@@ -554,15 +559,15 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
           }
           one.gain = slot(g.gain); end.connect(g); g.connect(into); all.push(one);
         }
-        return { fresh: true, out: slot(out.gain), cut: coarse(dim.frequency), drive, pan: side && slot(side.pan), all, srcs, node: out };
+        return { fresh: true, sided, out: slot(out.gain), cut: coarse(dim.frequency), drive, pan: side && slot(side.pan), all, srcs, node: out };
       }
       function put(now) {                                    // everything where it is wanted
         const over = want.ease, most = ctx.sampleRate / 2, hz = (v) => clamp(v, 0, most), s = heard(want);
         let sum = 0;
-        for (const p of parts.values()) sum += p.vol ?? 1;
+        for (const p of parts.values()) sum += (p.vol ?? 1) ** 2;
         for (const { p, gain, turn, cut, q, beat, deep, floor } of run.all) {
           const own = p.wave?.samples, top = own ? laid(p.wave).peak : Array.isArray(p.wave) || typeof p.wave === "function" ? turnOf(p.wave).peak : 1;
-          to(gain, (p.vol ?? 1) / Math.max(1, sum) / top, now, over);
+          to(gain, (p.vol ?? 1) / Math.max(1, Math.sqrt(sum)) / top, now, over);
           if (turn) {
             const f = (p.freq ?? want.freq * (p.ratio ?? 1)) * want.pitch;
             // (A loop with a pitch of its own is played as much faster as the voice is higher; one with none, as it is.)
@@ -584,21 +589,25 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
         apply() {
           if (!ctx || done) return;
           const now = ctx.currentTime;
-          let g = sound.on ? heard(want).gain * vol : 0;
+          const s = heard(want);
+          let g = sound.on ? s.gain * vol : 0;
           if (!(g >= least)) g = 0;
+          // (A panner makes the middle 3 dB quieter, so only what has a side goes through one.)
+          if (run && g && s.pan !== null && !run.sided) putAway(now);
           if (!run) {
             if (!g) return;
             if (asleep || ctx.state !== "running") { if (asleep) whenAwake(() => true); return; }
-            run = build(now);
+            run = build(now, s.pan !== null);
           }
           if (g) put(now);
           run.fresh = false;
           const was = b.gain;
           b.gain = g;
           if (was !== g) { ease(run.out.p, g, now, g ? want.ease : EASE); share(now); }
-          if (!g) { const old = run; run = null; old.srcs[0].onended = () => old.node.disconnect(); for (const q of old.srcs) q.stop(now + GONE); linger(); }
+          if (!g) { putAway(now); linger(); }
         },
       };
+      function putAway(now) { const old = run; run = null; b.gain = 0; ease(old.out.p, 0, now); old.srcs[0].onended = () => old.node.disconnect(); for (const q of old.srcs) q.stop(now + GONE); }
       lasting.add(b);
       const handle = {
         set(next = {}) {

@@ -12,7 +12,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 ### Added
 - `fried-sound`: sounds made in code, no files. `createSound()` plays short ones (`play`) and voices
   that last and can be changed every frame without a click (`voice`: tones, a wave drawn by hand, a loop of
-  your own samples, noise, filters, a beat). However many sound, together they can't distort. Silent until the first tap, off
+  your own samples, noise, filters, a beat). However many sound, together they never clip. Silent until the first tap, off
   with `set({ on: false })`, asleep while the page is hidden.
 - `fried-sound`: `createHearing(cols, rows)`, where things are heard from: quieter further off, quieter
   and duller behind a wall, round the corner of one the shortest way.

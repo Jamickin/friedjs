@@ -243,7 +243,7 @@ test("sound: a voice's parts follow it, and only what changed is sent on", () =>
   assert.deepEqual(tones.map((q) => q.frequency.value), [100, 200, 400]);
   assert.equal(band.frequency.value, 800);
   assert.ok(Math.abs(tones[1].own.imag[1] - 2 / Math.PI) < 0.01 && Math.abs(tones[1].own.real[1]) < 0.01, "one turn, as drawn");
-  assert.ok(dev.made.some((q) => q.kind === "bend"));
+  assert.equal(dev.made.filter((q) => q.kind === "bend").length, 2, "its drive, and the ceiling over everything");
   const sent = () => dev.made.flatMap((q) => Object.values(q)).reduce((k, p) => k + (p?.turns ?? 0), 0), was = sent();
   v.set({ volume: 0.5, freq: 100 });
   assert.equal(sent(), was);
@@ -275,6 +275,44 @@ test("sound: loops of a game's own samples begin together, keep step, and follow
   assert.deepEqual(vol().map((q) => +q.toFixed(3)), [0, 0.667, 0]);
   assert.throws(() => sound.voice({ parts: { a: { wave: { samples: new Float32Array(9), rate: 100 } } } }), /rate of "a" is a number from 8000/);
   assert.throws(() => sound.voice({ parts: { a: { wave: { samples: new Float32Array(0) } } } }), /needs a wave/);
+});
+
+test("sound: going over from one loop to the next at equal power, a voice stays as loud as it was", () => {
+  const { sound, dev } = player(), wave = () => ({ samples: new Float32Array(400).fill(0.5), rate: 22050, freq: 50 });
+  const v = sound.voice({ freq: 50, parts: { a: { wave: wave(), vol: 1 }, b: { wave: wave(), vol: 0 } } }, { volume: 1 });
+  const vols = () => dev.made.filter((q) => q.kind === "gain" && q.to[0]?.kind === "filter").map((q) => q.gain.value);
+  for (let k = 0; k <= 20; k++) {
+    const turn = (k / 20) * (Math.PI / 2);
+    v.set({ parts: { a: { vol: Math.cos(turn) }, b: { vol: Math.sin(turn) } } });
+    const [a, b] = vols();
+    assert.ok(Math.abs(Math.hypot(a, b) - 1) < 1e-3, `${a} and ${b}`);
+  }
+  // Only what is more than the whole is turned down.
+  v.set({ parts: { a: { vol: 1 }, b: { vol: 1 } } });
+  assert.ok(vols().every((q) => Math.abs(q - Math.SQRT1_2) < 1e-6));
+});
+
+test("sound: a voice is as loud as it's told, and another one beside it hardly turns it down", () => {
+  const { sound, dev } = player({ volume: 1 }), room = () => dev.made.find((q) => q.kind === "gain" && q.to[0] === dev.made.find((m) => m.kind === "gain")).gain;
+  const low = sound.voice(HUM, { volume: 1 }), high = sound.voice(HUM);
+  assert.equal(room().value, 1, "the whole of it");
+  assert.equal(dev.made.some((q) => q.kind === "pan"), false, "and nothing lost to a panner it doesn't need");
+  high.set({ volume: 0.4 });
+  assert.ok(room().value > 0.92, `${room().value}`);
+  // Given a side later, it goes there.
+  low.set({ pan: -0.5 });
+  assert.equal(dev.made.find((q) => q.kind === "pan").pan.value, -0.5);
+  assert.equal(low.sounding, true);
+  low.stop(); high.stop();
+  assert.equal(room().value, 1);
+});
+
+test("sound: the ceiling leaves what is under three quarters alone, and nothing gets past 1", () => {
+  const { sound, dev } = player(), { curve } = dev.made.find((q) => q.kind === "bend"), half = dev.made.find((q) => q.to[0]?.kind === "bend").gain.value;
+  sound.play("tap");
+  const out = (v) => { const x = ((Math.max(-1, Math.min(1, v * half)) + 1) / 2) * (curve.length - 1), i = Math.min(curve.length - 2, Math.floor(x)); return curve[i] + (curve[i + 1] - curve[i]) * (x - i); };
+  for (let v = -0.75; v <= 0.75; v += 0.013) assert.ok(Math.abs(out(v) - v) < 1e-6, `${v} became ${out(v)}`);
+  for (let v = 0.76, was = out(0.75); v < 6; v += 0.05) { assert.ok(out(v) >= was && out(v) <= 1); assert.ok(Math.abs(out(-v) + out(v)) < 1e-6); was = out(v); }
 });
 
 test("sound: mistakes in a voice say what is wrong", () => {

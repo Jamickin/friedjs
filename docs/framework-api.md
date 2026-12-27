@@ -1449,8 +1449,9 @@ A player has:
 - Once: `play(name, { volume, pitch, wait, x, y, dull, pan })`. True if it was started.
 - One that lasts: `voice(what, first)`, below.
 
-**It can't distort.** Every sound is given its part of one whole and gets less than what is free,
-so a hundred at once don't add up past it. When `voices` sound, a louder one takes the faintest one's
+**It never clips.** A sound played once gets less than what is free of one whole, so a hundred at
+once don't add up past it. Lasting voices leave room for those, and share what they have. If the sum
+still goes over three quarters it's rounded off, never cut; under that nothing is touched. When `voices` sound, a louder one takes the faintest one's
 place. What is too faint is never started, so what is far off costs nothing.
 
 ### Voices that last
@@ -1468,15 +1469,17 @@ a `sound` that has `loop`:
   can go over from one to the next.
 - Its pitch: `ratio` (times the voice's `freq`) or a `freq` of its own. Two parts of the same wave and ratio
   start together and stay together.
-- Its share: `vol`. Together 1 at most; above that they're all turned down.
+- Its share: `vol`, counted by power: 0.71 and 0.71 are 1, so one part can go over into another at equal
+  power (`Math.cos` and `Math.sin` of a quarter turn) and stay as loud. Past 1 they're all turned down.
 - What it's let through: `filter` (`"low"`, `"high"`, `"band"`), `cut` (Hz) and `q`. A narrow band is something that rings.
 - Its beat: `pulse: { ratio, rate, depth, shape }`, in time with the voice (`ratio`) or at `rate` a second.
 
 `set({ volume, freq, pitch, cut, drive, x, y, dull, pan, ease, parts: { name: { vol, freq, ratio, cut, q, rate, depth } } })`
 changes any of it while it sounds, without a click: each value goes over within about three times `ease`
 (0.012 seconds). Only what differs is sent on. `drive` pushes a voice until it grates, if it was made
-with one. At `volume: 0` it's put away, and comes back by itself; `stop()` ends it. All lasting voices
-share 0.6 of the whole and are turned down alike when they want more.
+with one, and is the way to have it louder. Say `pan`, `x` or `y` from the start if it will ever have a side. At `volume: 0` it's put away, and comes back by itself; `stop()` ends it. Voices
+are counted by power too: one at 1 and another at 0.4 are 1.08, and only past 1 are all of them turned
+down, alike. (Copies of one voice, begun at the same moment, add up twice as fast: give each its own `freq`.)
 
 ### Where it's heard from
 
