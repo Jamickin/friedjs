@@ -806,3 +806,21 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-fine.test.js` (9), the page's at five sizes in `tests/fried-far.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 75. What a picture leaves behind (0.48.1)
+- id: 75
+- date: 2026-12-28
+- friction evidence: the owner's taxi game jumped on his phone (2026-12-27, passed on by its session: "everything jumps"). Its thread measured that `fried-mesh` left 3.3 MB to be cleared away in each picture, 200 MB a second. A phone stops to clear it. A suspect: not measured on the phone.
+- measured first (Node 22, heap sampling, and the heap before and after four pictures with room enough that nothing is cleared meanwhile). `examples/far-road`, 1,000 m, 86 x 80: 5.2 MB a picture, 2.9 without the small characters; 126 x 140: 9.1. By function, 86 x 80: `render` 4.1 MB, `look.bare` 0.25, `far.sees` 0.18, the example's grain 0.11, `runsOn` 0.05, `far.view` 0.05, putting it on the canvas 0.006.
+- cause: not the arrays (kept since entry 71) but numbers. The engine keeps a number with a fraction in a box of its own whenever it is handed to a function it doesn't fold in, or lies in a variable that a closure can see; `render` was one function of 200 lines with closures in it, so nearly every sum of every triangle was boxed. And each character got a new object with a new `light`.
+- change, `addons/fried-mesh.js`: placing, cutting off, lighting and ruling are functions of their own at the top of the file; what they share goes in one `Float64Array`; `pick` gets one cell, filled in anew. `addons/fried-far.js`: a piece's distance lies on the piece; no small arrays; the list as long as last time's from the start. `addons/fried-look.js`: `cell(c, out)`.
+- the one change to behaviour: a `pick` that keeps the cell it was handed sees it change. None in this repository does. Entry 72 left this out for that reason, when all it won was time.
+- after: 0.13 MB at 86 x 80 and 0.17 at 126 x 140, about half of it the example's own cars, moved each picture. A minute's drive (3,600 pictures, canvas too): 1,051 stops of 943 ms in all, now 23 of 83 ms; at 126 x 140 1,824 of 1,428 ms, now 27 of 92. Stops are of 2 to 5 ms on this machine, before and after: there are fewer, not shorter ones. The worst picture went from 104 ms to 45, and 140 to 49.
+- faster with it: 86 x 80 8.0 ms to 6.7, without small characters 3.8 to 2.9; 126 x 140 11.4 to 9.2.
+- a game's own share: with a copy of the taxi's `grain` and `pick` as they were, 3.5 MB a picture at 86 x 96, now 0.40 with nothing changed in the game; 0.11 with its numbers in a `Float64Array` and its answer in one object through `look.cell`.
+- the pictures are the same: 105 million characters against 0.46.0 (boxes, loose triangles, a street, lamps, names, looks), and 57 million big and small ones of the example's drive against 0.48.0, twelve times over: none differ, nor any depth. (With pieces got ready by count. By the clock, `budget`, a drive can differ from itself by a few characters, and did in 0.48.0: how plain a far car is then depends on how many ms there were for it.)
+- left: `fried-march`, `fried-raster` and the others were not looked at.
+- not checked: a real phone or browser, whose engines box and clear in ways of their own.
+- tests: `tests/fried-waste.test.js` (4): a picture may leave 400 KB at most, `pick`'s cell, `look.cell`.
+- gates run: see the pull request.
+- consumers migrated: none.

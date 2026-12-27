@@ -198,7 +198,7 @@ export const lightOf = (L, i) => {
 let toldEmpty = false;
 
 /** The default glyph and ink: light picked out of a dark ground, in the light's own colour. */
-export function pickLit(cell) {
+export function pickLit(cell, out = { ch: 0, fg: 0 }) {
   if (cell.emit) return { ch: cell.ch || 0x2a, fg: scaleColor(cell.emit, Math.max(0.15, cell.fade)) };
   const [lr, lg, lb] = cell.light, m = Math.max(lr, lg, lb, 1e-3), tone = cell.tone;
   if (cell.ch) {
@@ -212,7 +212,8 @@ export function pickLit(cell) {
   k = k < 0 ? 0 : k > last ? last : k;
   if (tone < 0.06) k = 0;
   const v = (0.2 + 1.55 * tone) / m;
-  return { ch: rp[k], fg: litColor(cell.albedo, lr * v, lg * v, lb * v) };
+  out.ch = rp[k]; out.fg = litColor(cell.albedo, lr * v, lg * v, lb * v);
+  return out;
 }
 // The same in a look of fried's own (a createLook from fried-look), any of which may be on paper.
 const pickLook = (look, c) => (c.emit ? { ch: c.ch || 0x2a, fg: look.shine(c.emit) } : c.ch ? { ch: c.ch, fg: look.drawn(c.albedo, c.tone, c.light) } : look.bare(c.ramp, c.albedo, c.tone, c.grain - 0.5, c.light));

@@ -940,7 +940,8 @@ is already in this look.
   shine, css }` (an unknown id gives the default). `bare(ramp, albedo, t,
   grain?, light?)` -> `{ ch, fg }`: a bare surface at tone `t` (0..1),
   `grain` a stable -0.5..0.5 per cell that roughens where one glyph gives
-  way to the next, `light` the light's colour. `drawn(albedo, t, light?)`
+  way to the next, `light` the light's colour. `cell(c, out?)`: the same for a
+  cell as `fried-mesh` hands it to `pick`, filled into `out` when given. `drawn(albedo, t, light?)`
   -> the ink of a drawn glyph. `shine(emit)` -> the ink of what shines.
   `ui` is a `createGridUi` theme; `css()` gives `--look-ground`,
   `--look-ink`, `--look-dim`, `--look-faint`, `--look-accent`,
@@ -2067,6 +2068,13 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   `only`, a number for each character of the grid, works out those that
   aren't 0 and leaves the others as they are; they still stand in the way.
   With both, `pick` and `grain` get the grid's own columns and rows.
+  **What a picture throws away** a phone has to stop and clear, so a renderer keeps
+  what it works with: about 0.1 MB a picture, where it was 3 to 9 until 0.48.0.
+  `pick` is handed one cell, filled in anew for each character: copy what you
+  want to keep of it. What your own `grain` and `pick` make comes on top: a new
+  `{ ch, fg }` or `[r, g, b]` for each character, or a number with a fraction that
+  is kept outside the function or handed on. Answer in one object of your own
+  (`look.cell(cell, out)` fills it), and keep such numbers in a `Float64Array`.
 
 `examples/mesh-viewer/` is a page that uses it: three models made in code
 (`samples.js`), or an STL you open, turned in steps by a button or a drag,
