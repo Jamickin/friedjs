@@ -45,12 +45,12 @@ export function createScene({ length } = {}) {
     for (const o of others) { const s = scene.s + o.ahead, p = spot(s, o.speed > 0 ? LANE : -LANE), d = Math.hypot(p[0] - eye.pos[0], p[1] - eye.pos[1], p[2] - eye.pos[2]); if (o.ahead > -30 && d + 3 > from && far.sees(eye, p, 3, REACH, part)) meshes.push(...placed(far.of(o.model, d - 3, eye.focal, !!part), p, headingAt(s) + (o.speed > 0 ? 0 : Math.PI))); }
     return { eye, meshes };
   }
-  // The signs, on a sheet as large as the picture, and how far off each of their characters is.
+  // The next sign, on a sheet as large as the picture, and how far off each of its characters is.
   function signs(cols, rows, aspect, camera) {
     if (!words || words.cols !== cols || words.rows !== rows) { words = createGrid(cols, rows); at = new Float32Array(cols * rows); }
     words.clear(" ", 0, TRANSPARENT); const eye = createCamera(camera, { cols, rows, aspect });
-    for (let k = Math.ceil((scene.s + 12) / 90), n = 0; n < 3; k++, n++) {
-      const p = spot(k * 90, 0), q = eye.project([p[0], p[1] + 6.5, p[2]]); if (!q || q[2] > 220) continue;
+    for (const k of [Math.ceil((scene.s + 12) / 90)]) {
+      const p = spot(k * 90, 0), q = eye.project([p[0], p[1] + 6.5, p[2]]); if (!q || q[2] > 130) continue;
       const text = SIGNS[k % SIGNS.length], x = Math.round(q[0] - text.length / 2), y = Math.floor(q[1]); if (y < 0 || y >= rows) continue;
       words.put(x, y, text, 0xffe37a, scene.backing.on ? 0x102820 : TRANSPARENT, scene.backing.on); for (let c = Math.max(0, x); c < Math.min(cols, x + text.length); c++) at[y * cols + c] = q[2];
     }

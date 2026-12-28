@@ -995,3 +995,20 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-backing.test.js` (40, all new).
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 88. A scene drawn by the graphics card (0.61.0)
+- id: 88 (86 and 87 are left for the drafts before it)
+- date: 2026-12-28
+- friction evidence: James, of the taxi with its background colours on: "AWESOME! now, im on desktop, can we cater for desktop little more and have the farther parts be settingsable where it can be finer as to where it feels 3d and not painted? i wanna push this engine as far as it can go." Finer characters cost by the character: at 2560 x 1440 in 4 x 8 pixels a picture took 41 ms on the server (26 the scene, 15 the painting), and 63 in 3 x 6.
+- change, `addons/fried-card.js`: the three steps of today's way on the card. Triangles onto a picture with a point for each character; each point lit, given its character, ink, ground and lines by `fried-mesh`'s, `fried-look`'s and `fried-backing`'s own sums; the characters painted with `fried-grid`'s own glyphs, bands and rounding.
+- not a flag in `fried-mesh`: `pick` is JavaScript and can't run there. What the taxi's says is in `rules`, as numbers, and what is left a game writes in the card's language. A canvas is 2D or the card's for good, so a game has one for each.
+- measured on James's desktop (GTX 1660 Ti, his browser, 1095 x 784, colours on), the first version, ms a picture, today and card: 6 x 12 9.1 and 0.5; 4 x 8 12 and 0.9; 3 x 6 17 and 0.5.
+- what the taxi reads back from a picture (the taxi's own session wrote the list): depth at a few points, for words, smoke, dashes, trails. Asking a card holds the page up until it is done, so the question goes to the card with the character (`over`, `at`), and what a game has to know by itself comes back later (`ask`, `last`, `hides`).
+- the taxi lifted its own characters out of the finished picture by id, which can't be done here: `layer` draws those models by themselves, hidden by the scene. `fried-mesh` got the same (`before`), so a game keeps one way of doing it.
+- the blur went onto the card too. Smeared by a 2D canvas on top, all that lies on the card's one canvas would smear, words and car included.
+- the character is chosen in two places now, which is what this costs. `tests/helpers/card-compare.mjs` draws 29 scenes both ways and compares every pixel, on Mesa's software card through an addon built on the spot (`tests/helpers/gl/`): 99.85% to 100% of the characters are the same, 98.2% for a woodcut in an ink of its own (the rest one step of colour off). The test skips itself where there is no gcc, Xvfb or Mesa.
+- found on the way: a keep of 0.55 handed on as 0.45 changed one character in twenty and looked right to the eye. The comparison found it at once.
+- not checked: a real browser or card with anything added after the first version; Windows, Safari, Firefox.
+- tests: `tests/fried-card.test.js` (10), three more in `tests/fried-mesh.test.js`, one line in `tests/fried-look.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.

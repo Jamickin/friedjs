@@ -322,7 +322,7 @@ void main() {
  * for the card, `void pick(inout Cell c) { ... }` and `void sky(inout Sky s) { ... }`, with the uniforms they read. makeCanvas: for
  * glyphs (Node). changed(): called when the card's memory was lost or is back, so that the page can draw some other way meanwhile,
  * and when a font has arrived. fonts: the FontFaceSet to listen to (the document's own; null for none).
- * @param {{ canvas: any, font?: string, weight?: string | number, fill?: number, pick?: string, sky?: string, makeCanvas?: (() => any) | null, changed?: (() => void) | null, fonts?: any }} options
+ * @param {{ canvas: any, font?: string, weight?: any, fill?: number, pick?: string, sky?: string, makeCanvas?: (() => any) | null, changed?: (() => void) | null, fonts?: any }} options
  */
 export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", fill = 1, pick = "", sky = "", makeCanvas = null, changed = null, fonts = undefined }) {
   if (!canvas || typeof canvas.getContext !== "function") throw new TypeError(`createCardRenderer({ canvas }): canvas must be the <canvas> element itself, and got ${canvas === null ? "null" : typeof canvas}.`);
@@ -337,9 +337,11 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
   let matCount = 0, matDirty = true, rampDirty = true;
 
   // -- the card's things
-  function program([v, f]) {
+  /** @param {string[]} two */
+  function program(two) {
+    const [v, f] = two;
     const p = gl.createProgram();
-    for (const [kind, text] of [[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]]) {
+    for (const [kind, text] of /** @type {[number, string][]} */ ([[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]])) {
       const s = gl.createShader(kind); gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(p, s);
       if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) { const log = gl.getShaderInfoLog(s), own = f.includes(pick || sky || "\n\n\n\n"); throw new Error(`fried-card: the card doesn't take its instructions${own ? " (with your `pick` or `sky` among them)" : ""}: ${log}`); }
     }
@@ -564,8 +566,10 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
    *     band          { ramp, from: 26, over: 60, lit: 0.75, times: 0.9 }: ground of this ramp turns into one pale band far off and in the beam
    *     breath        { from, to, within }, or up to four: these ids stand on a little of their own ink, up to `within` metres off
    *     own           { name: number or list }: the uniforms of the game's own `pick` and `sky`
+   * @param {any} scene
+   * @param {any} options
    */
-  function render(scene, { look, backing = null, ground = look && look.ground, cull = false, fade = 1, small = null, behind = null, layer = null, over = null, blur = null, ask = false, rules = {} }) {
+  function render(scene, { look, backing = null, ground = look && look.ground, cull = false, fade = 1, small = null, behind = null, layer = null, over = null, blur = null, ask = false, rules = {} } = {}) {
     if (!look) throw new TypeError("fried-card: render(scene, { look }): it takes its characters and inks from a look, createLook(\"scratch\") say.");
     if (lost || !cw) return false;
     if (!on) on = begin();

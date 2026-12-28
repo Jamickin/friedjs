@@ -32,12 +32,12 @@ const SOFT = /swiftshader|llvmpipe|softpipe|basic render|software/i;
 export function createApp({ canvas, cardCanvas, over, size, still = false, loopOptions = {}, pointerOptions = {}, rendererOptions = {}, sceneOptions = {}, makeCard = createCardRenderer, makeCanvas = () => document.createElement("canvas"), clock = () => performance.now() }) {
   const today = createGridRenderer({ canvas, pixels: true, fill: 1.12, ...rendererOptions }), words = createGridRenderer({ canvas: over, pixels: true, alpha: true, ...rendererOptions });
   const gui = createGridUi(look.ui), scene = createScene(sceneOptions);
-  let trouble = "", card = null, name = "", way = "today", grid = null, hud = null, head = 3, foot = 12, fine = 0, far = 2, asleep = still, dirty = true, left = 1, said = 0, was = 0, apart = [], job = null, table = null, aspect = 2, wait = null, high = 0, wide = 0, ratio = 1;
+  let trouble = "", card = null, name = "", way = "today", grid = null, hud = null, head = 3, foot = 12, fine = 0, far = 2, asleep = still, dirty = true, left = 1, said = 0, was = 0, apart = [], job = null, table = null, speed = true, aspect = 2, wait = null, high = 0, wide = 0, ratio = 1;
   try { card = makeCard({ canvas: cardCanvas, sky: CARD_SKY, fill: 1.12, changed: () => { dirty = true; }, ...rendererOptions }); if (!card) trouble = "This browser has no WebGL2, so the graphics card can't draw here. What you see is today's way."; } catch (e) { refuse(e); }
   if (card) { way = "card"; name = nameOf(card.name); }
   function refuse(e) { card = null; way = "today"; trouble = "This graphics card refused fried's drawing, so what you see is today's way. " + String(e && e.message || e).slice(0, 160); }
 
-  const cell = () => SIZES[fine], splits = (w) => w % 3 === 0 && w >= 9;
+  const cell = () => SIZES[fine], splits = (w) => w >= 6;      // (a small character is 3 pixels wide at least)
   function fit() {
     const { w, h, dpr } = size(); if (!(w > 0 && h > 0)) return;
     if (!hud) { let best = 0; SIZES.forEach((v, k) => { if (Math.abs(v - 6 * dpr) < Math.abs(SIZES[best] - 6 * dpr)) best = k; }); fine = best; }
@@ -62,9 +62,9 @@ export function createApp({ canvas, cardCanvas, over, size, still = false, loopO
   }
 
   // One picture, one of three ways: "today", "mixed" (characters worked out as today, painted by the card) and "card".
-  function draw(how) {
+  function draw(how, blur = 0) {
     scene.small = splits(cell()) ? FROM[far] : 0;
-    if (how === "card") return scene.onCard(card, grid.cols, grid.rows, { aspect });
+    if (how === "card") return scene.onCard(card, grid.cols, grid.rows, { aspect, blur, per: Math.min(3, Math.floor(cell() / 3)) });
     scene.present(grid, { aspect, cell: cell() });
     if (how === "mixed") card.draw(grid, { small: scene.fine }); else today.draw(grid, { small: scene.fine });
     return true;
@@ -120,17 +120,18 @@ export function createApp({ canvas, cardCanvas, over, size, still = false, loopO
       gui.text(x + 1, y + 1, `${SIZES[to]} x ${SIZES[to] * 2} px`, theme.accent); for (let k = 0; k < long; k++) gui.text(x0 + k, y + 1, k === spot ? "O" : k < spot ? "=" : "-", k <= spot ? theme.accent : theme.faint);
       if (to !== fine && !busy) { fine = to; lay(); pressed = true; }
     };
-    const all = Math.min(cols - 2, 170), x0 = Math.floor((cols - all) / 2), y0 = rows - foot, can = splits(cell()), farName = !can ? "finer at 9, 12" : !FROM[far] ? "far the same" : `finer past ${FROM[far]} m`;
+    const all = Math.min(cols - 2, 170), x0 = Math.floor((cols - all) / 2), y0 = rows - foot, can = splits(cell()), farName = !can ? "finer from 6 up" : !FROM[far] ? "far the same" : `finer past ${FROM[far]} m`;
     const items = [
       ["card", (x, y, w) => button("card", "graphics card", "Drawn by the graphics card", x, y, w, { lit: way === "card", off: !card }, () => { way = "card"; apart = []; })],
       ["today", (x, y, w) => button("today", "today's way", "Drawn the way fried does it today", x, y, w, { lit: way === "today" }, () => { way = "today"; apart = []; })],
       ["track", track],
       ["far", (x, y, w) => button("far", farName, "How big the characters of far things are", x, y, w, { lit: can && FROM[far] > 0, off: !can }, () => { far = (far + 1) % FROM.length; apart = []; })],
       ["colours", (x, y, w) => button("colours", scene.backing.on ? "colours on" : "colours off", "Colours behind the characters, on or off", x, y, w, { lit: scene.backing.on }, () => { scene.backing.on = !scene.backing.on; apart = []; })],
+      ["speed", (x, y, w) => button("speed", speed && shown === "card" ? "blur on" : "blur off", "Speed blur, drawn by the graphics card", x, y, w, { lit: speed && shown === "card", off: shown !== "card" }, () => { speed = !speed; apart = []; })],
       ["drive", (x, y, w) => button("drive", asleep ? "drive" : "stop", "Drive or stop", x, y, w, {}, () => { asleep = !asleep; apart = []; })],
       ["time", (x, y, w) => button("time", card ? "TIME BOTH" : "TIME IT", "Time both ways of drawing on this screen", x, y, w, { off: left > 0 }, () => { job = measure(); })],
     ];
-    const plans = foot === 3 ? [[0.13, 0.12, 0.27, 0.17, 0.11, 0.07, 0.13]] : foot === 6 ? [[0.3, 0.3, 0.4], [0.36, 0.22, 0.17, 0.25]] : [[0.5, 0.5], [1], [0.6, 0.4], [0.4, 0.6]];
+    const plans = foot === 3 ? [[0.125, 0.115, 0.235, 0.155, 0.11, 0.1, 0.065, 0.095]] : foot === 6 ? [[0.27, 0.27, 0.46], [0.3, 0.22, 0.17, 0.13, 0.18]] : [[0.5, 0.5], [1], [0.6, 0.4], [0.34, 0.25, 0.41]];
     let k = 0; plans.forEach((plan, line) => { let x = x0; plan.forEach((part, q) => { const w = q === plan.length - 1 ? x0 + all - x : Math.round(part * all); items[k++][1](x, y0 + line * 3, w - (q === plan.length - 1 ? 0 : 1)); x += w; }); });
     if (table) panel(cols, theme);
     gui.end(); return pressed;
@@ -166,7 +167,7 @@ export function createApp({ canvas, cardCanvas, over, size, still = false, loopO
       if (dirty || t - said > 500) { said = t; const paint = dirty; dirty = false; if (widgets()) widgets(); words.draw(hud); if (!paint && !moving) return; } else if (!moving) return;
       if (job) return;
       let how = card && card.lost ? "today" : way;
-      if (how === "card") try { if (!draw("card")) how = "today"; } catch (e) { refuse(e); fit(); how = "today"; }
+      if (how === "card") try { if (!draw("card", speed && moving ? 0.1 : 0)) how = "today"; } catch (e) { refuse(e); fit(); how = "today"; }
       if (how === "today") draw("today");
       canvas.style.visibility = how === "today" ? "visible" : "hidden"; cardCanvas.style.visibility = how === "card" ? "visible" : "hidden";
     },

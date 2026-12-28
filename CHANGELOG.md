@@ -7,6 +7,21 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.61.0] - 2026-12-28
+
+### Added
+- `fried-card`: a scene of `fried-mesh`'s drawn in characters by the graphics card (WebGL2), for desktops. `createCardRenderer({
+  canvas })` gives null where there is none; `render(scene, { look, backing, rules, small, behind, layer, over, blur, ask })` draws
+  what `fried-mesh` and `fried-grid` draw, in all four looks, with small characters far off, lamps, a sky, models on a layer of
+  their own, characters hidden by depth and speed blur on one canvas. `rules` says in numbers what a `pick` would, and a game's own
+  `pick` and `sky` may be written in the card's language. `last` and `hides` tell what lies where, a picture or two later.
+- `fried-mesh`: `before`, the `depth` of another picture: only what is nearer is drawn, the rest left empty, for models on a layer.
+  `hideBehind(grid, at, depth)` empties the characters that something stands before.
+- `fried-grid`: `drawGlyph` and `inkBand`, how it draws a glyph and which of its eight brightnesses an ink takes.
+- `fried-look`: a look says its `ink`.
+
+Without them everything is drawn as it was.
+
 ## [0.58.0] - 2026-12-28
 
 ### Added
