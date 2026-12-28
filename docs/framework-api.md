@@ -1040,7 +1040,7 @@ Some pictures made of characters look better with some of each thing's own
 colour behind its characters, others as characters alone on one flat ground.
 This is one setting for it, the same in every game.
 
-- `createBacking({ own, on, flat, strength, ramp, least })` -> `{ on, own, flat, strength, least, set, apply, cell, seen, behind }`.
+- `createBacking({ own, on, flat, strength, ramp, least, away, stars, bright, vivid, pen })` -> `{ on, own, flat, strength, least, away, stars, bright, vivid, pen, set, apply, cell, seen, behind }`.
   `own` (false): how the game's art is made: true if it has colours behind
   its characters by itself. It is also how the switch starts; `on` starts it
   otherwise (a saved choice). `flat`: the one ground colour of the look
@@ -1050,7 +1050,20 @@ This is one setting for it, the same in every game.
   255, the ink is at least that stands for a colour; lower (58) keeps a night
   dark and lets one lit window shine, higher (130) keeps a black piano to be
   seen at night. A game with both keeps two settings: one for hills and ground
-  at 80, one for its things at 130, and turns them together. `on` may be set at any time; `set({ ... })`
+  at 80, one for its things at 130, and turns them together. Five more make the look
+  without colours stronger, for a game that finds it pale; leave them out and it is as it was:
+  - `away` (0.32 on paper, 0.5 on a dark ground): how far a `"far"` sheet is mixed into the
+    flat ground. Clouds and fences by day are nearly the paper's colour already: 0.2.
+  - `stars` (false): a character that stands by itself on the flat ground of a `"far"` sheet
+    isn't mixed away.
+  - `bright` (0; 0.35 is good): on a dark ground, how bright a `"thing"` looks at least, 0 to 1,
+    by its luma. `least` goes by the strongest channel, and a red of 213 looks as dark as a dim grey.
+  - `vivid` (false): an `"area"` keeps half as much hue again on a dark ground, as a `"thing"`
+    does, and has `bright` too: grass stays green at night.
+  - `pen` (0; 0.6 is good): on paper, how far a dark line on a pale thing is mixed into the black of a
+    pen, like the rims fried draws itself.
+
+  `on` may be set at any time; `set({ ... })`
   changes any of them.
 - `backing.apply(grid, { keep, at, as, over, to, own, flat })` turns a finished picture into the
   look that is on, and returns the grid that holds it. **In the look the art is

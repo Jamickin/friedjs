@@ -410,3 +410,38 @@ for (const [w, h] of [[280, 653], [360, 740], [390, 844], [1280, 800]]) test(`fr
     p.tap(app.hud.cols >> 1, app.hud.rows >> 1); assert.equal(app.settings[name].on, own, "a tap on the picture turns it too");
   }
 });
+
+test("fried-backing: a stronger look without colours: clouds, stars, lines, grass and a red mouth, each by its own setting", () => {
+  const one = (o, as, cell, flat = 0x14161c) => { const g = createGrid(12, 6).clear(" ", flat, flat); cell(g); createBacking({ own: true, on: false, flat, ...o }).apply(g, { as }); return g; };
+  const paper = 0xdfeef6, l = (c) => luma(c), hue = (c) => Math.max(c >> 16, c >> 8 & 255, c & 255) - Math.min(c >> 16, c >> 8 & 255, c & 255);
+  const line = (g) => { g.fill(0, 0, 12, 6, " ", 0, 0xf6f0e4); g.set(5, 3, "A", 0x4a4038, 0xf6f0e4); }, star = (g) => { g.set(5, 3, "+", 0xd8dcf0); }, red = (g) => g.fill(0, 0, 12, 6, " ", 0, 0x981418), grass = (g) => g.fill(0, 0, 12, 6, " ", 0, 0x1c4a24);
+  const ink = (g, i = 3 * 12 + 5) => g.fg[i];
+  // Far things by day, less far away; a star at night, not at all.
+  assert.ok(l(ink(one({ away: 0.1 }, "far", line, paper))) < l(ink(one({}, "far", line, paper))) - 0.05);
+  assert.equal(ink(one({ away: 0.32 }, "far", line, paper)), ink(one({}, "far", line, paper)));
+  assert.equal(ink(one({ away: null }, "far", star)), ink(one({ away: 0.5 }, "far", star)));
+  assert.equal(ink(one({ stars: true }, "far", star)), 0xd8dcf0); assert.ok(l(ink(one({}, "far", star))) < 0.6);
+  // A dark line on a pale thing, as with a pen.
+  assert.ok(l(ink(one({ pen: 0.6 }, "thing", line, paper))) < l(ink(one({}, "thing", line, paper))) - 0.05);
+  // A red that looks as bright as asked, or as bright as a red gets; and no other hue.
+  const was = ink(one({}, "thing", red)), now = ink(one({ bright: 0.28 }, "thing", red));
+  assert.ok(l(was) < 0.28 && l(now) >= 0.27 && l(now) < 0.3, `${l(was)}, ${l(now)}`); assert.ok((now >> 16) > (now & 255) * 4);
+  assert.equal(ink(one({ bright: 1 }, "thing", red)) >> 16, 255);
+  // Grass: more of its hue, and a thing's settings leave it alone without it.
+  assert.ok(hue(ink(one({ vivid: true }, "area", grass))) > hue(ink(one({}, "area", grass))) * 1.2);
+  assert.equal(ink(one({ bright: 0.5 }, "area", grass)), ink(one({}, "area", grass)));
+});
+
+test("fried-backing: those five change nothing left out, are heard at once when set, and say what they take", () => {
+  const flat = 0x14161c, make = () => { const g = createGrid(12, 6).clear(" ", flat, flat); g.fill(2, 1, 8, 4, " ", 0, 0x981418); g.set(0, 0, ".", 0xffffff); return g; };
+  const same = (a, b) => { assert.deepEqual(a.ch, b.ch); assert.deepEqual(a.fg, b.fg); };
+  const b = createBacking({ own: true, on: false, flat }), plain = make(), later = make(), back = make();
+  assert.deepEqual([b.away, b.stars, b.bright, b.vivid, b.pen], [null, false, 0, false, 0]);
+  for (const as of ["plain", "scene", "thing", "area", "far"]) { const p = make(), q = make(); createBacking({ own: true, on: false, flat }).apply(p, { as }); createBacking({ own: true, on: false, flat, away: null, stars: false, bright: 0, vivid: false, pen: 0 }).apply(q, { as }); same(p, q); }
+  b.apply(plain, { as: "thing" });
+  b.set({ bright: 0.35 }).apply(later, { as: "thing" });
+  assert.notDeepEqual(later.fg, plain.fg, "not the colour it remembered");
+  b.set({ bright: 0 }).apply(back, { as: "thing" });
+  same(back, plain);
+  assert.throws(() => createBacking({ away: 2 }), /away.*0 to 1/); assert.throws(() => b.set({ pen: "dark" }), /pen.*0 to 1/);
+});

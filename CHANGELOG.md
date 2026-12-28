@@ -15,6 +15,8 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - `fried-elements`: two fields that stop only one of the two: `firebreak` the flames, `dam` the water.
 - `fried-elements`, `fried-fluid`: `wipe`, a rag: takes water away along a stroke.
 - `fried-fire`: `setWind(cells)`, a wind of its own for each place, so two fires can lean two ways.
+- `fried-backing`: five settings for the look without colours, for a game that finds it pale: `away`, `stars`, `bright`, `vivid` and
+  `pen`. Left out, every look is what it was.
 
 ### Fixed
 - `fried-elements`: `calm` stayed true when a page wrote `burn` or `wet` into a ground at rest (or painted them), so one that waits

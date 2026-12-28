@@ -1022,3 +1022,15 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - a picture changes: boxes with round corners, and nothing else. Before and after at six sizes were looked at side by side.
 - tests: one in `tests/fried-grid-polish.test.js`, at five sizes.
 - gates run: see the pull request.
+
+## 92. A stronger look without colours, for who asks (0.63.0)
+- id: 92
+- date: 2026-12-28
+- friction evidence: the rat game, on 0.58.0, kept its own switch: with colours off, clouds and fences by day faded into the paper, the open mouth at night (its cue to swing) was a dull red, the grass grey and the stars dim. The figures it had gone by said "a little paler"; the frames said more. It tried five changes in a copy and liked them.
+- change: `addons/fried-backing.js`: those five, each a setting: `away`, `stars`, `bright`, `vivid`, `pen`. Not new defaults, though they are better by the rat game's eye: the village and the taxi had said yes to the look as it is.
+- why `bright` beside `least`: `least` goes by the strongest channel, which keeps a hue whole and lets a red pass that looks as dark as a dim grey. `bright` goes by luma, and a red as strong as it gets is let be there.
+- not changed: with none set, compared with 0.58.0 on 5.4 million cells (three grounds, three values of `least`, flat colours and a shade for every cell, each `as`, colours guessed), and `cell` and `seen` on 648,000 colours: none differ. With all five set, compared with the rat game's own trial on 2.7 million cells as `"thing"`, `"area"` and `"far"`: none differ. No slower (70 x 60: 0.2 ms, `"far"` 0.5).
+- checked: a head with an open mouth, a cloud, a fence, grass and stars, by day and night, drawn on a real canvas (Skia) with none and with all, and looked at.
+- not checked: the rat game with this version, a real browser or phone.
+- tests: 2 more in `tests/fried-backing.test.js`.
+- gates run: see the pull request.
