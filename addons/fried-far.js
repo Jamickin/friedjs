@@ -111,10 +111,10 @@ function ball(meshes) {
 export function createFar(pieces, options = {}) {
   const set = { on: true, reach: Infinity, from: 1, times: 1.5, small: 0.3, slack: 0.15, flat: 0.02, even: 0.1, aspect: 2, budget: 1.5, now: () => performance.now(), ...options };
   const list = pieces.map((p) => piece(p.meshes)), stats = { pieces: 0, triangles: 0, waiting: 0 };
-  let waiting = [];
+  let waiting = [], many = [0, 0];
 
   // (small: the step it is at in the picture of small characters, fried-fine's, which is another picture and has steps of its own.)
-  function piece(meshes) { return { ...ball(meshes), meshes, base: null, copies: [], step: 0, small: 0, asked: false }; }
+  function piece(meshes) { return { ...ball(meshes), meshes, base: null, copies: [], away: 0.5, step: 0, small: 0, asked: false }; }
   const get = (p) => { p.base = p.meshes.map((e) => sorted(e.mesh, set)); };
   // (The steps begin four times nearer than `from`: what is to be kept is small, and thinner than a character long before a house is.)
   const wide = (step) => set.from / 4 * set.times ** (step - 1);
@@ -130,10 +130,12 @@ export function createFar(pieces, options = {}) {
     }).filter(Boolean));
   }
   /** What a piece shows from `distance` away: for a thing that moves, made with `piece`, which the game then puts in its place. */
-  function of(p, distance, focal, small = false) {
+  function of(p, distance, focal, small = false) { p.away = distance; return plain(p, focal, small); }
+  // (Its distance is on the piece, `away`, and not handed on: a number with a fraction would be put in a box of its own, thousands of them a picture.)
+  function plain(p, focal, small) {
     const as = small ? "small" : "step";
     if (!set.on) { p[as] = 0; return p.meshes; }
-    const unit = Math.max(0, distance) / focal;
+    const unit = Math.max(0, p.away) / focal;
     while (unit >= wide(p[as] + 1)) p[as]++;
     while (p[as] > 0 && unit < wide(p[as]) * (1 - set.slack)) p[as]--;
     if (!p[as]) return p.meshes;
@@ -141,14 +143,15 @@ export function createFar(pieces, options = {}) {
     return p.copies[p[as]] || copy(p, p[as]);
   }
   /** Whether a ball round `at` can be in the picture, no farther than `reach`; or in a part of it: { x, y, wide, high }, in characters. */
-  function sees(eye, at, r, reach = set.reach, part = null) {
-    const x = at[0] - eye.pos[0], y = at[1] - eye.pos[1], z = at[2] - eye.pos[2], { fw, rt, up, focal } = eye, d = x * fw[0] + y * fw[1] + z * fw[2], w = eye.cols / 2, h = eye.rows * eye.aspect / 2;
+  function sees(eye, at, r, reach = set.reach, part = null) { return inSight(eye, { at, r }, reach, part); }
+  function inSight(eye, ball, reach, part) {
+    const { at, r } = ball, x = at[0] - eye.pos[0], y = at[1] - eye.pos[1], z = at[2] - eye.pos[2], { fw, rt, up, focal } = eye, d = x * fw[0] + y * fw[1] + z * fw[2], w = eye.cols / 2, h = eye.rows * eye.aspect / 2;
     if (d < -r || x * x + y * y + z * z > (reach + r) * (reach + r)) return false;
     if (part) {
-      const a = x * rt[0] + y * rt[1] + z * rt[2], b = x * up[0] + y * up[1] + z * up[2], side = (v, to) => v * focal - d * to <= r * Math.hypot(focal, to);
-      return side(a, part.x + part.wide - w) && side(-a, w - part.x) && side(b, h - part.y * eye.aspect) && side(-b, (part.y + part.high) * eye.aspect - h);
+      const a = x * rt[0] + y * rt[1] + z * rt[2], b = x * up[0] + y * up[1] + z * up[2], right = part.x + part.wide - w, left = w - part.x, over = h - part.y * eye.aspect, under = (part.y + part.high) * eye.aspect - h;
+      return a * focal - d * right <= r * Math.sqrt(focal * focal + right * right) && -a * focal - d * left <= r * Math.sqrt(focal * focal + left * left) && b * focal - d * over <= r * Math.sqrt(focal * focal + over * over) && -b * focal - d * under <= r * Math.sqrt(focal * focal + under * under);
     }
-    return Math.abs(x * rt[0] + y * rt[1] + z * rt[2]) * focal - d * w <= r * Math.hypot(focal, w) && Math.abs(x * up[0] + y * up[1] + z * up[2]) * focal - d * h <= r * Math.hypot(focal, h);
+    return Math.abs(x * rt[0] + y * rt[1] + z * rt[2]) * focal - d * w <= r * Math.sqrt(focal * focal + w * w) && Math.abs(x * up[0] + y * up[1] + z * up[2]) * focal - d * h <= r * Math.sqrt(focal * focal + h * h);
   }
   // Whether a piece's box can show in the picture of small characters, whose `part` knows what stands in front of what.
   function shown(eye, box, part) {
@@ -182,16 +185,21 @@ export function createFar(pieces, options = {}) {
      * from, part: for fried-fine's picture of small characters: only what is at least so far off and shows in that part.
      */
     view(eye, { reach = set.reach, from = 0, part = null } = {}) {
-      const out = [];
+      // (As long as last time's from the start: a list that grows is copied again and again.)
+      const as = part ? 1 : 0, out = new Array(many[as]);
+      let n = 0;
       stats.pieces = stats.triangles = 0;
       for (const p of list) {
-        if (!sees(eye, p.at, p.r, reach, part)) continue;
-        const away = long(sub(p.at, eye.pos));
+        if (!inSight(eye, p, reach, part)) continue;
+        const dx = p.at[0] - eye.pos[0], dy = p.at[1] - eye.pos[1], dz = p.at[2] - eye.pos[2], away = Math.sqrt(dx * dx + dy * dy + dz * dz);
         if (away + p.r < from || (part && part.shows && p.box && !shown(eye, p.box, part))) continue;
         stats.pieces++;
         // (Its nearest point decides: a piece one stands on is never a plain one.)
-        for (const e of of(p, away - p.r, eye.focal, !!part)) { out.push(e); stats.triangles += e.mesh.triangles; }
+        p.away = away - p.r;
+        const meshes = plain(p, eye.focal, !!part);
+        for (let i = 0; i < meshes.length; i++) { out[n++] = meshes[i]; stats.triangles += meshes[i].mesh.triangles; }
       }
+      out.length = many[as] = n;
       if (waiting.length) work(set.budget);
       stats.waiting = waiting.length;
       return out;

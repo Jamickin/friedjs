@@ -9,7 +9,7 @@ import { SMALL } from "../../addons/fried-grid.js";
 import { box, buildRoad, headingAt, LONG, spot, STUFF } from "./road.js";
 
 export const look = createLook("scratch");
-const FULL = ["#", "#"], LANE = -1.85, ROADS = new Set(["road", "line", "kerb"].map((k) => 1 + Object.keys(STUFF).indexOf(k)));
+const FULL = ["#", "#"], OUT = { ch: 0, fg: 0 }, LANE = -1.85, ROADS = new Set(["road", "line", "kerb"].map((k) => 1 + Object.keys(STUFF).indexOf(k)));
 
 // A car on (0, 0, 0), its nose along x. Its lamps are what shows of it far off.
 function car(paint) {
@@ -56,8 +56,10 @@ export function createScene({ length, far: options, fine: size } = {}) {
           let g = (Math.floor((pos[0] + fx * z + rx * u + ux * v) * k) * 374761393 + Math.floor((pos[2] + fz * z + rz * u + uz * v) * k) * 668265263) | 0; g = Math.imul(g ^ (g >>> 13), 1274126177); return ((g ^ (g >>> 16)) >>> 0) / 4294967296;
         };
         const pick = (c) => {
-          if (!c.ramp.flat) return look.bare(c.ramp, c.albedo, c.tone, c.grain - 0.5, c.light);
-          return { ch: c.ramp[Math.min(c.ramp.length - 1, (c.grain * c.ramp.length) | 0)], fg: look.bare(FULL, c.albedo, c.tone * (0.62 + 0.5 * ((c.grain * 7) % 1)), 0, c.light).fg };
+          const ramp = c.ramp, g = c.grain;
+          if (!ramp.flat) return look.cell(c, OUT);
+          c.ramp = FULL; c.tone *= 0.62 + 0.5 * ((g * 7) % 1); c.grain = 0.5; look.cell(c, OUT); OUT.ch = ramp[Math.min(ramp.length - 1, (g * ramp.length) | 0)];
+          return OUT;
         };
         const seen = mesh.render(out, { camera, meshes, sun: { dir: [0.5, -0.75, 0.42], col: [1, 0.96, 0.88], power: 1.15 }, ambient: [0.2, 0.21, 0.25] }, { look, pick, grain, aspect, part, only });
         veil(out, mesh.depth, { from: scene.reach * 0.75, to: scene.reach });

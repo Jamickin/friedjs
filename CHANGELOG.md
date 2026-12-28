@@ -7,6 +7,22 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.48.1] - 2026-12-28
+
+### Changed
+- `fried-mesh`, `fried-far`: a picture leaves next to nothing behind to be cleared away. `examples/far-road` at 86 x 80
+  characters threw away 5.2 MB a picture, now 0.13; at 126 x 140 9.1 and 0.17. In a minute's drive the engine stopped 1,051
+  times to clear it, now 23. The pictures are the same, and take about a sixth less time to work out.
+- `fried-mesh`: `pick` is handed one cell, filled in anew for each character, where each used to be a new object. A `pick`
+  that keeps the cell itself (or its `light`) for later has to copy what it wants of it. It may write to any of its fields,
+  or put a list of its own in `light`'s place, as before: every field is set again for the next character.
+- `fried-march`, `fried-raster`: lengths by `Math.sqrt` where `Math.hypot` ran for every character: a marched picture takes an
+  eighth less time, a `strokePoly` a sixth. The pictures are the same.
+
+### Added
+- `fried-look`: `look.cell(cell, out)`, `bare` for a cell as `pick` gets it, answering in an object of yours. `fried-march`:
+  `pickLit(cell, out)`, the same.
+
 ## [0.48.0] - 2026-12-27
 
 ### Added

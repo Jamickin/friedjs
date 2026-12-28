@@ -4,6 +4,8 @@ export interface LookInfo { id: string; name: string; note: string; ground: numb
 export interface Look {
   id: string; name: string; note: string; ground: number; paper: boolean; mono: boolean; lit: boolean; ui: LookTheme;
   bare(ramp: readonly (string | number)[], albedo: number, t: number, grain?: number, light?: readonly [number, number, number] | null): { ch: number; fg: number };
+  /** The same for a cell as fried-mesh hands it to `pick`. out: filled in and returned, in place of a new object. */
+  cell(cell: { ramp: readonly (string | number)[]; albedo: number; tone: number; grain: number; light?: readonly number[] | null }, out?: { ch: number; fg: number }): { ch: number; fg: number };
   drawn(albedo: number, t: number, light?: readonly [number, number, number] | null): number;
   shine(emit: number): number;
   css(): Record<string, string>;
