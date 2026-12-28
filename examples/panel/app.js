@@ -17,7 +17,7 @@ export function createApp({ canvas, over = null, size, store = null, testing = t
   const backing = createBacking({ own: false, on: true, flat: BLACK }), renderer = createGridRenderer({ canvas, overlay: over, pixels: true, fill: 1.12, ...rendererOptions }), scene = createScene({ ...sceneOptions, backing }), everyone = scene.others;
   let grid = null, aspect = 2, cell = 4, left = 1, speed = 60, brakes = 8, cars = true, holding = false, steps = 0, place = 0, saves = 0;
   // Braking: from where and how fast, and how far it took.
-  let brake = null, stoppedIn = 0, waits = 0, last = null;
+  let brake = null, stoppedIn = 0, waits = 0, last = null, hill = null;
 
   // -- the game's state, as one object: what is kept between visits, and what the panel copies
   const state = () => ({ s: scene.s, v: scene.speed, speed, brakes, others: everyone.map((o) => o.ahead) });
@@ -39,7 +39,7 @@ export function createApp({ canvas, over = null, size, store = null, testing = t
   }
 
   // -- the rules: a sixtieth of a second at a time
-  const really = () => Math.max(0.5, brakes + 9.8 * slope(scene.s));                       // uphill they hold better, downhill worse
+  const really = () => Math.max(0.5, brakes + 9.8 * (hill === null ? slope(scene.s) : hill / 100));                       // uphill they hold better, downhill worse
   function press(at = null) { if (at) { scene.s = at.s; scene.speed = at.v; } last = { s: scene.s, v: scene.speed }; brake = { s: scene.s, went: 0 }; waits = 0; }
   function update(dt) {
     steps++; const want = speed / 3.6;
@@ -76,6 +76,7 @@ export function createApp({ canvas, over = null, size, store = null, testing = t
       Driving: [
         { slider: "Speed", min: 0, max: MOST, step: 10, get: () => speed, set: (v) => { speed = v; }, say: (v) => `${v} km/h` },
         { slider: "Brakes", min: 2, max: 12, step: 0.5, get: () => brakes, set: (v) => { brakes = v; }, real: () => +really().toFixed(1), say: (v) => `${v} m/s2`, about: "Uphill they hold better. Tap the road to brake." },
+        { slider: "Hill", min: -15, max: 15, step: 1, unset: "the road's", get: () => hill, set: (v) => { hill = v; }, say: (v) => `${v}%`, real: () => Math.round((hill === null ? slope(scene.s) * 100 : hill) * 10) / 10 },
         { figure: "Stopped in", get: () => (stoppedIn ? stoppedIn.toFixed(1) + " m" : "not yet") },
       ],
       Place: [

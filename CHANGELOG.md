@@ -15,7 +15,8 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - `fried-panel`: one panel for testing any game, over it and in its own colours. fried's tools: speed of time and one step, the
   colours switch, how fine the characters are, pictures a second, what a picture costs, whether it runs smoothly, the last try once
   more, copy and paste of the settings with the game's saved state. The game hands over its own switches, choices, sliders,
-  numbers, buttons and figures. What is changed from it is a try: the player's own is kept, and put back or replaced by a button.
+  numbers, buttons and figures. What is changed from it is a try: the player's own is kept, and put back or replaced by a button,
+  and nothing else shuts the panel while a try runs.
   Shut, it is nothing on the page; left out of a build, nothing in the file.
 - `fried-loop`: `loop.speed` (1), how fast the loop's time goes: 0 stands still, 0.25 is slow, 4 is fast, by fewer or more of the
   same updates. `loop.once(n)`: so many updates at the next frame, also while it stands still.

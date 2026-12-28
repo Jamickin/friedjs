@@ -9,14 +9,17 @@ interface Common {
 }
 // (One kind to a control: that is how an editor knows what `set` is given.)
 type Kind = "switch" | "choice" | "slider" | "number" | "button" | "figure";
-type Only<K extends Kind> = { [k in Exclude<Kind, K>]?: undefined };
+type Alone<K extends Kind> = { [k in Exclude<Kind, K>]?: undefined };
+type Only<K extends Kind> = Alone<K> & { unset?: undefined };
 export interface Switch extends Common, Only<"switch"> { switch: string; get(): boolean; set(on: boolean): void; /** What it costs, in ms a picture, where the game counts that itself. */ cost?(): number; /** The timing button tries it the other way round. */ time?: boolean }
 export interface Choice<T = any> extends Common, Only<"choice"> { choice: string; of: readonly (readonly [T, string] | T)[]; get(): T; set(value: T): void; /** The timing button tries every other one, or these. */ time?: boolean | readonly T[] }
 export interface Slider extends Common, Only<"slider"> { slider: string; min: number; max: number; step?: number; get(): number; set(value: number): void; /** How a value is written. */ say?(value: number): string; /** What it comes to after everything else has worked on it. */ real?(): number; time?: readonly number[] }
+/** A slider that may also be left alone: `unset` is what that is called ("its own"). `get` gives null while it is, and `set(null)` leaves it alone again. */
+export interface FreeSlider extends Common, Alone<"slider"> { slider: string; min: number; max: number; step?: number; unset: string; get(): number | null; set(value: number | null): void; say?(value: number): string; real?(): number; time?: readonly (number | null)[] }
 export interface NumberField extends Common, Only<"number"> { number: string; min?: number; max?: number; step?: number; get(): number; /** Called when the typing is done. */ set(value: number): void; say?(value: number): string; real?(): number; time?: readonly number[] }
 export interface Button extends Common, Only<"button"> { button: string; press(): void }
 export interface Figure extends Only<"figure"> { figure: string; get(): string | number }
-export type Control = Switch | Choice | Slider | NumberField | Button | Figure;
+export type Control = Switch | Choice | Slider | FreeSlider | NumberField | Button | Figure;
 
 export interface Speed<T = number> { /** From standing still (0) to fast, with the words on the buttons. */ list: readonly (readonly [T, string])[]; get(): T; set(value: T): void; step?(): void }
 export interface Try { name: string; /** Controls by their words ("Shadows", or "Heading/Shadows"), and the value each gets. */ set?: Record<string, any>; /** What no control does. The game puts it back itself, in `timing.end`. */ go?(): void }
@@ -65,6 +68,8 @@ export interface PanelOptions {
   changed?: (what: string) => void;
   /** The element it is put in; the page's body. */
   into?: HTMLElement | null;
+  /** On a wide screen: the side it stands on ("right"), for a game with a panel of its own. */
+  side?: "left" | "right" | (() => "left" | "right");
   [forTests: string]: any;
 }
 export interface Cost { name: string; ms: number; /** The part before the wait: the processor's. */ own: number; /** How many pictures. */ n: number }
@@ -78,7 +83,8 @@ export interface Panel {
   readonly tried: boolean;
   readonly times: (Cost | Smooth)[] | null;
   open(): void;
-  close(): void;
+  /** While a try runs, its line asks first: "put back" or "keep". Returns whether it is shut. */
+  close(): boolean;
   toggle(): void;
   /** Only the line at the top. */
   fold(on?: boolean): void;

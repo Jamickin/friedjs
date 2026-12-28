@@ -10,6 +10,7 @@ import { installMiniDom, findAll } from "./helpers/mini-dom.js";
 import { createLoop } from "../addons/fried-loop.js";
 import { createBacking } from "../addons/fried-backing.js";
 import { createMouse } from "../addons/fried-probe.js";
+import { createPointer } from "../addons/fried-pointer.js";
 import { createPanel, createWait } from "../addons/fried-panel.js";
 import { createApp } from "../examples/panel/app.js";
 
@@ -97,8 +98,54 @@ test("fried-panel: what is changed from it is a try, and the player's own save i
   p.press("Start again"); assert.equal(p.panel.tried, true); assert.equal(kept().at, at, "stored as it was, just before"); p.run(200); assert.equal(kept().at, at, "a page closed now opens with the player's own"); assert.ok(p.where("a try, not saved") || /A try/.test(p.text()));
   p.g.zoom = 2; p.press("put back"); assert.equal(p.panel.tried, false); assert.equal(p.g.holding, false); assert.ok(p.g.world.at >= at && p.g.world.at < at + 5); assert.equal(p.g.zoom, 1, "settings too");
   p.press("Start again"); p.run(5); p.press("keep"); assert.equal(p.g.holding, false); p.run(30); assert.ok(kept().at < 60, "and now it is the player's own");
-  // Shut while a try runs, it goes down to its line first: nobody plays on for an hour that isn't kept, and doesn't know.
-  p.press("Start again"); p.press("×"); assert.equal(p.panel.shown, "line"); p.run(400); assert.match(p.text(), /a try, not saved/); p.press("×"); assert.equal(p.panel.shown, "no"); assert.equal(p.g.holding, true);
+  assert.match(p.panel.says, /yours/);
+});
+
+test("fried-panel: while a try runs nothing shuts it but an answer, and folded its line says so", () => {
+  const p = lab({}, { w: 280, h: 653 }), stop = p.panel.listen(), key = () => { for (const [t, fn] of [...p.ears.get("window")]) if (t === "keydown") fn({ key: "`", target: { tagName: "BODY" } }); }; p.loop.start(); p.panel.open(); p.run(20); const at = p.g.world.at, begin = () => { p.panel.gui.scrollTo("list", 0); p.panel.open(); p.press("Start again"); assert.equal(p.panel.tried, true); };
+  begin(); assert.match(p.line(1), /^ *A try: yours is kept\./, "one line at 280"); p.panel.fold(); assert.match(p.text(), /a try runs, not saved/); p.run(500); assert.match(p.text(), /a try runs, not saved/);
+  for (const shut of [() => p.press("×"), key, () => p.panel.toggle(), () => p.panel.close()]) { shut(); assert.equal(p.panel.shown, "line"); assert.match(p.text(), /Shut it and:/); assert.ok(p.where("put back") && p.where("keep")); assert.equal(p.where("×"), null); key(); p.panel.close(); assert.equal(p.panel.shown, "line", "asked again, it asks again"); p.press("▴"); assert.equal(p.panel.shown, "open"); assert.equal(p.panel.tried, true); assert.equal(p.g.holding, true); }
+  p.panel.close(); p.press("put back"); assert.equal(p.panel.shown, "no"); assert.equal(p.panel.tried, false); assert.equal(p.g.holding, false); assert.ok(p.g.world.at >= at); assert.equal(p.dialogs().length, 0);
+  begin(); p.run(3); p.panel.close(); p.press("keep"); assert.equal(p.panel.shown, "no"); assert.equal(p.g.holding, false); assert.ok(p.g.world.at < at, "the try is the player's own now"); assert.equal(p.panel.close(), true);
+  begin(); p.panel.remove(); assert.equal(p.panel.shown, "no"); assert.equal(p.g.holding, false, "taken away altogether, the player's own is back"); stop();
+  // A game that can't take its own back: it says so, and stays.
+  const q = lab(); q.panel.open(); q.press("Start again"); q.all.save.load = () => false; q.panel.close(); q.press("put back"); assert.equal(q.panel.shown, "line"); assert.match(q.panel.says, /could not be put back/); assert.equal(q.panel.tried, true);
+});
+
+// Fingers on a page with a game that listens: an event goes through the panel's ears first, and to the game if they let it.
+function fingers(p, props) {
+  const heard = [], target = { tagName: "CANVAS", closest: () => null, dispatchEvent: (e) => send(e.type, { pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY, isPrimary: e.isPrimary }) };
+  const send = (type, o) => { let on = true; const e = { type, target, currentTarget: target, pointerType: "touch", button: type === "pointermove" ? -1 : 0, stopImmediatePropagation() { on = false; }, preventDefault: none, ...o }; for (const [t, fn] of [...p.ears.get("window")]) if (t === type && on) fn(e); if (on) { heard.push(`${type.slice(7)} ${o.pointerId}`); if (props) props["on" + type](e); } };
+  const spot = new Map(), f = (type, id, x, y) => { spot.set(id, [x, y]); send("pointer" + type, { pointerId: id, clientX: x, clientY: y, isPrimary: id === 1 }); };
+  return { heard, down: (id, x, y) => f("down", id, x, y), to: (id, x, y) => f("move", id, x, y), by: (id, dx, dy = 0) => { const [x, y] = spot.get(id); f("move", id, x + dx, y + dy); }, up: (id) => f("up", id, ...spot.get(id)), take: () => heard.splice(0) };
+}
+test("fried-panel: three trembling fingers open it and move nothing in the game; two that pinch still pinch", async () => {
+  const rest = (n) => new Promise((ok) => setTimeout(ok, n)); let zoom = 1, went = 0; const taps = [], ptr = createPointer({ onPinch: (at, by) => { zoom *= by; }, onDrag: () => { went++; }, onTap: () => taps.push(1) }), p = lab(), stop = p.panel.listen(), h = fingers(p, ptr.props);
+  for (const wobble of [0, 1, 3, 5]) {
+    h.down(1, 80, 300); h.by(1, wobble); h.down(2, 140, 280); h.by(1, -wobble); h.by(2, wobble, wobble); h.down(3, 200, 306); assert.deepEqual(h.take().filter((t) => !/^move 1/.test(t)), ["down 1", "down 2", "cancel 1", "cancel 2"]);
+    for (let i = 0; i < 12; i++) { for (const id of [1, 2, 3]) h.by(id, (i % 2 ? -1 : 1) * wobble, wobble / 2 * (i % 2 ? 1 : -1)); await rest(45); }
+    assert.equal(p.panel.shown, "open", `wobble ${wobble}`); for (const id of [3, 1, 2]) h.up(id); assert.deepEqual(h.take(), [], "they are the panel's until all are up"); p.panel.close(); assert.equal(zoom, 1); assert.equal(went, 0); assert.equal(ptr.presses.size, 0);
+  }
+  h.down(1, 80, 300); h.up(1); assert.equal(taps.length, 1, "the next finger is the game's again");
+  // Two fingers alone: what they do before they have gone anywhere is no pinch; then all of it is.
+  h.down(1, 100, 300); h.down(2, 200, 300); h.by(2, 4); h.by(2, -6); assert.equal(zoom, 1); h.to(2, 300, 300); assert.ok(Math.abs(zoom - 2) < 1e-9, String(zoom)); h.by(2, -1); assert.ok(zoom < 2, "and every move after"); h.up(1); h.up(2);
+  // One finger is never kept waiting, and three in the middle of a game (one of them steering) are no sign.
+  h.take(); h.down(1, 100, 300); h.by(1, 1); h.by(1, 60); h.down(2, 300, 300); h.down(3, 340, 300); assert.deepEqual(h.take(), ["down 1", "move 1", "move 1", "down 2", "down 3"]); await rest(520); assert.equal(p.panel.shown, "no"); for (const id of [1, 2, 3]) h.up(id);
+  // Three that let go too soon open nothing, and the game isn't left with half a press.
+  h.down(1, 80, 300); h.down(2, 140, 280); h.down(3, 200, 306); h.up(2); await rest(520); assert.equal(p.panel.shown, "no"); assert.equal(ptr.presses.size, 0); h.up(1); h.up(3); h.take(); h.down(1, 80, 300); assert.deepEqual(h.take(), ["down 1"]); h.up(1); stop();
+});
+
+test("fried-panel: on a wide screen it stands on the side the game says", () => {
+  const place = (o, w = 1280) => { const p = lab(o, { w, h: 800 }); p.panel.open(); const { left, right } = p.dialogs()[0].style; p.panel.remove(); return [left, right]; }; assert.deepEqual(place({}), ["auto", "0px"]); assert.deepEqual(place({ side: "left" }), ["0px", "auto"]); assert.deepEqual(place({ side: "left" }, 390), ["0px", "auto"]);
+  let side = "left"; const p = lab({ side: () => side }, { w: 1280, h: 800 }); p.panel.open(); assert.equal(p.dialogs()[0].style.left, "0px"); side = "right"; p.panel.draw(); assert.equal(p.dialogs()[0].style.right, "0px"); assert.equal(p.dialogs()[0].style.left, "auto"); p.panel.remove();
+});
+
+test("fried-panel: a slider may be left alone, and says so in words", () => {
+  for (const w of [280, 1280]) { let hour = null; const got = [], p = lab({ groups: { Light: [{ slider: "Hour", min: 0, max: 24, step: 1, unset: "its own", get: () => hour, set: (v) => { got.push(v); hour = v; }, say: (v) => v + " h", real: () => 9 }] } }, { w, h: 700 }); p.panel.open(); const y = p.where("Hour")[1], x = p.line(y + 2).indexOf("its own"); assert.ok(x > 10); assert.match(p.line(y), /Hour +its own/); assert.ok(!p.line(y + 2).includes("█")); assert.match(p.text(), /Really 9 h/);
+    assert.match(p.panel.report(), /Hour: its own/); const alone = p.panel.report(); p.tap(10, y + 2); assert.ok(hour > 0 && hour < 24, String(hour)); assert.match(p.line(y), new RegExp(`Hour +${hour} h`)); assert.ok(p.line(y + 2).includes("█")); assert.ok(p.line(y + 2).includes("its own"), "the way back stays"); const set = p.panel.report(), was = hour;
+    p.tap(x + 2, y + 2); assert.equal(hour, null); assert.match(p.line(y), /its own/); assert.deepEqual(p.panel.load(set).not, []); assert.equal(hour, was); assert.deepEqual(p.panel.load(alone).not, []); assert.equal(hour, null); p.panel.load(set); p.panel.giveBack(); assert.equal(hour, null, "put back is left alone too"); assert.ok(got.every((v) => v === null || Number.isFinite(v)));
+    p.panel.remove(); }
+  const plain = lab(); const text = plain.panel.report().replace(/fried-panel 1[^]*/, ""); assert.match(text, /Wind: 3 m\/s/);
 });
 
 test("fried-panel: a text goes out and comes in, the state first, and a game that says no gets nothing set", () => {
@@ -166,8 +213,8 @@ test("fried-panel: a build that says it isn't for testing has none of it in it",
 });
 test("fried-panel: a TypeScript consumer compiles against its types", { skip: !existsSync(tool("tsc")) && "tsc not installed" }, () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "panel-")), file = path.join(dir, "game.ts"); writeFileSync(file, `import { createPanel, createWait, type Control } from ${JSON.stringify(path.join(ROOT, "addons/fried-panel.js"))};
-let on = true, zoom = 1; const list: Control[] = [{ switch: "Shadows", get: () => on, set: (v) => { on = v; }, time: true }, { choice: "Zoom", of: [[0, "far"], [1, "near"]], get: () => zoom, set: (v: number) => { zoom = v; } }, { button: "Go", press() {} }];
-const p = createPanel({ name: "g", groups: { A: list }, save: { copy: () => ({ a: 1 }), load: (o) => o.a === 1 } }); p.listen({ tab: true });
+let on = true, zoom = 1, hour: number | null = null; const list: Control[] = [{ switch: "Shadows", get: () => on, set: (v) => { on = v; }, time: true }, { choice: "Zoom", of: [[0, "far"], [1, "near"]], get: () => zoom, set: (v: number) => { zoom = v; } }, { button: "Go", press() {} }, { slider: "Wind", min: 0, max: 9, get: () => zoom, set: (v) => { zoom = v; } }, { slider: "Hour", min: 0, max: 9, unset: "its own", get: () => hour, set: (v) => { hour = v === null ? null : v + 1; } }];
+const p = createPanel({ name: "g", groups: { A: list }, save: { copy: () => ({ a: 1 }), load: (o) => o.a === 1 } }); p.listen({ tab: true }); if (p.close()) createPanel({ side: "left" });
 p.measure({ smooth: true }).then((r) => r[0].longest + 1); p.measure().then((r) => r[0].own + 1); const w = createWait(); if (w) w.destroy(); p.load(p.report()).not.join();`);
   const r = spawnSync(tool("tsc"), ["--noEmit", "--strict", "--target", "es2022", "--module", "esnext", "--moduleResolution", "bundler", "--lib", "es2022,dom", file], { cwd: ROOT, encoding: "utf8" }); rmSync(dir, { recursive: true }); assert.equal(r.status, 0, r.stdout + r.stderr);
 });

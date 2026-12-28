@@ -3775,19 +3775,23 @@ that open; a single one stands open.
 drops the module: `const panel = TESTING ? createPanel({ ... }) : null`, with
 `esbuild --define:TESTING=false`.
 
-- `createPanel({ name, version, theme, font, loop, speed, backing, fine, pictures, figures, timing, save, last, groups, changed, into })`
+- `createPanel({ name, version, theme, font, loop, speed, backing, fine, pictures, figures, timing, save, last, groups, changed, into, side })`
   -> `{ shown, says, tried, times, open, close, toggle, fold, add, listen, report, load, measure, giveBack, keep, again, remove }`.
   Everything may be left out, and the panel then lacks that part. `theme`: the
   game's `ui.theme`. `backing`: anything with `on`. `fine`: a slider without its
   words. `pictures()`: how many were really drawn so far, for a game that
   draws only when something changed. `figures()`: more to show and copy,
   `{ Characters: "92 x 104" }`. `changed(what)` is called after anything was set.
+  `side`: "left" or "right" (that), or a function that says so: where it stands on a wide
+  screen, for a game with a panel of its own there.
 - **Controls**: the kind and the words in one. `{ switch, get, set }`;
   `{ choice, of: [[value, "words"], ...], get, set }`; `{ slider, min, max, step, get, set, say(v) }`;
   `{ number, min, max, step, get, set }`, typed in, `set` when the typing is done;
   `{ button, press }`; `{ figure, get }`, only shown. On any: `about` (a line under
   it), `hold: false` and `keep: false` (below). On a slider or a number, `real()`: what
-  it comes to after all else has worked on it. On a switch, `cost()`: ms a
+  it comes to after all else has worked on it. A slider that may also be left alone:
+  `unset: "its own"`. `get` gives null while it is, the words stand in place of a value, and a
+  button at its end calls `set(null)`. On a switch, `cost()`: ms a
   picture, where the game counts that. `panel.add("Heading", [controls])` adds
   some later and returns what takes them away. A pose to look at: a choice of
   them, with the time stopped.
@@ -3795,7 +3799,9 @@ drops the module: `const panel = TESTING ? createPanel({ ... }) : null`, with
   and controls with `hold: false`): the panel copies the state, calls
   `save.hold(true)`, and the game stores nothing until `save.hold(false)`. So a page that is
   closed or reloaded halfway opens with the player's own. "put back" loads it again
-  and sets every setting as it was, "keep" makes the try the player's own. Have `hold(true)` store the game once before it stops.
+  and sets every setting as it was, "keep" makes the try the player's own. While a try
+  runs nothing else shuts the panel: ×, the key and the fingers ask "put back" or "keep" in its line
+  (`close()` too, and returns false), and folded that line says that a try runs. `remove()` puts back. Have `hold(true)` store the game once before it stops.
 - `save: { copy(), load(o), hold(on) }`: the whole state as one plain object
   (what JSON can carry). It is made a text at once and read anew for each load, so the
   game may go on changing the object it gave. `load` returns false or throws
@@ -3824,7 +3830,10 @@ drops the module: `const panel = TESTING ? createPanel({ ... }) : null`, with
   game that makes itself coarser. The panel keeps the screen awake, stops when the page is hidden, and
   puts the speed, the settings and the state back.
 - `panel.listen({ key: "`", fingers: 3, tab: false })` returns what stops it. `tab: true`: a small # at the left
-  edge as well, for a page that is only for testing.
+  edge as well, for a page that is only for testing. When the third finger lands, the game gets a
+  pointercancel for the others, and hears nothing of any of them until all are up. While two are
+  down it hears of a finger once that has gone 8 px, so a tremble is no pinch. (A game that
+  listens to touch events instead of pointer events isn't helped by this.)
 - `createWait(makeCanvas?)` -> `wait(canvas)`, which returns when that canvas has really been drawn (null where the
   browser has no WebGL2), and `wait.destroy()`.
 

@@ -1009,8 +1009,9 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - two questions, two buttons: what a picture costs (back to back, until it is on the canvas) and whether a drive is smooth (the gaps, in real time). The taxi found the judder on a phone with the second, and the first would never have shown it.
 - tried and changed: with the first try counted, whatever came first was the slowest (8.4 ms, then 6.5 with characters just as fine), because a browser was still learning the code: one run is thrown away now, and the first is timed again at the end. "put back" stood above the list and pushed every row down under the finger that had begun the try: it is beside copy and paste now, and no row is added. Taller while a number is typed, the panel had moved before the tap was read, and the tap opened another group.
 - checked: used in a real browser (Chromium 158, headless, no graphics card) with touch at 280, 360 and 390 and a mouse at 1280, and looked at; a saved state of 67,000 characters pasted in at 280; a text cut off, changed and wrapped.
-- not checked: a real phone, Safari, Firefox, a phone's own keyboard and its Paste, a screen reader, and the games themselves with it.
+- the village tried it on a copy and found: shut with a try running, it left a game that saved nothing and said so nowhere (it asks now, and only an answer shuts it); three fingers that tremble by 1 to 3 px moved the map 4 to 26 px, because two of them are a pinch before the third lands (the first moves are held back, and the presses called off); on a wide screen it lay over the village's own panel (`side`); the hour of the light needed a switch beside its slider to say "its own" (`unset`); a sentence stood over three lines at 280 for six seconds.
+- not checked: a real phone, Safari, Firefox, a phone's own keyboard and its Paste, a screen reader.
 - left out: a recording of what was pressed; a strip of the last run over time, two laid over each other.
-- tests: `tests/fried-panel.test.js` (23, all new).
+- tests: `tests/fried-panel.test.js` (27, all new).
 - gates run: see the pull request.
 - consumers migrated: none.
