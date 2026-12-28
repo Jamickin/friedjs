@@ -708,7 +708,11 @@ import { createPointer } from "./addons/fried-pointer.js";
   each move calls it with `p` midway between them and `by`, how much further
   apart they are than at the last call (`zoom *= by`), and `turn`, how many
   degrees clockwise the line between them has turned since; a laptop's touchpad
-  sends a pinch as a wheel whose `event.ctrlKey` is true. Per mouse button, a press becomes a tap (`onTap`), a
+  sends a pinch as a wheel whose `event.ctrlKey` is true. With `many: true` every
+  finger is a press of its own, all at once, each with its own taps, holds and
+  drags: one thumb steers while the other taps a button. `press.id` tells them
+  apart (it is the event's `pointerId`), `presses` holds one for each finger that
+  is down, and two fingers are then never a pinch. Per mouse button, a press becomes a tap (`onTap`), a
   hold (`onHold`, after `holdMs`, 450 by default, without moving) or a
   drag (`onDragStart`, `onDrag`, `onDragEnd`, past `dragPx`: 4 pixels for a
   mouse and 12 for a finger unless you say, a number of
@@ -720,7 +724,7 @@ import { createPointer } from "./addons/fried-pointer.js";
   `onMove(p)`, `onUp`, `onWheel(p, deltaY)` and `onLeave()` are also called. `toLocal(
   clientX, clientY, element)` converts positions once for every callback
   (to grid cells, say). The press callbacks get the position and the press
-  (`{ button, pointerType, start, at, moved, held, dragging, data }`; `data`
+  (`{ id, button, pointerType, start, at, moved, held, dragging, data }`; `data`
   is yours).
   The pointer is captured for the length of a press. A press that starts
   on a `button`, `a`, `input`, `textarea`, `select` or `[data-pointer-free]`
@@ -733,7 +737,9 @@ import { createPointer } from "./addons/fried-pointer.js";
   opened ends at the next move. When a finger's `onTap` puts something else
   over the element (a page, a menu), the click the browser sends after the
   tap does not press it. Losing the pointer capture ends every
-  press, as `cancel()` does. A hold is final by default (moved afterwards,
+  press, as `cancel()` does. A hold is for a page that asks for it, with `onHold`
+  or a `holdMs` of its own: where neither is given, a press may last as long as
+  it likes and is still a tap or a drag. A hold is final by default (moved afterwards,
   it is no drag); `dragAfterHold` (`true`, or a function of the press,
   which can read the `data` set in `onDown`) lets a held press become a drag
   as well once it moves past `dragPx`, with `press.held` still true: for a

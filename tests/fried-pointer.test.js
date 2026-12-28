@@ -201,3 +201,35 @@ test("fried-pointer: dragPx is given the press too: a press marked in onDown as 
   ptr.props.onpointerdown(ev(60, 10)); ptr.props.onpointermove(ev(70, 10)); ptr.props.onpointerup(ev(70, 10));
   assert.deepEqual(log, ["drag@60"], "a press not marked keeps the narrow margin");
 });
+
+test("fried-pointer: a slow press is a tap, or a drag, where nobody asked for holds", () => {
+  const slow = (opts, moves = []) => { const { ptr, log, t } = rig({ onHold: undefined, ...opts }); ptr.props.onpointerdown(ev(10, 10)); t.fire(); for (const x of moves) ptr.props.onpointermove(ev(x, 10)); ptr.props.onpointerup(ev(moves.at(-1) ?? 10, 10)); return log.join(" "); };
+  assert.equal(slow({}), "down:0@10,10 tap:0@10,10 up:0@10,10");
+  assert.equal(slow({}, [40]), "down:0@10,10 dragstart:0@10,10 drag:0@40,10 dragend:0@40,10 up:0@40,10");
+  assert.equal(slow({}, [12]), "down:0@10,10 tap:0@12,10 up:0@12,10", "a wobble within dragPx is still a tap");
+  let held = null; slow({ onTap: (p, press) => { held = press.held; } }); assert.equal(held, true, "and the press says that it was a slow one");
+  // Asked for, by either of the two, it is as it was.
+  assert.equal(slow({ holdMs: 700 }), "down:0@10,10 up:0@10,10"); assert.equal(slow({ holdMs: 700 }, [40]), "down:0@10,10 up:0@40,10");
+  const { ptr, log, t } = rig(); ptr.props.onpointerdown(ev(10, 10)); t.fire(); ptr.props.onpointerup(ev(10, 10)); assert.deepEqual(log, ["down:0@10,10", "hold:0@10,10", "up:0@10,10"]);
+});
+
+test("fried-pointer: with many, every finger is a press of its own: one steers while another taps", () => {
+  const log = [], t = timers(), say = (n) => (p, press) => log.push(`${n} ${press.id}@${p.x}`);
+  const ptr = createPointer({ many: true, setTimer: t.setTimer, clearTimer: t.clearTimer, now: () => 0, onDown: say("down"), onUp: say("up"), onTap: say("tap"), onHold: say("hold"), onDragStart: say("start"), onDrag: say("drag"), onDragEnd: say("end"), onPinch: () => log.push("pinch"), onLeave: () => log.push("leave") });
+  const send = (type, id, x, o = {}) => ptr.props["on" + type]({ pointerId: id, isPrimary: id === 1, pointerType: "touch", button: type === "pointermove" ? -1 : 0, buttons: type === "pointerup" ? 0 : 1, clientX: x, clientY: 0, ...o });
+  const lift = (id, x) => { send("pointerup", id, x); send("lostpointercapture", id, x); send("pointerleave", id, x); };
+  const heard = () => log.splice(0).join(", ");
+  send("pointerdown", 1, 50); send("pointermove", 1, 90); send("pointerdown", 2, 300); assert.equal(ptr.presses.size, 2);
+  send("pointermove", 1, 95); lift(2, 300); send("pointermove", 1, 100);
+  assert.equal(ptr.inside, true, "one finger has left, the other hasn't"); lift(1, 100);
+  assert.equal(heard(), "down 1@50, start 1@50, drag 1@90, down 2@300, drag 1@95, tap 2@300, up 2@300, drag 1@100, end 1@100, up 1@100, leave"); assert.equal(ptr.presses.size, 0);
+  // Each has a hold of its own, and one that the browser takes away takes no other with it.
+  send("pointerdown", 1, 10); t.fire(); send("pointerdown", 2, 20); send("pointercancel", 2, 20); send("pointerdown", 3, 30); lift(3, 30); lift(1, 10);
+  assert.equal(heard(), "down 1@10, hold 1@10, down 2@20, up 2@20, down 3@30, tap 3@30, up 3@30, up 1@10, leave");
+  // A finger whose end never came is over when the next first one comes down. A mouse goes by its buttons, beside them.
+  send("pointerdown", 2, 5); send("pointerdown", 1, 6); assert.equal(heard(), "down 2@5, up 2@5, down 1@6");
+  const mouse = { pointerType: "mouse", isPrimary: true }; send("pointerdown", 9, 70, mouse); send("pointerdown", 9, 70, { ...mouse, button: 2 }); assert.equal(ptr.presses.size, 3); assert.ok(ptr.presses.has(0) && ptr.presses.has(2));
+  send("pointermove", 9, 71, { ...mouse, buttons: 0 }); assert.equal(ptr.presses.size, 1, "the mouse's are over, the finger's isn't"); lift(1, 6);
+  // A palm beside a pen is no finger.
+  log.length = 0; const pen = { pointerType: "pen", isPrimary: true }; send("pointerdown", 20, 1, pen); send("pointerdown", 21, 90, { isPrimary: true }); assert.equal(heard(), "down 20@1"); ptr.cancel(); assert.equal(ptr.presses.size, 0);
+});

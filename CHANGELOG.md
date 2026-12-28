@@ -7,6 +7,17 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.53.0] - 2026-12-28
+
+### Fixed
+- `fried-pointer`: a press longer than 450 ms was neither a tap nor a drag, also where nobody had asked for holds: it was
+  dropped without a word, and older or careful hands press that long. **An app with `onTap` or `onDrag` and neither `onHold` nor
+  `holdMs` now gets those presses.** With either of them given, nothing changed.
+
+### Added
+- `fried-pointer`: `many: true`, a press for each finger, all at once. One thumb steers while the other taps. `press.id` says
+  whose press it is.
+
 ## [0.48.2] - 2026-12-28
 
 ### Changed

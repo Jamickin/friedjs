@@ -847,3 +847,17 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-fine.test.js` (2 more, one changed: with `only`, `depth` holds for what is asked for), `tests/fried-far.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 81. A slow tap, and two thumbs (0.53.0)
+- id: 81 (77 to 80 are drafts of their own)
+- date: 2026-12-28
+- friction evidence: Bat That Rat, findings 4 and 7. A slow press on something to buy bought nothing. And in the air one thumb steers while the other works a button, which the game had to hear by itself, beside `fried-pointer`.
+- checked first, on unmodified 0.48.2: both hold. `createPointer({ onTap })` with a press of 600 ms says nothing at all, and neither does one that rests half a second and then drags. A second finger is ignored, as its notes say.
+- change 1, `addons/fried-pointer.js`: a hold ends a press's chance to be a tap or a drag only where somebody asked for holds: by `onHold`, or by a `holdMs` of its own. `press.held` still says that it was a slow one, for whoever looks at the press by itself.
+- why not only `onHold`, as the finding has it: an app that gives `holdMs` and no `onHold` has set how long a tap may be.
+- what an app sees: with neither given, presses over 450 ms that came to nothing now arrive as taps and drags. In fried's own examples `elements`, `far-road` and `shutter` a slow press on a button now works too; `epub-reader` has an `onHold` and is as it was.
+- change 2: `many`. Each finger has a press by its own id, a mouse and a pen keep theirs by button. A palm beside a pen is still no finger. A finger the browser takes away takes no other with it.
+- not checked: a real phone, and what each browser says when the third or fourth finger comes down.
+- tests: `tests/fried-pointer.test.js` (2 more; both fail without the change).
+- gates run: see the pull request.
+- consumers migrated: none.
