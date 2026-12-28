@@ -16,23 +16,24 @@
 // any canvas, fried's or not, and imports nothing. At rest, or with `on: false`,
 // its canvas is hidden and nothing is drawn or worked out.
 
-const SETTINGS = ["on", "amount", "ground", "bright", "clear", "full", "middle", "start", "fine", "moments"];
+const SETTINGS = ["on", "amount", "alpha", "ground", "bright", "clear", "full", "middle", "start", "fine", "moments"];
 const WAY = 5;             // a smear is laid in goes of at most five moments: three goes make 125 of them for the price of 15
 const css = (c, k = 1) => `rgb(${[16, 8, 0].map((s) => Math.round(((c >> s) & 255) * k)).join()})`;
 
 /**
- * @typedef {{ on?: boolean, amount?: number, ground?: number | null, bright?: number, clear?: number, full?: number, middle?: number,
+ * @typedef {{ on?: boolean, amount?: number, alpha?: boolean, ground?: number | null, bright?: number, clear?: number, full?: number, middle?: number,
  *   start?: number[], fine?: number, moments?: number }} ShutterSettings
  */
 /** @param {{ canvas: HTMLCanvasElement, from: HTMLCanvasElement } & ShutterSettings} options */
 export function createShutter({ canvas, from, ...settings }) {
   for (const [name, c] of [["canvas", canvas], ["from", from]]) if (!c || typeof /** @type {any} */ (c).getContext !== "function") throw new TypeError(`createShutter({ canvas, from }): ${name} must be a <canvas> element, and got ${c === null ? "null" : typeof c}`);
   const ctx = canvas.getContext("2d");
-  let half = null, pre = null, shown = false;
+  let half = null, pre = null, shown = false, looked = false;
   canvas.style.visibility = "hidden"; canvas.style.pointerEvents = "none";      // (what is under it is still there to be tapped)
   const shutter = {
     on: true,
     amount: 1,            // times how far the picture runs: the one number to turn for more or less
+    alpha: false,         // the picture has nothing in it in places (a sheet over another one): its smear is as see-through as it should be
     ground: null,         // the picture's own background, 0xrrggbb: known, thin strokes can keep their strength when they are spread out
     bright: 1,            // how much of it they keep; 0: they go as dim as they would
     clear: 0,             // how far to each side of the way through `at` the picture stays sharp
@@ -48,7 +49,26 @@ export function createShutter({ canvas, from, ...settings }) {
   };
   return shutter.set(settings);
 
+  // What a moment that ran off by (x, y) left bare along the edges, from the one in the middle. (Whole pixels: browsers differ in what they make of part of one.)
+  function rest(o, what, x, y, w, h) {
+    const a = Math.min(w, Math.ceil(Math.abs(x))), b = Math.min(h, Math.ceil(Math.abs(y))), l = x > 0 ? 0 : w - a, t = y > 0 ? 0 : h - b;
+    if (a > 0) o.drawImage(what, l, 0, a, h, l, 0, a, h);
+    if (b > 0 && a < w) { const x0 = x > 0 ? a : 0; o.drawImage(what, x0, t, w - a, b, x0, t, w - a, b); }
+  }
+
   function show(on) { if (on !== shown) { shown = on; canvas.style.visibility = on ? "visible" : "hidden"; } return on; }
+
+  // Once: a picture with nothing in it in places, and nobody said so, comes out as bars and not as a smear.
+  function look() {
+    looked = true;
+    const pen = /** @type {any} */ (from).getContext("2d"), way = pen?.getContextAttributes?.();
+    if (!way || way.alpha === false || !pre.getImageData) return;        // (fried-grid's own pictures say no, unless made with alpha)
+    const c = canvas.ownerDocument.createElement("canvas"), small = c.getContext("2d");
+    c.width = c.height = 8; small.drawImage(from, 0, 0, 8, 8);
+    const d = small.getImageData(0, 0, 8, 8).data;
+    for (let i = 3; i < d.length; i += 4) if (d[i] < 250) { console.warn("fried-shutter: this picture is see-through in places, and comes out as solid bars. Say so: createShutter({ canvas, from, alpha: true }). Or give `ground`, the one colour that lies behind it."); break; }
+    c.width = c.height = 0;
+  }
 
   /**
    * dx, dy: how far the picture runs while the shutter is open. at: [x, y], the point the clear way goes through (the
@@ -64,7 +84,8 @@ export function createShutter({ canvas, from, ...settings }) {
     if (!half) { half = canvas.ownerDocument.createElement("canvas"); pre = half.getContext("2d"); }
     for (const c of [canvas, half]) if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
     for (const s of ["width", "height"]) if (canvas.style[s] !== from.style[s]) canvas.style[s] = from.style[s];
-    const { ground } = shutter, lit = ground !== null && ground !== undefined;
+    const { ground } = shutter, lit = ground !== null && ground !== undefined, thin = shutter.alpha && !lit;
+    if (!looked && !shutter.alpha && !lit) look();
 
     // How many goes, of how many moments each: about one moment every two pixels.
     const need = Math.max(3, Math.min(shutter.moments, Math.ceil(long * k / 2) + 1)), goes = [];
@@ -84,15 +105,21 @@ export function createShutter({ canvas, from, ...settings }) {
     if (lit) fill(c, "difference", css(ground));
     // Far apart first, close together last. In each go the middle one comes first: it covers all of the picture, so
     // where the others run off its edge there is no gap.
+    // (One laid over another at a half, a third, a fourth is their average only where there is something in every pixel. Where
+    // there may be nothing, each is added at its part of the whole. That is kept in whole steps of 1/255, so the close ones come
+    // first there: a thin stroke is then wide and faint before it is taken apart, and next to none of it is rounded away.)
     let step = n;
-    goes.forEach((m, g) => {
-      step /= m;
+    const gos = goes.map((m) => [m, step /= m]);
+    if (thin) gos.reverse();
+    gos.forEach(([m, step], g) => {
       const last = g === goes.length - 1 && lit, by = step / (n - 1) * k, what = c.canvas;
+      if (thin) o.clearRect(0, 0, w, h);
       for (let i = 0; i < m; i++) {
-        const t = (i & 1 ? 1 : -1) * ((i + 1) >> 1) * by;
-        o.globalAlpha = last ? gain / m : 1 / (i + 1);
-        o.globalCompositeOperation = i ? (last ? "lighter" : "source-over") : "copy";
-        o.drawImage(what, dx * t, dy * t, w, h);
+        const t = (i & 1 ? 1 : -1) * ((i + 1) >> 1) * by, x = dx * t, y = dy * t;
+        o.globalAlpha = last ? gain / m : thin ? 1 / m : 1 / (i + 1);
+        o.globalCompositeOperation = thin || (i && last) ? "lighter" : i ? "source-over" : "copy";
+        o.drawImage(what, x, y, w, h);
+        if (thin && i) rest(o, what, x, y, w, h);
       }
       [c, o] = [o, c];
     });
