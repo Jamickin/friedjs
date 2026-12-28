@@ -785,3 +785,24 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-far.test.js` (17, five of them the example's page at 280, 360, 390, 800 and 1920 wide).
 - gates run: see the pull request.
 - consumers migrated: none. The taxi has its own.
+
+## 74. Small characters for the distance (0.48.0)
+- id: 74
+- date: 2026-12-27
+- friction evidence: the owner, driving his taxi game on his phone (2026-12-27, passed on by its session): "On mobile seems like Horizon is drawn into middle and ascii size doest change, maybe fried to adjust by drawing ascii smaller so 4km is actually seeable. If not performant then we find a way".
+- why he couldn't: entry 73 made 1,000 m cheap to draw, but at 86 x 80 the road past 100 m had 7 characters, and past 300 m none.
+- change: `addons/fried-fine.js` and its types; `part` and `only` in `fried-mesh`; `small` in `fried-grid`'s draw; `from` and `part` in `fried-far`; the page.
+- by distance, not a strip: the taxi's session suggested a second, finer grid in a strip round the horizon. A strip has an edge ruled across the picture that would have to be hidden, and it splits a near wall that happens to stand in it: 4,600 small characters at 86 x 80 where 1,100 show something far. Splitting the characters that show something far has its edges where the picture has them already, follows hills, bends and a tipping camera by itself, and costs a little less.
+- in the cell, not on a second canvas: the small characters are written into the same picture, so the browser is asked for nothing more, the shutter takes the canvas as it did, and whatever is written into a cell afterwards covers them.
+- one size: 1, then a third. Half sizes in between would need a third drawing of the scene (2 to 3 ms), and what is near is big enough for the step not to show in the stills. Not judged in motion.
+- a third of a character on the owner's phone is 4 x 8 pixels, and still a character. Smaller isn't: hence `least`, and the 126 x 140 the taxi moved to the same evening gets halves.
+- a quarter (3 x 6 pixels) would give 1.8 times as many, for 1.3 ms more; left out for that reason.
+- does it flash? 900 pictures at 60 a second: at 100 km/h 5.7 cells change size in a picture, 27 at most, of the 1,560 that change anyway; 0.2 change and go straight back. At 220 km/h 10, 31 and 0.8. Standing still, none.
+- what it costs is the far triangles worked out a second time: 26,000 of them for 1,000 small characters. Pieces nearer than `from`, and pieces that stand behind what the big picture shows, are left out; in 1.7 million small characters that changed 32. Drawing far faces plainer than elsewhere saved little and made the lamps too big.
+- found on the way: a mask's rows were counted by the small character's width instead of the picture's, and all far things were a haze of loose dots. Seen in the first still, not in a test; the test that small characters are the pixels of a grid as fine all over came after it.
+- what it can't do: a flat road past a kilometre, seen from 4.5 m up, is less than one small character high.
+- old pictures: 68 million characters against 0.46.0 and 436 million pixels, no difference without the new options.
+- not checked: a real browser, phone or graphics chip; the look in motion.
+- tests: `tests/fried-fine.test.js` (9), the page's at five sizes in `tests/fried-far.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.

@@ -4,10 +4,12 @@ import { createLook, RAMPS } from "../../addons/fried-look.js";
 import { createMesh, createMeshRenderer } from "../../addons/fried-mesh.js";
 import { createCamera } from "../../addons/fried-march.js";
 import { createFar, veil } from "../../addons/fried-far.js";
-import { box, buildRoad, headingAt, LONG, spot } from "./road.js";
+import { createFine } from "../../addons/fried-fine.js";
+import { SMALL } from "../../addons/fried-grid.js";
+import { box, buildRoad, headingAt, LONG, spot, STUFF } from "./road.js";
 
 export const look = createLook("scratch");
-const FULL = ["#", "#"], LANE = -1.85;
+const FULL = ["#", "#"], LANE = -1.85, ROADS = new Set(["road", "line", "kerb"].map((k) => 1 + Object.keys(STUFF).indexOf(k)));
 
 // A car on (0, 0, 0), its nose along x. Its lamps are what shows of it far off.
 function car(paint) {
@@ -24,10 +26,10 @@ function placed(meshes, at, a) {
 }
 
 /** The road and all that is drawn of it: `drive(dt)` moves it on, `draw(grid)` draws it. far: options for createFar. */
-export function createScene({ length, far: options } = {}) {
-  const mesh = createMeshRenderer(), far = createFar(buildRoad(length), options), mine = car(0xe0a020), paints = [0x4aa0c0, 0xc85a4a, 0xb8b8b0, 0x6ab04a];
+export function createScene({ length, far: options, fine: size } = {}) {
+  const mesh = createMeshRenderer(), mesh2 = createMeshRenderer(), fine = createFine(size), far = createFar(buildRoad(length), options), mine = car(0xe0a020), paints = [0x4aa0c0, 0xc85a4a, 0xb8b8b0, 0x6ab04a];
   const scene = {
-    mesh, far,
+    mesh, far, fine, last: null,
     /** Metres driven, metres a second, and how far one sees. */
     s: 60, speed: 0, reach: 1000,
     /** The other cars: how far ahead of this one, how fast (minus: coming towards it), and what they look like. */
@@ -40,24 +42,36 @@ export function createScene({ length, far: options } = {}) {
     draw(grid, { aspect = 2 } = {}) {
       const { cols, rows } = grid, fast = Math.min(1, scene.speed / 58), tall = cols < rows * aspect * 0.8, [l0, l1] = tall ? [66, 82] : [50, 66], a = headingAt(scene.s), here = spot(scene.s, LANE), back = 9.8 + (tall ? 2.4 : 0) + 1.8 * fast;
       const base = spot(scene.s - back, LANE), pos = [base[0], Math.max(base[1], here[1]) + 4.5, base[2]], next = spot(scene.s + 30, LANE), slope = (next[1] - here[1]) / 30;
-      const camera = { pos, look: [pos[0] + Math.cos(a) * 10, pos[1] + (slope - 0.17) * 10, pos[2] + Math.sin(a) * 10], fov: l0 + (l1 - l0) * fast }, eye = createCamera(camera, { cols, rows, aspect });
-      const meshes = far.view(eye, { reach: scene.reach });
-      for (const o of scene.others) { const s = scene.s + o.ahead, p = spot(s, o.speed > 0 ? LANE : -LANE), d = Math.hypot(p[0] - pos[0], p[1] - pos[1], p[2] - pos[2]); if (o.ahead > -30 && far.sees(eye, p, 3, scene.reach)) meshes.push(...placed(far.of(o.model, d - 3, eye.focal), p, headingAt(s) + (o.speed > 0 ? 0 : Math.PI))); }
-      meshes.push(...placed(mine, here, a));
-      // Grain that lies on the ground and goes past with it, in bigger patches farther off, or it would only flicker.
-      const [fx, , fz] = eye.fw, [rx, , rz] = eye.rt, [ux, , uz] = eye.up, D = () => mesh.depth;
-      const grain = (cx, cy) => {
-        const z = D()[cy * cols + cx], u = (cx + 0.5 - cols / 2) / eye.focal * z, v = (rows / 2 - cy - 0.5) * aspect / eye.focal * z, k = z < 13 ? 2.3 : 1.15 / 2 ** Math.max(0, Math.floor(Math.log2(z / 26)));
-        let g = (Math.floor((pos[0] + fx * z + rx * u + ux * v) * k) * 374761393 + Math.floor((pos[2] + fz * z + rz * u + uz * v) * k) * 668265263) | 0; g = Math.imul(g ^ (g >>> 13), 1274126177); return ((g ^ (g >>> 16)) >>> 0) / 4294967296;
+      // (On a tall screen the horizon lies a quarter of the way down: the road fills the rest.)
+      const fov = l0 + (l1 - l0) * fast, down = tall ? Math.tan(fov * Math.PI / 360) / 2 : 0.17, camera = { pos, look: [pos[0] + Math.cos(a) * 10, pos[1] + (slope - down) * 10, pos[2] + Math.sin(a) * 10], fov };
+      // One picture, or a part of one that is larger: `part` of it, `only` some of its characters, `from` how far off.
+      const paint = (mesh, out, part, only, from = 0) => {
+        const w = part ? part.cols : cols, h = part ? part.rows : rows, mx = w / 2 - (part ? part.x : 0) - 0.5, my = h / 2 - (part ? part.y : 0) - 0.5, eye = createCamera(camera, { cols: w, rows: h, aspect }), meshes = far.view(eye, { reach: scene.reach, from, part });
+        for (const o of scene.others) { const s = scene.s + o.ahead, p = spot(s, o.speed > 0 ? LANE : -LANE), d = Math.hypot(p[0] - pos[0], p[1] - pos[1], p[2] - pos[2]); if (o.ahead > -30 && d + 3 > from && far.sees(eye, p, 3, scene.reach, part)) meshes.push(...placed(far.of(o.model, d - 3, eye.focal, !!part), p, headingAt(s) + (o.speed > 0 ? 0 : Math.PI))); }
+        if (!from) meshes.push(...placed(mine, here, a));
+        // Grain that lies on the ground and goes past with it, in bigger patches farther off, or it would only flicker.
+        const [fx, , fz] = eye.fw, [rx, , rz] = eye.rt, [ux, , uz] = eye.up, D = () => mesh.depth, wide = out.cols;
+        const grain = (cx, cy) => {
+          const z = D()[cy * wide + cx], u = (cx - mx) / eye.focal * z, v = (my - cy) * aspect / eye.focal * z, k = z < 13 ? 2.3 : 1.15 / 2 ** Math.max(0, Math.floor(Math.log2(z / 26)));
+          let g = (Math.floor((pos[0] + fx * z + rx * u + ux * v) * k) * 374761393 + Math.floor((pos[2] + fz * z + rz * u + uz * v) * k) * 668265263) | 0; g = Math.imul(g ^ (g >>> 13), 1274126177); return ((g ^ (g >>> 16)) >>> 0) / 4294967296;
+        };
+        const pick = (c) => {
+          if (!c.ramp.flat) return look.bare(c.ramp, c.albedo, c.tone, c.grain - 0.5, c.light);
+          return { ch: c.ramp[Math.min(c.ramp.length - 1, (c.grain * c.ramp.length) | 0)], fg: look.bare(FULL, c.albedo, c.tone * (0.62 + 0.5 * ((c.grain * 7) % 1)), 0, c.light).fg };
+        };
+        const seen = mesh.render(out, { camera, meshes, sun: { dir: [0.5, -0.75, 0.42], col: [1, 0.96, 0.88], power: 1.15 }, ambient: [0.2, 0.21, 0.25] }, { look, pick, grain, aspect, part, only });
+        veil(out, mesh.depth, { from: scene.reach * 0.75, to: scene.reach });
+        return seen;
       };
-      const pick = (c) => {
-        if (!c.ramp.flat) return look.bare(c.ramp, c.albedo, c.tone, c.grain - 0.5, c.light);
-        return { ch: c.ramp[Math.min(c.ramp.length - 1, (c.grain * c.ramp.length) | 0)], fg: look.bare(FULL, c.albedo, c.tone * (0.62 + 0.5 * ((c.grain * 7) % 1)), 0, c.light).fg };
-      };
-      grid.clear(" ", 0, look.ground);
-      const seen = mesh.render(grid, { camera, meshes, sun: { dir: [0.5, -0.75, 0.42], col: [1, 0.96, 0.88], power: 1.15 }, ambient: [0.2, 0.21, 0.25] }, { look, pick, grain, aspect });
-      veil(grid, mesh.depth, { from: scene.reach * 0.75, to: scene.reach });
+      scene.last = grid.clear(" ", 0, look.ground);
+      const seen = paint(mesh, grid, null, null);
+      fine.draw(grid, mesh.depth, (small) => paint(mesh2, small.grid, small.part, small.only, small.from));
       return seen;
+    },
+    /** How many characters show the road from `from` metres on: { big, now }, with big ones alone and as it is drawn. */
+    road(from) {
+      const count = (r, ok) => { let n = 0; for (let i = 0; i < r.depth.length; i++) if (r.depth[i] >= from && r.depth[i] < Infinity && ROADS.has(r.ids[i]) && ok(i)) n++; return n; }, big = count(mesh, () => true);
+      return { big, now: fine.stats.split ? count(mesh, (i) => scene.last.ch[i] !== SMALL) + count(mesh2, (i) => fine.only[i]) : big };
     },
   };
   return scene;

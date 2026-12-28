@@ -93,7 +93,7 @@ export function sorted(mesh, { flat = 0.02, even = 0.1 } = {}) {
 function ball(meshes) {
   const a = [Infinity, Infinity, Infinity], b = [-Infinity, -Infinity, -Infinity];
   for (const { mesh } of meshes) if (mesh.triangles) for (let i = 0; i < 3; i++) { a[i] = Math.min(a[i], mesh.min[i]); b[i] = Math.max(b[i], mesh.max[i]); }
-  return a[0] <= b[0] ? { at: a.map((v, i) => (v + b[i]) / 2), r: long(sub(b, a)) / 2 } : { at: [0, 0, 0], r: 0 };
+  return a[0] <= b[0] ? { at: a.map((v, i) => (v + b[i]) / 2), r: long(sub(b, a)) / 2, box: [a, b] } : { at: [0, 0, 0], r: 0, box: null };
 }
 
 /**
@@ -113,7 +113,8 @@ export function createFar(pieces, options = {}) {
   const list = pieces.map((p) => piece(p.meshes)), stats = { pieces: 0, triangles: 0, waiting: 0 };
   let waiting = [];
 
-  function piece(meshes) { return { ...ball(meshes), meshes, base: null, copies: [], step: 0, asked: false }; }
+  // (small: the step it is at in the picture of small characters, fried-fine's, which is another picture and has steps of its own.)
+  function piece(meshes) { return { ...ball(meshes), meshes, base: null, copies: [], step: 0, small: 0, asked: false }; }
   const get = (p) => { p.base = p.meshes.map((e) => sorted(e.mesh, set)); };
   // (The steps begin four times nearer than `from`: what is to be kept is small, and thinner than a character long before a house is.)
   const wide = (step) => set.from / 4 * set.times ** (step - 1);
@@ -129,20 +130,37 @@ export function createFar(pieces, options = {}) {
     }).filter(Boolean));
   }
   /** What a piece shows from `distance` away: for a thing that moves, made with `piece`, which the game then puts in its place. */
-  function of(p, distance, focal) {
-    if (!set.on) { p.step = 0; return p.meshes; }
+  function of(p, distance, focal, small = false) {
+    const as = small ? "small" : "step";
+    if (!set.on) { p[as] = 0; return p.meshes; }
     const unit = Math.max(0, distance) / focal;
-    while (unit >= wide(p.step + 1)) p.step++;
-    while (p.step > 0 && unit < wide(p.step) * (1 - set.slack)) p.step--;
-    if (!p.step) return p.meshes;
+    while (unit >= wide(p[as] + 1)) p[as]++;
+    while (p[as] > 0 && unit < wide(p[as]) * (1 - set.slack)) p[as]--;
+    if (!p[as]) return p.meshes;
     if (!p.base) { if (!p.asked) { p.asked = true; waiting.push(p); } return p.meshes; }
-    return p.copies[p.step] || copy(p, p.step);
+    return p.copies[p[as]] || copy(p, p[as]);
   }
-  /** Whether a ball round `at` can be in the picture, no farther than `reach`. */
-  function sees(eye, at, r, reach = set.reach) {
+  /** Whether a ball round `at` can be in the picture, no farther than `reach`; or in a part of it: { x, y, wide, high }, in characters. */
+  function sees(eye, at, r, reach = set.reach, part = null) {
     const x = at[0] - eye.pos[0], y = at[1] - eye.pos[1], z = at[2] - eye.pos[2], { fw, rt, up, focal } = eye, d = x * fw[0] + y * fw[1] + z * fw[2], w = eye.cols / 2, h = eye.rows * eye.aspect / 2;
     if (d < -r || x * x + y * y + z * z > (reach + r) * (reach + r)) return false;
+    if (part) {
+      const a = x * rt[0] + y * rt[1] + z * rt[2], b = x * up[0] + y * up[1] + z * up[2], side = (v, to) => v * focal - d * to <= r * Math.hypot(focal, to);
+      return side(a, part.x + part.wide - w) && side(-a, w - part.x) && side(b, h - part.y * eye.aspect) && side(-b, (part.y + part.high) * eye.aspect - h);
+    }
     return Math.abs(x * rt[0] + y * rt[1] + z * rt[2]) * focal - d * w <= r * Math.hypot(focal, w) && Math.abs(x * up[0] + y * up[1] + z * up[2]) * focal - d * h <= r * Math.hypot(focal, h);
+  }
+  // Whether a piece's box can show in the picture of small characters, whose `part` knows what stands in front of what.
+  function shown(eye, box, part) {
+    let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, near = Infinity;
+    const { pos, fw, rt, up, focal } = eye;
+    for (let k = 0; k < 8; k++) {
+      const x = box[k & 1][0] - pos[0], y = box[k >> 1 & 1][1] - pos[1], z = box[k >> 2][2] - pos[2], d = x * fw[0] + y * fw[1] + z * fw[2];
+      if (d < 1e-3) return true;
+      const a = (x * rt[0] + y * rt[1] + z * rt[2]) * focal / d, b = -(x * up[0] + y * up[1] + z * up[2]) * focal / d / eye.aspect;
+      if (a < x0) x0 = a; if (a > x1) x1 = a; if (b < y0) y0 = b; if (b > y1) y1 = b; if (d < near) near = d;
+    }
+    return part.shows(x0 + eye.cols / 2, y0 + eye.rows / 2, x1 + eye.cols / 2, y1 + eye.rows / 2, near);
   }
   // Pieces got ready until the time is up; always one at least, or a slow machine would never get there.
   function work(ms) {
@@ -153,21 +171,26 @@ export function createFar(pieces, options = {}) {
   return {
     stats, settings: set, of,
     /** Settings changed, at once. */
-    set(o) { Object.assign(set, o); for (const p of list) { p.copies = []; p.step = 0; } },
+    set(o) { Object.assign(set, o); for (const p of list) { p.copies = []; p.step = p.small = 0; } },
     /** A thing that moves, ready for `of`: its meshes round (0, 0, 0). */
     piece,
     /** Pieces got ready before they are asked for, for a page that is loading: for `ms` at most, or all of them. Returns how many are left. */
     ready(ms = Infinity) { waiting = list.filter((p) => !p.base); work(ms); return (stats.waiting = waiting.length); },
     sees,
-    /** The meshes for this picture, for fried-mesh's `meshes`. eye: fried-march's createCamera of the camera it is drawn with. */
-    view(eye, { reach = set.reach } = {}) {
+    /**
+     * The meshes for this picture, for fried-mesh's `meshes`. eye: fried-march's createCamera of the camera it is drawn with.
+     * from, part: for fried-fine's picture of small characters: only what is at least so far off and shows in that part.
+     */
+    view(eye, { reach = set.reach, from = 0, part = null } = {}) {
       const out = [];
       stats.pieces = stats.triangles = 0;
       for (const p of list) {
-        if (!sees(eye, p.at, p.r, reach)) continue;
+        if (!sees(eye, p.at, p.r, reach, part)) continue;
+        const away = long(sub(p.at, eye.pos));
+        if (away + p.r < from || (part && part.shows && p.box && !shown(eye, p.box, part))) continue;
         stats.pieces++;
         // (Its nearest point decides: a piece one stands on is never a plain one.)
-        for (const e of of(p, long(sub(p.at, eye.pos)) - p.r, eye.focal)) { out.push(e); stats.triangles += e.mesh.triangles; }
+        for (const e of of(p, away - p.r, eye.focal, !!part)) { out.push(e); stats.triangles += e.mesh.triangles; }
       }
       if (waiting.length) work(set.budget);
       stats.waiting = waiting.length;

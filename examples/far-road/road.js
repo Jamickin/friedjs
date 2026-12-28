@@ -34,7 +34,7 @@ export function box(long, high, wide, top = 1) {
 }
 
 /** The road and all beside it, `length` metres of it, as tiles: `[{ meshes: [{ kind, mesh, color, ramp, id }] }]`, each about TILE metres square. */
-export function buildRoad(length = LONG + 2100) {
+export function buildRoad(length = LONG + 4100) {
   const tiles = new Map();
   const add = (what, tris) => {
     for (let o = 0; o < tris.length; o += 9) {

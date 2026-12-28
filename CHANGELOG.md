@@ -7,6 +7,21 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.48.0] - 2026-12-27
+
+### Added
+- `fried-fine`: smaller characters where a picture shows what is far off. `createFine({ per: 3, from: 100 })` splits each
+  character that shows something at least 100 units away into 3 x 3 small ones; what is near stays as it is. On a phone's
+  86 x 80 characters a road past 100 m gets 52 of them where it had 7, for 4 ms more on the machine all of this is measured on.
+  On a screen without the pixels for it, it stays off.
+- `fried-mesh`: `render` takes `part` (the grid is a part of a larger picture) and `only` (work out these characters).
+- `fried-grid`: `draw(grid, { small })` and the glyph `SMALL`: per x per small characters in the place of one, with `pixels: true`.
+- `fried-far`: `view(eye, { from, part })`, for the same.
+- `examples/far-road/`: small characters on or off, how many characters the road past 100, 300 and 1,000 m gets, 4,000 m in
+  view, and on a tall screen the horizon a quarter of the way down.
+
+Without these options every picture is what it was, to the last pixel.
+
 ## [0.47.0] - 2026-12-27
 
 ### Added
