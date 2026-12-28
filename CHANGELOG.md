@@ -7,6 +7,22 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.62.0] - 2026-12-28
+
+(0.59.0, 0.60.0 and 0.61.0 are the engine sounds, the bodies and the graphics card, in pull requests of their own.)
+
+### Added
+- `fried-panel`: one panel for testing any game, over it and in its own colours. fried's tools: speed of time and one step, the
+  colours switch, how fine the characters are, pictures a second, what a picture costs, whether it runs smoothly, the last try once
+  more, copy and paste of the settings with the game's saved state. The game hands over its own switches, choices, sliders,
+  numbers, buttons and figures. What is changed from it is a try: the player's own is kept, and put back or replaced by a button.
+  Shut, it is nothing on the page; left out of a build, nothing in the file.
+- `fried-loop`: `loop.speed` (1), how fast the loop's time goes: 0 stands still, 0.25 is slow, 4 is fast, by fewer or more of the
+  same updates. `loop.once(n)`: so many updates at the next frame, also while it stands still.
+- `examples/panel/`: a road to test with it.
+
+A loop nobody touches does what it did.
+
 ## [0.58.0] - 2026-12-28
 
 ### Added

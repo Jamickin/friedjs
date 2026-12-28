@@ -995,3 +995,22 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-backing.test.js` (40, all new).
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 88. One panel for testing any game (0.62.0)
+- id: 88 (86 and 87 are the bodies and the graphics card, drafts of their own)
+- date: 2026-12-28
+- friction evidence: James, in his manager sim: "i suppose frieds testing sutie can be dev tools and settings, send that to fried channel so that it knows, many games would need the same tools". The taxi has a panel of its own with fineness, "Measure this phone" and parts on and off; the rat game keeps pictures a second and time a picture; the village has a speed of time and a number to start from.
+- checked first: `fried-grid-ui` has the widgets, `fried-loop` counts the milliseconds, `fried-backing` is the colours switch, the graphics card draft times pictures by waiting for them. No loop could be slowed or stepped without the game's help, and nothing was shared.
+- change 1, `addons/fried-panel.js`: a panel on a canvas of its own, in a `<dialog>`: `fried-grid-ui` puts its fields and its buttons for a screen reader in the dialog round a canvas, so what is typed there stops there and never steers the game.
+- change 2, `addons/fried-loop.js`: `speed` and `once`. The updates keep their `dt`; the first idea, a longer `dt`, would have made the rules do something else at x4.
+- why the game's own clock goes first: the village makes a spoken line last longer in steps at x3, so a speed put on from outside would test a game nobody plays.
+- a try: the village and the slime both save by themselves, and asked for the same thing first: testing must not write over the player's own. A page closed in the middle was the hard part, and it needs no code: while the game holds, what is stored stays the player's.
+- the state is a text from the moment it is copied: the village's world is one object that every step changes.
+- two questions, two buttons: what a picture costs (back to back, until it is on the canvas) and whether a drive is smooth (the gaps, in real time). The taxi found the judder on a phone with the second, and the first would never have shown it.
+- tried and changed: with the first try counted, whatever came first was the slowest (8.4 ms, then 6.5 with characters just as fine), because a browser was still learning the code: one run is thrown away now, and the first is timed again at the end. "put back" stood above the list and pushed every row down under the finger that had begun the try: it is beside copy and paste now, and no row is added. Taller while a number is typed, the panel had moved before the tap was read, and the tap opened another group.
+- checked: used in a real browser (Chromium 158, headless, no graphics card) with touch at 280, 360 and 390 and a mouse at 1280, and looked at; a saved state of 67,000 characters pasted in at 280; a text cut off, changed and wrapped.
+- not checked: a real phone, Safari, Firefox, a phone's own keyboard and its Paste, a screen reader, and the games themselves with it.
+- left out: a recording of what was pressed; a strip of the last run over time, two laid over each other.
+- tests: `tests/fried-panel.test.js` (23, all new).
+- gates run: see the pull request.
+- consumers migrated: none.

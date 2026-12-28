@@ -28,6 +28,12 @@
 //
 // The loop pauses while the page is hidden, and never tries to catch up more
 // than `maxSteps` steps after a stall (it drops the time instead).
+//
+// For testing a game: `loop.speed` (1) is how fast its time goes: 0 stands
+// still, 0.25 is slow, 4 is fast. An update always gets the same dt; there are
+// only fewer or more of them a second, so the rules do what they did, sooner
+// or later. `loop.once()` is one update at the next frame, also while it
+// stands still. What goes by a clock of the app's own isn't slowed.
 
 export function createLoop({ update = null, render = null, step = 1 / 60, maxSteps = 5, raf = null, caf = null, now = null, doc = null } = {}) {
   // (A step of 0 never ends its first frame, and one of NaN never updates.)
@@ -38,9 +44,9 @@ export function createLoop({ update = null, render = null, step = 1 / 60, maxSte
   const clock = now || (() => performance.now());
   const page = doc || (typeof document !== "undefined" ? document : null);
 
-  let running = false, handle = 0, last = 0, acc = 0, halted = false;
+  let running = false, handle = 0, last = 0, acc = 0, halted = false, owed = 0;
   const stats = { fps: 0, frameMs: 0, updateMs: 0, renderMs: 0, steps: 0, dropped: 0 };
-  const loop = { time: 0, frame: 0, step, stats, start, stop, tick, get running() { return running; } };
+  const loop = { time: 0, frame: 0, step, speed: 1, stats, start, stop, tick, once, get running() { return running; } };
 
   // One animation frame, given the clock's reading in milliseconds. Exposed so
   // a test (or a paused game stepping frame by frame) can drive it by hand.
@@ -48,11 +54,14 @@ export function createLoop({ update = null, render = null, step = 1 / 60, maxSte
     let dt = (ms - last) / 1000;
     last = ms;
     if (dt < 0) dt = 0;
-    const most = step * maxSteps;
-    if (dt > most) { stats.dropped += dt - most; dt = most; }
+    const cap = step * maxSteps;
+    if (dt > cap) { stats.dropped += dt - cap; dt = cap; }
+    // (The figures go by real time, the updates by the game's own.)
+    const real = dt, speed = loop.speed > 0 ? loop.speed : 0, most = cap * Math.max(1, speed), extra = owed * step;
+    dt *= speed; owed = 0;
     // (Never more than `most`, also after an update that threw left its time
     // behind: two seconds of throwing was followed by 121 steps in one frame.)
-    acc = Math.min(acc + dt, most);
+    acc = Math.min(acc + dt, most) + extra;
     halted = false;
     const t0 = clock();
     let steps = 0;
@@ -64,13 +73,13 @@ export function createLoop({ update = null, render = null, step = 1 / 60, maxSte
     }
     if (acc < 0) acc = 0;
     const t1 = clock();
-    if (render) render(acc / step, dt);
+    if (render) render(acc / step, dt + extra);
     const t2 = clock();
     loop.frame++;
     stats.steps = steps;
     stats.updateMs += ((t1 - t0) - stats.updateMs) * 0.1;
     stats.renderMs += ((t2 - t1) - stats.renderMs) * 0.1;
-    if (dt > 0) { stats.frameMs += (dt * 1000 - stats.frameMs) * 0.1; stats.fps = 1000 / stats.frameMs; }
+    if (real > 0) { stats.frameMs += (real * 1000 - stats.frameMs) * 0.1; stats.fps = 1000 / stats.frameMs; }
     return steps;
   }
 
@@ -83,6 +92,9 @@ export function createLoop({ update = null, render = null, step = 1 / 60, maxSte
     // (stop() then start() in an update has asked for one already.)
     finally { if (running && !handle) handle = requestFrame(frame); }
   }
+
+  // `n` updates more at the next frame, whatever the speed.
+  function once(n = 1) { if (n > 0) owed += Math.floor(n); return loop; }
 
   function onVisibility() {
     if (!running) return;
