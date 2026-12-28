@@ -37,7 +37,6 @@ export interface Bodies {
   join(body: Body, other: Body, options?: { size?: boolean }): Body;
   energy(body: Body): number;
 }
-export function createBodies(options?: {
-  view?: "side" | "top"; step?: number; gravity?: number; air?: number; windX?: number; windY?: number;
-  ground?: SideGround | TopGround | false; place?: ((x: number, y: number, body: Body) => Place | null | undefined) | null;
-}): Bodies;
+interface World { step?: number; gravity?: number; air?: number; windX?: number; windY?: number; place?: ((x: number, y: number, body: Body) => Place | null | undefined) | null }
+export function createBodies(options?: World & { view?: "side"; ground?: SideGround | false }): Bodies;
+export function createBodies(options: World & { view: "top"; ground?: TopGround | false }): Bodies;

@@ -2,6 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
+import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { BODY, createBodies, slowed } from "../addons/fried-body.js";
 import { createLoop } from "../addons/fried-loop.js";
@@ -167,6 +168,11 @@ test("a step throws next to nothing away, with one body or with 36", () => {
     const r = spawnSync(process.execPath, ["--expose-gc", "--min-semi-space-size=64", "--max-semi-space-size=64", fileURLToPath(new URL("helpers/body-cost.mjs", import.meta.url)), String(count), view], { encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr); const { bytes, us } = JSON.parse(r.stdout); assert.ok(bytes < 400 * count, `${bytes} bytes a step for ${count}`); assert.ok(us < 100 * Math.max(1, count / 4), `${us} µs a step for ${count}`);
   }
+});
+
+const tsc = fileURLToPath(new URL("../node_modules/.bin/tsc", import.meta.url));
+test("its types: a consumer written in TypeScript compiles, and what is wrong in it is found", { skip: !existsSync(tsc) && "tsc not installed" }, () => {
+  const r = spawnSync(tsc, ["--noEmit", "--strict", "--target", "es2022", "--module", "esnext", "--moduleResolution", "bundler", fileURLToPath(new URL("types/body.ts", import.meta.url))], { encoding: "utf8" }); assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
 // ---- the page

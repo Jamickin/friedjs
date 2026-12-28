@@ -1010,6 +1010,6 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - left out on purpose: bodies hitting each other, boxes that tumble, stacks, joints. No game asked, and each costs a solver that has to be tuned; `strike` takes a thing that moves and has a weight, which is enough for one body against another.
 - not checked: a real browser or phone, and the slime with it.
 - the page, `examples/body/`: one round thing with a face, a bat, eight sliders, seven kinds of ground, a button that drops 35 more; its two grids drawn to pictures and looked at in 280, 360, 390 and 1280 wide.
-- tests: `tests/fried-body.test.js` (22, all new).
+- tests: `tests/fried-body.test.js` (23, all new).
 - gates run: see the pull request.
 - consumers migrated: none.
