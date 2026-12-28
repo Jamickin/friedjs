@@ -470,23 +470,27 @@ export function createPanel({
     const on = (type, fn) => { win.addEventListener(type, fn, { capture: true, passive: true }); out.push(() => win.removeEventListener(type, fn, { capture: true })); }, forget = () => { clearTimeout(timer); timer = 0; };
     if (key) on("keydown", (e) => { const t = e.target && e.target.tagName; if (e.key === key && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && t !== "INPUT" && t !== "TEXTAREA") toggle(); });
     if (fingers > 1) {
-      // The game has felt the first fingers before the last one lands, and takes two of them for a pinch. So while two or more are down it
-      // hears of a move only once that finger has really gone somewhere, and when the last one lands its presses are called off: from there on
-      // these fingers are the panel's, until all of them are up.
-      let ours = false, telling = false; const hush = (e) => { if (e.stopImmediatePropagation) e.stopImmediatePropagation(); }, touch = (e) => e.pointerType === "touch" && !telling;
-      const callOff = (id, p) => {
-        if (!p.target || !p.target.dispatchEvent) return; const how = { pointerId: id, pointerType: "touch", isPrimary: p.first, clientX: p.x, clientY: p.y, bubbles: true, composed: true };
-        telling = true; try { p.target.dispatchEvent(typeof PointerEvent !== "undefined" ? new PointerEvent("pointercancel", how) : Object.assign(new Event("pointercancel", how), { pointerId: id, pointerType: "touch", isPrimary: p.first, clientX: p.x, clientY: p.y })); } finally { telling = false; }
+      // The game has felt the first fingers before the last one lands, and takes two of them for a pinch. So while two are down, their moves
+      // are kept back until one of them has really gone somewhere, and then the game is told all of them, one by one, as if nothing had
+      // been. When the last finger lands instead, the game's presses are called off: these fingers are the panel's, until all of them are up.
+      let ours = false, telling = false, held = []; const hush = (e) => { if (e.stopImmediatePropagation) e.stopImmediatePropagation(); }, touch = (e) => e.pointerType === "touch" && !telling;
+      const tell = (type, id, x, y) => {
+        const p = down.get(id); if (!p || !p.target || !p.target.dispatchEvent) return; const how = { pointerId: id, pointerType: "touch", isPrimary: p.first, clientX: x, clientY: y }, all = { ...how, bubbles: true, composed: true, cancelable: true, button: type === "pointermove" ? -1 : 0, buttons: type === "pointermove" ? 1 : 0 };
+        telling = true; try { p.target.dispatchEvent(typeof PointerEvent !== "undefined" ? new PointerEvent(type, all) : Object.assign(new Event(type, all), how)); } finally { telling = false; }
       };
+      const letGo = () => { for (const q of held.splice(0)) tell("pointermove", ...q); };
       on("pointerdown", (e) => {
-        if (!touch(e)) return; if (e.isPrimary) { down.clear(); ours = false; }
+        if (!touch(e)) return; if (e.isPrimary) { down.clear(); ours = false; held = []; }
         down.set(e.pointerId, { x0: e.clientX, y0: e.clientY, x: e.clientX, y: e.clientY, far: 0, first: !!e.isPrimary, target: e.target }); forget(); if (ours) { hush(e); return; }
-        if (down.size !== fingers || [...down.values()].some((p) => p.far > 20)) return;
-        ours = true; hush(e); for (const [id, p] of down) if (id !== e.pointerId) callOff(id, p);
+        if (down.size !== fingers || [...down.values()].some((p) => p.far > 20)) { if (down.size >= fingers) letGo(); return; }
+        ours = true; held = []; hush(e); for (const [id, p] of [...down]) if (id !== e.pointerId) tell("pointercancel", id, p.x, p.y);
         timer = setTimeout(() => { timer = 0; toggle(); }, 500);
       });
-      on("pointermove", (e) => { const p = touch(e) && down.get(e.pointerId); if (!p) return; p.x = e.clientX; p.y = e.clientY; p.far = Math.max(p.far, Math.hypot(p.x - p.x0, p.y - p.y0)); if (ours) { if (p.far > 20) forget(); hush(e); } else if (down.size > 1 && p.far <= 8) hush(e); });
-      for (const type of ["pointerup", "pointercancel"]) on(type, (e) => { if (!touch(e) || !down.delete(e.pointerId)) return; forget(); if (ours) hush(e); if (!down.size) ours = false; });
+      on("pointermove", (e) => {
+        const p = touch(e) && down.get(e.pointerId); if (!p) return; p.x = e.clientX; p.y = e.clientY; p.far = Math.max(p.far, Math.hypot(p.x - p.x0, p.y - p.y0));
+        if (ours) { if (p.far > 20) forget(); hush(e); } else if (down.size > 1 && down.size < fingers && [...down.values()].every((q) => q.far <= 8)) { held.push([e.pointerId, p.x, p.y]); if (held.length > 300) held.shift(); hush(e); } else letGo();
+      });
+      for (const type of ["pointerup", "pointercancel"]) on(type, (e) => { if (!touch(e) || !down.has(e.pointerId)) return; forget(); if (ours) hush(e); else letGo(); down.delete(e.pointerId); if (!down.size) ours = false; });
     }
     if (tab) {
       const b = document.createElement("button"); b.setAttribute("type", "button"); b.setAttribute("aria-label", "Panel for testing"); b.textContent = "#";

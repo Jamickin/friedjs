@@ -120,7 +120,7 @@ function fingers(p, props) {
   return { heard, down: (id, x, y) => f("down", id, x, y), to: (id, x, y) => f("move", id, x, y), by: (id, dx, dy = 0) => { const [x, y] = spot.get(id); f("move", id, x + dx, y + dy); }, up: (id) => f("up", id, ...spot.get(id)), take: () => heard.splice(0) };
 }
 test("fried-panel: three trembling fingers open it and move nothing in the game; two that pinch still pinch", async () => {
-  const rest = (n) => new Promise((ok) => setTimeout(ok, n)); let zoom = 1, went = 0; const taps = [], ptr = createPointer({ onPinch: (at, by) => { zoom *= by; }, onDrag: () => { went++; }, onTap: () => taps.push(1) }), p = lab(), stop = p.panel.listen(), h = fingers(p, ptr.props);
+  const rest = (n) => new Promise((ok) => setTimeout(ok, n)); let zoom = 1, went = 0; const taps = [], ptr = createPointer({ onPinch: (at, by) => { zoom *= by; }, onDrag: () => { went++; }, onTap: () => taps.push(1) }), p = lab(), h = fingers(p, ptr.props); let stop = p.panel.listen();
   for (const wobble of [0, 1, 3, 5]) {
     h.down(1, 80, 300); h.by(1, wobble); h.down(2, 140, 280); h.by(1, -wobble); h.by(2, wobble, wobble); h.down(3, 200, 306); assert.deepEqual(h.take().filter((t) => !/^move 1/.test(t)), ["down 1", "down 2", "cancel 1", "cancel 2"]);
     for (let i = 0; i < 12; i++) { for (const id of [1, 2, 3]) h.by(id, (i % 2 ? -1 : 1) * wobble, wobble / 2 * (i % 2 ? 1 : -1)); await rest(45); }
@@ -129,6 +129,12 @@ test("fried-panel: three trembling fingers open it and move nothing in the game;
   h.down(1, 80, 300); h.up(1); assert.equal(taps.length, 1, "the next finger is the game's again");
   // Two fingers alone: what they do before they have gone anywhere is no pinch; then all of it is.
   h.down(1, 100, 300); h.down(2, 200, 300); h.by(2, 4); h.by(2, -6); assert.equal(zoom, 1); h.to(2, 300, 300); assert.ok(Math.abs(zoom - 2) < 1e-9, String(zoom)); h.by(2, -1); assert.ok(zoom < 2, "and every move after"); h.up(1); h.up(2);
+  // What the game was kept from hearing it hears then, in its order: whatever two fingers do, it ends where it would without the panel.
+  for (const far of [3, 12, 60]) {
+    const go = (listening) => { const got = [], end = listening ? p.panel.listen() : none, q = createPointer({ onPinch: (at, by, e, turn) => got.push([at.x, at.y, by, turn]), onTap: () => got.push("tap"), onUp: () => got.push("up") }), k = fingers(p, q.props); let n = 7; const dice = () => (n = (n * 16807) % 2147483647) / 2147483647 - 0.5;
+      k.down(1, 100, 300); k.by(1, 2, 1); k.down(2, 200, 280); for (let i = 1; i <= 40; i++) { k.to(1, 100 - far * i / 40 + dice() * 3, 300 + dice() * 3); k.to(2, 200 + far * i / 40 + dice() * 3, 280 + dice() * 3); } k.up(2); k.up(1); end(); return got; };
+    stop(); const without = go(false); assert.ok(without.length > 60); assert.deepEqual(go(true), without, `two fingers that go ${far} px`); stop = p.panel.listen();
+  }
   // One finger is never kept waiting, and three in the middle of a game (one of them steering) are no sign.
   h.take(); h.down(1, 100, 300); h.by(1, 1); h.by(1, 60); h.down(2, 300, 300); h.down(3, 340, 300); assert.deepEqual(h.take(), ["down 1", "move 1", "move 1", "down 2", "down 3"]); await rest(520); assert.equal(p.panel.shown, "no"); for (const id of [1, 2, 3]) h.up(id);
   // Three that let go too soon open nothing, and the game isn't left with half a press.

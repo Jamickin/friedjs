@@ -11,6 +11,9 @@ import { readEpub } from "../addons/fried-epub.js";
 const dir = new URL("../examples/epub-reader/", import.meta.url);
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 async function until(ok, what) { for (let i = 0; i < 400; i++) { if (ok()) return; await wait(5); } assert.fail("still waiting for " + what); }
+// What was done is on the screen: no picture asked for is still to come. (A tap takes two, the second asked for by the
+// first, and on a busy machine they don't come within any number of milliseconds one could name.)
+async function drawn() { do await wait(5); while (coming > 0); }
 
 // -- the browser, as much of it as the reader uses --
 const document = installMiniDom(), listeners = {}, fontListeners = {};
@@ -23,11 +26,11 @@ document.createElement = (tag) => { const el = make(tag); if (tag === "canvas") 
 const root = document.createElement("div");
 document.body.appendChild(root);
 document.getElementById = () => root;
-let coarse = true, frames = 0;
+let coarse = true, frames = 0, coming = 0;
 Object.assign(globalThis, {
   window: { innerWidth: 360, innerHeight: 740, devicePixelRatio: 1, addEventListener: (type, fn) => (listeners[type] ??= []).push(fn) },
   matchMedia: () => ({ matches: coarse }),
-  requestAnimationFrame: (fn) => setTimeout(() => { frames++; fn(); }, 0),
+  requestAnimationFrame: (fn) => { coming++; return setTimeout(() => { frames++; coming--; fn(); }, 0); },
   fetch: async (file) => (String(file).startsWith("books/") ? new Response(fs.readFileSync(new URL(file, dir))) : new Response("", { status: 404 })),
 });
 // The place left last week, and a store that takes a while to say so.
@@ -48,7 +51,7 @@ async function touch(x, y, x2 = x, y2 = y) {       // (in cells)
   canvas.dispatch("pointerdown", at(x, y));
   if (x2 !== x || y2 !== y) canvas.dispatch("pointermove", { ...at(x2, y2), button: -1 });
   canvas.dispatch("pointerup", { ...at(x2, y2), buttons: 0 });
-  await wait(20);
+  await drawn();
 }
 async function press(words) { const s = screen(), y = s.findIndex((l) => l.includes(words)); assert.ok(y >= 0, `"${words}" is on the screen:\n${s.join("\n")}`); await touch(s[y].indexOf(words) + 1, y); }
 
@@ -63,7 +66,7 @@ test("the reader: opened before what it kept has been read, a book still opens w
 });
 
 test("the reader: turned by the edge, by a swipe (also one begun on a name), and back to the same line on its side", async () => {
-  await wait(30);
+  await drawn();
   const o = reader.app.open, page = o.page, first = screen()[4];
   assert.match(first, /\w/);
   const blank = screen().findIndex((l, y) => y > 5 && !/Alice|Caterpillar|Pigeon|Serpent/.test(screen().slice(y - 2, y + 3).join("")));
@@ -90,7 +93,7 @@ test("the reader: contents rows are two high for a finger, and a name tapped bef
   await press("close");
   while (reader.app.open.chapter > 3) { reader.app.open.chapter--; reader.app.open.page = 0; reader.app.open.at = null; }
   listeners.resize[0]();
-  await wait(20);
+  await drawn();
   await press("Knave");
   const note = screen().join(" ");
   assert.match(note, /hasn't come to this one/);
@@ -99,10 +102,10 @@ test("the reader: contents rows are two high for a finger, and a name tapped bef
 });
 
 test("the reader: draws again when its font arrives", async () => {
-  await wait(30);
+  await drawn();
   const before = frames;
   for (const fn of fontListeners.loadingdone) fn();
-  await wait(20);
+  await drawn();
   assert.ok(frames > before);
 });
 

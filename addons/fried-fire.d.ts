@@ -33,6 +33,8 @@ export interface Fire {
   setSources(sources: readonly FireSource[]): Fire;
   /** Fuel anywhere: one number a cell, read again at every step; null for none. */
   setBed(cells: Float32Array | readonly number[] | null): Fire;
+  /** A wind of its own for each cell, columns a row, added to `wind`; read again at every step; null for none. */
+  setWind(cells: Float32Array | readonly number[] | null): Fire;
   set(opts: { height?: number; rate?: number; turbulence?: number; wind?: number; flicker?: number }): Fire;
   tick(n?: number): Fire;
   update(time: number): number;
