@@ -7,7 +7,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
-## [0.63.0] - 2026-12-28
+## [0.61.0] - 2026-12-28
 
 ### Added
 - `fried-elements`: `warm(x, y, { radius, power, size, stop })`, something hot that lights what stands near it, the nearest first, up to
@@ -23,6 +23,19 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
   for it never moved again.
 - `fried-grid`: the round corners `╭╮╰╯` sat a pixel off the lines beside them, at some sizes with a gap below. They are drawn as
   shapes now, like the lines (since 0.33.0). A box with round corners looks a little different: its corners are rounder.
+
+## [0.60.0] - 2026-12-28
+
+### Added
+- `fried-body`: things with weight, for any game. `createBodies()`, `add({ mass, bounce, grip, ... })`, `step()`: they fall, bounce by
+  what they land on, roll or slide, stick, squash, are slowed, lifted and bent by the air, by gravity and air that change by place;
+  `hit` by a bat with a weight and a sweet spot, `split` and `join`, `crosses` and `strike` for things in the way. Seen from above
+  (`view: "top"`) they are pushed, braked and held by their tyres. Every property is a plain number that can change at any step.
+- `fried-body`, what hits: `HITTERS`, a bat, a hammer, a boot, a cannonball and a car in real weights and speeds, to copy and change;
+  `hit(..., out)` says what became of the bat; `meet(a, b)` and `meetAll(each)` for bodies that knock into each other, from the side and from above.
+  `dent` squashes one by hand, `weigh` changes weight and size together.
+
+Nothing else changed.
 
 ## [0.58.0] - 2026-12-28
 

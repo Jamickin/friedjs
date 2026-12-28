@@ -45,6 +45,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | **Those who decide for themselves** | |
 | `fried-minds.js` | anything with a mind: traits from a seed, whose turn it is to think |
 | `fried-drivers.js` | cars in a game that follow, stop, give way, change lane, get fed up and hear a hoot |
+| `fried-body.js` | things with weight: they fall, bounce, roll, slide, stick, squash, are hit and knock into each other |
 | **Text, sites and records** | |
 | `fried-epub.js` | reading an EPUB book as plain paragraphs |
 | `fried-lexicon.js` | names in a text that can be tapped, a note for each |
@@ -2136,6 +2137,161 @@ has to bring along, in one file: `node examples/traffic/build.mjs` makes the
 page one HTML file. Not in it: finding the way to an address, passing one that
 stands in the only lane (they wait and hoot), rivals. Types are in
 `addons/fried-drivers.d.ts`.
+
+## fried-body.js — optional weight, bounce, grip and air for things that move
+
+Reach for it when something in a game has to fall, bounce, roll, slide, stick,
+be hit, knock into others, or be pushed along a road: a ball, a slime, stones on a desk, a cart. Each of
+those is one plain number of the body that can be changed at any time, so an
+upgrade is `body.bounce += 0.05`. Rules only: the game keeps the world and
+draws. For cars with drivers in them there is `fried-drivers`; for sparks,
+`createSparks` in `fried-fire`.
+
+```js
+import { createBodies } from "./addons/fried-body.js";
+import { createLoop } from "./addons/fried-loop.js";
+
+const tar = { id: "tar" }, mud = { bounce: 0.3, grip: 1.2, stick: 2, id: "mud" }, moon = { gravity: 1.62, air: 0 };
+const bodies = createBodies({
+  ground: { surface: (x) => (x < 200 ? tar : mud) },
+  place: (x) => (x > 4000 ? moon : null),
+});
+const ball = bodies.add({ y: 1, mass: 4, bounce: 0.6, soft: 1 });
+bodies.hit(ball, { mass: 2, length: 0.9, sweet: 0.65 }, { speed: 38, at: 0.6, dirX: 1, dirY: 0.7 });
+
+const crate = { x: 30, y: 1, w: 2, h: 2 }, at = {}, seen = {};
+const loop = createLoop({
+  step: bodies.stepTime, maxSteps: 10,
+  update() {
+    bodies.step();
+    if (ball.landed > 4) { /* a thud, as loud as ball.landed, on ball.surface.id */ }
+    if (bodies.crosses(ball, crate, at)) bodies.strike(ball, at);
+  },
+  render(alpha) { bodies.at(ball, alpha, seen); /* draw it from its foot, seen.y - ball.radius, 2 * ball.radius * seen.tall high */ },
+});
+for (let i = 0; i < 600; i++) loop.tick((i * 1000) / 60);     // (`loop.start()` in a page)
+```
+
+**Units**: metres, seconds, kilograms, newtons, radians. y runs up; angles and
+spin run anticlockwise, so rolling right is a negative `spin`. A game that
+counts in units of its own gives `gravity`, radius and speeds in those, and
+`air` as 1.2 divided by (units in a metre)³.
+
+- `createBodies({ view, step, gravity, air, windX, windY, ground, place })`.
+  `view`: `"side"` (x right, y up, it falls) or `"top"` (from above: it lies on
+  the ground and its weight presses). `step`: seconds in one step, 1 / 120.
+  `gravity` 9.81, down; `air` 1.2 kg/m³, 0 for none, 1000 for water; these and
+  the wind can be set on the result at any time.
+- The ground, `ground`: from the side `height(x)` (missing: flat at 0; `-Infinity`: a
+  hole; `ground: false`: none at all), `slope(x)`, metres up a metre (missing:
+  measured), `surface(x, body)`. From above: `slope(x, y)` -> `[per metre x, per metre y]`,
+  `surface(x, y, body)`.
+- A surface is multipliers, missing is 1: `{ bounce, grip, roll, stick }`, and
+  `vx` for one that moves, a belt. However high, no more than all the speed
+  comes back. As it lands, `body.vx` and `body.vy` are still what it comes in with.
+- The air and the pull: `place(x, y, body)` -> `{ gravity, air, windX, windY }` or nothing, asked at
+  every step. Hand back the same objects, make none; and call nothing of
+  `bodies` in there or in `surface`.
+- `bodies.add({ ... })` -> the body, a plain object. A name it doesn't know is
+  an error. `bodies.remove(body)`, `bodies.list`, `bodies.time`, `bodies.stepTime`.
+- `bodies.step()`: one step for all. `bodies.at(body, alpha, out)`: x, y,
+  angle, wide, tall and slant between the last two steps.
+
+**What a body is made of.** `BODY` has the same list as
+`[normal, least, most]`; beyond those a number counts as the nearest, and what
+is no number as the normal one, so no upgrade breaks it.
+
+| name | what | normal |
+|---|---|---|
+| `mass`, `radius` | kg, m | 1, 0.5 |
+| `rim` | how far out its weight lies: 0.4 a ball, 1 a hoop, `Infinity` it slides and never rolls | 0.4 |
+| `bounce` | share of its speed that comes back | 0.5 |
+| `grip` | hold on the ground, as a share of what presses it down | 0.6 |
+| `roll` | what going along the ground costs, same share | 0.02 |
+| `stick` | m/s: a bounce slower than this stays, a faster one gets away with less; it hangs on walls too, with enough grip | 0 |
+| `drag` | 0.47 a ball, 0.05 a drop, 1.2 a parachute | 0.47 |
+| `lift` | how much the air holds it up while it flies, whichever way | 0 |
+| `curl` | how much spin bends its flight | 0 |
+| `float` | how much of what it pushes aside carries it: 1 as in life | 0 |
+| `pull` | gravity times this | 1 |
+| `soft`, `wobble`, `settle` | how much of its squash shows; swings a second (low: looser and flatter); how soon that dies | 0, 3, 0.25 |
+| `forceX`, `forceY`, `twist` | N, N and N·m for as long as they are set | 0 |
+| `held` | the rules leave it alone | false |
+| `push`, `brake` | N along its nose (`angle`), from above | 0 |
+| `wheels`, `side` | from above: it rolls along its nose and holds across it, `side` times as hard | false, 1 |
+
+**What it says after a step**: `on` (it touches something), `landed` (m/s it
+hit something with, 0 when it didn't), `surface` (your own object), `slip` (m/s
+it scrapes along), `wide`, `tall`, `slant` for the art (`wide` x `tall` is 1),
+`wasX`, `wasY`, `wasAngle`.
+
+- `bodies.shove(body, jx, jy)`: a kick in N·s, 8 on 4 kg is 2 m/s.
+- `bodies.hit(body, bat, swing)` -> m/s it gained, 0 for a miss. `bat`:
+  `mass`, `length`, `sweet` (metres from the hands to the sweet spot), and
+  `bounce`, `grip` as a surface. `swing`: `speed` at the sweet spot, `at`
+  (metres from the hands where it caught), `dirX`, `dirY`, and `faceX`,
+  `faceY` where the face looks another way: that gives spin. A `speed` in `bat` counts
+  where `swing` has none. A fourth argument, `out`, is filled with what became of the bat: `speed` along
+  the swing, below 0 when it springs back, `vx`, `vy`, `hard` (m/s they met at) and `kick` (N·s).
+- `bodies.dent(body, hard, nx, ny)`: the squash that a landing at `hard` m/s on something
+  that looks (`nx`, `ny`) its way gives, for a blow the game deals itself; up if left out. Its speed stays.
+- `bodies.weigh(body, mass, moving)`: another weight, and the radius with it, by the
+  square root. Its speed stays, as if what came or went flew along. With `moving`, `{ vx, vy }`, that is the speed of what came on
+  or went off, and momentum is kept: `{ vx: 0, vy: 0 }` for goo that lay still, which slows it; goo squirted out backwards drives it on.
+- `bodies.crosses(body, box, out)`: whether it touched the box (`x`, `y` its
+  middle, `w`, `h`) anywhere on its way in the last step, however fast.
+  `bodies.strike(body, out, surface)` -> how hard: bounces it off there. `out`
+  may have `vx`, `vy` and `mass` of its own: something that moves.
+- `bodies.split(body, { share, apart, dirX, dirY })` -> the new one, with
+  `share` of the weight. `bodies.join(body, other)`: `other` goes into `body`.
+  The radius goes with the square root of the weight; `size: false` leaves it.
+- `bodies.meet(a, b, out)` -> how hard, 0 if they don't: two of them that touched on their way in the last step
+  each get their share of the blow by weight, bounce (between the two of theirs), grip, spin and
+  squash, and neither is left inside the other. `out`: `x`, `y`, `nx`, `ny` (off `a`), `hard`, `kick`. Called after every step, it lets one
+  go on pushing. One that is `held` is as heavy as can be, and hits with the speed it is carried at.
+- `bodies.meetAll(each)` -> how many met: the same for all of them, once after
+  `step()`. `each(a, b, out)` hears of every two, `a` the one further left; in a heap also of those that lie on
+  each other, with a small `hard`. A game that doesn't call it pays nothing.
+- While it is `held` the game may move it by `x` and `y` before each step; `at` draws it
+  smoothly, and it leaves with the `vx`, `vy` it has when `held` goes false.
+- `bodies.energy(body)`: joules. `slowed(v, by)`: `v` with `by` taken off,
+  never past 0: what a brake or a tyre does.
+
+**What to hit it with.** `HITTERS` has a few in real weights and speeds, to copy and
+change: `{ ...HITTERS.bat, mass: 1.4 }`. A bat and a hammer are swung; the others are bodies, and a foot is one that goes on pushing.
+
+| name | what | as |
+|---|---|---|
+| `bat` | 1 kg, 0.85 m, 33 m/s | `hit(ball, HITTERS.bat, { dirX: 1, dirY: 0.7 }, out)` |
+| `hammer` | 5 kg, 0.9 m, 16 m/s | the same |
+| `boot` | 3.5 kg, 20 m/s, and 1200 N of leg behind it | `add({ ...HITTERS.boot, x, y })`, `meet` at every step; take it away when the leg is stretched |
+| `cannonball` | 5.4 kg, 11 cm, 300 m/s | `add({ ...HITTERS.cannonball, x, y })`, `meetAll` |
+| `car` | 1200 kg, 14 m/s, its nose as round as 1.4 m | the same; `grip: 0.6` brakes it |
+
+On 65 kg the bat gives 0.8 m/s and springs back at 19; the car gives 18 and drives on at 13.
+
+**A car or cart** (`view: "top"`, `wheels: true`): set `push`, `brake` and
+`spin`, and it slides out when a turn asks more than its tyres have. Tyres,
+weight and hills come to the same numbers as the rules of the taxi game it grew from.
+
+The same start and calls give the same path at any frame rate and in any
+browser: only plus, minus, times, divide and the square root are used. A body
+is a plain object: `JSON` puts it away, `add` takes it back and it goes on as
+it would have (`surface` and `rim: Infinity` aside). A step takes 0.0003 ms for
+one body and 0.011 for 36 (Node 22, a cloud machine, no phone); `meetAll` adds 0.001 for 40
+that lie touching and 0.004 for 40 that fly about.
+
+**Drawing it**: from its foot, `seen.y - radius` up, and not round its middle: it is
+flattest a few pictures after it touched, when it is on its way up again.
+
+**Not in it**: boxes that tumble on their corners, towers that bear weight, joints, ropes. A dozen round things in a heap lie
+still; forty sink into each other by up to a tenth and still stir a little. A blow goes down a tight row by one or more of them a step. Every
+body is round, and touches the ground straight below its middle: so make walls
+boxes, and not steps in `height`, or it goes in up to its middle. A ridge
+narrower than its radius can be jumped at more than 32 radii a step, but it
+never ends up in the ground. Air slows its flight and not its spin. No engine,
+gears or steering. `examples/body/` is one to hit. Types are in
+`addons/fried-body.d.ts`.
 
 ## fried-epub.js — optional: an EPUB book read into plain paragraphs
 
