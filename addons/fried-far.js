@@ -103,25 +103,26 @@ function ball(meshes) {
  *   from    a piece is drawn plainer where a character is at least this wide, in scene units (1)
  *   times   and plainer still each time that is `times` as wide (1.5)
  *   small   a face that is less than this much of a character goes (0.3)
+ *   tiny    the same in fried-fine's picture of small characters (1.5): what is under one of those can't be read there
  *   slack   how much nearer than where it took a step a piece has to come to take it back (0.15: 15%)
  *   flat, even   see `sorted`
  *   budget  how many ms in a picture may go into getting pieces ready (1.5)
  *   on      false: everything whole, as if this module weren't there but for what is out of sight
  */
 export function createFar(pieces, options = {}) {
-  const set = { on: true, reach: Infinity, from: 1, times: 1.5, small: 0.3, slack: 0.15, flat: 0.02, even: 0.1, aspect: 2, budget: 1.5, now: () => performance.now(), ...options };
+  const set = { on: true, reach: Infinity, from: 1, times: 1.5, small: 0.3, tiny: 1.5, slack: 0.15, flat: 0.02, even: 0.1, aspect: 2, budget: 1.5, now: () => performance.now(), ...options };
   const list = pieces.map((p) => piece(p.meshes)), stats = { pieces: 0, triangles: 0, waiting: 0 };
   let waiting = [], many = [0, 0];
 
   // (small: the step it is at in the picture of small characters, fried-fine's, which is another picture and has steps of its own.)
-  function piece(meshes) { return { ...ball(meshes), meshes, base: null, copies: [], away: 0.5, step: 0, small: 0, asked: false }; }
+  function piece(meshes) { return { ...ball(meshes), meshes, base: null, copies: [], tinies: [], away: 0.5, step: 0, small: 0, asked: false }; }
   const get = (p) => { p.base = p.meshes.map((e) => sorted(e.mesh, set)); };
   // (The steps begin four times nearer than `from`: what is to be kept is small, and thinner than a character long before a house is.)
   const wide = (step) => set.from / 4 * set.times ** (step - 1);
   // What a piece is at a step: its biggest faces, and all of what is to be kept, grown to a character as it will be at the step's far end.
-  function copy(p, step) {
-    const u = wide(step), least = set.small * u * u * set.aspect, w = u * set.times;
-    return (p.copies[step] = p.meshes.map((e, i) => {
+  function copy(p, step, tiny) {
+    const u = wide(step), least = (tiny ? set.tiny : set.small) * u * u * set.aspect, w = u * set.times;
+    return ((tiny ? p.tinies : p.copies)[step] = p.meshes.map((e, i) => {
       const b = p.base[i];
       if (e.keep) { const out = []; for (const f of b.faces) put(out, f.q[3] ? grown(f.q, w, w * set.aspect) : f.q); return { ...e, mesh: createMesh(Float32Array.from(out), { name: e.mesh.name }) }; }
       if (u < set.from) return e;
@@ -140,7 +141,7 @@ export function createFar(pieces, options = {}) {
     while (p[as] > 0 && unit < wide(p[as]) * (1 - set.slack)) p[as]--;
     if (!p[as]) return p.meshes;
     if (!p.base) { if (!p.asked) { p.asked = true; waiting.push(p); } return p.meshes; }
-    return p.copies[p[as]] || copy(p, p[as]);
+    return (small ? p.tinies : p.copies)[p[as]] || copy(p, p[as], small);
   }
   /** Whether a ball round `at` can be in the picture, no farther than `reach`; or in a part of it: { x, y, wide, high }, in characters. */
   function sees(eye, at, r, reach = set.reach, part = null) { return inSight(eye, { at, r }, reach, part); }
@@ -174,7 +175,7 @@ export function createFar(pieces, options = {}) {
   return {
     stats, settings: set, of,
     /** Settings changed, at once. */
-    set(o) { Object.assign(set, o); for (const p of list) { p.copies = []; p.step = p.small = 0; } },
+    set(o) { Object.assign(set, o); for (const p of list) { p.copies = []; p.tinies = []; p.step = p.small = 0; } },
     /** A thing that moves, ready for `of`: its meshes round (0, 0, 0). */
     piece,
     /** Pieces got ready before they are asked for, for a page that is loading: for `ms` at most, or all of them. Returns how many are left. */

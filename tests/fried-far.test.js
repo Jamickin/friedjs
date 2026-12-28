@@ -119,13 +119,15 @@ for (const [w, h] of [[280, 600], [360, 740], [390, 844], [800, 360], [1920, 108
   run(1);
   assert.ok(parseFloat(over.style.width) <= w && parseFloat(over.style.height) <= h, "nothing wider or taller than the screen");
   assert.ok((3 * parseFloat(over.style.height)) / app.hud.rows >= 40, "a finger finds the buttons");
-  for (const word of ["nearer", "farther", "on", "slower", "faster", "fine", "100 km/h, 1000 m in view", "ms a picture"]) assert.ok(says().includes(word), word + "\n" + says());
+  for (const word of ["nearer", "farther", "on", "slower", "faster", "fine", "100 km/h, 1000 m in view", "apart", "work"]) assert.ok(says().includes(word), word + "\n" + says());
   const from = scene.s; run(1); assert.ok(Math.abs(scene.s - from - 100 / 3.6) < 3, "28 metres a second");
   for (const _ of REACH) press("farther"); assert.equal(app.reach, 4000); for (const _ of REACH) press("nearer"); assert.equal(app.reach, 100); assert.equal(scene.reach, 100);
   const many = scene.far.settings; press("LOD on"); assert.equal(many.on, false); press("LOD off"); assert.equal(many.on, true);
   // Small characters far off: on a phone, whose characters have the pixels for it.
-  run(1); assert.ok(says().includes("road past 100, 300, 1000 m:") && / characters/.test(says()), says());
-  if (scene.fine.per > 1) { press("tiny on"); assert.equal(scene.fine.settings.on, false); press("tiny off"); assert.equal(scene.fine.settings.on, true); } else { assert.ok(w > 500 && h < 500); press("no tiny"); }
+  // The times, of pictures 50 ms apart here, with small characters and without: one stays while the other is measured.
+  run(3); assert.match(says(), / 50\.0 +50\.0 +\d/);
+  assert.ok(says().includes("road past 100, 300, 1000 m:") && / characters/.test(says()), says());
+  if (scene.fine.per > 1) { assert.match(says(), /tiny: off +not measured/); press("tiny on"); assert.equal(scene.fine.settings.on, false); run(3); assert.match(says(), /tiny: on +50\.0/); assert.match(says(), /tiny: off +50\.0/); press("tiny off"); assert.equal(scene.fine.settings.on, true); } else { assert.ok(w > 500 && h < 500); assert.ok(says().includes("too few pixels")); press("no tiny"); }
   const before = app.grid.n; press("fine"); assert.equal(app.fine, "finer"); assert.ok(app.grid.n > before); press("finer"); assert.equal(app.fine, "finest"); press("finest"); assert.equal(app.fine, FINE[0].name);
   for (const _ of SPEEDS) press("faster"); assert.equal(app.speed, 220); for (const _ of SPEEDS) press("slower"); assert.equal(app.speed, 0);
   const still = createGrid(app.grid.cols, app.grid.rows).copyFrom(app.grid); scene.others.forEach((o) => { o.speed = 0; }); run(0.2); still.copyFrom(app.grid); run(0.5); assert.equal(apart(still, app.grid), 0, "standing still, nothing moves");
