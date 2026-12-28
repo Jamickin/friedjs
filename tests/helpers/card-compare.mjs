@@ -120,7 +120,7 @@ function today({ cols, rows, cell, camera, meshes, lights, look, backing, ground
   if (layer) { const top = createGrid(cols, rows); paint(mesh3, top, layer.meshes, null, null, 1, mesh.depth); depth = mesh3.depth; ids = Int32Array.from(ids, (v, i) => (top.bg[i] !== TRANSPARENT ? mesh3.ids[i] : v)); for (let i = 0; i < grid.n; i++) if (top.bg[i] !== TRANSPARENT) { grid.ch[i] = top.ch[i]; grid.fg[i] = top.fg[i]; grid.bg[i] = top.bg[i]; } }
   const pixels = (g, alpha, small) => { const canvas = inkCanvas(), r = createGridRenderer({ canvas, pixels: true, alpha, makeCanvas: inkCanvas, fonts: null }); r.resize(cols, rows, cols * cell, rows * cell * 2, 1); r.draw(g, small ? { small } : {}); return canvas.getContext().image.data; };
   const image = pixels(grid, false, fine && fine.per > 1 ? fine : null);
-  if (over) { const g = createGrid(cols, rows).copyFrom(over.grid); if (over.at) hideBehind(g, over.at, depth); const top = pixels(g, true); for (let i = 0; i < image.length; i += 4) { const a = top[i + 3] / 255; for (let k = 0; k < 3; k++) image[i + k] = Math.round(image[i + k] * (1 - a) + top[i + k] * a); } }
+  if (over) { const g = createGrid(cols, rows).copyFrom(over.grid); if (over.at) hideBehind(g, over.at, depth); for (let i = 0; i < g.n; i++) if (g.fg[i] === TRANSPARENT) g.fg[i] = grid.fg[i]; const top = pixels(g, true); for (let i = 0; i < image.length; i += 4) { const a = top[i + 3] / 255; for (let k = 0; k < 3; k++) image[i + k] = Math.round(image[i + k] * (1 - a) + top[i + k] * a); } }
   return { image, depth, ids, grid };
 }
 
@@ -128,7 +128,7 @@ function today({ cols, rows, cell, camera, meshes, lights, look, backing, ground
 const sky = (cols, rows) => { const g = createGrid(cols, rows); for (let i = 0; i < g.n; i++) { const y = Math.floor(i / cols), star = (i * 7919) % 23 === 0; g.ch[i] = star ? 0x2e : 32; g.fg[i] = 0xd0c8e0; g.bg[i] = [0x090a13, 0x131121, 0x23192d, 0x3a2230][Math.min(3, y >> 2)]; } return g; };
 function words(cols, rows) {
   const grid = createGrid(cols, rows).clear(" ", 0, TRANSPARENT), at = new Float32Array(grid.n).fill(1); const put = (x, y, text, fg, bg, z) => { grid.put(x, y, text, fg, bg, true); for (let k = 0; k < text.length; k++) at[y * cols + x + k] = z; };
-  put(4, 6, "[Main Road]", 0xffe37a, 0x101010, 12); put(2, 14, "a word behind a house, partly", 0xffffff, 0x203040, 26); put(30, 20, "smoke@o.", 0x9a938a, TRANSPARENT, 4); put(20, 10, "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~", 0x80c0ff, TRANSPARENT, 60); return { grid, at };
+  put(4, 6, "[Main Road]", 0xffe37a, 0x101010, 12); put(2, 14, "a word behind a house, partly", 0xffffff, 0x203040, 26); put(30, 20, "smoke@o.", 0x9a938a, TRANSPARENT, 4); put(20, 10, "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~", 0x80c0ff, TRANSPARENT, 60); put(8, 24, "----------------------------------------", TRANSPARENT, TRANSPARENT, 0); put(30, 16, "==========", TRANSPARENT, 0x101820, 0); return { grid, at };
 }
 const PICK = "uniform float much; uniform vec3 hue;\nvoid pick(inout Cell c) { c.haze = vec4(hue, 1. - exp(-c.depth * much)); }", HAZE = { colour: 0x3a2230, much: 0.01 };
 export const CASES = {

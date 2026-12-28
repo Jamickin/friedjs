@@ -626,7 +626,7 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
       if (k === SMALL) { A[o + 3] = 0; B[o + 3] = laid ? 0 : 128; continue; }
       if (k !== was) { was = k; slot = slots.get(k); if (slot === undefined) slot = slotOf(k); }
       if (f !== wasInk) { wasInk = f; b = f === TRANSPARENT ? 0 : inkBand(f); }
-      const code = slot === 0 || f === p ? 0 : slot * BANDS + b;
+      const code = slot === 0 || (f === p && f !== TRANSPARENT) ? 0 : slot * BANDS + b;
       A[o] = f >> 16; A[o + 1] = f >> 8; A[o + 2] = f; A[o + 3] = code; B[o] = p >> 16; B[o + 1] = p >> 8; B[o + 2] = p; B[o + 3] = code >> 8 | (p === TRANSPARENT ? 0 : bare) | (laid && f === TRANSPARENT && code ? 64 : 0);
     }
     gl.activeTexture(gl.TEXTURE0);
