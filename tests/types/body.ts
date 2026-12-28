@@ -5,7 +5,7 @@ const b: Body = bodies.add({ mass: 4, rim: Infinity, held: false }), seen: Parti
 bodies.hit(b, { mass: 2 }, { speed: 30, dirX: 1, dirY: 1 }); bodies.step(); b.bounce += 0.05; const s = bodies.at(b, 0.5, seen); s.wide.toFixed();
 if (bodies.crosses(b, { x: 1, y: 1, w: 2, h: 2 }, at)) bodies.strike(b, at as Contact, mud);
 const c = bodies.split(b, { share: 0.4, size: false }); bodies.join(b, c); bodies.shove(b, 1, 2); slowed(BODY.mass[0], 1); createBodies({ ground: false });
-const blow: Partial<Blow> = {}; bodies.hit(b, { ...HITTERS.bat, mass: 1.4 }, { dirX: 1 }, blow); const car = bodies.add({ ...HITTERS.car, x: -8 }); bodies.meet(car, b); bodies.meetAll((p, q, at) => p.landed + q.landed + at.kick); bodies.dent(b, 4); bodies.weigh(b, 6, { vx: 0 });
+const blow: Partial<Blow> = {}; bodies.hit(b, { ...HITTERS.bat, mass: 1.4 }, { dirX: 1 }, blow); const car = bodies.add({ ...HITTERS.car, x: -8 }); bodies.meet(car, b); bodies.meetAll((p, q, at) => p.landed + q.landed + at.kick); bodies.meetAll(null, (p, q) => p.mass + q.mass > 1); bodies.place(b, 1, 2).flattest.toFixed(); bodies.dent(b, 4); bodies.weigh(b, 6, { vx: 0 });
 createBodies({ view: "top", ground: { slope: (x, y) => [0, 0], surface: (x, y) => mud } });
 // @ts-expect-error
 bodies.add({ weight: 3 });

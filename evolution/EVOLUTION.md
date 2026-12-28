@@ -1058,3 +1058,17 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - not checked: the rat game with this version, a real browser or phone.
 - tests: 2 more in `tests/fried-backing.test.js`.
 - gates run: see the pull request.
+
+## 95. Four wishes from two games on fried-body (unreleased)
+- id: 95 (93 is the panel's draft, 94 left for the depth draft, which has 91 now)
+- date: 2026-12-28
+- friction evidence: Spellcraft and the slime, both on 0.61.0. Spellcraft: its page steps only while something moves, and a held stone moved in between flung everything near it; it got round that by writing `endX`, `endY`, which are inside numbers. Its kicks once a picture made a heap tremble, and a stone had to pass over a cloth. The slime holds its picture at the flattest moment and had to look for it itself.
+- shown first: a hand moved 1.35 m between two steps beside eight stones sends the nearest off at 250 m/s, one added at 0, 0 and moved after at 65. Nothing in the sums is wrong: a held body came from where it was after the last step, so that is the way it has flown.
+- change, `addons/fried-body.js`: `place(body, x, y, angle)`. Tried in thought and left: a held body that never hits hard (a paddle has to), and a limit on how fast it may be carried (a number to tune, and results would change).
+- `meetAll(each, may)`: asked only of pairs that are near each other both ways, so forty on a desk ask little. A mask of bits as other engines have it was left out: a function says the same and more.
+- `flattest`: the way it is struck is kept with the blow, and it is said in the step in which it stops giving way that way. At a landing of the slime 10 steps after the touch, 5 pictures, as it measured. What only lies on something is no blow.
+- the trembling heap: 20 round things pulled to one point, seen from above, move at 0.005 m/s with the pull in `forceX` and `forceY`, 0.028 with it given as one kick every second step, 0.063 every fourth. A kick is a blow, and a blow bounces. Nothing to mend; the docs say so.
+- results as before: 270,000 steps with 5,500 meetings and every earlier call, the same to the last bit as 0.61.0.
+- not checked: a real browser or phone, and the two games with it.
+- tests: 3 more in `tests/fried-body.test.js` (33).
+- gates run: see the pull request.

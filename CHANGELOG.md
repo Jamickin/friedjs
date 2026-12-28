@@ -7,6 +7,16 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [Unreleased]
+
+### Added
+- `fried-body`: `place(body, x, y, angle)`, for what is somewhere else now without having flown there: a held thing moved while the game
+  made no steps threw everything beside it away.
+- `fried-body`: `meetAll(each, may)`: `may(a, b)` says whether two count, a stone over a cloth.
+- `fried-body`: `body.flattest`, in the one step it is flattest after a blow how wide it is, 0 in every other.
+
+Every earlier call gives the same results.
+
 ## [0.61.0] - 2026-12-28
 
 ### Added
