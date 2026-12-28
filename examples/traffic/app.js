@@ -59,10 +59,11 @@ export function createApp({ canvas, over, size, loopOptions = {}, still = false,
     const cut = (s) => (s.length > cols - 2 ? s.slice(0, cols - 3) + "." : s), near = now.near;
     // Who holds up the queue: the first one ahead that isn't only following.
     let head = near, room = now.room; for (let k = 0; k < 40 && head >= 0 && DOING[town.doing[head]] === "following"; k++) { const p = town.peek(head); if (p.near < 0 || p.room > 20) break; head = p.near; }
-    gui.text(1, 0, cut(asleep ? "Tap a button to start." : `${id ? "Car " + id : "Your taxi"}, ${Math.round(town.v[id] * 3.6)} km/h: ${DOING[town.doing[id]]}`), theme.ink);
-    gui.text(1, 1, cut(town.time < until ? told : near >= 0 && room < 40 ? `${head === near ? "Ahead" : "First"}: ${DOING[town.doing[head]]}${town.still[head] > 3 ? `, ${Math.round(town.still[head])} s` : ""}` : "Nobody close ahead"), town.time < until ? theme.accent : theme.dim);
+    const who = id ? "Car " + id : "Your taxi", what = DOING[town.doing[id]], long = `${who}, ${Math.round(town.v[id] * 3.6)} km/h: ${what}`;
+    gui.text(1, 0, cut(asleep ? "Tap a button to start." : long.length > cols - 2 ? `${who}: ${what}` : long), theme.ink);          // (on a narrow phone the speed goes, not the words)
+    gui.text(1, 1, cut(town.time < until ? told : near >= 0 && room < 40 ? `${head === near ? "Next" : "1st"}: ${DOING[town.doing[head]]}${town.still[head] > 3 ? `, ${Math.round(town.still[head])} s` : ""}` : "Nobody close ahead"), town.time < until ? theme.accent : theme.dim);
     gui.text(1, 2, cut(`${town.count} cars, ${cost.ms.toFixed(3)} ms a step`), theme.dim);
-    gui.text(1, 3, cut(`Longest in a picture ${cost.worst.toFixed(1)} ms`), theme.faint);
+    gui.text(1, 3, cut(`Most in one picture: ${cost.worst.toFixed(1)} ms`), theme.dim);
     const buttons = [
       { id: "hoot", name: "HOOT", lit: true, label: "Hoot", go: hoot },
       { id: "load", name: "load", label: "Stop with hazards on for 20 seconds, to load people", go: () => { town.stand(id, 20); tell("Hazards on, 20 s"); } },
@@ -99,7 +100,7 @@ export function createApp({ canvas, over, size, loopOptions = {}, still = false,
   });
   open(); fit();
   const detach = over.ownerDocument ? gui.attach(over, () => { dirty = true; }) : () => {};
-  return { fit, loop, ptr, gui, cost, detach, get town() { return town; }, get scene() { return scene; }, get grid() { return grid; }, get hud() { return hud; }, get fast() { return fast; } };
+  return { fit, loop, ptr, gui, cost, detach, get town() { return town; }, get scene() { return scene; }, get grid() { return grid; }, get hud() { return hud; }, get fast() { return fast; }, get cw() { return cw; } };
 }
 
 if (typeof document !== "undefined" && document.getElementById("streets")) {

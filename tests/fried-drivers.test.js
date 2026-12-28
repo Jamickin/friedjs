@@ -220,6 +220,8 @@ function page(w, h, options = {}) {
 for (const [w, h] of [[280, 653], [360, 740], [390, 844], [1280, 800]]) test(`the page at ${w} x ${h}: every button whole and big enough to tap, and nothing wider than the screen`, () => {
   const p = page(w, h); p.run(2); const text = p.all(); for (const name of ["HOOT", "load", "robots", `${CARS[1]} cars`, "1x speed", "next car"]) assert.ok(text.includes(name), `${name} in\n${text}`);
   const r = p.over.getBoundingClientRect(); assert.ok(r.left >= 0 && r.left + r.width <= w); assert.ok((3 * r.height) / p.app.hud.rows >= 40); assert.ok(p.app.grid.cols * p.app.grid.rows <= 9200);
+  // Whatever a driver is doing, and however long it has stood, the words fit.
+  for (const d of DOING) for (const t of [`Your taxi: ${d}`, `1st: ${d}, 888 s`]) assert.ok(t.length <= p.app.hud.cols - 2, t);
 });
 
 test("the page: hoots, stops to load, puts the robots out, more cars, another car, and stands still until it is tapped if one wants that", () => {
@@ -228,6 +230,14 @@ test("the page: hoots, stops to load, puts the robots out, more cars, another ca
   p.press("load"); p.run(9); assert.ok(town.v[0] < 1, `${town.v[0]}`); assert.equal(DOING[town.doing[0]], "standing"); p.press("next car"); assert.match(p.line(0), /^ Car \d+/); p.press("my taxi"); assert.match(p.line(0), /^ Your taxi/);
   p.press("180 cars"); assert.equal(p.app.town.count > 285, true); assert.equal(p.app.town.robots, "out"); p.press("cars"); assert.equal(p.app.town.count, CARS[0]);
   const s = page(360, 740, { still: true }), t = s.app.town.time; s.run(1); assert.equal(s.app.town.time, t); assert.match(s.line(0), /Tap a button/); s.press("HOOT"); s.run(1); assert.ok(s.app.town.time > t);
+});
+
+test("the page draws each painted line once, however the characters fall on it, and never past the edge of the town", () => {
+  for (const [w, h] of [[280, 653], [360, 740], [390, 844], [1920, 1080]]) {
+    const p = page(w, h), { app } = p; p.run(0.2); const g = app.grid, bar = 124; let twice = 0, bars = 0;
+    for (let id = 0; id < 40; id++) { app.scene.follow = id; app.scene.draw(g, { cw: app.cw, aspect: 2 }); for (let y = 0; y < g.rows; y++) for (let x = 1; x < g.cols; x++) if (g.ch[y * g.cols + x] === bar) { bars++; if (g.ch[y * g.cols + x - 1] === bar) twice++; } const { ground, eye } = app.scene; assert.ok(eye.x - (g.cols * app.cw) / app.scene.metre / 2 > ground.x0 - 1.5); assert.ok(eye.x + (g.cols * app.cw) / app.scene.metre / 2 < ground.x0 + ground.w / 2 + 1.5); }
+    assert.ok(bars > 50); assert.equal(twice, 0, `${twice} of ${bars} at ${w}`);
+  }
 });
 
 test("looking at a car changes nothing in the traffic", () => { const run = (look) => { const t = createTown({ seed: 8, max: 60 }); t.fill(60); for (let k = 0; k < 1800; k++) { if (look) t.peek(k % 60); t.step(); } return sum(t); }; assert.equal(run(true), run(false)); });

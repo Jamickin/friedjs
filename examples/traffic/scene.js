@@ -43,13 +43,21 @@ export function createScene(town) {
   /** The car nearest to a character, within `reach` metres. */
   function pick(cx, cy, reach = 6) { const x = eye.x + (cx - cols / 2) * mx, y = eye.y - (cy - rows / 2) * my; let best = reach, id = -1; for (let i = 0; i < town.on.length; i++) if (town.on[i]) { const d = Math.hypot(town.x[i] - x, town.y[i] - y); if (d < best) { best = d; id = i; } } return id; }
 
-  // What a character shows: the middle of it, or a line painted anywhere on it, however thin.
-  function seen(x, y) { const w = ground.at(x, y), k = w & 15; if (k !== TAR) return w; for (let i = -1; i <= 1; i += 2) for (let j = -3; j <= 3; j += 2) { const o = ground.at(x + i * mx * 0.24, y + j * my * 0.125) & 15; if (o === MARK || o === MARKED || o === STOP) return o; } return w; }
+  // What a character shows: the middle of it, or a line painted anywhere on it. Each half metre of the map belongs to one
+  // character, so that a line is never drawn twice side by side, nor lost between two.
+  function seen(x, y) {
+    const w = ground.at(x, y), k = w & 15; if (k !== TAR && k !== MARK && k !== MARKED && k !== STOP) return w;
+    const i0 = Math.ceil((x - mx / 2 - ground.x0) * PER - 0.5), i1 = Math.ceil((x + mx / 2 - ground.x0) * PER - 0.5), j0 = Math.ceil((y - my / 2 - ground.y0) * PER - 0.5), j1 = Math.ceil((y + my / 2 - ground.y0) * PER - 0.5); let found = TAR;
+    for (let j = Math.max(0, j0); j < Math.min(ground.h, j1); j++) for (let i = Math.max(0, i0); i < Math.min(ground.w, i1); i++) { const o = ground.is[j * ground.w + i] & 15; if (o === STOP) return STOP; if (o === MARK || o === MARKED) found = o; }
+    return found;
+  }
   /** `cw`: how wide a character is in CSS pixels, `aspect`: times that it is high. */
   function draw(grid, { cw, aspect }) {
     ({ cols, rows } = grid); mx = cw / scene.metre; my = mx * aspect;
     // (the camera goes by whole characters, so that the ground doesn't shimmer)
-    const f = scene.follow; eye.x = Math.round(town.x[f] / mx) * mx; eye.y = Math.round(town.y[f] / my) * my;
+    const f = scene.follow; // Near the edge of the town it stays inside it, where the picture is no larger than the town.
+    const inside = (at, from, to, half) => (to - from < half * 2 ? (from + to) / 2 : Math.max(from + half, Math.min(to - half, at)));
+    eye.x = Math.round(inside(town.x[f], ground.x0, ground.x0 + ground.w / PER, (cols * mx) / 2) / mx) * mx; eye.y = Math.round(inside(town.y[f], ground.y0, ground.y0 + ground.h / PER, (rows * my) / 2) / my) * my;
     const { ch, fg, bg } = grid;
     for (let r = 0, i = 0; r < rows; r++) {
       const y = eye.y - (r + 0.5 - rows / 2) * my, wy = Math.round(y / my);

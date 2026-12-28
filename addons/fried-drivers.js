@@ -26,7 +26,7 @@ import { createMinds } from "./fried-minds.js";
 /** Why a line has to be minded (`lineWhy`), what a robot shows (`light`), what is ahead (`aheadKind`), indicators (`lights`). */
 export const LINE = { free: 0, robot: 1, stop: 2, yield: 3 }, LIGHT = { green: 0, amber: 1, red: 2, off: 3 }, KIND = { car: 0, player: 1, rival: 2, thing: 3 }, LIGHTS = { none: 0, hazards: 2, flash: 3 };
 /** What `wish.doing` means. */
-export const DOING = ["driving", "following", "stopping for the line", "waiting for the light", "giving way", "waiting: the way out is full", "crossing", "changing lane", "standing", "shaken by a knock", "letting somebody in", "not looking"];
+export const DOING = ["driving", "following", "stopping for the line", "waiting for the light", "giving way", "no room to cross", "crossing", "changing lane", "standing", "shaken by a knock", "letting somebody in", "not looking"];
 const [DRIVE, FOLLOW, STOPPING, LIGHT_WAIT, GIVE, FULL, CROSS, CHANGE, STAND, SHAKEN, KINDLY, DREAM] = DOING.map((_, i) => i);
 /** Traits: [from, to], and a third number leans it to `from`. */
 export const TRAITS = { pace: [0.85, 1.15], push: [1.4, 2.6], gap: [0.9, 1.8], patience: [6, 30], wake: [0.3, 8, 6], stubborn: [0, 1, 3], kind: [0, 1], temper: [0, 1, 3] };
