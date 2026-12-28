@@ -40,6 +40,9 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-shutter.js` | speed: a picture that rushes past smears along the way it goes |
 | `fried-reel.js` | a cut scene or title sequence: timed shots, skippable |
 | `fried-tape.js` | a cut scene too dear to work out live: recorded, then played back |
+| **Those who decide for themselves** | |
+| `fried-minds.js` | anything with a mind: traits from a seed, whose turn it is to think |
+| `fried-drivers.js` | cars in a game that follow, stop, give way, change lane, get fed up and hear a hoot |
 | **Text, sites and records** | |
 | `fried-epub.js` | reading an EPUB book as plain paragraphs |
 | `fried-lexicon.js` | names in a text that can be tapped, a note for each |
@@ -1786,6 +1789,149 @@ gui.attach(canvas, redraw);
 - `wrapText(text, width)` -> lines no wider than `width` cells.
 - `BOX` and `BOX_PLAIN` -- border glyph sets for `box`.
 
+## fried-minds.js — optional traits and turns for anything that decides for itself
+
+Reach for it when a game has many who each decide for themselves: drivers
+(`fried-drivers`, built on this), villagers, animals. It says who each of them
+is and when it thinks. What they think is the game's.
+
+```js
+import { createMinds } from "./addons/fried-minds.js";
+
+const minds = createMinds({ seed: 7, max: 100, traits: { patience: [6, 30], lazy: [0, 1, 3] } });
+for (let id = 0; id < 100; id++) minds.add(id, 0);
+
+function step(time) {                                    // in every step of the rules, always from the lowest id up
+  for (let id = 0; id < 100; id++) if (minds.due(id, time)) {
+    if (minds.roll(id) < minds.traits.lazy[id]) { /* leaves it for now */ }
+    minds.again(id, time, id < 20 ? 0.1 : 0.5);          // those near think often, those far off seldom
+  }
+}
+step(1 / 60);
+```
+
+- `createMinds({ seed, max, traits })`: `max` slots, numbered from 0. `traits`:
+  a range for each, `[from, to]`, and a third number above 1 to have most of
+  them near `from`. Rolled from the seed, the slot and the trait's name: one
+  more trait changes none of the others.
+- `minds.add(id, time, own)`: a mind in that slot, from `time` on; `own`
+  (`{ patience: 40 }`) in place of what would be rolled. `minds.remove(id)`.
+- `minds.due(id, time)` -> whether it is its turn; `minds.again(id, time, seconds)`:
+  it has thought, and does so again after that long; `minds.since(id, time)`:
+  how long ago that was. First turns lie spread over a tenth of a second, so
+  they never all think in one step.
+- `minds.roll(id)`: the next chance of that one, 0 up to 1. `minds.traits.lazy[id]`,
+  `minds.on[id]`: lists, by slot.
+- `dice(seed, id, k)`: a number from 0 up to 1, the same for the same three.
+
+No clock and no `Math.random`: the same seed and steps, the same minds, on any
+machine. Nothing is left behind to be cleared away. Types are in
+`addons/fried-minds.d.ts`.
+
+## fried-drivers.js — optional drivers who decide for themselves
+
+Reach for it when a game has cars in it that nobody drives. The game keeps the
+lanes, the lights, who is where, and moves the cars; a driver is told in
+numbers what there is to see and answers in numbers what it wants. So the same
+drivers work on any streets. They follow, stop, give way, take turns at a
+stop street, change lane, look up late at a green light, get fed up, hoot,
+hear a hoot, stand after a knock and let somebody in. Needs `fried-minds`.
+
+```js
+import { createCrossing, createDrivers, KIND, LIGHT, LIGHTS, LINE } from "./addons/fried-drivers.js";
+
+const drivers = createDrivers({ seed: 7, max: 300 }), see = drivers.see(), wish = drivers.wish();
+const car = { id: 0, v: 10, at: 0, pull: 0 };
+drivers.add(car.id, 0);
+
+function step(time, dt) {                                // one car, on its way to a red light 80 m on
+  if (drivers.due(car.id, time)) {
+    see.time = time; see.id = car.id; see.v = car.v; see.limit = 16.7;
+    see.lineRoom = 80 - car.at; see.lineWhy = LINE.robot; see.light = LIGHT.red; see.lightFor = time;
+    drivers.think(car.id, see, wish);
+    car.pull = wish.pull;                                // kept until it thinks again
+  }
+  car.v = Math.max(0, car.v + car.pull * dt); car.at += car.v * dt;
+}
+for (let k = 1; k <= 1200; k++) step(k / 60, 1 / 60);    // it stands at the line now
+```
+
+- `createDrivers({ seed, max, traits })`. `drivers.add(id, time, own)`,
+  `drivers.remove(id)`, `drivers.due(id, time)`: as in `fried-minds`. Ask `due`
+  in every step, from the lowest id up. They think every 0.1 s, those with
+  `see.far` over 150 m every 0.2, over 400 m every 0.4, and keep more room for it.
+- `drivers.see()`, `drivers.wish()`: the two objects, made once, filled in anew
+  for every thought. `drivers.think(id, see, wish)`: reads one, fills in the other.
+- `drivers.stand(id, time, seconds)`: it stands where it is with its hazards on;
+  a hoot from behind cuts that short, 0 ends it. `drivers.mood[id]`: 0 calm to 1 fed up.
+- `TRAITS`: what there is and from where to where: `pace` (times the limit),
+  `push` (m/s² pulling away), `gap` (seconds behind the one ahead), `patience`
+  (seconds until it is fed up), `wake` (seconds until it notices a green
+  light), `stubborn` (how often it ignores a hoot), `kind` (how soon it lets
+  somebody in), `temper`.
+
+**What it sees** (metres, seconds, `Infinity` for nothing there; room is from
+bumper to bumper, or bumper to line):
+
+- itself: `time`, `far` (to the nearest player), `v`, `pull` and `brake` (the
+  most its body can do), `still` (how long it has stood);
+- its lane: `limit`, `bend` and `bendRoom` (the speed for the next bend, and how
+  far off), `laneLeft`, `next` (-1 it turns left at the end, 1 right), `changing`;
+- ahead: `aheadRoom`, `aheadV`, `aheadStill`, `aheadHazards`, `aheadKind`
+  (`KIND`: car, player, rival, thing), through the crossing too, and one that
+  has turned off for as long as its tail is in the way;
+- the next line: `lineRoom`, `lineWhy` (`LINE`: free, robot, stop, yield),
+  `light` (`LIGHT`: green, amber, red, off) and `lightFor`, `clear` and `need`
+  (seconds until somebody with right of way is there, and until this one would
+  be through), `mine` (its turn at a stop street), `full` (no room for it past
+  the crossing), `taken`, `waiting` (how long somebody has waited for it to let
+  them in);
+- a crossing it has been given: `gotRoom` (to its line, `Infinity` once over
+  it) and `gotLight`;
+- the lanes beside, `left` and `right`: `is`, `good` (1 leads where it wants to
+  go, -1 only that one does), `aheadRoom`, `aheadV`, `backRoom`, `backV`;
+- what it hears and feels: `hootAgo`, `hootRoom`, `hootFrom` (-1 behind), `hootKind`; `hitAgo`, `hitBy`, `hitHard`.
+
+**What it wants**: `pull` (m/s², below 0 the brake; the body never rolls
+backwards), `go` (1: asks for the crossing, 0: gives it back), `lane` (-1, 1),
+`side` (-1 to 1, where in its lane), `hoot`, `lights` (`LIGHTS`: none, hazards,
+flash; -1 and 1 the indicators), `mood`, `turn` (1: its way is full, give it
+another) and `doing`, a number for `DOING`, which has it in words.
+
+**`go` is asking.** Two drivers can see the same gap in the same moment, so a
+crossing is given to one at a time, whole. `createCrossing(crosses)` keeps
+that book; `crosses[line]` lists the lines whose ways it crosses or runs into:
+
+```js
+import { createCrossing } from "./addons/fried-drivers.js";
+
+const crossing = createCrossing([[1], [0]]);             // two ways through, that cross
+crossing.came(0, 7, 12.5);                               // car 7 stands at line 0 since 12.5 s
+crossing.first(1, 9);                                    // false: car 7 came before (for `mine`)
+crossing.ask(0, 7);                                      // true: it has it
+crossing.taken(1);                                       // true: nobody gets line 1 meanwhile
+crossing.leave(0, 7);                                    // its tail is out
+```
+
+`crossing.first(line, id, can)` passes over those for whom `can(line, id)` is
+false; `crossing.has(line, id)`, `crossing.inside(line)`: who has it. Rules a
+game has to keep around it, or it jams for good: ask only for the first car at
+its line, or for one whose car ahead has *that* crossing; only when there is
+room past it for all who have it and this one; and when the car ahead gives it
+back, the one behind gives it back too.
+
+What makes it safe is not care. A driver keeps so far back that it can stop
+whatever the one ahead does, and a crossing has one owner. Moods and hoots
+change only how soon, how close and how patient. So a hoot never sends anybody
+through a red light, into a taken crossing or into the one ahead.
+
+A thought takes about 0.0001 ms and leaves nothing behind. `examples/traffic/`
+is a town of 80 to 300 of them with a hoot button; its `town.js` is all a game
+has to bring along, in one file: `node examples/traffic/build.mjs` makes the
+page one HTML file. Not in it: finding the way to an address, passing one that
+stands in the only lane (they wait and hoot), rivals. Types are in
+`addons/fried-drivers.d.ts`.
+
 ## fried-epub.js — optional: an EPUB book read into plain paragraphs
 
 ```js
@@ -3307,7 +3453,7 @@ fails, and records the version, the commit and each file's hash in
 the consumer's lock file (fried.lock.json). It warns when a copied file imports one that isn't in the
 list (`fried-grid-ui`, `fried-look`, `fried-cycle`, `fried-fire`, `fried-fluid` and
 `fried-march` need `fried-grid`; `fried-elements` needs grid, fire, fluid and light; `fried-mesh` needs grid, look, raster and
-march, `fried-far` needs `fried-mesh`, and `fried-fine` needs `fried-grid`; `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
+march, `fried-far` needs `fried-mesh`, and `fried-fine` needs `fried-grid`; `fried-drivers` needs `fried-minds`, `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
 stops, names the file and the command that shows the change, and writes
 nothing. Make the change here and sync again, or pass `--overwrite` to drop
 it. Also `--dry-run`, `--no-test` and `--force` (keep the new files even when

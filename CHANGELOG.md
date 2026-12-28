@@ -7,6 +7,19 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.50.0] - 2026-12-28
+
+(0.49.0 is the engine sounds, in a pull request of their own.)
+
+### Added
+- `fried-drivers`: drivers who decide for themselves, for a game with cars in it. `drivers.think(id, see, wish)`: the game tells one
+  what there is to see, in numbers, and it answers what it wants: pull away, brake, cross, change lane, hoot. Eight traits each, a
+  mood, and ears for a hoot. `createCrossing` gives a crossing to one at a time, so that nobody meets in the middle.
+- `fried-minds`: what any such mind needs: traits and chances from a seed, and turns to think, often for those near and seldom for
+  those far off.
+- `examples/traffic/`: a town of 80, 180 or 300 of them from above, with a hoot button, a taxi that stops to load, and robots (the
+  traffic lights) that can go out. `town.js` in it is the game's side: lanes, crossings, what each one sees. 0.027 ms a step for 300 cars.
+
 ## [0.48.2] - 2026-12-28
 
 ### Changed
