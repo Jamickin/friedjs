@@ -975,15 +975,24 @@ L.paint(flat, { hour: 22, lamps: [{ id: "lamp", x: 27, y: 14, h: 4, radius: 12, 
   `height` needn't hear of them. Paint them after, in `lightAt(x, y)`'s light (`[r, g, b]` for `litColor`), asked a row above their feet.
   Or paint them into the flat picture with a `height` of their own: only what they alter is worked out again.
 - A view that slides, `inset`, `[left, top]`: the grid shows only a part of what is lit, from this cell on. Make the lighting 28 columns and 14 rows
-  larger on each side, or as large as the map: shadows then come in from outside instead of popping up at the edge, and nothing is
-  worked out again while the view slides. Lamps, movers and heights count in the lighting's cells.
+  larger on each side (seen three times as close, three times that): shadows then come in from outside instead of popping up at the
+  edge. Only what is seen is worked out. Lamps, movers and heights count in the lighting's cells. If the lighting is as large as
+  the map, change `inset` as the view goes and that is all.
+- Over a map without an edge, `slide(dx, dy)`: the view went `dx` columns to the right and `dy` rows down. Call it before you write the
+  heights of the new place. Everything that was worked out goes with it, `height` and what `stands` was told too, so you may write all
+  the heights again or only the new edges (level ground until you do). `paint` then works out only the edge that came into view, and
+  the picture is the one it would have made from nothing. Give the lamps `id`s, or they are taken for each other as they come and go.
+  Without the call the picture is the same and takes three to four times as long. For another zoom, make another lighting.
 - `dayAt(hour)` -> `{ sky, sun, from, high }`: the light of an hour. `from` points to the sun on the picture (up is negative; it is
   always in the upper half, since a hill lit from under reads as a hole), `high` is how many rows the way there climbs for a row
   along. By night it is the moon.
-- The daylight alone, `daylight({ sky, sun, from, high, strength, contact, longest, movers })`, is worked out into `day`, a field `{ r, g,
+- The daylight alone, `daylight({ sky, sun, from, high, strength, contact, longest, movers, view? })`, is worked out into `day`, a field `{ r, g,
   b }` with 1 for open ground at noon, for a game that chooses its characters by the light: `L.relight({ lights }); L.restore()
-  .addField(L.day).finish()`. It is kept, as `relight` is, and returns `{ changed, whole, cells }`.
+  .addField(L.day).finish()`. It is kept, as `relight` is, and returns `{ changed, whole, cells }`. `view`,
+  `[x0, y0, x1, y1]`, is the part that is seen: only that is worked out, and only there is `day` right (`relight` takes it too).
 - Heights should rise evenly: a step of a cell shows as an edge. A roof wants its slope, a treetop a dome.
+- A view of 98 x 46 characters over a lighting three times as close (266 x 130) takes 1 ms a picture while it slides by day, 1.6 at night
+  with a fire, 0.9 when the sun moves, 1.1 with six people walking (Node 22, Xeon).
 - It costs, at 100 x 90 characters, 0.5 ms a picture with people walking, 1 at night with four lamps, 3 to 4 when the sun moves too
   (Node 22, Xeon; a phone takes longer). `examples/depth/` has a village with a switch between flat and deep, the hour and the
   strength on sliders (`node examples/depth/build.mjs` makes it one HTML file). Types are in `addons/fried-light.d.ts`.

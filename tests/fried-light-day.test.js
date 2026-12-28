@@ -165,7 +165,9 @@ test("fried-light paint: a view that slides over a larger lighting shows the sam
     const view = createGrid(60, 30); for (let y = 0; y < 30; y++) for (let x = 0; x < 60; x++) { const i = y * 60 + x, j = (y + y0) * 120 + x + x0; view.ch[i] = all.ch[j]; view.fg[i] = all.fg[j]; view.bg[i] = all.bg[j]; }
     L.paint(view, { hour: 8, inset: [x0, y0] }); for (let y = 0; y < 30; y++) for (let x = 0; x < 60; x++) assert.equal(view.bg[y * 60 + x], whole.bg[(y + y0) * 120 + x + x0]);
   }
-  assert.equal(L.daylight(dayAt(8)).changed, false); const l = L.lightAt(3.5, 3.2); assert.equal(l[1], L.day.g[3 * 120 + 3]);
+  assert.equal(L.daylight({ ...dayAt(8), view: [60, 60, 119, 89] }).changed, false); assert.equal(L.daylight({ ...dayAt(8), view: [59, 60, 118, 89] }).cells, 30);
+  // (What is not seen is worked out when somebody asks.)
+  const F = createLighting(120, 90); F.height.set(L.height); F.stands(0, 0, 0); F.foot.set(L.foot); F.deep.set(L.deep); F.upright.set(L.upright); F.daylight(dayAt(8)); for (const [x, y] of [[3, 3], [58, 40], [119, 0], [70, 70]]) assert.equal(L.lightAt(x + 0.5, y + 0.2)[1], F.day.g[y * 120 + x]);
 });
 
 test("fried-light inset: a game that paints only what is in view, and a rim round it, sees no light jump as the view slides", () => {
@@ -176,6 +178,52 @@ test("fried-light inset: a game that paints only what is in view, and a rim roun
     if (last) { const dy = (k >> 1) - ((k - 1) >> 1); for (let y = 0; y < rows - dy; y++) for (let x = 0; x < cols - 1; x++) if (now[y * cols + x] !== last[(y + dy) * cols + x + 1]) jumps++; assert.ok(jumps < cols * rows * 0.001, `${jumps} jumps`); }
     last = now;
   }
+});
+
+// A country larger than any sheet: what of it lies under one whose corner is at (ox, oy).
+const land = (() => { const W = 260, H = 200, L = createLighting(W, H), g = createGrid(W, H); paintVillage(g, L, { x: -80, y: -70 }); return { W, H, L, g }; })();
+const SHEETS = ["height", "foot", "deep", "upright"];
+function write(L, ox, oy, box = [0, 0, L.cols - 1, L.rows - 1]) { if (!L.foot) L.stands(0, 0, 0); for (const k of SHEETS) for (let y = box[1]; y <= box[3]; y++) for (let x = box[0]; x <= box[2]; x++) L[k][y * L.cols + x] = land.L[k][(oy + y) * land.W + ox + x]; }
+function shown(cols, rows, x0, y0) { const g = createGrid(cols, rows); for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const i = y * cols + x, j = (y0 + y) * land.W + x0 + x; g.ch[i] = land.g.ch[j]; g.fg[i] = land.g.fg[j]; g.bg[i] = land.g.bg[j]; } return g; }
+
+test("fried-light movers: a lamp sees them too, and paint's own ground for them is the one relight lays", () => {
+  const go = (movers, how) => { const L = createLighting(40, 20), g = createGrid(40, 20); g.bg.fill(0x808080); const lights = [{ id: 1, x: 10.5, y: 10.5, h: 2, radius: 14 }]; if (how) L.paint(g, { hour: 23, lamps: lights, movers }); else L.relight({ lights, movers }); return [...L.kept.r]; }, who = [{ x: 16, foot: 10, wide: 2, tall: 1.8 }];
+  const none = go(null, true), some = go(who, true); assert.ok(some[10 * 40 + 19] < none[10 * 40 + 19] * 0.5, "a shadow behind them"); assert.equal(some[10 * 40 + 3], none[10 * 40 + 3]); assert.deepEqual(go(who, false), some);
+});
+
+test("fried-light slide: a view that moved gives the picture worked out from nothing, by day and night, with people and lamps", () => {
+  const W = 100, H = 60, view = [44, 30], inset = [28, 14], L = createLighting(W, H); let ox = 60, oy = 50;
+  const steps = [[0, 0], [1, 0], [2, 0], [0, 1], [-1, -1], [3, 2], [0, 0], [7, -4], [-6, 0], [120, 0], [-119, 3], [1, 1]];
+  for (const hour of [9, 17.6, 22]) for (const [k, [dx, dy]] of steps.entries()) {
+    L.slide(dx, dy); ox += dx; oy += dy; if (k === 6) land.L.height[(oy + 25) * land.W + ox + 50] += 2;
+    write(L, ox, oy);
+    const o = { hour, inset, movers: [{ x: 130 + k - ox, foot: 80 - oy, wide: 3 }, { x: 118 - ox, foot: 76 - oy }], lamps: [{ id: 1, x: 120.5 - ox, y: 85.5 - oy, h: 3, radius: 14, color: 0xffb060 }, { id: 2, x: 70 - ox, y: 60 - oy, h: 4, radius: 30 }] };
+    const a = L.paint(shown(...view, ox + 28, oy + 14), o), F = createLighting(W, H); write(F, ox, oy); const b = F.paint(shown(...view, ox + 28, oy + 14), o);
+    assert.deepEqual(a.bg, b.bg, `${hour}, step ${k}`); assert.deepEqual(a.fg, b.fg);
+    for (let i = 14; i < 44; i++) assert.deepEqual(L.day.r.subarray(i * W + 28, i * W + 72), F.day.r.subarray(i * W + 28, i * W + 72));
+  }
+});
+
+test("fried-light slide: only the new edge is worked out, and only it need be written", () => {
+  const W = 100, H = 60, view = [28, 14, 71, 43], L = createLighting(W, H), of = dayAt(10); write(L, 60, 50); assert.equal(L.daylight({ ...of, view }).cells, 44 * 30, "what is not seen is not worked out");
+  L.slide(2, 0); write(L, 62, 50, [W - 2, 0, W - 1, H - 1]); const done = L.daylight({ ...of, view }); assert.ok(done.changed && !done.whole && done.cells < 44 * 30 / 3, `${done.cells} cells`);
+  const F = createLighting(W, H); write(F, 62, 50); for (const k of SHEETS) assert.deepEqual(L[k], F[k]);
+  F.daylight({ ...of, view }); for (let y = 14; y < 44; y++) assert.deepEqual(L.day.g.subarray(y * W + 28, y * W + 72), F.day.g.subarray(y * W + 28, y * W + 72));
+  assert.equal(L.slide(NaN, 1).daylight({ ...of, view }).changed, false, "a slide to nowhere is none");
+});
+
+test("fried-light slide: a fire that the edge of what is lit cuts off sends the same light, however the view lies", () => {
+  const W = 100, H = 60, L = createLighting(W, H); let last = null, jumps = 0, all = 0;
+  for (let k = 0; k < 12; k++) {
+    const ox = 60 + k; if (k) L.slide(1, 0); write(L, ox, 50); const now = L.paint(shown(44, 30, ox + 28, 64), { hour: 23, inset: [28, 14], lamps: [{ id: 1, x: 112.5 - ox, y: 27.5, h: 3.2, radius: 27, color: 0xffa050, power: 1.6 }] }).bg.slice();
+    if (last) for (let y = 0; y < 30; y++) for (let x = 0; x < 43; x++) { all++; if (now[y * 44 + x] !== last[y * 44 + x + 1]) jumps++; } last = now;
+  }
+  assert.ok(jumps < all * 0.0005, `${jumps} of ${all}`);
+});
+
+test("fried-light day: a bad height that becomes level ground is no change, whatever stands behind it", () => {
+  const L = createLighting(30, 8), F = createLighting(30, 8), set = (T, h) => { T.height[0] = h; T.stands(0, 5, 1); T.height[5 * 30] = -0.5; T.daylight(dayAt(10)); };
+  set(L, NaN); set(L, 0); set(F, 0); assert.deepEqual(L.day.r, F.day.r);
 });
 
 // ---- the page

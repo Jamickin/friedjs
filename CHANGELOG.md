@@ -17,6 +17,8 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
   lights the wall before it and its side of a roof taller than it is.
 - `fried-light`: `dayAt(hour)`, `daylight()` and its field `day`, `lightAt(x, y)`; `movers` (shadows for who walks about), `inset` (a view
   over a larger lit map), `haze`.
+- `fried-light`: `slide(dx, dy)`, for a view that goes over a map without an edge: what was worked out goes with it, and only the new
+  edge is worked out. `view` in `daylight` and `relight`: only the part that is seen.
 - `examples/depth`: a village with a switch between flat and deep, the hour and the strength on sliders.
 - `addons/fried-light.d.ts`: types for all of `fried-light`.
 

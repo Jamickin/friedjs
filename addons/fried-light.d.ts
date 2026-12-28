@@ -24,6 +24,8 @@ export interface DaylightOptions extends Daylight {
   /** The longest shadow, in rows (14). */
   longest?: number;
   movers?: readonly Mover[] | null;
+  /** [x0, y0, x1, y1], both ends in: the part that is seen. Only it is worked out (all of it, left out). */
+  view?: readonly [number, number, number, number] | readonly number[] | null;
 }
 export interface PaintOptions {
   /** 0 to 24 (12.5): the light of that hour. */
@@ -69,7 +71,7 @@ export interface Lighting {
   maxHeight: number;
   /** What relight() keeps. */
   kept?: LightField;
-  /** What daylight() keeps, or null. */
+  /** What daylight() keeps, or null: right where it is seen (`inset`, `view`). */
   day: LightField | null;
   clearHeights(): Lighting;
   /** Cell i is drawn up the screen: its thing stands `foot` rows below it, takes `deep` (2) rows of ground, and faces you (1) or not (0). deep 0: it is where it is drawn. */
@@ -78,13 +80,15 @@ export interface Lighting {
   ambient(r: number, g?: number, b?: number): Lighting;
   addField(field: LightField, k?: number): Lighting;
   point(lamp: Lamp): Lighting;
-  relight(options?: { ambient?: number | readonly number[]; fields?: readonly any[]; lights?: readonly Lamp[]; refresh?: boolean; movers?: readonly Mover[] | null }): { changed: boolean; x0: number; y0: number; x1: number; y1: number; full: number; partial: number; rays: number };
+  relight(options?: { ambient?: number | readonly number[]; fields?: readonly any[]; lights?: readonly Lamp[]; refresh?: boolean; movers?: readonly Mover[] | null; view?: readonly number[] | null }): { changed: boolean; x0: number; y0: number; x1: number; y1: number; full: number; partial: number; rays: number };
   restore(): Lighting;
   /** Works the daylight out into `day`, and only what changed since. */
   daylight(options?: DaylightOptions): { changed: boolean; whole: boolean; cells: number };
   /** Lights a grid that was painted flat: ink and the colour behind it together. Returns the grid that holds the result. */
   paint<G extends LitGrid>(grid: G, options?: PaintOptions & { to?: G | null }): G;
-  /** The light on a cell after paint(). */
+  /** The view went on by so many columns and rows: what was worked out goes with it, heights and stands() too. Then write the heights, or only the new edges. */
+  slide(dx: number, dy: number): Lighting;
+  /** The light on a cell after paint(), seen or not. */
   lightAt(x: number, y: number): [number, number, number];
   spill(emissive: ArrayLike<number>, k?: number, radius?: number): Lighting;
   finish(): Lighting;
