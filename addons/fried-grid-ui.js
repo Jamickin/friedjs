@@ -85,6 +85,8 @@ export function createGridUi(theme = {}) {
   let taps = [], wheels = [], keys = [];
   let press = null, wasDown = false;               // where the press in progress began (null: none)
   const pulled = new Map();                        // lists being dragged: id -> where the finger and the list were
+  const gliding = new Map();                       // lists let go of in full swing: id -> { off, v (rows a second), box }
+  let time = 0, gone = 0, caught = null;           // now, the seconds since the last frame, and the list a finger has just stopped
   let regions = [], lastRegions = [], panels = [];
   const scroll = new Map();
   let fields = new Set();                          // the text fields drawn this frame
@@ -93,13 +95,26 @@ export function createGridUi(theme = {}) {
   const left = (r) => r.clicked && (!r.tap || !r.tap.button);
   const inside = (r, x, y) => x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h;
 
-  ui.begin = (g, pointer = ptr) => {
+  // now: the time in seconds (the page's own clock), for a list that runs on after a flick.
+  ui.begin = (g, pointer = ptr, now = performance.now() / 1000) => {
     grid = g; ptr = pointer;
-    if (ptr.down && !wasDown) press = { x: ptr.x, y: ptr.y };
-    if (!ptr.down) { press = null; pulled.clear(); }
+    gone = Math.max(0, Math.min(0.1, now - time)); time = now;
+    if (ptr.down && !wasDown) { press = { x: ptr.x, y: ptr.y }; caught = stop(ptr.x, ptr.y); }
+    if (!ptr.down) { press = null; for (const [id, p] of pulled) if (p.trail) letGo(id, p); pulled.clear(); }
     wasDown = !!ptr.down;
     regions = []; panels = []; ui.hot = null; muted = false; modal = null; fields = new Set();
   };
+  // How fast the finger was over its last tenth of a second: one that stood still before it lifted throws nothing.
+  function letGo(id, { trail, box }) {
+    const last = trail[trail.length - 1], first = trail.find((q) => time - q.t <= 0.12);
+    if (!first || last.t - first.t < 0.005 || time - last.t > 0.1) return;
+    const v = Math.max(-300, Math.min(300, (first.y - last.y) / (last.t - first.t)));
+    if (Math.abs(v) >= 4) gliding.set(id, { off: last.off, v, box, seen: true });
+  }
+  // A finger on a list that runs stops it. Returns that list's place, or null.
+  function stop(x, y) { for (const [id, l] of gliding) if (inside(l.box, x, y)) { gliding.delete(id); return l.box; } return null; }
+  /** True while a list still runs on after a flick: a page that draws only when something changed has to go on drawing. */
+  Object.defineProperty(ui, "moving", { get: () => gliding.size > 0 });
   ui.mute = (on = true) => { muted = !!on; };
   // A modal at (x, y, w, h) for the rest of this frame: only widgets wholly
   // inside it feel the pointer. Taps and wheel turns outside it are taken
@@ -116,11 +131,16 @@ export function createGridUi(theme = {}) {
   // (A field that was being typed in and is no longer drawn lets go of the
   // keyboard, or every key after would vanish into it.)
   ui.end = () => {
+    for (const [id, l] of gliding) { if (!l.seen) gliding.delete(id); l.seen = false; }       // (a list that is no longer drawn)
     modal = null; lastRegions = regions; taps = []; wheels = []; keys = [];
     if (ui.focus !== null && !fields.has(ui.focus)) ui.focus = null;
     if (page) page.sync();
   };
   ui.tap = (x, y, button = 0) => {
+    // (The finger that stopped a list meant to stop it, and not what happened to run by under it.)
+    const stopped = stop(x, y) || caught;
+    caught = null;
+    if (stopped && inside(stopped, x, y)) return;
     taps.push({ x, y, button });
     // (A phone opens its keyboard only while the tap itself is being handled,
     // not in the frame that follows it.)
@@ -215,6 +235,12 @@ export function createGridUi(theme = {}) {
     return hit;
   };
 
+  function border(b, x, y, w, h, fg, bg) {
+    for (let i = 1; i < w - 1; i++) { grid.set(x + i, y, b.h, fg, bg); grid.set(x + i, y + h - 1, b.h, fg, bg); }
+    for (let j = 1; j < h - 1; j++) { grid.set(x, y + j, b.v, fg, bg); grid.set(x + w - 1, y + j, b.v, fg, bg); }
+    grid.set(x, y, b.tl, fg, bg); grid.set(x + w - 1, y, b.tr, fg, bg); grid.set(x, y + h - 1, b.bl, fg, bg); grid.set(x + w - 1, y + h - 1, b.br, fg, bg);
+  }
+
   // A filled panel with a border, and a title set into its top edge.
   ui.box = (x, y, w, h, opts = {}) => {
     const t = ui.theme, b = opts.border === undefined ? BOX : opts.border, bg = opts.bg === undefined ? t.ground : opts.bg, fg = opts.fg === undefined ? t.faint : opts.fg;
@@ -223,23 +249,25 @@ export function createGridUi(theme = {}) {
     if (ui.region(null, x, y, w, h).hot && opts.id !== undefined) ui.hot = opts.id;
     if (opts.id !== undefined && last().live) panels.push({ x, y, w, h });
     grid.fill(x, y, w, h, " ", t.ink, bg);
-    if (b) {
-      for (let i = 1; i < w - 1; i++) { grid.set(x + i, y, b.h, fg, bg); grid.set(x + i, y + h - 1, b.h, fg, bg); }
-      for (let j = 1; j < h - 1; j++) { grid.set(x, y + j, b.v, fg, bg); grid.set(x + w - 1, y + j, b.v, fg, bg); }
-      grid.set(x, y, b.tl, fg, bg); grid.set(x + w - 1, y, b.tr, fg, bg); grid.set(x, y + h - 1, b.bl, fg, bg); grid.set(x + w - 1, y + h - 1, b.br, fg, bg);
-    }
+    if (b) border(b, x, y, w, h, fg, bg);
     if (opts.title) grid.put(x + 2, y, " " + opts.title + " ", opts.titleFg === undefined ? t.accent : opts.titleFg, bg, true);
   };
 
   // A line of text you can click. opts: { w (pad to this width), fg, on (drawn
   // as selected), label (its name for a screen reader, when what is drawn is a
-  // sign: "Close" for "×") }.
+  // sign: "Close" for "×"), h (rows high, 1: a thumb wants about 44 CSS pixels,
+  // three rows of most grids; the words stand in the middle one), box (true, or
+  // one of BOX and BOX_PLAIN: a border round it, 3 rows and 4 columns more than
+  // its words unless you say; the words stand in the middle), edge (the
+  // border's ink) }.
   ui.button = (id, x, y, label, opts = {}) => {
     label = String(label);
-    const t = ui.theme, w = opts.w || len(label), r = ui.region(id, x, y, w, 1, { label: opts.label === undefined ? label : opts.label }), on = opts.on || r.hot;
+    const b = opts.box === true ? BOX : opts.box || null, t = ui.theme, w = opts.w || len(label) + (b ? 4 : 0), h = opts.h || (b ? 3 : 1);
+    const r = ui.region(id, x, y, w, h, { label: opts.label === undefined ? label : opts.label }), on = opts.on || r.hot;
     const bg = on ? t.select : opts.bg;
-    if (bg !== undefined) grid.fill(x, y, w, 1, " ", t.ink, bg);
-    grid.put(x, y, label, on ? t.accent : (opts.fg === undefined ? t.ink : opts.fg), bg, bg !== undefined);
+    if (bg !== undefined) grid.fill(x, y, w, h, " ", t.ink, bg);
+    if (b) border(b, x, y, w, h, on ? t.accent : opts.edge === undefined ? t.dim : opts.edge, bg);
+    grid.put(b ? x + Math.max(1, Math.floor((w - len(label)) / 2)) : x, y + ((h - 1) >> 1), label, on ? t.accent : (opts.fg === undefined ? t.ink : opts.fg), bg, bg !== undefined);
     return left(r);
   };
 
@@ -324,17 +352,26 @@ export function createGridUi(theme = {}) {
   // takes no taps, so rows and buttons drawn in it after it get theirs.
   // opts: { end (start at the end), stick (stay at the end as lines arrive),
   // drag (a press that begins on it pulls it, for a finger: give ui.begin a
-  // pointer whose `down` is true while one is), label }.
+  // pointer whose `down` is true while one is), flick (the same, and let go of in
+  // full swing it runs on, slower and slower; a finger put on it stops it. Go on
+  // drawing while ui.moving is true), label }.
   ui.scroll = (id, x, y, w, h, total, opts = {}) => {
     const most = Math.max(0, total - h);
     let off = scroll.has(id) ? scroll.get(id) : (opts.end ? most : 0);
     const r = ui.region(id, x, y, w, h, { taps: false, label: most ? (opts.label === undefined ? String(id) : opts.label) : undefined, role: "scrollbar", now: Math.min(off, most), most });
     if (opts.stick && scroll.get(id + ":total") !== total && off >= (scroll.get(id + ":most") || 0)) off = most;   // was at the end: stay there
     // A finger pulls the list: the line under it stays under it.
-    if (opts.drag && ptr.down && press && inside({ x, y, w, h }, press.x, press.y) && last().live) {
+    const run = gliding.get(id), box = { x, y, w, h };
+    if ((opts.drag || opts.flick) && ptr.down && press && inside({ x, y, w, h }, press.x, press.y) && last().live) {
       if (!pulled.has(id)) pulled.set(id, { y: press.y, off });
       const from = pulled.get(id);
       off = Math.round(from.off + from.y - ptr.y);
+      if (opts.flick) { from.box = box; from.trail = from.trail || []; from.trail.push({ t: time, y: ptr.y, off }); if (from.trail.length > 12) from.trail.shift(); }
+    } else if (run && r.wheel) gliding.delete(id);
+    else if (run) {
+      run.off += run.v * gone; run.v *= Math.exp(-gone / 0.33); run.seen = true; run.box = box;
+      off = Math.round(run.off);
+      if (Math.abs(run.v) < 3 || run.off <= 0 || run.off >= most) gliding.delete(id);
     }
     off = Math.max(0, Math.min(most, off + Math.sign(r.wheel) * 2));
     scroll.set(id, off); scroll.set(id + ":total", total); scroll.set(id + ":most", most);
@@ -344,7 +381,7 @@ export function createGridUi(theme = {}) {
     }
     return off;
   };
-  ui.scrollTo = (id, off) => { scroll.set(id, off); };
+  ui.scrollTo = (id, off) => { gliding.delete(id); scroll.set(id, off); };
 
   // A text field. Click to type in it; Enter or Escape leaves it. Returns the
   // (possibly edited) value. opts: { h (rows; wraps), placeholder, max, label

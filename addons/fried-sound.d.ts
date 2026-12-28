@@ -49,6 +49,7 @@ export interface SoundOptions extends Grain {
   sounds?: Record<string, SoundRecipe>;
   hearing?: Hearing | null;
   on?: boolean; volume?: number; voices?: number; least?: number; rest?: number; seed?: number;
+  /** How much the device keeps in reserve; a number is seconds. */
   latency?: "interactive" | "balanced" | "playback" | number;
   context?: () => BaseAudioContext | null;
 }
@@ -62,6 +63,8 @@ export interface Sound {
   hearing: Hearing | null;
   attach(target?: EventTarget): () => void;
   wake(): Sound;
+  /** Works sounds out before they're wanted, a little at a time: all, or those named. */
+  ready(names?: string | readonly string[]): Promise<void>;
   play(name: string, opts?: { x?: number; y?: number; volume?: number; pitch?: number; wait?: number; dull?: number; pan?: number }): boolean;
   voice(what: string | VoiceSpec, first?: VoiceChange): Voice;
   set(next?: { on?: boolean; volume?: number }): Sound;

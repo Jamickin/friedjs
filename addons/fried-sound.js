@@ -7,6 +7,7 @@
 //
 //   const sound = createSound({ hearing: createHearing(cols, rows) });
 //   sound.attach(window);                         // it wakes at the first tap: browsers allow none before
+//   sound.ready();                                // worked out now, a little at a time, and not when they're first played
 //   sound.play("tap");
 //   sound.hearing.setWalls(wall);                 // the ground's walls, one number a character
 //   sound.hearing.moveTo(10, 12);                 // where the listener stands
@@ -303,7 +304,7 @@ function clockOf(beat, from, line, gone = 0) {
  * - `rate`, `hold`, `bits`, `frame`: the grain, as in `renderSound`.
  * - `seed`: which takes and pitches come up.
  * - `latency`: how much the device keeps in reserve, "interactive" (the least, and what you get unless you say), "balanced",
- *   "playback", or seconds. More of it bridges a page that is hard at work; all is heard that much later. The browser has the last word.
+ *   "playback" or seconds. More of it and a phone that is busy drawing doesn't break the sound up; all of it is heard that much later.
  * - `context`: makes the AudioContext (for tests, or one you have already).
  * @param {any} [opts]
  */
@@ -315,10 +316,10 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
   /** @type {any} */ let hush = null;                   // white noise, one for all of them
   /** @type {Promise<void> | null} */ let waking = null;
   /** @type {any} */ let timer = null;
-  let place = hearing, broken = false, asleep = false;
+  let place = hearing, broken = false, asleep = false, closed = false;
   /** @type {any[]} */ let playing = [];
   const lasting = new Set();
-  let shared = 1, lead = LEAD;
+  let shared = 1, lead = LEAD, sure = LEAD;               // how far ahead a change is set, and how far ahead the device surely hasn't worked yet
   number("volume", volume, 0, 1); number("voices", voices, 1, 256);
   if (typeof latency === "number") number("latency", latency, 0, 1); else if (!["interactive", "balanced", "playback"].includes(latency)) throw new Error(`fried-sound: latency is interactive, balanced, playback or seconds (got ${latency})`);
 
@@ -332,16 +333,23 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
 
   /** A sound's samples as the device takes them, and how loud it still gets from each sixteenth of it on. */
   function take(name, k) {
+    const t = work(name, k);
+    if (!t.buffer) { t.buffer = ctx.createBuffer(1, t.data.length, t.rate); t.buffer.getChannelData(0).set(t.data); t.data = null; }
+    return t;
+  }
+  // The dear part of it, which needs no device: so it can be done before the first tap.
+  function work(name, k) {
     const key = name + " " + k;
     let t = kept.get(key);
     if (!t) {
-      const rate = grain.rate ?? 22050, data = renderSound(table[name], { ...grain, seed: k + 1 }), buffer = ctx.createBuffer(1, data.length, rate), after = new Float32Array(17);
-      buffer.getChannelData(0).set(data);
+      const rate = grain.rate ?? 22050, data = renderSound(table[name], { ...grain, seed: k + 1 }), after = new Float32Array(17);
       for (let i = data.length - 1, m = 0; i >= 0; i--) { m = Math.max(m, Math.abs(data[i])); after[Math.floor((i / data.length) * 16)] = m; }
-      kept.set(key, (t = { buffer, after, long: data.length / rate }));
+      kept.set(key, (t = { data, buffer: null, rate, after, long: data.length / rate }));
     }
     return t;
   }
+  // A moment when the page has nothing to do; a sixtieth later where the browser doesn't tell (Safari), so never two in one picture.
+  const pause = () => new Promise((ok) => { const idle = /** @type {any} */ (globalThis).requestIdleCallback; if (typeof idle === "function") idle(() => ok(null), { timeout: 100 }); else setTimeout(ok, 17); });
 
   // How much of the whole is taken, now: each voice by what is left of it.
   const left = (v, now) => (now < v.at ? v.gain : v.gain * v.after[Math.min(16, Math.floor(((now - v.at) / v.long) * 16))]);
@@ -354,7 +362,7 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
   // How loud they are together, counted as sounds add up that have nothing to do with each other: two alike are 1.4 times one, not twice.
   const wanted = () => { let sum = 0; for (const b of lasting) sum += b.gain * b.gain; return Math.sqrt(sum); };
   // Lasting voices that want more than there is are all turned down alike, in one place.
-  function share(now) { const to = 1 / Math.max(1, wanted()); if (Math.abs(to - shared) > 0.002) { ease(bus.gain, to, now); shared = to; } }
+  function share(now, by) { const to = 1 / Math.max(1, wanted()); if (Math.abs(to - shared) > 0.002) { ease(bus.gain, to, now, EASE, by); shared = to; } }
 
   // What stands between a source and the loudspeaker: only as much of it as is needed.
   function wire(src, gain, dull, pan) {
@@ -369,7 +377,7 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
   }
   const tone = (dull) => Math.min(16000 * Math.pow(0.035, dull), ctx.sampleRate / 2);      // (all of it, down to about 560 Hz)
   // To another value without a click, from wherever it is now. (One such call after another needs nothing cancelled between.)
-  const ease = (param, to, now, over = EASE) => param.setTargetAtTime(to, now + lead, over);
+  const ease = (param, to, now, over = EASE, by = lead) => param.setTargetAtTime(to, now + by, over);
 
   /** One turn of a wave of your own as the device takes it, its loudest at 1; `mean` is what it lies above 0. */
   function turnOf(wave) {
@@ -427,7 +435,7 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
       const faint = playing.reduce((a, b) => (left(a, now) <= left(b, now) ? a : b));
       if (left(faint, now) >= s.gain) return false;
       ease(faint.g.gain, 0, now, 0.004);
-      faint.src.stop(now + LEAD + 0.03);
+      faint.src.stop(now + lead + 0.03);
       playing.splice(playing.indexOf(faint), 1);
     }
     const t = take(name, Math.floor(rng() * (table[name].takes ?? 1))), src = ctx.createBufferSource();
@@ -503,10 +511,23 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
         const half = ctx.createGain(), top = ctx.createWaveShaper();
         half.gain.value = 0.5; top.curve = CEILING; master.connect(half); half.connect(top); top.connect(ctx.destination);
         bus = ctx.createGain(); bus.connect(master);
-        lead = Math.max(LEAD, Math.min(0.2, (ctx.baseLatency || 0) + 0.003));     // (it works ahead by so much: sooner than that is too late)
+        // (It works ahead by so much: sooner than that is too late. What nobody asked a reserve for changes as soon as ever; loops of your own are counted, and can't: see `voice`.)
+        const real = Math.max(LEAD, Math.min(0.2, (ctx.baseLatency || 0) + 0.003));
+        sure = real; if (latency !== "interactive") lead = real;
       }
       whenAwake(() => { for (const b of lasting) b.apply(); linger(); return true; }, true);
       return sound;
+    },
+    /**
+     * Works sounds out before they're wanted, one take at a time in the page's idle moments: all of them, or those you name
+     * (a name or a list). What isn't ready when it's first played is worked out there and then, which can cost a picture. Call it when the page
+     * opens, before any tap: it needs no device. A promise that is kept when they're all ready; asked again, only what is missing is done.
+     * @param {string | readonly string[]} [names]
+     */
+    ready(names = Object.keys(table)) {
+      const due = [];
+      for (const name of typeof names === "string" ? [names] : names) for (let k = 0, n = recipe(name).takes ?? 1; k < n; k++) due.push([name, k]);
+      return (async () => { for (const [name, k] of due) { if (kept.has(name + " " + k)) continue; await pause(); if (closed) return; work(name, k); } })();
     },
     /**
      * Plays a sound once. `x`, `y`: where, as the `hearing` hears it. `volume` (0..1), `pitch` (1 is as
@@ -571,11 +592,13 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
       const shell = spec.shell ?? null;
       if (shell) for (const f of shell.filters ?? []) { if (!SHELLS[f.filter]) throw new Error(`fried-sound: a shell's filter is ${Object.keys(SHELLS).join(", ")} (got ${f.filter})`); number("the cut of a shell's filter", f.cut, 10, 24000); }
       let done = false, run = null;
+      // Loops of your own are kept in step by counting, and that only holds for a change the device still has before it. For all else, as soon as it's asked to.
+      const loops = [...parts.values()].some((p) => p.wave?.samples), by = () => (loops ? sure : lead);
 
       // Each value that can change, with where it has to be: only what differs is sent on.
-      const to = (param, v, now, over) => { const first = Number.isNaN(param.is); if (!first && Math.abs(v - param.is) <= Math.abs(param.is) * 1e-4) return; param.is = v; if (first) param.p.value = v; else ease(param.p, v, now, over); };
+      const to = (param, v, now, over) => { const first = Number.isNaN(param.is); if (!first && Math.abs(v - param.is) <= Math.abs(param.is) * 1e-4) return; param.is = v; if (first) param.p.value = v; else ease(param.p, v, now, over, by()); };
       const slot = (p) => ({ p, is: NaN });
-      const beat = () => (ctx.renderQuantumSize || 128) / ctx.sampleRate, ahead = (now) => Math.ceil((now + lead) / beat() - 1e-6);
+      const beat = () => (ctx.renderQuantumSize || 128) / ctx.sampleRate, ahead = (now) => Math.ceil((now + by()) / beat() - 1e-6);
       // (A filter works its curve out again for each new value: once in 128 samples is plenty, and a quarter of the work.)
       const coarse = (p) => { try { p.automationRate = "k-rate"; } catch { /* as fine as it likes */ } return slot(p); };
       // Loops and noise are put away while they can't be heard. What has a beat or is a tone goes on: it would come back out of step.
@@ -600,9 +623,10 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
           src = ctx.createBufferSource(); src.buffer = laid(p.wave).buffer; src.loop = true;
           const t = k * beat(), own = p.wave.freq ?? 1, v = clock.at(t) / own;
           src.playbackRate.value = v;
-          // (The same points as the others have, where they can still change: then it changes as they do.)
+          // (The same points as the others have, where they can still change: then it changes as they do, and a change that follows at once sets out from the same place.)
           const past = clock.line.filter((q) => q[0] <= t), last = past[past.length - 1];
-          if (past.length < clock.line.length) { if (last?.[0] >= now + lead) src.playbackRate.setValueAtTime(last[1] / own, last[0]); else src.playbackRate.setValueAtTime(v, t); tell(src.playbackRate, clock.line.slice(past.length), own); }
+          if (last?.[0] >= now + by()) src.playbackRate.setValueAtTime(last[1] / own, last[0]); else if (past.length < clock.line.length) src.playbackRate.setValueAtTime(v, t);
+          tell(src.playbackRate, clock.line.slice(past.length), own);
           // (On another of its turns than last time, and for a while of no fixed length.)
           const turns = Math.floor(p.wave.turns ?? 1), long = src.buffer.duration;
           if (turns > 1) { it.skip = (it.skip + 1 + Math.floor(rng() * (turns - 1))) % turns; it.hop = now + (0.35 + 0.5 * rng()) * long / Math.max(0.1, v); }
@@ -651,7 +675,7 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
         let sum = 0;
         for (const p of parts.values()) if (!p.once) sum += (p.vol ?? 1) ** 2;
         // One count for all loops that follow the voice, and one for each that goes its own way.
-        const notes = new Map(), steer = (clock, hz) => { hz = Math.max(0, hz); if (Math.abs(hz - clock.goal) > clock.goal * 1e-4) notes.set(clock, clock.steer(hz, now + lead, over)); };
+        const notes = new Map(), steer = (clock, hz) => { hz = Math.max(0, hz); if (Math.abs(hz - clock.goal) > clock.goal * 1e-4) notes.set(clock, clock.steer(hz, now + by(), over)); };
         const shared = (run.clock ??= clockOf(beat(), k, [[k * beat(), Math.max(0, want.freq * want.pitch)]])), alone = (p) => !p.wave.freq || p.freq !== undefined || p.ratio !== undefined;
         for (const it of run.all) if (it.clock === shared && alone(it.p)) it.clock = shared.copy();        // (from here on its own way)
         steer(shared, want.freq * want.pitch);
@@ -673,7 +697,7 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
             else if (now > it.quiet) { it.on.src.stop(now); it.on.node.disconnect(); it.on = null; continue; }
           }
           // Time to hop: another of the same comes in as this one goes, both in step
-          if (it.on && it.hop && now > it.hop && !it.old && !silent) { it.old = it.on; it.old.quiet = now + lead + 7 * EASE; ease(it.old.gain.p, 0, now); it.on = null; }
+          if (it.on && it.hop && now > it.hop && !it.old && !silent) { it.old = it.on; it.old.quiet = now + by() + 7 * EASE; ease(it.old.gain.p, 0, now, EASE, by()); it.on = null; }
           const fresh = !it.on, on = (it.on ??= begin(it, now, k)), { gain, turn, cut, q, beat: pulse, deep, floor } = on;
           if (fresh && !run.fresh) gain.p.value = gain.is = 0;          // (it rises as the others fall)
           to(gain, silent && rests(p) ? 0 : share, now, it.old ? EASE : over);
@@ -709,11 +733,11 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
           run.fresh = false;
           const was = b.gain;
           b.gain = g;
-          if (was !== g) { ease(run.out.p, g, now, g ? want.ease : EASE); share(now); }
+          if (was !== g) { ease(run.out.p, g, now, g ? want.ease : EASE, by()); share(now, by()); }
           if (!g) { putAway(now); linger(); }
         },
       };
-      function putAway(now) { const old = run; run = null; b.gain = 0; ease(old.out.p, 0, now); const srcs = old.all.flatMap(({ on, old: gone }) => [on?.src, on?.pulse, gone?.src]).filter(Boolean); for (const q of srcs) q.stop(now + GONE); if (srcs[0]) srcs[0].onended = () => old.node.disconnect(); else old.node.disconnect(); }
+      function putAway(now) { const old = run; run = null; b.gain = 0; ease(old.out.p, 0, now, EASE, by()); const srcs = old.all.flatMap(({ on, old: gone }) => [on?.src, on?.pulse, gone?.src]).filter(Boolean); for (const q of srcs) q.stop(now + GONE); if (srcs[0]) srcs[0].onended = () => old.node.disconnect(); else old.node.disconnect(); }
       lasting.add(b);
       const handle = {
         set(next = {}) {
@@ -735,7 +759,7 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
           if (!run || !ctx) return false;
           const { buffer, peak } = laid(p.wave), src = ctx.createBufferSource(), g = ctx.createGain();
           src.buffer = buffer; src.playbackRate.value = clamp(pitch, 0.1, 8); g.gain.value = (p.vol ?? 1) * much / peak;
-          src.connect(g); g.connect(run.into); src.onended = () => g.disconnect(); src.start(ctx.currentTime + lead + Math.max(0, wait));
+          src.connect(g); g.connect(run.into); src.onended = () => g.disconnect(); src.start(ctx.currentTime + by() + Math.max(0, wait));
           return true;
         },
         /** Whether it sounds now. */
@@ -767,7 +791,7 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
       return sound;
     },
     /** Ends it for good and gives the device back. */
-    close() { sound.on = false; clearTimeout(timer); lasting.clear(); playing = []; const c = ctx; ctx = null; broken = true; c?.close?.(); },
+    close() { sound.on = false; closed = true; clearTimeout(timer); lasting.clear(); playing = []; const c = ctx; ctx = null; broken = true; c?.close?.(); },
   };
   return sound;
 }

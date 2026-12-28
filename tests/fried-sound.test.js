@@ -539,3 +539,62 @@ for (const [w, h] of [[280, 600], [360, 740], [390, 844], [800, 360]]) test(`ele
   assert.equal(app.sound.hearing.cols, app.grid.cols, "turned round, it is heard still");
   assert.equal([...gridText(app.grid)].every((c) => c === "\n" || (c >= " " && c < "\x7f")), true, "ASCII alone");
 });
+
+test("sound: made ready, a sound isn't worked out when it's played, and it's the same sound", async (t) => {
+  const sounds = { thump: { takes: 3, parts: [{ wave: "noise", freq: 900, to: 90, dur: 0.3 }] }, ping: { parts: [{ wave: "sine", freq: 900, dur: 0.1 }] } }, turns = [], was = globalThis.requestIdleCallback;
+  t.after(() => { globalThis.requestIdleCallback = was; });
+  globalThis.requestIdleCallback = (fn) => { turns.push(fn); return 1; };
+  const dev = device(), fill = Float32Array.prototype.fill; let worked = 0;        // (a sound that is worked out fills its samples in, piece by piece)
+  Float32Array.prototype.fill = function (...a) { worked++; return fill.apply(this, a); }; t.after(() => { Float32Array.prototype.fill = fill; });
+  const sound = createSound({ context: () => dev, rest: 0, sounds }), turn = async () => { turns.shift()?.({ timeRemaining: () => 10 }); await Promise.resolve(); await Promise.resolve(); await Promise.resolve(); };
+  let kept = false; const all = sound.ready(["thump", "ping"]).then(() => { kept = true; });
+  assert.equal(worked, 0, "nothing at once"); await turn(); assert.ok(worked > 0, "before any tap, with no device"); assert.equal(kept, false);
+  for (let k = 0; k < 3; k++) { const n = worked; await turn(); assert.ok(worked > n, "a take a turn"); } await all; assert.equal(turns.length, 0, "four takes, four turns");
+  sound.wake(); worked = 0;
+  for (let k = 0; k < 12; k++) { dev.currentTime += 1; assert.equal(sound.play("thump"), true); } sound.play("ping"); assert.equal(worked, 0, "nothing is worked out when they're played");
+  sound.play("tap"); assert.ok(worked > 0, "what wasn't asked for is, as ever");
+  await sound.ready("thump"); assert.equal(turns.length, 0, "asked again, there's nothing left to do");
+  // The same samples as without it, and the same takes in the same order.
+  const other = device(), plain = createSound({ context: () => other, rest: 0, sounds }).wake(), of = (d) => d.log.starts.slice(0, 12).map((s) => [...s.node.buffer.getChannelData(0)]);
+  for (let k = 0; k < 12; k++) { other.currentTime += 1; plain.play("thump"); } assert.deepEqual(of(dev), of(other));
+  assert.throws(() => sound.ready("thud"), /no sound "thud"/);
+  const shut = createSound({ context: () => device(), rest: 0 }), rest = shut.ready(); shut.close(); worked = 0; turns.shift()({}); await rest; assert.equal(worked, 0, "closed: it stops");
+});
+
+test("sound: ready goes on where the browser tells of no idle moments", async () => {
+  const sound = createSound({ rest: 0, sounds: { ping: { parts: [{ wave: "sine", freq: 900, dur: 0.05 }] } } }); await sound.ready("ping"); assert.equal(sound.play("ping"), false, "and with no sound device at all");
+});
+
+test("sound: latency is asked of the device, and what changes begins that much later; not asked for, nothing does", () => {
+  const asked = [], was = globalThis.AudioContext, at = [], dev = () => { const d = Object.assign(device(), { baseLatency: 0.04 }), gain = d.createGain; d.createGain = () => { const g = gain(), set = g.gain.setTargetAtTime; g.gain.setTargetAtTime = function (v, when, ...o) { at.push(when); return set.call(this, v, when, ...o); }; return g; }; return d; };
+  globalThis.AudioContext = /** @type {any} */ (function (o) { asked.push(o); return dev(); });
+  try {
+    for (const o of [{}, { latency: 0.04 }, { latency: "balanced" }]) { at.length = 0; createSound({ rest: 0, ...o }).wake().set({ volume: 0.5 }); assert.ok(Math.abs(at[0] - (o.latency ? 0.043 : 0.01)) < 1e-9, `${at[0]}`); }
+  } finally { globalThis.AudioContext = was; }
+  assert.deepEqual(asked, [{ latencyHint: "interactive" }, { latencyHint: 0.04 }, { latencyHint: "balanced" }]);
+  assert.throws(() => createSound({ latency: "low" }), /interactive, balanced, playback or seconds/); assert.throws(() => createSound({ latency: 2 }), /latency is a number/);
+});
+
+test("sound: with no reserve asked for, a tap, a hiss and a tone change as soon as ever; a voice with loops of its own as far ahead as the device works", () => {
+  const loop = { samples: new Float32Array(2205).fill(0.1), rate: 22050, freq: 10 }, said = (latency, parts) => {
+    const at = [], d = Object.assign(device(), { baseLatency: 0.04 }), was = globalThis.AudioContext, spy = (make) => () => { const node = make.call(d); for (const p of Object.values(node)) if (p?.setTargetAtTime) { const set = p.setTargetAtTime; p.setTargetAtTime = function (v, when, ...o) { at.push(when); return set.call(this, v, when, ...o); }; } return node; };
+    for (const k of ["createGain", "createBiquadFilter", "createOscillator"]) d[k] = spy(d[k]);
+    globalThis.AudioContext = /** @type {any} */ (function () { return d; });
+    try { const v = createSound({ rest: 0, ...(latency === undefined ? {} : { latency }) }).wake().voice({ freq: 10, parts }, { volume: 0.5 }); at.length = 0; v.set({ volume: 0.7, freq: 11, parts: { a: { vol: 0.5 } } }); v.stop(); } finally { globalThis.AudioContext = was; }
+    assert.ok(at.length > 2); assert.ok(at.every((t) => Math.abs(t - at[0]) < 1e-9), `${at}`); return +at[0].toFixed(6);
+  };
+  for (const wave of ["sine", "noise"]) { assert.equal(said(undefined, { a: { wave } }), 0.01, wave); assert.equal(said("interactive", { a: { wave } }), 0.01); assert.equal(said(0.04, { a: { wave } }), 0.043); }
+  assert.equal(said(undefined, { a: { wave: loop } }), 0.043); assert.equal(said(0.04, { a: { wave: loop } }), 0.043, "asked for or not, the same");
+});
+
+test("sound: loops come back in step on a device that works far ahead, with no reserve asked for", () => {
+  // Eight blocks at once are 21 ms, and the page may ask the time just before the device does its next eight: 10 ms ahead is too late there. One loop goes away and comes back while the pitch climbs, beside the same with both kept running.
+  const tone = (n) => ({ samples: Float32Array.from({ length: 22000 }, (_, i) => 0.4 * Math.sin((TAU * n * i) / 2200)), rate: 22000, freq: 10 });
+  const play = (ready) => {
+    const dev = offline({ burst: 8 }), late = Object.create(dev, { currentTime: { get: () => Math.max(0, dev.currentTime - 1024 / 48000) } }), v = createSound({ context: () => late, rest: 0 }).wake().voice({ freq: 10, ready, parts: { a: { wave: tone(9) }, b: { wave: tone(9) } } }), out = new Float32Array(4 * 48000);
+    for (let i = 0, f = 0; i < out.length; i = dev.render(out, i)) for (; f * 800 <= i; f++) { const t = f / 60, away = t > 1 && t < 2.5; v.set({ volume: 0.7, freq: 10 + 6 * Math.sin(t * 2), parts: { a: { vol: away ? 0 : 0.7 }, b: { vol: 0.7 } } }); }
+    return out;
+  };
+  const all = play(true), few = play(false); let off = 0, sum = 0; for (let i = 0; i < all.length; i++) { off += (all[i] - few[i]) ** 2; sum += all[i] ** 2; }
+  assert.ok(sum > 100 && off / sum < 1e-4, `${10 * Math.log10(off / sum)} dB between them`);
+});

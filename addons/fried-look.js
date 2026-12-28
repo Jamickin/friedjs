@@ -20,6 +20,8 @@
 //             by itself (pixelsToCells), so the shadow side is darker and
 //             denser too
 //
+// One of your own, begun from one of them: createLook({ from: "colour", ground: 0xfbe6b8, ink: 0x302010 }).
+//
 //   const look = createLook("scratch");
 //   const { ch, fg } = look.bare(RAMPS.wood, woodColour, toneOf(light), grain);
 //   grid.set(x, y, ch, fg, look.ground);
@@ -60,7 +62,7 @@ export const RAMPS = {
   dense: [" ", ".", ":", "-", "=", "+", "*", "#", "%", "@"],
 };
 
-const AMBER_LO = 0x3a1c02, AMBER = 0xffb000, AMBER_HI = 0xfff3d0, INK = 0x241810, BLUE_INK = 0x243450, VERMILION = 0xc8401c;
+const AMBER_LO = 0x3a1c02, AMBER = 0xffb000, AMBER_HI = 0xfff3d0, INK0 = 0x241810, PAPER = 0xf4f0e6, BLUE_INK = 0x243450, VERMILION = 0xc8401c;
 /** Phosphor's one gun, 0..1: dim brown to amber to near white. */
 export const amber = (t) => (t < 0.5 ? mixColor(AMBER_LO, AMBER, Math.max(0, t) * 2) : mixColor(AMBER, AMBER_HI, Math.min(1, (t - 0.5) * 2)));
 
@@ -86,21 +88,41 @@ const top3 = (l) => (l ? Math.max(l[0], l[1], l[2], 1e-3) : 1);
 
 // Colour on paper: a colour a little stronger than it is, then darkened (never lightened) until its brightness is at
 // most what tone t allows, so a bright thing (a yellow sponge) still reads on the paper and the shadow side is darker.
-function inkOnPaper(c, t) {
+function inkOnPaper(c, t, paper = 1) {
   const r = (c >> 16) & 255, g = (c >> 8) & 255, b = c & 255, m = (r + g + b) / 3;
   const s = (v) => Math.max(0, Math.min(255, Math.round(m + (v - m) * 1.3)));
   const strong = (s(r) << 16) | (s(g) << 8) | s(b);
-  const l = luma(strong), want = 0.2 + 0.36 * Math.max(0, Math.min(1, t));
+  const l = luma(strong), want = (0.2 + 0.36 * Math.max(0, Math.min(1, t))) * paper;
   return quantize(l > want ? scaleColor(strong, want / l) : strong, 6);
 }
 const tinted = (albedo, light) => (light ? litColor(albedo, light[0] / top3(light), light[1] / top3(light), light[2] / top3(light)) : albedo);
 
+// What would otherwise only look wrong is said on the console, once a page for each thing.
+const said = new Set();
+function warnOnce(text) { if (!said.has(text)) { said.add(text); console.warn("fried-look: " + text); } }
+const NAMES = LOOKS.map((l) => l.id).join(", ");
+const named = (id) => LOOKS.find((l) => l.id === id) || (warnOnce(`there is no look ${JSON.stringify(id)}, so this is "${DEFAULT_LOOK}". The looks are ${NAMES}; for one of your own, createLook({ from: "colour", ground: 0xfbe6b8 }).`), LOOKS[0]);
+// A look of your own: another ground or ink under one of the four, and the words' colours that go with them.
+function madeFrom({ from = DEFAULT_LOOK, ui = {}, ...own }) {
+  const base = named(from), { id = base.id, name = base.name, note = base.note, ground = base.ground, ink = base.ui.ink, ...rest } = own;
+  if (Object.keys(rest).length) warnOnce(`createLook({ ... }) takes from, ground, ink, ui, id, name and note, and knows no ${Object.keys(rest).join(", ")}.`);
+  for (const [k, c] of Object.entries({ ground, ink, ...ui })) if (!Number.isInteger(c)) throw new TypeError(`createLook({ ${k} }): a colour is a number, 0xRRGGBB, and got ${JSON.stringify(c)}.`);
+  // (The quieter inks lie as far between ground and ink as the four looks' own do.)
+  const theirs = own.ground === undefined && own.ink === undefined ? base.ui : { ...base.ui, ink, ground, dim: mixColor(ground, ink, 0.67), faint: mixColor(ground, ink, 0.31), select: mixColor(ground, ink, 0.09) };
+  return { ...base, id, name, note, ground, ui: { ...theirs, ...ui }, ink: own.ink };
+}
+
 /**
- * A look by id (unknown ids give the default): its ground, the colours for
- * its words (`ui`, a createGridUi theme) and what a cell turns into in it.
+ * A look by id: its ground, the colours for its words (`ui`, a createGridUi
+ * theme) and what a cell turns into in it. An unknown id gives the default,
+ * and says so on the console. Or one of your own: { from: the id it begins
+ * as, ground, ink, ui: any of its words' colours, id, name, note }.
+ * @param {string | { from?: string, ground?: number, ink?: number, ui?: object, id?: string, name?: string, note?: string }} [id]
  */
 export function createLook(id = DEFAULT_LOOK) {
-  const L = LOOKS.find((l) => l.id === id) || LOOKS[0], paper = L.paper, mono = L.mono, lit = !!L.lit;
+  /** @type {any} */ const L = id !== null && typeof id === "object" ? madeFrom(id) : named(id);
+  const paper = L.paper, mono = L.mono, lit = !!L.lit;
+  const INK = L.ink ?? INK0, sheet = lit ? Math.min(1, luma(L.ground) / luma(PAPER)) : 1;       // (on a darker paper things are inked darker, to be read as well)
   // (One thing handed on, not five numbers: a number with a fraction is put in a box of its own on the way.)
   const loose = { ramp: null, albedo: 0, tone: 0.5, grain: 0.5, light: null };
   function surface(c, middle, out) {
@@ -111,7 +133,7 @@ export function createLook(id = DEFAULT_LOOK) {
       const last = ramp.length - 1;
       let k = Math.round((0.1 + (1 - t) * 1.45) * last + grain * 0.95);
       k = k < 1 ? 1 : k > last ? last : k;
-      out.ch = cp(ramp[k]); out.fg = inkOnPaper(tinted(albedo, light), t);
+      out.ch = cp(ramp[k]); out.fg = inkOnPaper(tinted(albedo, light), t, sheet);
       return out;
     }
     const last = ramp.length - 1, tt = paper ? 1 - t : t;
@@ -144,7 +166,7 @@ export function createLook(id = DEFAULT_LOOK) {
     cell(c, out = { ch: 0, fg: 0 }) { return surface(c, 0.5, out); },
     /** A drawn line keeps its glyph and takes the light as colour: its ink at tone t. */
     drawn(albedo, t, light = null) {
-      if (lit) return inkOnPaper(tinted(albedo, light), Math.min(t, 0.6));
+      if (lit) return inkOnPaper(tinted(albedo, light), Math.min(t, 0.6), sheet);
       let fg;
       if (paper) fg = mixColor(INK, scaleColor(albedo, 0.55), 0.6);
       else if (mono) fg = amber(Math.min(1, 0.1 + t * luma(albedo) * 1.5));
@@ -153,7 +175,7 @@ export function createLook(id = DEFAULT_LOOK) {
     },
     /** What shines by itself, in its own colour (on paper: red if it burns, blue-black if it is cold). */
     shine(emit) {
-      if (lit) return inkOnPaper(emit, 0.9);
+      if (lit) return inkOnPaper(emit, 0.9, sheet);
       const warm = ((emit >> 16) & 255) > (emit & 255) * 1.25;
       return quantize(paper ? (warm ? VERMILION : BLUE_INK) : mono ? amber(Math.min(1, 0.55 + luma(emit) * 0.6)) : mixColor(emit, 0xffffff, 0.15), 5);
     },

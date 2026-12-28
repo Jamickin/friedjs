@@ -106,6 +106,8 @@ export interface EmitOptions extends Partial<ParticleSettings> {
   w?: number;
   h?: number;
   vx?: number;
+  /** How hard they are pulled down, rows a second each second. */
+  gravity?: number;
 }
 export interface ParticleSprite { x: number; y: number; ch: string; color: number; alpha: number; scale: number; add: boolean }
 export interface Sparks {
@@ -114,7 +116,8 @@ export interface Sparks {
   set(opts: { up?: number; aspect?: number }): Sparks;
   emit(n: number, opts: EmitOptions): number;
   update(time: number): Sparks;
-  sprites(): ParticleSprite[];
+  /** out: a list of yours, whose place they take, the same objects each time. from: the picture's corner in the world; with w and h only what is near it. */
+  sprites(out?: ParticleSprite[] | null, from?: { x?: number; y?: number; w?: number; h?: number }): ParticleSprite[];
   draw(grid: FireGrid, ground?: number): number;
   clear(): Sparks;
 }

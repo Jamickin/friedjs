@@ -21,6 +21,7 @@
 export const TRANSPARENT = 0x1000000;
 /** The glyph of a cell in whose place small ones stand (see draw's `small`, and fried-fine). */
 export const SMALL = 0x10fffd;
+const NONE = 0xffffffff;                               // (no glyph: what a renderer remembers of a cell that has yet to be drawn)
 
 export const rgb = (r, g, b) => ((r & 255) << 16) | ((g & 255) << 8) | (b & 255);
 export const hex = (s) => parseInt(s.charAt(0) === "#" ? s.slice(1) : s, 16) & 0xffffff;
@@ -376,10 +377,21 @@ export function spriteView({ x = 0, y = 0, w, h, grow = 1, min = 0, max = Infini
 // r.resize(cols, rows, cssWidth, cssHeight, dpr)   fit the grid to a box (the
 //                    old picture stays, scaled, until the next draw)
 // r.draw(grid)       redraw the cells whose key changed; returns how many
-// r.sprites(list, view?)  [{ x, y, ch, color, alpha?, scale?, add?, glow? }], x/y in
+// r.scroll(dx, dy)   the whole picture has moved by that many characters (whole
+//                    ones; right and down are more): the next draw takes the
+//                    characters that only moved from where they were, and draws
+//                    the others. A camera that goes right by one says
+//                    scroll(-1, 0). Said wrongly it costs time and never a wrong
+//                    picture: every character is still compared.
+// r.sprites(list, view?)  [{ x, y, ch, color, alpha?, scale?, add?, glow?, edge?, thick? }], x/y in
 //                    cells; or, with a view, in the view's own units (see
 //                    spriteView below), placed and sized for the grid as it
-//                    is now. Returns how many were drawn.
+//                    is now. Returns how many were drawn. `edge` is the colour
+//                    of a line round the glyph, for big words over a busy
+//                    picture, `thick` how thick it is beside a character's
+//                    width (0.15 of the glyph's own). Sprites that follow
+//                    one another with the same edge are one word: no letter's
+//                    edge lies over the letter before it.
 // r.cellAt(clientX, clientY) -> { x, y } in (fractional) cells
 // r.invalidate()     force a full redraw next frame; invalidate({ atlas: true })
 //                    also draws every glyph afresh. (The renderer does that
@@ -436,13 +448,15 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
   const octx = overlay ? overlay.getContext("2d") : null;
   let cols = 0, rows = 0, cw = 0, chh = 0, dpr = 1, fontPx = 0;
   let pCh = null, pFg = null, pBg = null, full = true, shown = false, painted = false;   // (shown: a grid was drawn at this size; painted: at any)
+  let goX = 0, goY = 0;                              // (how far the picture has moved since it was drawn, in characters: see scroll)
+  let turned = Infinity;                             // (pixels: how many cells the last draw that was told of a move found changed)
   let todo = null, slotAt = null;                    // the cells changed this frame, and each one's place in the atlas
   let atlas = null, actx = null, slots = new Map(), perRow = 0, atlasRows = 0, capacity = 0;
   const fresh = [];                                  // (the changed cells whose glyph is not in the atlas yet)
   // (pixels: the picture, its pixels as 32-bit words, each glyph's mask, the
   // small canvas a glyph is drawn on to get its mask, and the cells changed
   // in each row this frame.)
-  let img = null, px = null, mctx = null, rowLo = null, rowHi = null;
+  let img = null, px = null, mctx = null, rowLo = null, rowHi = null, runs = null;
   // (A size glyphs are drawn in: a cell's, and its masks; and those of the small ones, see SMALL, with what each showed last.)
   let size = { w: 0, h: 0, px: 0, masks: new Map() }, small = null;
   const stats = { drawn: 0, cells: 0, atlas: 0 };
@@ -460,7 +474,7 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
       img = ctx.createImageData(cols * cw, rows * chh); px = new Uint32Array(img.data.buffer);
       const m = newCanvas(); m.width = cw; m.height = chh;
       mctx = m.getContext("2d", { willReadFrequently: true });
-      rowLo = new Int32Array(rows); rowHi = new Int32Array(rows);
+      rowLo = new Int32Array(rows); rowHi = new Int32Array(rows); runs = new Int32Array(2 * cols);
       return;
     }
     // The most the atlas may ever hold: four times what the grid shows, or four
@@ -646,6 +660,94 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     }
   }
 
+  // Whether the small characters due in cell (cx, cy) are those drawn last in cell (sx, sy).
+  function smallFrom(from, cx, cy, sx, sy) {
+    const { per, ch, fg, bg } = small, g = from.grid, wide = cols * per, x = (cx - from.x) * per, y = (cy - from.y) * per;
+    for (let r = 0; r < per; r++) for (let k = 0, i = (sy * per + r) * wide + sx * per, j = (y + r) * g.cols + x; k < per; k++, i++, j++) if (ch[i] !== g.ch[j] || fg[i] !== g.fg[j] || bg[i] !== g.bg[j]) return false;
+    return true;
+  }
+
+  /**
+   * The picture has moved by whole characters (right and down are more; several calls before a draw add up). What only
+   * moved is taken at the next draw from where it was drawn, where that is less work than drawing it.
+   */
+  function scroll(dx, dy = 0) {
+    if (!Number.isInteger(dx) || !Number.isInteger(dy)) { warnOnce("scroll", `scroll(${dx}, ${dy}): a picture moves by whole characters. It is drawn as if this had not been said. Slide the canvas itself for less than one (fried-layer does).`); return; }
+    goX += dx; goY += dy;
+  }
+  // The rows of a list that is `w` wide and `h` high, moved by (dx, dy). What came in gets `gone`.
+  function move(a, w, h, dx, dy, gone) {
+    const to = Math.max(0, dx), from = Math.max(0, -dx), n = w - Math.abs(dx);
+    for (let k = 0; k < h; k++) {
+      const y = dy > 0 ? h - 1 - k : k, o = y * w, was = (y - dy) * w;      // (from the end it moves to, so that no row is written over before it was read)
+      if (y - dy < 0 || y - dy >= h) { a.fill(gone, o, o + w); continue; }
+      a.copyWithin(o + to, was + from, was + from + n);
+      if (dx) a.fill(gone, dx > 0 ? o : o + n, dx > 0 ? o + dx : o + w);
+    }
+  }
+  // (pixels) Which cells of row `cy` show something else than they should: the first and the last of them in rowLo and
+  // rowHi, and how many have ink to draw. (Small characters aren't looked at here: a cell of them counts as one.)
+  function rowChanged({ ch, fg, bg }, cy) {
+    let lo = cols, hi = -1, busy = 0;
+    for (let cx = 0, i = cy * cols; cx < cols; cx++, i++) {
+      const c = ch[i];
+      if (c === pCh[i] && c !== SMALL && fg[i] === pFg[i] && bg[i] === pBg[i]) continue;
+      if (hi < 0) lo = cx;
+      hi = cx;
+      if (c !== 32) busy++;
+    }
+    rowLo[cy] = lo; rowHi[cy] = hi;
+    return busy;
+  }
+
+  // (pixels) What of row `cy`, from cell `a` to cell `b`, is in the picture already, (dx, dy) further back, is copied from
+  // there, a run of cells at a time, and remembered as drawn; how many. A cell that shows what it should is left alone,
+  // so what goes up to the canvas is what changed on it, as without scroll(). `inside`: whether small characters stand in
+  // a cell. The rows are done from the end they move to: none is written over before it was read.
+  function slideRow(grid, fine, inside, cy, a, b, dx, dy) {
+    const { ch, fg, bg } = grid, W = cols * cw, sy = cy - dy, near = Math.ceil(160 / cw);   // (over so few cells one longer copy is less work than two)
+    if (sy < 0 || sy >= rows) return 0;
+    let n = 0, first = -1, last = -1, ink = false, found = 0;
+    for (let cx = Math.max(a, dx), end = Math.min(b + 1, cols + dx); cx <= end; cx++) {
+      let there = false, other = false, c = 0;
+      if (cx < end) {
+        const i = cy * cols + cx, j = sy * cols + cx - dx, f = fg[i], p = bg[i];
+        c = ch[i];
+        if (c === SMALL) { there = pCh[j] === c && inside(cx, cy) && inside(cx - dx, sy) && smallFrom(fine, cx, cy, cx - dx, sy); other = there && !(pCh[i] === c && smallFrom(fine, cx, cy, cx, cy)); }
+        else { there = c === pCh[j] && f === pFg[j] && p === pBg[j]; other = there && (c !== pCh[i] || f !== pFg[i] || p !== pBg[i]); }
+      }
+      if (there && !other) continue;
+      if (first >= 0 && (!there || cx - last > near)) { if (ink) { runs[n++] = first; runs[n++] = last; } first = -1; ink = false; }      // (bare paper is as soon filled as copied)
+      if (other) { if (first < 0) first = cx; last = cx; ink ||= c !== 32 && c !== 0x2800; }
+    }
+    for (let k = 0; k < n; k += 2) {
+      const at = dx > 0 ? n - 2 - k : k, from = runs[at], to = runs[at + 1], wide = (to - from + 1) * cw;
+      for (let l = 0, o = cy * chh * W + from * cw, was = sy * chh * W + (from - dx) * cw; l < chh; l++, o += W, was += W) px.copyWithin(o, was, was + wide);
+      for (let cx = from, i = cy * cols + from; cx <= to; cx++, i++) if ((pCh[i] = ch[i]) === SMALL) smallChanged(fine, cx, cy); else { pFg[i] = fg[i]; pBg[i] = bg[i]; }
+      if (from < rowLo[cy]) rowLo[cy] = from;
+      if (to > rowHi[cy]) rowHi[cy] = to;
+      found += to - from + 1;
+    }
+    return found;
+  }
+
+  // (not pixels) Moves what is on the canvas, and what is remembered of it, by (dx, dy): only where that saves drawing a
+  // fourth of the cells, since the whole canvas is copied for it.
+  function slideCanvas({ ch, fg, bg }, dx, dy) {
+    let less = 0;
+    for (let cy = 0, i = 0; cy < rows; cy++) for (let cx = 0; cx < cols; cx++, i++) {
+      if (ch[i] !== pCh[i] || fg[i] !== pFg[i] || bg[i] !== pBg[i]) less++;
+      const x = cx - dx, y = cy - dy, j = y * cols + x;
+      if (x < 0 || x >= cols || y < 0 || y >= rows || ch[i] !== pCh[j] || fg[i] !== pFg[j] || bg[i] !== pBg[j]) less--;
+    }
+    if (less * 4 < cols * rows) return;
+    move(pCh, cols, rows, dx, dy, NONE); move(pFg, cols, rows, dx, dy, 0); move(pBg, cols, rows, dx, dy, 0);
+    // (Nothing of the old picture may show through where paper is see-through, so there it takes the canvas's place whole.)
+    ctx.globalCompositeOperation = alpha ? "copy" : "source-over";
+    ctx.drawImage(canvas, dx * cw, dy * chh);
+    ctx.globalCompositeOperation = "source-over";
+  }
+
   // (pixels) Changed cells are written into the picture, a row at a time: their
   // paper first, a run of cells of one colour at once, then the ink. Then each
   // band of rows that changed goes to the canvas at once.
@@ -654,17 +756,33 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     if (fine && !(fine.per > 1 && fine.grid && cw >= fine.per && chh >= fine.per)) fine = null;
     if (fine && (!small || small.per !== fine.per || small.ch.length !== cols * rows * fine.per ** 2)) { const n = cols * rows * fine.per ** 2; small = { per: fine.per, ch: new Uint32Array(n), fg: new Uint32Array(n), bg: new Uint32Array(n), sizes: smallSizes(fine.per) }; }
     const y2 = fine ? fine.y + fine.grid.rows / fine.per : 0, x2 = fine ? fine.x + fine.grid.cols / fine.per : 0;
+    // (Worth it only where much changes: a sheet that is nearly bare is drawn sooner than looked through, and so is one
+    // where next to nothing of the first eighth was found again, since it is lit anew each time or moved some other way.)
+    const dx = goX, dy = goY;
+    let slid = !full && (dx !== 0 || dy !== 0) && Math.abs(dx) < cols && Math.abs(dy) < rows && turned * 32 > cols * rows, sought = 0, found = 0;
+    const inside = (cx, cy) => !!fine && cx >= fine.x && cy >= fine.y && cx < x2 && cy < y2;
+    goX = goY = 0;
     let drawn = 0, y0 = rows, y1 = -1;
-    for (let cy = 0, i = 0; cy < rows; cy++) {
-      const top = cy * chh * W, was = drawn;
-      let lo = cols, hi = -1, from = -1, paper = -1;      // (the run in hand: where it began, its colour)
-      for (let cx = 0; cx <= cols; cx++) {
+    for (let k = 0, up = slid && dy > 0; k < rows; k++) {
+      const cy = up ? rows - 1 - k : k, top = cy * chh * W, was = drawn;
+      let lo = cols, hi = -1, a = 0, end = cols;
+      if (slid) {
+        const busy = rowChanged(grid, cy);
+        a = rowLo[cy]; end = rowHi[cy] + 1; rowLo[cy] = cols; rowHi[cy] = -1;
+        if (!end) continue;
+        if (busy * 48 >= cols) {                             // (a character or two are drawn sooner than looked for)
+          sought += end - a; found += slideRow(grid, fine, inside, cy, a, end - 1, dx, dy);
+          if (sought * 8 > cols * rows && found * 8 < sought) slid = false;
+        }
+        lo = rowLo[cy]; hi = rowHi[cy];
+      }
+      for (let cx = a, i = cy * cols + a, from = -1, paper = -1; cx <= end; cx++) {      // (from, paper: the run in hand, where it began and its colour)
         let b = -1;
-        if (cx < cols) {
+        if (cx < end) {
           const c = ch[i], f = fg[i], p = bg[i];
           if (c === SMALL && fine && cx >= fine.x && cy >= fine.y && cx < x2 && cy < y2) {
-            if (smallChanged(fine, cx, cy) || full || pCh[i] !== SMALL) { pCh[i] = c; todo[drawn++] = i; b = small.bg[(cy * fine.per * cols + cx) * fine.per]; if (cx < lo) lo = cx; hi = cx; }
-          } else if (full || c !== pCh[i] || f !== pFg[i] || p !== pBg[i]) { pCh[i] = c; pFg[i] = f; pBg[i] = p; todo[drawn++] = i; b = p; if (cx < lo) lo = cx; hi = cx; }
+            if (smallChanged(fine, cx, cy) || full || pCh[i] !== SMALL) { pCh[i] = c; todo[drawn++] = i; b = small.bg[(cy * fine.per * cols + cx) * fine.per]; if (cx < lo) lo = cx; if (cx > hi) hi = cx; }
+          } else if (full || c !== pCh[i] || f !== pFg[i] || p !== pBg[i]) { pCh[i] = c; pFg[i] = f; pBg[i] = p; todo[drawn++] = i; b = p; if (cx < lo) lo = cx; if (cx > hi) hi = cx; }
           i++;
         }
         if (b === paper) continue;
@@ -673,7 +791,7 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
       }
       for (let k = was; k < drawn; k++) { const j = todo[k], c = ch[j], f = fg[j], b = bg[j], o = top + (j - cy * cols) * cw; if (c === SMALL) { if (fine) inkSmall(o, j - cy * cols, cy, W); } else if (c !== 32 && c !== 0x2800 && f !== b) inkCell(px, o, c, f, b); }
       rowLo[cy] = lo; rowHi[cy] = hi;
-      if (hi >= 0) { if (cy < y0) y0 = cy; y1 = cy; }
+      if (hi >= 0) { if (cy < y0) y0 = cy; if (cy > y1) y1 = cy; }
     }
     // Rows that changed and lie together go up together.
     for (let cy = y0; cy <= y1; cy++) {
@@ -684,6 +802,7 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
       cy = end;
     }
     full = false;
+    if (dx || dy) turned = drawn + found;
     stats.drawn = drawn; stats.cells = cols * rows; stats.atlas = size.masks.size;
     return drawn;
   }
@@ -699,6 +818,9 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     if (pixels) return drawPixels(grid, fine);
     if (fine && fine.per > 1) warnOnce("small", "draw(grid, { small }): only a renderer with `pixels: true` draws small characters. Their cells stay empty.");
     if (fresh.length) { fresh.length = 0; buildAtlas(); }      // (the last draw threw part way, a glyph that is no character: start afresh)
+    const dx = goX, dy = goY;
+    goX = goY = 0;
+    if (!full && (dx || dy) && Math.abs(dx) < cols && Math.abs(dy) < rows) slideCanvas(grid, dx, dy);
     const { ch, fg, bg } = grid;
     let drawn = 0;
     // The paper first, a run of cells at a time (a whole changed row of one
@@ -755,7 +877,7 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
   // something changes would otherwise keep the old glyphs, or a blank canvas,
   // until it next did. (The next draw still redraws every cell.)
   function again() {
-    full = true;
+    full = true; goX = goY = 0;
     if (!cw) return;
     buildAtlas();
     if (shown) { draw({ cols, rows, ch: pCh, fg: pFg, bg: pBg }, small ? { small: { per: small.per, x: 0, y: 0, grid: { cols: cols * small.per, rows: rows * small.per, ch: small.ch, fg: small.fg, bg: small.bg } } } : {}); full = true; }
@@ -767,20 +889,35 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     octx.textAlign = "center"; octx.textBaseline = "middle";
     const v = view ? spriteView(view, cols, rows) : null, at = { x: 0, y: 0, scale: 1 };
     let lastFont = "", drawn = 0;
-    for (const s of list) {
-      if ((s.alpha !== undefined && s.alpha <= 0) || s.scale <= 0) continue;
+    // (`line`: its edge, and not itself.)
+    const one = (s, line) => {
+      if ((s.alpha !== undefined && s.alpha <= 0) || s.scale <= 0) return 0;
       const p = v ? v.place(s, at) : s, scale = p.scale ?? 1;
       // (One that lies wholly off the grid, as far as its glyph reaches, is not drawn.)
       const reach = scale * 0.5 + 1;
-      if (v && (p.x + 0.5 < -reach || p.y + 0.5 < -reach || p.x + 0.5 > cols + reach || p.y + 0.5 > rows + reach)) continue;
+      if (v && (p.x + 0.5 < -reach || p.y + 0.5 < -reach || p.x + 0.5 > cols + reach || p.y + 0.5 > rows + reach)) return 0;
       const px = Math.max(1, Math.round(fontPx * scale)), f = `${weight} ${px}px ${font}`;
       if (f !== lastFont) { octx.font = f; lastFont = f; }
       octx.globalAlpha = s.alpha === undefined ? 1 : s.alpha;
+      if (line) {
+        octx.globalCompositeOperation = "source-over"; octx.shadowBlur = 0;
+        octx.strokeStyle = cssColor(s.edge); octx.lineJoin = "round"; octx.lineWidth = Math.max(2, 2 * (s.thick === undefined ? 0.15 * scale : s.thick) * cw);
+        octx.strokeText(s.ch, (p.x + 0.5) * cw, (p.y + 0.5) * chh + chh * 0.04);
+        return 0;
+      }
       octx.globalCompositeOperation = s.add ? "lighter" : "source-over";
       octx.fillStyle = cssColor(s.color);
       if (s.glow) { octx.shadowColor = cssColor(s.color); octx.shadowBlur = s.glow * dpr; } else if (octx.shadowBlur) octx.shadowBlur = 0;
       octx.fillText(s.ch, (p.x + 0.5) * cw, (p.y + 0.5) * chh + chh * 0.04);
-      drawn++;
+      return 1;
+    };
+    for (let i = 0; i < list.length; i++) {
+      const { edge } = list[i];
+      if (edge === undefined || edge === null) { drawn += one(list[i], false); continue; }
+      let end = i;
+      while (end < list.length && list[end].edge === edge) one(list[end++], true);
+      for (; i < end; i++) drawn += one(list[i], false);
+      i--;
     }
     octx.globalAlpha = 1; octx.shadowBlur = 0; octx.globalCompositeOperation = "source-over";
     return drawn;
@@ -824,5 +961,5 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     return true;
   }
 
-  return { resize, draw, sprites, cellAt, setFont, destroy, get font() { return font; }, invalidate(o) { full = true; if (o && o.atlas) buildAtlas(); }, stats, get cell() { return { w: cw / dpr, h: chh / dpr }; } };
+  return { resize, scroll, draw, sprites, cellAt, setFont, destroy, get font() { return font; }, invalidate(o) { full = true; if (o && o.atlas) buildAtlas(); }, stats, get cell() { return { w: cw / dpr, h: chh / dpr }; } };
 }

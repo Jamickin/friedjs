@@ -7,7 +7,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
-## [0.49.0] - 2026-12-28
+## [0.57.0] - 2026-12-28
 
 ### Added
 - `fried-engine`: the sound of an engine, worked out from its numbers, with no recordings. `createEngine(numbers)`
@@ -32,9 +32,87 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - `fried-sound`: a hearing whose listener moves is worked out again in 1.1 ms where it took 1.5 (126 x 126), and in 1.2 where it took 4.1 (646 x 186). The answers are the same.
 - `fried-sound`: a loop's speed goes to a new value in a straight line of 18 ms, not along a curve, so where it is can be worked out. A
   stand-in for an AudioContext in a test needs `setValueAtTime`, `linearRampToValueAtTime` and `cancelScheduledValues` on its parameters.
-- `fried-sound`: `createSound({ latency })`, how much the device keeps in reserve. What a voice changes is set at least that far ahead.
+- `fried-sound`: what a voice with loops of its own changes is set as far ahead as the device works, whether `latency` was asked for or not: its loops are kept in step by counting. All else changes as soon as it did.
 
 Nothing else changed.
+
+## [0.56.0] - 2026-12-28
+
+### Added
+- `fried-grid`: `sprites` take an `edge`, the colour of a line round the glyph (and `thick`), for big words over a busy picture.
+- `fried-grid-ui`: `scroll(..., { flick: true })`. A list let go of in full swing runs on and slows down; a finger stops it.
+  `ui.moving` says whether one still does.
+- `fried-grid-ui`: `button` takes `h`, how many rows high it is, and `box`, a border round it.
+
+Without them everything is drawn and answers as it did.
+
+## [0.55.0] - 2026-12-28
+
+### Added
+- `fried-look`: a look of your own, begun from one of the four: `createLook({ from: "colour", ground, ink, ui })`.
+- `fried-fire`: sparks take `gravity`, and fall. `sprites(out, { x, y, w, h })` fills a list of yours, less the camera's place, and
+  leaves nothing to be cleared away (100 sparks: 15 KB a picture, now under 0.1).
+
+### Changed
+- `fried-look`: a look there isn't (`"color"` for `"colour"`) still gives Scratchboard, and says so on the console once.
+- `fried-fire`: so does a setting `emit` doesn't know, which still does nothing.
+
+Every look and every spark is what it was.
+
+## [0.54.0] - 2026-12-28
+
+### Added
+- `fried-sound`: `sound.ready(names?)` works sounds out before they're wanted, one take at a time in the page's idle moments, also
+  before the first tap. A first `play` of a long sound took 3 to 15 ms on a cloud machine; made ready, under 0.4.
+- `fried-sound`: `createSound({ latency })`, how much the device keeps in reserve. What a voice changes is set at least that far
+  ahead.
+
+Without them everything sounds as it did, and when it did.
+
+## [0.53.0] - 2026-12-28
+
+### Fixed
+- `fried-pointer`: a press longer than 450 ms was neither a tap nor a drag, also where nobody had asked for holds: it was
+  dropped without a word, and older or careful hands press that long. **An app with `onTap` or `onDrag` and neither `onHold` nor
+  `holdMs` now gets those presses.** With either of them given, nothing changed.
+
+### Added
+- `fried-pointer`: `many: true`, a press for each finger, all at once. One thumb steers while the other taps. `press.id` says
+  whose press it is.
+
+## [0.52.0] - 2026-12-28
+
+### Added
+- `fried-shutter`: `alpha: true`, for a picture that is see-through in places (a sheet over another one). Its smear came out as
+  solid bars: a post 4 pixels wide run over 60 kept all its strength and got 6.6 times its ink. Now it is spread, 7 in 100 a
+  pixel and as much ink as there was, up to the edges. For a sheet that is hidden while it smears; the docs say when not to use
+  it. Without `alpha` every smear is what it was.
+- `fried-shutter`: a see-through picture without `alpha` or `ground` is told of once on the console.
+
+## [0.51.0] - 2026-12-28
+
+### Added
+- `fried-grid`: `renderer.scroll(dx, dy)`. The whole picture has moved by whole characters: the next draw takes what only moved
+  from where it was, and draws what came in or changed. The same to the last pixel as drawing it anew, and no more of it goes up
+  to the canvas. What it saves hangs on how full the sheet is. One character of travel, 92 x 52 on a phone's 3 pixels to one:
+  5.1 ms, now 1.2, with ink in 60 of 100 characters; 2.8, now 0.9, with 15; 0.6, now 0.4, with 3; with 1 the same as before.
+- `fried-layer`: sheets that slide under a camera. `createLayer({ renderer, canvas, speed })`, and each picture `layer.at(x, y)`:
+  slides the canvas by less than a character, by whole pixels of the screen, and says when a new sheet is due.
+
+Without them every picture is what it was, and takes as long.
+
+## [0.50.0] - 2026-12-28
+
+(There is no 0.49.0: the engine sounds had it in their pull request, and came in as 0.57.0.)
+
+### Added
+- `fried-drivers`: drivers who decide for themselves, for a game with cars in it. `drivers.think(id, see, wish)`: the game tells one
+  what there is to see, in numbers, and it answers what it wants: pull away, brake, cross, change lane, hoot. Eight traits each, a
+  mood, and ears for a hoot. `createCrossing` gives a crossing to one at a time, so that nobody meets in the middle.
+- `fried-minds`: what any such mind needs: traits and chances from a seed, and turns to think, often for those near and seldom for
+  those far off.
+- `examples/traffic/`: a town of 80, 180 or 300 of them from above, with a hoot button, a taxi that stops to load, and robots (the
+  traffic lights) that can go out. `town.js` in it is the game's side: lanes, crossings, what each one sees. 0.027 ms a step for 300 cars.
 
 ## [0.48.2] - 2026-12-28
 

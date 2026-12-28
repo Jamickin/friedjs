@@ -534,6 +534,10 @@ const SMOKE = Object.freeze({ glyphs: ["~", "-", "~", "."], rise: 1.5, drag: 0.6
 /** The kinds of particle `emit` knows: sparks (quick, bright), embers (slow, drifting), smoke. */
 export const PARTICLE_KINDS = Object.freeze({ spark: SPARK, ember: EMBER, smoke: SMOKE });
 
+// What `emit` takes. Anything else does nothing, and is said on the console once.
+const EMITS = new Set([...Object.keys(SPARK), "kind", "x", "y", "w", "h", "vx", "colors", "gravity"]), said = new Set();
+function unknown(where, name, known) { if (!said.has(where + name)) { said.add(where + name); console.warn(`fried-fire: ${where} knows no "${name}", so it does nothing. It takes ${[...known].join(", ")}.`); } }
+
 /**
  * Particles that rise off a fire: `emit` some, `update` to a time, then draw
  * them with `sprites()` (fried-grid's renderer) or `draw(grid)`.
@@ -543,6 +547,7 @@ export function createSparks({ max = 240, seed = 7 } = {}) {
   const rand = seeded(seed);
   let live = [], now = null;
   let up = 0, aspect = 2;
+  const pool = [];                                   // (the sprites handed out into a list of the game's, used again)
   const pick = (r) => (Array.isArray(r) ? r[0] + rand() * (r[1] - r[0]) : r);
 
   const sparks = {
@@ -562,7 +567,9 @@ export function createSparks({ max = 240, seed = 7 } = {}) {
      * `kind` is "spark" (default), "ember" or "smoke"; any of its settings can
      * be given too: `vx`, `vy` (cells a second, up is negative), `spread`
      * (how far their speeds differ), `life` (seconds, or [least, most]),
-     * `rise` (how hard they are carried up), `drag` (how fast they slow),
+     * `rise` (how hard they are carried up, in rows a second each second; under 0 they fall),
+     * `gravity` (how hard they are pulled down: the same the other way, and with it the kind's
+     * own `rise` is left out), `drag` (how fast they slow),
      * `flutter` (sideways wobble), `glyphs` (by age, young first), `colors`
      * (by age, young first), `scale`, `add` (glow, drawn additively).
      * Returns how many were thrown (none past `max`).
@@ -570,7 +577,9 @@ export function createSparks({ max = 240, seed = 7 } = {}) {
     emit(n, o = {}) {
       const kind = PARTICLE_KINDS[o.kind ?? "spark"];
       if (!kind) throw new Error(`fried-fire: no particle kind "${o.kind}"; use ${Object.keys(PARTICLE_KINDS).join(", ")}`);
+      for (const name in o) if (!EMITS.has(name)) unknown("emit", name, EMITS);
       const k = { ...kind, ...o };
+      if (o.gravity !== undefined) k.rise = (o.rise ?? 0) - o.gravity;
       if (!Array.isArray(k.colors) || !k.colors.length) throw new Error("fried-fire: emit needs colors, a list of 0xRRGGBB from young to old");
       let thrown = 0;
       for (let i = 0; i < n && live.length < max; i++, thrown++) {
@@ -603,20 +612,35 @@ export function createSparks({ max = 240, seed = 7 } = {}) {
         p.x += (p.vx + flutter * cos) * dt;
         p.y += (p.vy + flutter * sin / aspect) * dt;
       }
-      live = live.filter((p) => p.age < p.life);
+      let n = 0;
+      for (const p of live) if (p.age < p.life) live[n++] = p;
+      live.length = n;
       return sparks;
     },
-    /** The particles as fried-grid sprites: { x, y, ch, color, alpha, scale, add }. */
-    sprites() {
-      return live.map((p) => {
-        const a = p.age / p.life;
-        return {
-          x: p.x, y: p.y,
-          ch: p.glyphs[Math.min(p.glyphs.length - 1, Math.floor(a * p.glyphs.length))],
-          color: p.colors[Math.min(p.colors.length - 1, Math.floor(a * p.colors.length))],
-          alpha: clamp(1 - a * a, 0, 1), scale: p.scale, add: p.add,
-        };
-      });
+    /**
+     * The particles as fried-grid sprites: { x, y, ch, color, alpha, scale, add }.
+     * With a list of yours, `out`, they take the place of what is in it, and the same objects are filled in anew at
+     * each call: nothing is left to be cleared away. Push your own sprites after them.
+     * `from`: { x, y }, the corner of the picture in the world, taken off each place: they stay where they were thrown
+     * while a camera runs past. With { w, h } too, only those within that many cells of it (and 2 round it).
+     */
+    sprites(out = null, { x = 0, y = 0, w = Infinity, h = Infinity } = {}) {
+      const list = out || [];
+      const window = w < Infinity || h < Infinity;
+      let n = 0;
+      for (const p of live) {
+        const px = p.x - x, py = p.y - y;
+        if (window && (px < -2 || py < -2 || px > w + 2 || py > h + 2)) continue;
+        const a = p.age / p.life, s = (out && pool[n]) || { x: 0, y: 0, ch: " ", color: 0, alpha: 1, scale: 1, add: false };
+        if (out) pool[n] = s;
+        s.x = px; s.y = py;
+        s.ch = p.glyphs[Math.min(p.glyphs.length - 1, Math.floor(a * p.glyphs.length))];
+        s.color = p.colors[Math.min(p.colors.length - 1, Math.floor(a * p.colors.length))];
+        s.alpha = clamp(1 - a * a, 0, 1); s.scale = p.scale; s.add = p.add;
+        list[n++] = s;
+      }
+      list.length = n;
+      return list;
     },
     /** The particles drawn into the cells they are in (the youngest on top), fading into `ground` (black; give the paper's colour on paper). Returns how many. */
     draw(grid, ground = 0) {
