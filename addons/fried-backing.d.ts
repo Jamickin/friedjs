@@ -36,8 +36,8 @@ export interface Backing {
     keep?: readonly (readonly number[] | number)[] | null;
     /** The world's character in the grid's top left corner. */
     at?: { x: number; y: number } | null;
-    /** How a sheet drawn by itself is read without its colours. Left out, wide stretches are found in the picture. */
-    as?: "thing" | "area" | "far" | null;
+    /** How it is read without its colours. "plain", also when left out: the art's own characters stay. "scene": wide stretches in flat colours are found. The others are for a sheet drawn by itself. */
+    as?: "plain" | "scene" | "thing" | "area" | "far" | null;
     /** The sheet lies over another: the cells round what stands on it are closed too. */
     over?: boolean;
     own?: boolean;

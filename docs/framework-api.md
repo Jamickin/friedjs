@@ -1056,11 +1056,7 @@ This is one setting for it, the same in every game.
   - *Off*, from colours: every ground goes. A cell that was only ground gets a
     character as dense as the ground stood out, and `. - | ( ) '` where a
     shape ends, so a head or a wall that was nothing but colour is still there.
-    A wide stretch of one colour (a sky, a field) is woven, every other cell,
-    fewer and fainter: what stands before it has to be seen first. The art's
-    own tufts in it stay. Elsewhere a dot or a dash that was only a shade of its
-    ground gives way to a character for the ground: a yellow cheese with dots on
-    it is yellow, and eyes and mouths, being lines, stay. Blocks (`█ ▀ ▄`) turn into
+    Blocks (`█ ▀ ▄`) turn into
     characters of about their shape. A dark line on a light ground turns light
     (on paper, light words on red turn dark); coloured ink keeps its colour. On
     a dark ground ink gets a fourth brighter, its hue kept. On paper it gets
@@ -1079,16 +1075,27 @@ This is one setting for it, the same in every game.
   - `at`: `{ x, y }`, the world's character in the grid's top left corner: the
     characters then travel with a camera, and `renderer.scroll` keeps its
     worth. A `fried-layer` layer fits as it is.
-  - `as`: for a sheet drawn by itself, how it is read without its colours:
-    `"thing"` (full: the denser row `DENSE`, and of what was drawn on a
-    colour only lines, ink far from its ground in light, and capital letters
-    stay; for a hero, a sprite with a colour behind each character), `"area"` (ground and walls: woven) or `"far"` (hills and
-    clouds: thinner, and mixed into the flat ground). Left out, wide stretches
-    are found in the picture: a colour that reaches over three quarters of its
-    width and fills a twentieth of it, and what lies along it with no rim
-    between. A colour has one answer for the whole picture and keeps it, so a
-    camera that slides changes nothing; a field that comes in from above
-    or below changes once, when there is enough of it to be one. A small sheet with one thing on it: say `"thing"`.
+  - `as`: how the picture is read without its colours.
+    - `"plain"`, also when left out: every character the art drew keeps its
+      place, and only bare ground and solid blocks turn into characters. A cell
+      is read by itself and its four neighbours, so nothing far off and no
+      camera changes it. For art that has its characters already, and any that
+      mixes a shade for every cell.
+    - `"scene"`: a whole picture in flat colours. A wide stretch (a sky, a
+      field) is woven, every other cell, fewer and fainter, so that what stands
+      before it is seen first; the art's own tufts in it stay. Elsewhere a dot
+      or a dash that was only a shade of its ground gives way to it. A stretch
+      is a colour that reaches over three quarters of the width and fills a
+      twentieth of the picture, and what lies along it with no rim between. A
+      colour has one answer for the whole picture and keeps it; a field that
+      comes in from above or below turns when there is enough of it to be one.
+      Not for a ground in many mixed shades: colours near the limit come and go.
+    - `"thing"`: a hero, a sprite with a colour behind each character, on a
+      sheet of its own: full, in the denser row `DENSE`. Of what was drawn on a
+      colour only lines (ink far from its ground in light) and capitals stay.
+    - `"area"`: ground and walls on a sheet of their own: woven.
+    - `"far"`: hills and clouds on a sheet of their own: thinner, and mixed into
+      the flat ground.
   - `over`: true for a sheet that lies over another: one cell all round what
     stands on it is closed as well, so that what is below stops short of it.
   - `to`: another grid of the same size to write into, for a picture that isn't
@@ -1112,8 +1119,9 @@ cells too, when the setting is on; otherwise the picture is the one without it.
 The colour goes by the tone and light as your `pick` leaves them. `pick` may
 also answer with a `bg` of its own: a road whose tone goes by its grain looks
 patched until it says `bg: backing.behind(c.albedo, evenTone, c.light)`. Give the
-small picture of `fried-fine` the same `backing`, and both pictures the sky's
-colour at the horizon as `ground`. `veil` takes `backing` too. **Pixel art**:
+small picture of `fried-fine` the same `backing`. The sky is yours: lay it where
+`depth` is Infinity, in the big picture and the small one, in the sky's colour at
+that height (one colour for the whole skyline leaves a strip). `veil` takes `backing` too. **Pixel art**:
 `pixelsToCells(picture, { look, backing })` has a `bg`, and `paintCells` paints it.
 
 **Bold.** Characters by themselves need more ink than characters on a colour:

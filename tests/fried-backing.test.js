@@ -59,7 +59,7 @@ test("fried-backing: off, blocks become characters of about their shape, and BAR
 
 test("fried-backing: on paper by day, white things keep a dark rim, and colours are strong enough to be seen", () => {
   const paper = 0xf4f0e6, g = createGrid(40, 16); g.clear(" ", 0, 0x9cc8e8); g.fill(4, 4, 10, 6, " ", 0, 0xffffff); g.fill(22, 4, 10, 6, " ", 0, 0xf8d850);
-  createBacking({ own: true, flat: paper, on: false }).apply(g);
+  createBacking({ own: true, flat: paper, on: false }).apply(g, { as: "scene" });
   const dark = (x, y) => luma(paper) - luma(g.fg[y * 40 + x]);
   let rim = 0; for (let y = 3; y <= 10; y++) for (let x = 3; x <= 14; x++) if ("()-.'".includes(row(g, y, x, 1)) && dark(x, y) > 0.55) rim++;
   assert.ok(rim >= 24, `${rim} characters of the rim`);
@@ -95,7 +95,7 @@ test("fried-backing: as says how a sheet is read: far is fainter than a thing, a
     assert.equal(bare(thing), 0); assert.equal(bare(area), 144);
     for (let y = 0; y < 12; y++) assert.equal(row(moved, y, 0, 23), row(area, y, 1, 23));
   }
-  assert.throws(() => createBacking({ own: true, on: false }).apply(createGrid(3, 3), { as: "near" }), /thing, area, far/);
+  assert.throws(() => createBacking({ own: true, on: false }).apply(createGrid(3, 3), { as: "near" }), /plain, scene, thing, area, far/);
 });
 
 test("fried-backing: a ground named in keep stays, wherever it is", () => {
@@ -106,7 +106,7 @@ test("fried-backing: a ground named in keep stays, wherever it is", () => {
 
 test("fried-backing: a wide stretch gets fewer and fainter characters than a thing before it", () => {
   const g = createGrid(80, 40), sky = 0x78b8e8; g.clear(" ", 0, sky); g.fill(36, 18, 7, 4, " ", 0, 0x90a0b8);
-  createBacking({ own: true, flat: FLAT, on: false }).apply(g);
+  createBacking({ own: true, flat: FLAT, on: false }).apply(g, { as: "scene" });
   const at = (x, y) => FILL.indexOf(row(g, y, x, 1)), i = 5 * 80 + 9, j = 20 * 80 + 39;
   assert.ok(at(9, 5) >= 1 && at(9, 5) < at(39, 20)); assert.ok(most(g.fg[i]) < most(g.fg[j]));
 });
@@ -114,7 +114,7 @@ test("fried-backing: a wide stretch gets fewer and fainter characters than a thi
 test("fried-backing: a tuft of the art's own stays in a wide field, and nothing rims a head the game drew by itself", () => {
   const g = createGrid(60, 40), grass = 0x2c4a24; g.clear(" ", 0, grass); g.set(20, 20, "\"", 0x5a8040, grass); g.set(33, 9, "'", 0x5a8040, grass);
   g.put(40, 20, ".--.", SKIN, FLAT); g.put(40, 21, "(::)", SKIN, FLAT);
-  createBacking({ own: true, flat: FLAT, on: false }).apply(g);
+  createBacking({ own: true, flat: FLAT, on: false }).apply(g, { as: "scene" });
   assert.equal(row(g, 20, 20, 1), "\""); assert.equal(row(g, 9, 33, 1), "'"); assert.equal(row(g, 20, 40, 4), ".--."); assert.equal(row(g, 21, 40, 4), "(::)");
   for (const [x, y] of [[39, 20], [39, 21], [44, 20], [44, 21], [41, 19], [42, 22]]) assert.ok(!"()-|".includes(row(g, y, x, 1)), `a rim at ${x}, ${y}: ${row(g, y, x, 1)}`);
 });
@@ -183,11 +183,11 @@ function street(g, cx, cy) {
   }
   return g;
 }
-test("fried-backing: a camera that slides step by step changes no character that was already there", () => {
+test("fried-backing: a scene that slides step by step changes no character that was already there", () => {
   for (const [cols, rows] of [[90, 98], [213, 66]]) for (const flat of [FLAT, 0xf4f0e6]) for (const [dx, dy, steps] of [[1, 0, 120], [-2, 0, 60], [0, 1, 12]]) {
     const b = createBacking({ own: true, flat, on: false }); let before = null, turned = 0, all = 0;
     for (let s = 0; s < steps; s++) {
-      const x0 = 500 + s * dx, y0 = s * dy, g = b.apply(street(createGrid(cols, rows), x0, y0), { at: { x: x0, y: y0 } });
+      const x0 = 500 + s * dx, y0 = s * dy, g = b.apply(street(createGrid(cols, rows), x0, y0), { as: "scene", at: { x: x0, y: y0 } });
       // (The outermost cells have no neighbour on one side: whether a shape ends there can't be known.)
       if (before) { let other = 0; for (let y = 1; y < rows - 1 - dy; y++) for (let x = 3; x < cols - 3; x++) { const i = y * cols + x, j = (y + dy) * cols + x + dx; all++; if (g.ch[i] !== before.ch[j] || g.fg[i] !== before.fg[j]) other++; } if (other) turned++; }
       before = g;
@@ -197,13 +197,63 @@ test("fried-backing: a camera that slides step by step changes no character that
   }
 });
 
+/**
+ * A village seen from above at night, as one that mixes a shade for every cell draws it: grass, a path through it that lamps shine
+ * on, trees, huts with roofs, stones. what[i] names each cell.
+ */
+function village(g, cx, cy) {
+  const h = (x, y, k = 0) => { let n = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(k, 974711)) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+  const dim = (c, k) => Math.min(255, (c >> 16 & 255) * k) << 16 | Math.min(255, (c >> 8 & 255) * k) << 8 | Math.min(255, (c & 255) * k), what = [];
+  for (let y = 0; y < g.rows; y++) for (let x = 0; x < g.cols; x++) {
+    const u = x + cx, v = y + cy, a = ((u % 24) + 24) % 24, b = ((v % 16) + 16) % 16, lamp = Math.max(0, 1 - Math.hypot((((u % 30) + 30) % 30) - 15, (b - 12) * 2) / 14), k = (0.42 + 0.9 * lamp) * (0.85 + 0.3 * h(u, v, 1)), r = h(u, v, 2);
+    const [name, ch, ink, ground] = b > 10 && b < 14 ? ["path", ".,:'"[Math.floor(r * 4)], 0xd0a878, 0x8a6a48] : a > 3 && a < 12 && b > 2 && b < 6 ? ["roof", "=/\\="[Math.floor(r * 4)], 0xc07850, 0x7a4430] : a > 3 && a < 12 && b > 5 && b < 9 ? ["wall", r < 0.3 ? "|" : " ", 0xd8c098, 0x8c7858] : a > 16 && a < 21 && b > 2 && b < 7 ? ["tree", "&%o*"[Math.floor(r * 4)], 0x70b058, 0x365a2c] : r < 0.03 ? ["stone", "o", 0xa8a8a0, 0x585850] : ["grass", r < 0.5 ? " " : "\"',."[Math.floor(r * 40) % 4], 0x6a9a50, 0x3c5c30];
+    what.push(name); g.set(x, y, ch, dim(ink, k), dim(ground, k));
+  }
+  return what;
+}
+const seenAt = (g, i) => (g.ch[i] === 32 ? 0 : most(g.fg[i]));
+test("fried-backing: with nothing said, every character the art drew stays, in the very ink it has by itself, though each cell has a shade of its own", () => {
+  for (const [cols, rows] of [[98, 46], [40, 30], [213, 66]]) for (const least of [58, 80]) for (const as of [undefined, null, "plain"]) {
+    const b = createBacking({ own: true, flat: 0x0b0908, least, on: false }), g = createGrid(cols, rows); village(g, 30, 7); const was = copy(g); b.apply(g, { as });
+    for (let i = 0; i < g.n; i++) if (was.ch[i] !== 32) { const c = b.cell(was.ch[i], was.fg[i], was.bg[i]); assert.equal(g.ch[i], was.ch[i]); assert.equal(g.fg[i], c.fg); }
+  }
+});
+
+test("fried-backing: a lit path at night is the brightest thing in the grass, whole and in its own dots", () => {
+  const b = createBacking({ own: true, flat: 0x0b0908, least: 58, on: false }), g = createGrid(98, 46), what = village(g, 0, 0), was = copy(g); b.apply(g);
+  const mean = (of, name) => { let t = 0, n = 0; what.forEach((w, i) => { if (w === name) { t += of(i); n++; } }); return t / n; };
+  let holes = 0; what.forEach((w, i) => { if (w === "path" && g.ch[i] !== was.ch[i]) holes++; }); assert.equal(holes, 0);
+  assert.ok(mean((i) => seenAt(g, i), "path") > 1.8 * mean((i) => seenAt(g, i), "grass"));
+  // Where a lamp stands the path is brighter than between two, as it was with its colours.
+  const under = (at) => { let t = 0; for (let y = 11; y < 14; y++) for (let x = at - 3; x <= at + 3; x++) t += seenAt(g, y * 98 + x); return t / 21; }; assert.ok(under(45) > 1.7 * under(30));
+  // Roofs, walls and trees keep their brightness: none falls under what its ink had.
+  what.forEach((w, i) => { if (w !== "grass" && was.ch[i] !== 32) assert.ok(seenAt(g, i) >= Math.min(250, most(was.fg[i])) - 3, `${w} at ${i}: ${seenAt(g, i)} where the ink had ${most(was.fg[i])}`); });
+});
+
+test("fried-backing: that village sliding by, no character and no brightness changes, whichever way and however far a step goes", () => {
+  for (const [cols, rows] of [[98, 46], [40, 60]]) for (const flat of [0x0b0908, 0xf4f0e6]) for (const [dx, dy] of [[1, 0], [-3, 0], [0, 1], [2, -1]]) {
+    const b = createBacking({ own: true, flat, on: false }); let before = null, all = 0;
+    for (let s = 0; s < 40; s++) {
+      const x0 = s * dx, y0 = s * dy, g = createGrid(cols, rows); village(g, x0, y0); b.apply(g, { at: { x: x0, y: y0 } });
+      if (before) for (let y = 1; y < rows - 1; y++) for (let x = 1; x < cols - 1; x++) { const u = x + dx, v = y + dy; if (u < 1 || v < 1 || u >= cols - 1 || v >= rows - 1) continue; const i = y * cols + x, j = v * cols + u; all++; if (g.ch[i] !== before.ch[j] || g.fg[i] !== before.fg[j]) assert.fail(`step ${s} of ${dx}, ${dy}: another character at ${x}, ${y}`); }
+      before = g;
+    }
+    assert.ok(all > 5e4);
+  }
+});
+
+test("fried-backing: what a scene does isn't done to a picture that says nothing: a sky stays whole, and nothing is kept from the one before", () => {
+  const sky = () => { const g = createGrid(60, 30); g.clear(" ", 0, 0x78b8e8); return g; }, b = createBacking({ own: true, flat: FLAT, on: false });
+  const first = b.apply(sky()); assert.ok(!first.ch.includes(32)); assert.ok(b.apply(sky(), { as: "scene" }).ch.includes(32)); same(b.apply(sky()), first);
+});
+
 test("fried-backing: a colour with dots on it is as strong as the colour alone, and a face keeps its eyes and mouth", () => {
-  for (const flat of [FLAT, 0xf4f0e6]) for (const [wash, dots, as] of [[0xffcc28, 0x9e7e18, null], [0xc03028, 0x501410, null], [0xffcc28, 0x1a1410, "thing"]]) {
+  for (const flat of [FLAT, 0xf4f0e6]) for (const [wash, dots, as] of [[0xffcc28, 0x9e7e18, "scene"], [0xc03028, 0x501410, "scene"], [0xffcc28, 0x1a1410, "thing"]]) {
     const read = (c) => { const g = createGrid(30, 14); g.clear(" ", 0, flat); g.fill(5, 3, 20, 8, c, dots, wash); createBacking({ own: true, flat, on: false }).apply(g, { as }); const i = 7 * 30 + 15; return [g.ch[i], g.fg[i]]; };
     assert.deepEqual(read("."), read(" ")); assert.ok("=xo#%0&8".includes(String.fromCodePoint(read(".")[0])));
   }
   const g = createGrid(20, 10); g.clear(" ", 0, FLAT); g.fill(4, 2, 9, 6, " ", 0, SKIN); g.put(6, 4, ": . :", 0x140c08, SKIN); for (const x of [7, 9]) g.set(x, 4, " ", 0, SKIN); g.put(7, 6, "---", 0x140c08, SKIN);
-  createBacking({ own: true, flat: FLAT, on: false }).apply(g);
+  createBacking({ own: true, flat: FLAT, on: false }).apply(g, { as: "scene" });
   assert.equal(row(g, 4, 6, 1) + row(g, 4, 8, 1) + row(g, 4, 10, 1), ":.:"); assert.equal(row(g, 6, 7, 3), "---"); assert.ok(luma(g.fg[4 * 20 + 6]) > luma(g.fg[4 * 20 + 7]));
 });
 
@@ -305,7 +355,7 @@ test("fried-look: pixel art gets its own colours behind it, and is painted with 
 test("fried-backing: the example's yard and road, both ways, at the sizes of phones and a desktop", () => {
   const yard = createYard(), b = createBacking({ own: true, flat: FLAT, on: false });
   for (const [cols, rows] of [[64, 80], [90, 98], [200, 60]]) for (const tick of [0, 37, 90]) {
-    const g = createGrid(cols, rows); yard.draw(g, tick); const was = copy(g); b.apply(g, { keep: yard.keep });
+    const g = createGrid(cols, rows); yard.draw(g, tick); const was = copy(g); b.apply(g, { as: tick ? "scene" : "plain", keep: yard.keep });
     const kept = (x, y) => yard.keep.some(([a, c, w, h]) => x >= a && x < a + w && y >= c && y < c + h);
     for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const i = y * cols + x; if (kept(x, y)) assert.equal(g.bg[i], was.bg[i]); else { assert.equal(g.bg[i], FLAT); if (g.ch[i] !== 32) assert.ok(most(g.fg[i]) > 40, `too dark at ${x}, ${y}`); } }
   }

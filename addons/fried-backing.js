@@ -69,7 +69,7 @@ const THIN = new Uint8Array(128); for (const c of ".,:;'`-~_\"^") THIN[cp(c)] = 
 const THING = 0x2000000;
 // The black of a line on paper.
 const LINE = 0x1c1614;
-const WAYS = ["thing", "area", "far"];
+const WAYS = ["plain", "scene", "thing", "area", "far"];
 
 const KNOWN = ["own", "on", "flat", "strength", "ramp", "least"];
 const said = new Set();
@@ -190,11 +190,10 @@ export function createBacking(options = {}) {
   const counts = new Uint32Array(32768), parts = new Int32Array(32768), rims = new Uint32Array(32768), along = new Uint32Array(32768), used = [], touch = new Map(), states = new Map();
   const stepOf = (c) => (c >> 9 & 0x7c00) | (c >> 6 & 0x3e0) | (c >> 3 & 31);
   let wides = null;
-  function measure(g, as) {
+  function measure(g) {
     const { cols, rows, n } = g, key = cols * 65536 + rows;
     wides = states.get(key);
     if (!wides) { if (states.size > 7) states.clear(); states.set(key, wides = new Uint8Array(32768)); }
-    if (as) return;
     for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols;) {
       // (Neighbours mostly share a colour, so whole runs are counted.)
       const c = eff[i], from = x;
@@ -249,7 +248,8 @@ export function createBacking(options = {}) {
       const u = apart(a, flat), v = apart(b, flat);
       return u > v || (u === v && i < j);
     };
-    measure(g, as);
+    const scene = as === "scene", texture = scene || far;
+    if (scene) measure(g);
     x0 = Math.floor(x0); y0 = Math.floor(y0);
     let lastTint = NONE, lastInk = 0, lastRise = 0, wide = false, faded = 0;
     for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) {
@@ -264,12 +264,13 @@ export function createBacking(options = {}) {
       else {
         if (g0 !== lastTint) {
           const own = recall(g0, NONE, flat, light); lastTint = g0; lastInk = inkOf[own]; lastRise = rise[own] * last * (far ? 0.7 : 1);
-          wide = as ? as === "area" : wides[stepOf(g0)] === 1; faded = mixColor(lastInk, flat, 1 - (wide ? 0.62 : 1) * (far ? 1 - away : 1));
+          wide = scene ? wides[stepOf(g0)] === 1 : as === "area"; faded = mixColor(lastInk, flat, 1 - (wide ? 0.62 : 1) * (far ? 1 - away : 1));
         }
-        // What is read: the character, or the ground under it. A line stays, and a letter. A thin character that is only a shade of its
-        // ground is a texture on it, and gives way. In a thing by itself every shade does, and a dot or a dash on a strong colour too.
+        // What is read: the character, or the ground under it. Plainly read, every character the art drew stays. In a scene and far off a
+        // thin one that is only a shade of its ground is a texture on it, and gives way. In a thing by itself every shade does, and a dot
+        // or a dash on a strong colour too; a line stays, and a capital.
         let ground = c === BLANK || f === bg[i] || !!(block && block.full >= 0.5);
-        if (!ground && !wide && (thing || (c < 128 && THIN[c] === 1)) && !(c > 64 && c < 91)) {
+        if (!ground && !wide && (thing || (texture && c < 128 && THIN[c] === 1)) && !(c > 64 && c < 91)) {
           const a = luma(f), b = luma(g0);
           ground = thing ? !(a < 0.13 || Math.abs(a - b) > 0.34) || (c < 128 && THIN[c] === 1 && Math.abs(luma(flat) - b) * 1.35 + hue(g0) * 0.6 > 0.3) : apart(f, g0) < 90 || !(a < 0.13 || Math.abs(a - b) > 0.34);
         }
@@ -348,21 +349,26 @@ export function createBacking(options = {}) {
     /**
      * Turns a finished picture into the look that is on. Paint what is to be read (words, buttons, speech) after it, or name
      * where it stands in keep: a list of [x, y, wide, high], which stay as they are; a colour in the list, 0xRRGGBB, keeps
-     * every cell on that ground (the white of all speech, a sign's own yellow). as: for a sheet drawn by itself, how it is
-     * read without its colours: "thing" (full: denser characters, and of what was drawn on a colour only lines and capitals stay), "area" (ground, walls: woven, so that what stands before it is seen first) or
-     * "far" (hills, clouds: thinner, and mixed into the flat ground). Left out, wide stretches are found and woven.
-     * over: true for a sheet that lies over another: a cell all round what stands on it is closed, so that what is below stops short of it. to: another grid of the same size to
-     * write into, for a picture that isn't painted afresh each time. at: { x, y }, the world's character in the grid's top
+     * every cell on that ground (the white of all speech, a sign's own yellow). as: how it is read without its colours.
+     *   "plain"  (or left out) every character the art drew keeps its place, and only bare ground turns into characters. Each cell is
+     *            read by itself and its four neighbours, so nothing else in the picture, and no camera, changes it.
+     *   "scene"  a whole picture in flat colours: wide stretches (a sky, a field) are found, and woven thinner, so that what stands
+     *            before them is seen first; a dot that was only a shade of its ground gives way to it.
+     *   "thing"  one thing on a sheet of its own: full, in denser characters; of what was drawn on a colour only lines and capitals stay.
+     *   "area"   ground and walls on a sheet of their own: woven.
+     *   "far"    hills and clouds on a sheet of their own: thinner, and mixed into the flat ground.
+     * over: true for a sheet that lies over another: a cell all round what stands on it is closed, so that what is below stops
+     * short of it. to: another grid of the same size to write into, for a picture that isn't painted afresh each time. at: { x, y }, the world's character in the grid's top
      * left corner, for a camera that moves (a fried-layer is one). own, flat: other than the setting's, for this picture.
      * Returns the grid that holds the result.
      */
-    apply(grid, { to = null, keep = null, at = null, as = null, over = false, own = set.own, flat = set.flat } = {}) {
+    apply(grid, { to = null, keep = null, at = null, as = "plain", over = false, own = set.own, flat = set.flat } = {}) {
       if (as && !WAYS.includes(as)) throw new TypeError(`backing.apply(grid, { as }): one of ${WAYS.join(", ")}, or left out, and got ${JSON.stringify(as)}`);
       const out = to || grid;
       if (to) { if (to.n !== grid.n || to.cols !== grid.cols) throw new Error(`backing.apply(grid, { to }): both grids need the same size, and are ${grid.cols} x ${grid.rows} and ${to.cols} x ${to.rows}`); if (to !== grid) to.copyFrom(grid); }
       if (on === !!own) return out;
       room(out, keep);
-      if (on) lay(out, flat); else bare(out, flat, at ? at.x : 0, at ? at.y : 0, as, over);
+      if (on) lay(out, flat); else bare(out, flat, at ? at.x : 0, at ? at.y : 0, as || "plain", over);
       return out;
     },
   };

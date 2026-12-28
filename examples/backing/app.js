@@ -85,7 +85,7 @@ export function createApp({ canvas, over, size, loopOptions = {}, still = false,
     const b = backing();
     // (Characters by themselves need more ink: bold, where a colour behind them would have carried the thing.)
     picture.setFont(picture.font, which === "yard" && !b.on ? 700 : 400);
-    if (which === "yard") { yard.draw(grid, Math.floor(time * 8)); b.apply(grid, { keep: yard.keep }); picture.draw(grid); return; }
+    if (which === "yard") { yard.draw(grid, Math.floor(time * 8)); b.apply(grid, { as: "scene", keep: yard.keep }); picture.draw(grid); return; }
     road.sky = b.on ? HORIZON : BLACK; road.draw(grid, { aspect }); sky(); b.apply(grid); picture.draw(grid, { small: road.fine });
   }
 
