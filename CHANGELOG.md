@@ -7,6 +7,16 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.60.0] - 2026-12-28
+
+### Added
+- `fried-body`: things with weight, for any game. `createBodies()`, `add({ mass, bounce, grip, ... })`, `step()`: they fall, bounce by
+  what they land on, roll or slide, stick, squash, are slowed, lifted and bent by the air, by gravity and air that change by place;
+  `hit` by a bat with a weight and a sweet spot, `split` and `join`, `crosses` and `strike` for things in the way. Seen from above
+  (`view: "top"`) they are pushed, braked and held by their tyres. Every property is a plain number that can change at any step.
+
+Nothing else changed.
+
 ## [0.58.0] - 2026-12-28
 
 ### Added

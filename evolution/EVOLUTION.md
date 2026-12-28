@@ -995,3 +995,20 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-backing.test.js` (40, all new).
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 86. Things with weight (0.60.0)
+- id: 86 (77 is the engine draft, 0.59.0)
+- date: 2026-12-28
+- friction evidence: James, in Bat That Rat: "i feel this is opportunity for fried to expand its already building system around taxis, weight, intertia, traction etc, and can weigh in here, and we pivot completely to something else, bat that slime, and the upgrades change the slime itself". The taxi has its weight and tyres in its own car.js, the rat its flight in its own flight.js: nothing of either can be used by the next game.
+- checked first: fried had a loop with a fixed step, minds, drivers that answer in numbers, and sparks; nothing with a mass.
+- change, `addons/fried-body.js`: `createBodies`. One round body to the rules, seen from the side or from above; every property a plain number read anew at each step, since the upgrades are these numbers. The names were settled with the slime's build before the module was written (`join`, a radius that follows the weight, the body handed to `place` and `surface`, carried bodies and `twist` are its wishes).
+- what keeps it whole: the way through the air is the exact parabola and the moment of landing is looked for within the step, so a perfect bounce keeps its height for an hour (1e-11 lost) and nothing tunnels at 1,000 m/s; drag is the exact answer for one step (`v / (1 + c v t)`), so no amount of it turns a body round; lift and spin turn the flight by a rotation that can't make it faster; and what energy the arithmetic makes on the ground comes off again. A bounce gives back at most all, whatever the surface says.
+- sine and cosine are its own, out of plus and times, because browsers differ in the last digit and a path has to be the same everywhere.
+- tried and changed: numbers kept as variables of the module left 6 KB a step behind for one body, 120 bytes in one object that is written over. Spin that bends the flight grew without end at low speed (a ball hung in the air for 19 s): it takes hold as spin does on real balls now, never more than its flight. What sticks was first a force only, and a ball that had stuck slid off a wall at once: it is a speed now, that a bounce has to beat.
+- the taxi: its whole road half (brakes, locked wheels, handbrake, steering, wet tar, hills, 0, 8 and 15 people, both kinds of taxi) driven beside a body for 48 minutes and 13.5 km: never further than 1e-11 m apart. The taxi itself is untouched and isn't asked to move over: what is fried's is the part that isn't about cars. A shorter version of it is in the tests.
+- what it costs: 0.3 µs a step for one body, 11 for 36, 0.1 KB thrown away a body (Node 22, Xeon at 2.6 GHz).
+- left out on purpose: bodies hitting each other, boxes that tumble, stacks, joints. No game asked, and each costs a solver that has to be tuned; `strike` takes a thing that moves and has a weight, which is enough for one body against another.
+- not checked: a real browser or phone, and the slime with it.
+- tests: `tests/fried-body.test.js` (17, all new).
+- gates run: see the pull request.
+- consumers migrated: none.
