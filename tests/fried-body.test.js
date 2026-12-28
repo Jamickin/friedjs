@@ -213,6 +213,13 @@ test("foot: for drawing, it stays on what it landed on until it is flattest and 
   const q = go({}, { seconds: 1 }); while (!q.b.flattest) q.w.step(); assert.ok(q.w.foot(q.b) < q.b.y - 0.5 - 0.05, "held"); q.w.shove(q.b, 0, 9); for (let i = 0; i < 13; i++) q.w.step(); assert.equal(q.w.foot(q.b), q.b.y - 0.5, "a kick lets it go"); q.w.place(q.b, 0, 9); assert.equal(q.w.foot(q.b, 0.2), 8.5);
 });
 
+test("foot: sent off again right after a landing, a dent ends its wait as a shove does", () => {
+  const go = (how, after) => { const w = createBodies(), b = w.add({ y: 6, soft: 1, wobble: 2.6, bounce: 0.6 }); while (!b.landed) w.step(); for (let i = 1; i < after; i++) w.step();
+    assert.ok(w.foot(b) < 0.01 && b.stay === 1, "still waiting"); if (how === "shove") w.shove(b, 12 * b.mass, 14 * b.mass); else { b.vx = 12; b.vy = 14; if (how === "dent") w.dent(b, 0.5, 0.7, 8); }
+    let last = 0, most = 0; for (let i = 1; i < 60; i++) { w.step(); const trails = b.y - b.radius - w.foot(b); if (trails > 0) last = i; most = Math.max(most, trails); } return { last, most, end: b.x }; };
+  for (const after of [2, 8]) { const dent = go("dent", after), hand = go("hand", after); assert.ok(dent.last <= 13, `free after ${dent.last} steps, by hand ${hand.last}`); assert.ok(dent.most < hand.most, `${dent.most} m, by hand ${hand.most}`); assert.equal(dent.end, hand.end, "the way it goes is the same"); assert.ok(go("shove", after).last <= 13); }
+});
+
 test("split and join: weight, momentum and spin stay the same, the radius follows the weight", () => {
   const w = createBodies({ ground: false, gravity: 0, air: 0 }), b = w.add({ y: 3, vx: 4, vy: 1, mass: 5, spin: 2, bounce: 0.8, forceX: 10 }), c = w.split(b, { share: 0.3, apart: 3, dirX: 1, dirY: 2 });
   near(b.mass + c.mass, 5, 1e-12); near(c.mass, 1.5, 1e-12); near(b.mass * b.vx + c.mass * c.vx, 20, 1e-12); near(b.mass * b.vy + c.mass * c.vy, 5, 1e-12); near(Math.hypot(c.vx - b.vx, c.vy - b.vy), 3, 1e-12); near(b.radius ** 2 + c.radius ** 2, 0.25, 1e-12); assert.equal(c.bounce, 0.8); near(b.forceX + c.forceX, 10, 1e-12); assert.equal(w.list.length, 2);

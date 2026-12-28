@@ -453,8 +453,8 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
       return met;
     },
 
-    /** Squashes it, as a landing at `hard` m/s does on something that looks (nx, ny) its way: for what a game lets it hit by itself. Its speed stays. */
-    dent(b, hard, nx = 0, ny = 1) { take(b); way(nx, ny, 0, 1); squash(b, read(hard, SPEED), wayOf.x, wayOf.y); return b; },
+    /** Squashes it, as a landing at `hard` m/s does on something that looks (nx, ny) its way: for what a game lets it hit by itself. Its speed stays. Its `foot` waits no longer, as after a `shove`. */
+    dent(b, hard, nx = 0, ny = 1) { take(b); b.waits = 0; way(nx, ny, 0, 1); squash(b, read(hard, SPEED), wayOf.x, wayOf.y); return b; },
 
     /**
      * Gives it another weight, and the size that goes with it, as `split` and `join` do: the radius goes with the square root. The place where it touches stays.
