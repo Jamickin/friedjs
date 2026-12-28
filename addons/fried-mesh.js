@@ -302,9 +302,9 @@ function lay(m, t, inv, tri, mid, W, H, cull) {
 const AT = new Float64Array(15), NEAR = new Float64Array(12);
 
 // Model m's triangles onto the characters of the picture.
-function place(m, mesh, E, { depth: inv, tri, mid }, W, H, cull) {
+function place(m, mesh, E, { depth: inv, tri, mid }, W, H, cull, wanted) {
   const px0 = E[0], py0 = E[1], pz0 = E[2], fx = E[3], fy = E[4], fz = E[5], rx = E[6], ry = E[7], rz = E[8], ux = E[9], uy = E[10], uz = E[11], focal = E[12], midX = E[13], midY = E[14], aspect = E[15];
-  const P = mesh.positions, N = mesh.normals, n = mesh.triangles, edge = W - 0.5;
+  const P = mesh.positions, N = mesh.normals, n = mesh.triangles, edge = W - 0.5, under = H - 0.5;
   for (let t = 0, o = 0; t < n; t++, o += 9) {
     if (N[t * 3] === 0 && N[t * 3 + 1] === 0 && N[t * 3 + 2] === 0) continue;
     const ax = P[o] - px0, ay = P[o + 1] - py0, az = P[o + 2] - pz0, bx = P[o + 3] - px0, by = P[o + 4] - py0, bz = P[o + 5] - pz0, cx = P[o + 6] - px0, cy = P[o + 7] - py0, cz = P[o + 8] - pz0;
@@ -314,9 +314,15 @@ function place(m, mesh, E, { depth: inv, tri, mid }, W, H, cull) {
       // (Between two middles across, or off to a side: nothing of it shows. In a big scene that is most of them.)
       const x = x0 < x1 ? (x0 < x2 ? x0 : x2) : x1 < x2 ? x1 : x2, to = x0 > x1 ? (x0 > x2 ? x0 : x2) : x1 > x2 ? x1 : x2;
       if (to < 0.5 || x > edge || Math.ceil(x - 0.5) > Math.floor(to - 0.5)) continue;
-      ON[0] = x0; ON[1] = midY - (ax * ux + ay * uy + az * uz) * focal / za / aspect; ON[2] = 1 / za;
-      ON[3] = x1; ON[4] = midY - (bx * ux + by * uy + bz * uz) * focal / zb / aspect; ON[5] = 1 / zb;
-      ON[6] = x2; ON[7] = midY - (cx * ux + cy * uy + cz * uz) * focal / zc / aspect; ON[8] = 1 / zc;
+      const y0 = midY - (ax * ux + ay * uy + az * uz) * focal / za / aspect, y1 = midY - (bx * ux + by * uy + bz * uz) * focal / zb / aspect, y2 = midY - (cx * ux + cy * uy + cz * uz) * focal / zc / aspect;
+      const y = y0 < y1 ? (y0 < y2 ? y0 : y2) : y1 < y2 ? y1 : y2, down = y0 > y1 ? (y0 > y2 ? y0 : y2) : y1 > y2 ? y1 : y2;
+      if (down < 0.5 || y > under || Math.ceil(y - 0.5) > Math.floor(down - 0.5)) continue;
+      // (Only some characters are asked for, and it covers none of those, nor one beside them.)
+      if (wanted) {
+        const l = x < 0.5 ? 0 : Math.ceil(x - 0.5), r = to > edge ? W : Math.floor(to - 0.5) + 1, a = (y < 0.5 ? 0 : Math.ceil(y - 0.5)) * (W + 1), b = (down > under ? H : Math.floor(down - 0.5) + 1) * (W + 1);
+        if (wanted[b + r] - wanted[a + r] - wanted[b + l] + wanted[a + l] === 0) continue;
+      }
+      ON[0] = x0; ON[1] = y0; ON[2] = 1 / za; ON[3] = x1; ON[4] = y1; ON[5] = 1 / zb; ON[6] = x2; ON[7] = y2; ON[8] = 1 / zc;
       lay(m, t, inv, tri, mid, W, H, cull);
     } else if (za > 1e-6 || zb > 1e-6 || zc > 1e-6) {
       // Partly behind the eye (a floor being stood on, the inside of a room): the part in front is drawn, as one or two triangles.
@@ -325,6 +331,22 @@ function place(m, mesh, E, { depth: inv, tri, mid }, W, H, cull) {
       for (let j = 3; j + 3 < k; j += 3) { corner(0, 0, E); corner(3, j, E); corner(6, j + 3, E); lay(m, t, inv, tri, mid, W, H, cull); }
     }
   }
+}
+// How many of the characters up to each (left of it and above) are asked for or lie beside one that is: four of these numbers tell
+// whether a box holds any.
+function asked(only, W, H, B) {
+  const w = W + 1, size = w * (H + 1);
+  if (!B.sums || B.sums.length < size) B.sums = new Uint32Array(size);
+  const S = B.sums;
+  S.fill(0, 0, w);
+  for (let y = 0, i = 0; y < H; y++) {
+    S[(y + 1) * w] = 0;
+    for (let x = 0, sum = 0, o = (y + 1) * w + 1; x < W; x++, i++, o++) {
+      if (only[i] || (x > 0 && only[i - 1]) || (x < W - 1 && only[i + 1]) || (y > 0 && only[i - W]) || (y < H - 1 && only[i + W])) sum++;
+      S[o] = S[o - w] + sum;
+    }
+  }
+  return S;
 }
 // What of the triangle in NEAR lies at least `cut` ahead: its corners into AT. Returns how many numbers that is.
 function cutOff(cut) {
@@ -492,8 +514,9 @@ export function createMeshRenderer(defaults = {}) {
     E.set(pos); E.set(fw, 3); E.set(rt, 6); E.set(up, 9); E[12] = cam.focal; E[13] = wideW / 2 - offX; E[14] = tallH / 2 - offY; E[15] = aspect;
     // How near the eye a triangle that runs past it is cut off: a small part of the way to what is looked at.
     E[16] = Math.max(1e-6, Math.hypot(scene.camera.look[0] - pos[0], scene.camera.look[1] - pos[1], scene.camera.look[2] - pos[2]) * 1e-3);
+    const wanted = only ? asked(only, W, H, B) : null;
     // 1. Every triangle onto the characters whose middles it covers, nearest kept (by 1/depth, exact under perspective).
-    for (let m = 0; m < meshes.length; m++) place(m, meshes[m].mesh, E, B, W, H, cull);
+    for (let m = 0; m < meshes.length; m++) place(m, meshes[m].mesh, E, B, W, H, cull, wanted);
     // 2. Light each character from the face it shows (facets: one light per triangle, which is the look of a
     //    model built of flat faces). Both sides of a face are lit, so a model wound the wrong way still shows.
     const amb = scene.ambient || [0.14, 0.14, 0.15], lights = (scene.lights || []).map(lightOf);

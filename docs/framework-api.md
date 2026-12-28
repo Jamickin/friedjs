@@ -2066,7 +2066,8 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   `cols` x `rows` characters, its corner at (x, y): what is drawn is that part,
   character for character (no line is ruled where only the part ends).
   `only`, a number for each character of the grid, works out those that
-  aren't 0 and leaves the others as they are; they still stand in the way.
+  aren't 0 and leaves the others as they are; they still stand in the way
+  (`depth` and `ids` then hold for those and the ones beside them only).
   With both, `pick` and `grain` get the grid's own columns and rows.
   **What a picture throws away** a phone has to stop and clear, so a renderer keeps
   what it works with: about 0.1 MB a picture, where it was 3 to 9 until 0.48.0.
@@ -2122,7 +2123,8 @@ function draw(grid, camera) {
   piece whole, only what is out of sight left out), `reach` (how far is drawn
   at all), `from` (1: plainer where a character is a unit wide or more; units
   are the scene's), `times` (1.5: and plainer still each time that is this much
-  wider), `small` (0.3: a face under this much of a character goes), `slack`
+  wider), `small` (0.3: a face under this much of a character goes), `tiny`
+  (1.5: the same in `fried-fine`'s picture of small characters), `slack`
   (0.15), `flat` (0.02: how much higher or lower a floor made one piece may
   lie; **less than half of what lies between it and what is painted on it**, or
   the ground comes up through the road far off) and `even` (0.1: the same,
@@ -2240,16 +2242,16 @@ the way down; the server of the tables above, ms to work a picture out:
 
 | | characters of road past 100 m | past 300 m | 1,000 m in view | 4,000 m in view |
 | --- | --- | --- | --- | --- |
-| 86 x 80, as it was | 7 | 0.1 | 3.2 | 4.3 |
-| half size | 22 | 1.6 | 6.1 | 9.4 |
-| a third | 52 | 4.2 | 7.2 | 11.2 |
-| a third, from 200 m on | 16 | 2.8 | 6.5 | 9.3 |
+| 86 x 80, as it was | 7 | 0.1 | 3.0 | 3.8 |
+| half size | 22 | 1.6 | 5.1 | 6.7 |
+| a third | 52 | 4.2 | 6.3 | 8.5 |
+| a third, from 200 m on | 16 | 2.8 | 5.0 | 7.2 |
 | 126 x 140, as it was | 21 | 0.7 | 5.7 | 7.3 |
-| half size | 75 | 6.5 | 10.1 | 13.8 |
+| half size | 75 | 6.5 | 9.5 | 12.3 |
 
 Putting it on the canvas takes 0.2 to 0.6 ms more. Nearly all of the cost is the far
-triangles, worked out a second time: the middle third of the columns alone saves
-about 1 ms of the 4, the middle fifth 1.7, half size 1. **What no size of
+triangles, worked out a second time: half size saves 1 to 2 ms of them, a strip of
+the middle columns (`columns`) as much. **What no size of
 character gives** is the surface of a flat road past a kilometre: from 4.5 m up it
 is seen so nearly edge on that all of it is less than one small character high. What
 shows there is what stands up beside it, and a road that climbs.

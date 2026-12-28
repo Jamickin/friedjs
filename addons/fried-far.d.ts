@@ -19,6 +19,8 @@ export interface FarSettings {
   times?: number;
   /** A face that is less than this much of a character goes. */
   small?: number;
+  /** The same in fried-fine's picture of small characters. */
+  tiny?: number;
   /** How much nearer than where it took a step a piece has to come to take it back: 0.15 is 15%. */
   slack?: number;
   /** How much higher or lower a floor made one piece may lie: less than what lies on it. */

@@ -826,3 +826,24 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-waste.test.js` (5): a picture may leave 400 KB at most, `pick`'s cell, whatever a pick does to it, `look.cell`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 76. The far triangles, a second time and cheaper (0.48.2)
+- id: 76
+- date: 2026-12-28
+- friction evidence: `fried-fine` (entry 74) nearly doubles what a picture costs, all of it the far triangles worked out again. The owner, 2026-12-27, passed on by the taxi's session: "If not performant then we find a way".
+- measured first: the small picture of 86 x 80 with 1,000 m in view gets 26,000 faces, of which 450 to 1,040 show; 4.3 ms, of them 1.7 filling characters, 1.5 placing corners, 0.55 lighting. At 4,000 m 43,000 faces.
+- tried, and left out:
+  - only the models that the big picture showed (with up to 120 pictures' memory): 1.3 to 2 ms less, but 4 to 18 small characters in 100 are other ones. What a small character is for is what the big one missed.
+  - the corners that two halves of a face share worked out once: 1 to 7% slower.
+  - a model's box looked up in what is drawn already, before its faces: as long as it saves. Nearest models first: no better.
+  - drawing the far part every other picture: it would go in jerks.
+- change 1, `addons/fried-mesh.js`: with `only`, a table of how many characters are asked for up to each. Four of its numbers tell whether a triangle's box holds one, or one beside one (the lines look at those); if not, it is passed over. What is asked for is the same.
+- change 2, `addons/fried-far.js`: `tiny`, 1.5, where `small` is 0.3. A tenth of the faces fewer at 1,000 m, a quarter to 40% at 4,000. Of the small characters 1.3 in 100 and 1.9 are other ones; the drive itself changes 9 in 100 from picture to picture, with it as without.
+- after, `fried-fine`'s cost, taken in turn with 0.48.0 and 0.48.1 (Node 22): 86 x 80, 1,000 m 4.6 ms, 3.9, now 3.1; 4,000 m 7.2, 5.6, 4.1; 126 x 140 in halves 5.4, 4.4, 3.7; 7.4, 6.2, 4.8.
+- the page: `examples/far-road/` shows how far apart pictures came on this screen, the middle one and the slowest 5 in 100, next to the work, for small characters on and off. What a page works out in 8 ms can still come late, and only the device knows.
+- found on the way: `fried-loop` with a step of a sixtieth moves a scene unevenly on a screen that isn't at exactly 60. At 90 Hz one picture in three shows no step, at 120 one in two; at 60 with a clock in whole milliseconds a third show none and a third two. A page that draws without `alpha` jumps then. The page drives by the time that went by; `fried-loop` is as it was.
+- checked: 28 million characters of any scenes against 0.46.0, and with `tiny: 0.3` 25 million of the drive, big and small, against 0.48.0: none differ.
+- not checked: a real phone or browser.
+- tests: `tests/fried-fine.test.js` (2 more, one changed: with `only`, `depth` holds for what is asked for), `tests/fried-far.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.

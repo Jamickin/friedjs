@@ -29,8 +29,19 @@ test("fried-mesh: with `only`, the others are left as they were, and still stand
   const all = createGrid(60, 30).clear(" ", 0, 0), some = createGrid(60, 30).clear("z", 7, 0), only = Uint8Array.from({ length: 1800 }, (_, i) => (i % 60 > 20 && i % 60 < 40 ? 1 : 0)), a = createMeshRenderer(), b = createMeshRenderer();
   let picks = 0; const pick = (c) => { picks++; return { ch: "x", fg: c.albedo }; };
   a.render(all, scene, { pick }); const every = picks; picks = 0; b.render(some, scene, { pick, only });
-  assert.ok(picks < every / 2, "nothing is picked for the others"); assert.deepEqual([...b.depth], [...a.depth]);
-  only.forEach((v, i) => { assert.equal(some.ch[i], v ? all.ch[i] : 122); assert.equal(some.fg[i], v ? all.fg[i] : 7); });
+  assert.ok(picks < every / 2, "nothing is picked for the others"); 
+  only.forEach((v, i) => { if (v) assert.equal(b.depth[i], a.depth[i]); assert.equal(some.ch[i], v ? all.ch[i] : 122); assert.equal(some.fg[i], v ? all.fg[i] : 7); });
+});
+
+test("fried-mesh: whichever characters are asked for, they are those of the whole picture, lines and depth too", () => {
+  let s = 5; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, a = createMeshRenderer(), b = createMeshRenderer(), grain = () => 0.4; let asked = 0;
+  for (let k = 0; k < 60; k++) {
+    const [w, h] = [20 + Math.floor(rnd() * 60), 10 + Math.floor(rnd() * 40)], all = createGrid(w, h).clear(" ", 0, 0), some = createGrid(w, h).clear(" ", 0, 0), many = [0.01, 0.1, 0.6][k % 3], only = Uint8Array.from({ length: w * h }, () => (rnd() < many ? 1 : 0));
+    const meshes = Array.from({ length: 12 }, (_, i) => ({ mesh: createMesh(at(box(...[8, 5, 8].map((v) => rnd() * v + 0.1)), rnd() * 30 - 5, rnd() * 8 - 4, rnd() * 20 - 10)), color: 0x334455 * (i % 4 + 1) })), sc = { camera: { pos: [rnd() * 4 - 6, rnd() * 6 - 1, rnd() * 8 - 4], look: [10, rnd() * 4 - 2, 0], fov: 70 }, meshes };
+    a.render(all, sc, { look, aspect: 2, grain }); b.render(some, sc, { look, aspect: 2, grain, only });
+    only.forEach((v, i) => { if (v) { asked++; assert.ok(some.ch[i] === all.ch[i] && some.fg[i] === all.fg[i] && a.depth[i] === b.depth[i] && a.ids[i] === b.ids[i], `picture ${k}, character ${i}`); } });
+  }
+  assert.ok(asked > 10000);
 });
 
 // A canvas with pixels and no font: a glyph's first pixel takes all of the ink, the second half of it; a block takes all.
@@ -114,6 +125,16 @@ test("far road: the road past 100 m gets several times the characters, and stand
   assert.ok(now > big * 5, `${big} and ${now}`);
   s.others.forEach((o) => { o.speed = 0; }); s.draw(g); const was = g.ch.slice(), tiny = s.fine.grid.ch.slice(); s.draw(g); assert.deepEqual([...g.ch], [...was]); assert.deepEqual([...s.fine.grid.ch], [...tiny]);
   s.fine.set({ on: false }); s.draw(g); assert.ok(!g.ch.includes(SMALL)); assert.deepEqual(s.road(100).now, s.road(100).big);
+});
+
+test("fried-far: `tiny` leaves small faces out of the small picture alone, and few of its characters are other ones", () => {
+  const plain = createScene({ length: 900, far: { budget: 1e9 } }), as = createScene({ length: 900, far: { budget: 1e9, tiny: 0.3 } }), a = createGrid(86, 80), b = createGrid(86, 80); let small = 0, differ = 0, faces = [0, 0];
+  for (const s of [plain, as]) { s.far.ready(); s.fine.fit(13); }
+  for (let k = 0; k < 12; k++) {
+    plain.s = as.s = 60 + k * 41; plain.draw(a); faces[0] += plain.far.stats.triangles; as.draw(b); faces[1] += as.far.stats.triangles; assert.deepEqual([...a.ch], [...b.ch], "the big picture is the same"); assert.deepEqual([...a.fg], [...b.fg]);
+    plain.fine.only.forEach((v, i) => { if (v) { small++; if (plain.fine.grid.ch[i] !== as.fine.grid.ch[i]) differ++; } });
+  }
+  assert.ok(faces[0] < faces[1] * 0.95, String(faces)); assert.ok(small > 3000 && differ < small * 0.04, `${differ} of ${small}`);
 });
 
 test("fried-fine: no other module knows of it", () => {

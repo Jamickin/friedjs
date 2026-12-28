@@ -7,6 +7,18 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.48.2] - 2026-12-28
+
+### Changed
+- `fried-mesh`: with `only`, a triangle that covers none of the characters asked for, nor one beside them, is passed over.
+  What is asked for comes out the same; `depth` and `ids` farther from it than that say nothing now.
+- `fried-far`: `tiny` (1.5), what `small` is in `fried-fine`'s picture: a face under that much of a small character goes. One
+  small character in 50 to 75 is another one with it; `tiny: 0.3` is as before.
+- Together `fried-fine` costs a fifth to a quarter less than in 0.48.1, and a third less than in 0.48.0: at 86 x 80 with 1,000 m
+  in view 3.1 ms, it was 3.9 and 4.6; with 4,000 m 4.1, it was 5.6 and 7.2.
+- `examples/far-road/`: how far apart the pictures really came on this screen (the middle one, and the slowest 5 in 100) beside
+  the time each took to work out, for small characters on and off. Driven by the time that went by, not in sixtieths.
+
 ## [0.48.1] - 2026-12-28
 
 ### Changed
