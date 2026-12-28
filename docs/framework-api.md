@@ -45,6 +45,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | **Those who decide for themselves** | |
 | `fried-minds.js` | anything with a mind: traits from a seed, whose turn it is to think |
 | `fried-drivers.js` | cars in a game that follow, stop, give way, change lane, get fed up and hear a hoot |
+| `fried-body.js` | things with weight: they fall, bounce, roll, slide, stick, squash, are hit and knock into each other |
 | **Text, sites and records** | |
 | `fried-epub.js` | reading an EPUB book as plain paragraphs |
 | `fried-lexicon.js` | names in a text that can be tapped, a note for each |
@@ -639,7 +640,7 @@ integers.
   four times the grid's own picture or 4 MB at most, whichever is more, and
   never past the 2048 x 2048 pixels it always was before 0.35.1; `destroy()` gives it back at once.) Braille,
   block characters (`█▀▄▌▐░▒▓`, `▁` to `▇`, `▏` to `▉`) and the light border
-  lines (`─│┌┐└┘├┤┬┴┼`) are drawn as rectangles, so they tile whatever the
+  lines (`─│┌┐└┘├┤┬┴┼╭╮╰╯`) are drawn as shapes, so they tile whatever the
   font. A grid that does not match the last `resize`, sprites with no
   `overlay` and a canvas too big for a phone to draw (16.7 million pixels)
   draw nothing, and each says so once on the console.
@@ -1092,7 +1093,7 @@ Some pictures made of characters look better with some of each thing's own
 colour behind its characters, others as characters alone on one flat ground.
 This is one setting for it, the same in every game.
 
-- `createBacking({ own, on, flat, strength, ramp, least })` -> `{ on, own, flat, strength, least, set, apply, cell, seen, behind }`.
+- `createBacking({ own, on, flat, strength, ramp, least, away, stars, bright, vivid, pen })` -> `{ on, own, flat, strength, least, away, stars, bright, vivid, pen, set, apply, cell, seen, behind }`.
   `own` (false): how the game's art is made: true if it has colours behind
   its characters by itself. It is also how the switch starts; `on` starts it
   otherwise (a saved choice). `flat`: the one ground colour of the look
@@ -1102,7 +1103,20 @@ This is one setting for it, the same in every game.
   255, the ink is at least that stands for a colour; lower (58) keeps a night
   dark and lets one lit window shine, higher (130) keeps a black piano to be
   seen at night. A game with both keeps two settings: one for hills and ground
-  at 80, one for its things at 130, and turns them together. `on` may be set at any time; `set({ ... })`
+  at 80, one for its things at 130, and turns them together. Five more make the look
+  without colours stronger, for a game that finds it pale; leave them out and it is as it was:
+  - `away` (0.32 on paper, 0.5 on a dark ground): how far a `"far"` sheet is mixed into the
+    flat ground. Clouds and fences by day are nearly the paper's colour already: 0.2.
+  - `stars` (false): a character that stands by itself on the flat ground of a `"far"` sheet
+    isn't mixed away.
+  - `bright` (0; 0.35 is good): on a dark ground, how bright a `"thing"` looks at least, 0 to 1,
+    by its luma. `least` goes by the strongest channel, and a red of 213 looks as dark as a dim grey.
+  - `vivid` (false): an `"area"` keeps half as much hue again on a dark ground, as a `"thing"`
+    does, and has `bright` too: grass stays green at night.
+  - `pen` (0; 0.6 is good): on paper, how far a dark line on a pale thing is mixed into the black of a
+    pen, like the rims fried draws itself.
+
+  `on` may be set at any time; `set({ ... })`
   changes any of them.
 - `backing.apply(grid, { keep, at, as, over, to, own, flat })` turns a finished picture into the
   look that is on, and returns the grid that holds it. **In the look the art is
@@ -1347,7 +1361,11 @@ renderer.sprites(sparks.sprites());                                          // 
   `cols`, `rows`, `ticks`, `sources`. `setBed(cells)` is fuel anywhere, for a
   ground that burns: one number a cell (0 none, 1 a full flame) in an array
   read again at every step, null for none; unlike a source's row it lets the
-  heat of what burns below it pass, and `resize` lets go of it. Mistakes (no size, a source with no
+  heat of what burns below it pass, and `resize` lets go of it. `setWind(cells)` is
+  a wind that differs from place to place: one number a cell, columns the flames lean a
+  row there, added to `wind` (together -2..2) and read and let go of as a bed is, so two
+  fires can lean two ways. A flame is blown by the cells it is in: lay the wind
+  over all it will lean across, not over its fuel alone. Mistakes (no size, a source with no
   width, no colours) throw and say which.
 - `createFlame(cols, rows, { x?, y?, radius?, wide?, up?, aspect?, height?, sway?, power?, rate?, turbulence?, flicker?, seed?, warm? })`
   -> one flame off a round core, like a ball of fire, that burns any way up.
@@ -1476,6 +1494,9 @@ renderer.draw(grid);
   radius, power, jets, turn, wide, deep })` drops a blob that spreads, and
   heaves the water up `deep` high over `wide` rows: that runs out as a ring,
   a real wave that bounces off what it meets and is carried by the current.
+  `wipe(x0, y0, x1, y1, { radius, amount, ink })` is a rag: it takes the share
+  `amount` (0..1, all of it unless you say) of the ink along a stroke, of one `ink` or of
+  every one (-1, the default), and moves no water; for a rag that drags it too, `stir` with `ink: -1`.
   `calm` is true once it has settled, when it needn't be stepped; with a
   `current` it never is, and `idle` says that nothing else is stirring it, so
   a page can step it less often (4 times a second is plenty).
@@ -1544,12 +1565,13 @@ import { createElements, ELEMENT_RULES, ELEMENT_FIELDS } from "./addons/fried-el
 `fried-fire`, `fried-fluid` and `fried-light` each draw one thing and know nothing of the
 others. This is the ground they share, seen from above. For every character it remembers
 how `wet` it is, how much `fuel` there is, how hard it is burning (`burn`), whether it has burnt
-(`ash`) and how high a `wall` stands there, and it runs the three engines on that:
+(`ash`), how near it is to catching (`hot`) and how high a `wall` stands there, and it runs the three engines on that:
 
 - fire spreads along what burns, burns it up and throws light;
 - water wets the ground it lies on; wet ground goes out, and won't catch until it's dry;
 - a fire beside it dries it sooner;
-- a wall stops the fire and the water, and throws a shadow.
+- a wall stops the fire and the water, and throws a shadow;
+- a `firebreak` stops the fire alone and a `dam` the water alone; they lie flat, like a line of chalk.
 
 ```js
 import { createGrid } from "./addons/fried-grid.js";
@@ -1589,15 +1611,24 @@ frame(0); frame(0.1);
   (the most squares the ground is cut into, each one lamp when something in it burns; 0 for no
   light from fires), `shadows` (how many of those throw one), `glow`, `flicker`, `hold` (steps a
   flame's light keeps one strength before it jumps to the next) and `color`.
-- `ELEMENT_FIELDS` -> the names of its fields: `wet`, `fuel`, `burn`, `ash` and `wall`.
+- `ELEMENT_FIELDS` -> the names of its fields: `wet`, `fuel`, `burn`, `ash`, `wall`, `hot`, `firebreak` and `dam`.
 
 The fields are arrays, one number a character: read them to draw the ground, write into them
-to change it. The rest of what a ground has:
+to change it; a page that rests on `calm` hears of it. `hot` cools a quarter a second by itself, and
+what can burn lights at 1. The rest of what a ground has:
 
 - Changing it: `paint(field, x0, y0, x1, y1, { radius, to })` lays a field along a line (`to: 0`
   takes it away; a wall is 2 rows high unless you say), `pour(x0, y0, x1, y1, { dt, radius,
-  amount })` pours water along a stroke (in one place, it splashes), `ignite(x, y, radius)` says how
+  amount })` pours water along a stroke (in one place, it splashes), `wipe(x0, y0, x1, y1, { radius,
+  amount })` takes it away again, and the wet it left, and `ignite(x, y, radius)` says how
   many characters and wicks it lit: 0 where all is bare, wet or wall.
+- Something hot: `warm(x, y, { radius, power, size, dt, stop })` at every step while it stands there. What
+  burns within `radius` rows of it (2) warms, the nearest most, dries first if it is wet, and catches
+  by itself. `size` is how far the hot thing itself reaches, in rows (0): the warmth is counted from
+  its rim. At `power` 1 the nearest takes as long as beside a flame; what warms slower than it cools
+  never catches. Nothing is warmed from the other side of a wall or a firebreak. `stop` is a field of
+  your own, one number a character, that stops this warmth too where it is over 0, and no flame: chalk
+  that a fire runs across and a stone's heat doesn't.
 - Wicks (a candle, a torch, a pilot light): `addWick({ x, y, tall, power, reach, color, lit })`
   returns an id for `setWick(id, { ... })` and `removeWick(id)`. A wick lights what is beside it,
   goes out when water reaches its foot, and is lit again by fire once it's dry.
@@ -1614,7 +1645,7 @@ to change it. The rest of what a ground has:
 - Drawing: `draw(grid, { water, fire, least })` puts the lit water and then the flames over
   what the grid holds. Each is a ramp of colours or that engine's own `draw` options.
 - The engines themselves are on it, as `water`, `fire` and `lighting`, for whatever isn't here: rain is
-  `water.splash` here and there, a wind is `fire.set({ wind })`, a slope `water.set({ gravityY })`.
+  `water.splash` here and there, a wind is `fire.set({ wind })` or `fire.setWind(cells)`, a slope `water.set({ gravityY })`.
 
 At a phone's size (45 x 46) a step and its light take about a millisecond in Node, with one fire or thirty. A ground that
 is only on fire can do without water (`water: false`), and saves that. `examples/elements/` is a
@@ -2158,6 +2189,161 @@ has to bring along, in one file: `node examples/traffic/build.mjs` makes the
 page one HTML file. Not in it: finding the way to an address, passing one that
 stands in the only lane (they wait and hoot), rivals. Types are in
 `addons/fried-drivers.d.ts`.
+
+## fried-body.js — optional weight, bounce, grip and air for things that move
+
+Reach for it when something in a game has to fall, bounce, roll, slide, stick,
+be hit, knock into others, or be pushed along a road: a ball, a slime, stones on a desk, a cart. Each of
+those is one plain number of the body that can be changed at any time, so an
+upgrade is `body.bounce += 0.05`. Rules only: the game keeps the world and
+draws. For cars with drivers in them there is `fried-drivers`; for sparks,
+`createSparks` in `fried-fire`.
+
+```js
+import { createBodies } from "./addons/fried-body.js";
+import { createLoop } from "./addons/fried-loop.js";
+
+const tar = { id: "tar" }, mud = { bounce: 0.3, grip: 1.2, stick: 2, id: "mud" }, moon = { gravity: 1.62, air: 0 };
+const bodies = createBodies({
+  ground: { surface: (x) => (x < 200 ? tar : mud) },
+  place: (x) => (x > 4000 ? moon : null),
+});
+const ball = bodies.add({ y: 1, mass: 4, bounce: 0.6, soft: 1 });
+bodies.hit(ball, { mass: 2, length: 0.9, sweet: 0.65 }, { speed: 38, at: 0.6, dirX: 1, dirY: 0.7 });
+
+const crate = { x: 30, y: 1, w: 2, h: 2 }, at = {}, seen = {};
+const loop = createLoop({
+  step: bodies.stepTime, maxSteps: 10,
+  update() {
+    bodies.step();
+    if (ball.landed > 4) { /* a thud, as loud as ball.landed, on ball.surface.id */ }
+    if (bodies.crosses(ball, crate, at)) bodies.strike(ball, at);
+  },
+  render(alpha) { bodies.at(ball, alpha, seen); /* draw it from its foot, seen.y - ball.radius, 2 * ball.radius * seen.tall high */ },
+});
+for (let i = 0; i < 600; i++) loop.tick((i * 1000) / 60);     // (`loop.start()` in a page)
+```
+
+**Units**: metres, seconds, kilograms, newtons, radians. y runs up; angles and
+spin run anticlockwise, so rolling right is a negative `spin`. A game that
+counts in units of its own gives `gravity`, radius and speeds in those, and
+`air` as 1.2 divided by (units in a metre)³.
+
+- `createBodies({ view, step, gravity, air, windX, windY, ground, place })`.
+  `view`: `"side"` (x right, y up, it falls) or `"top"` (from above: it lies on
+  the ground and its weight presses). `step`: seconds in one step, 1 / 120.
+  `gravity` 9.81, down; `air` 1.2 kg/m³, 0 for none, 1000 for water; these and
+  the wind can be set on the result at any time.
+- The ground, `ground`: from the side `height(x)` (missing: flat at 0; `-Infinity`: a
+  hole; `ground: false`: none at all), `slope(x)`, metres up a metre (missing:
+  measured), `surface(x, body)`. From above: `slope(x, y)` -> `[per metre x, per metre y]`,
+  `surface(x, y, body)`.
+- A surface is multipliers, missing is 1: `{ bounce, grip, roll, stick }`, and
+  `vx` for one that moves, a belt. However high, no more than all the speed
+  comes back. As it lands, `body.vx` and `body.vy` are still what it comes in with.
+- The air and the pull: `place(x, y, body)` -> `{ gravity, air, windX, windY }` or nothing, asked at
+  every step. Hand back the same objects, make none; and call nothing of
+  `bodies` in there or in `surface`.
+- `bodies.add({ ... })` -> the body, a plain object. A name it doesn't know is
+  an error. `bodies.remove(body)`, `bodies.list`, `bodies.time`, `bodies.stepTime`.
+- `bodies.step()`: one step for all. `bodies.at(body, alpha, out)`: x, y,
+  angle, wide, tall and slant between the last two steps.
+
+**What a body is made of.** `BODY` has the same list as
+`[normal, least, most]`; beyond those a number counts as the nearest, and what
+is no number as the normal one, so no upgrade breaks it.
+
+| name | what | normal |
+|---|---|---|
+| `mass`, `radius` | kg, m | 1, 0.5 |
+| `rim` | how far out its weight lies: 0.4 a ball, 1 a hoop, `Infinity` it slides and never rolls | 0.4 |
+| `bounce` | share of its speed that comes back | 0.5 |
+| `grip` | hold on the ground, as a share of what presses it down | 0.6 |
+| `roll` | what going along the ground costs, same share | 0.02 |
+| `stick` | m/s: a bounce slower than this stays, a faster one gets away with less; it hangs on walls too, with enough grip | 0 |
+| `drag` | 0.47 a ball, 0.05 a drop, 1.2 a parachute | 0.47 |
+| `lift` | how much the air holds it up while it flies, whichever way | 0 |
+| `curl` | how much spin bends its flight | 0 |
+| `float` | how much of what it pushes aside carries it: 1 as in life | 0 |
+| `pull` | gravity times this | 1 |
+| `soft`, `wobble`, `settle` | how much of its squash shows; swings a second (low: looser and flatter); how soon that dies | 0, 3, 0.25 |
+| `forceX`, `forceY`, `twist` | N, N and N·m for as long as they are set | 0 |
+| `held` | the rules leave it alone | false |
+| `push`, `brake` | N along its nose (`angle`), from above | 0 |
+| `wheels`, `side` | from above: it rolls along its nose and holds across it, `side` times as hard | false, 1 |
+
+**What it says after a step**: `on` (it touches something), `landed` (m/s it
+hit something with, 0 when it didn't), `surface` (your own object), `slip` (m/s
+it scrapes along), `wide`, `tall`, `slant` for the art (`wide` x `tall` is 1),
+`wasX`, `wasY`, `wasAngle`.
+
+- `bodies.shove(body, jx, jy)`: a kick in N·s, 8 on 4 kg is 2 m/s.
+- `bodies.hit(body, bat, swing)` -> m/s it gained, 0 for a miss. `bat`:
+  `mass`, `length`, `sweet` (metres from the hands to the sweet spot), and
+  `bounce`, `grip` as a surface. `swing`: `speed` at the sweet spot, `at`
+  (metres from the hands where it caught), `dirX`, `dirY`, and `faceX`,
+  `faceY` where the face looks another way: that gives spin. A `speed` in `bat` counts
+  where `swing` has none. A fourth argument, `out`, is filled with what became of the bat: `speed` along
+  the swing, below 0 when it springs back, `vx`, `vy`, `hard` (m/s they met at) and `kick` (N·s).
+- `bodies.dent(body, hard, nx, ny)`: the squash that a landing at `hard` m/s on something
+  that looks (`nx`, `ny`) its way gives, for a blow the game deals itself; up if left out. Its speed stays.
+- `bodies.weigh(body, mass, moving)`: another weight, and the radius with it, by the
+  square root. Its speed stays, as if what came or went flew along. With `moving`, `{ vx, vy }`, that is the speed of what came on
+  or went off, and momentum is kept: `{ vx: 0, vy: 0 }` for goo that lay still, which slows it; goo squirted out backwards drives it on.
+- `bodies.crosses(body, box, out)`: whether it touched the box (`x`, `y` its
+  middle, `w`, `h`) anywhere on its way in the last step, however fast.
+  `bodies.strike(body, out, surface)` -> how hard: bounces it off there. `out`
+  may have `vx`, `vy` and `mass` of its own: something that moves.
+- `bodies.split(body, { share, apart, dirX, dirY })` -> the new one, with
+  `share` of the weight. `bodies.join(body, other)`: `other` goes into `body`.
+  The radius goes with the square root of the weight; `size: false` leaves it.
+- `bodies.meet(a, b, out)` -> how hard, 0 if they don't: two of them that touched on their way in the last step
+  each get their share of the blow by weight, bounce (between the two of theirs), grip, spin and
+  squash, and neither is left inside the other. `out`: `x`, `y`, `nx`, `ny` (off `a`), `hard`, `kick`. Called after every step, it lets one
+  go on pushing. One that is `held` is as heavy as can be, and hits with the speed it is carried at.
+- `bodies.meetAll(each)` -> how many met: the same for all of them, once after
+  `step()`. `each(a, b, out)` hears of every two, `a` the one further left; in a heap also of those that lie on
+  each other, with a small `hard`. A game that doesn't call it pays nothing.
+- While it is `held` the game may move it by `x` and `y` before each step; `at` draws it
+  smoothly, and it leaves with the `vx`, `vy` it has when `held` goes false.
+- `bodies.energy(body)`: joules. `slowed(v, by)`: `v` with `by` taken off,
+  never past 0: what a brake or a tyre does.
+
+**What to hit it with.** `HITTERS` has a few in real weights and speeds, to copy and
+change: `{ ...HITTERS.bat, mass: 1.4 }`. A bat and a hammer are swung; the others are bodies, and a foot is one that goes on pushing.
+
+| name | what | as |
+|---|---|---|
+| `bat` | 1 kg, 0.85 m, 33 m/s | `hit(ball, HITTERS.bat, { dirX: 1, dirY: 0.7 }, out)` |
+| `hammer` | 5 kg, 0.9 m, 16 m/s | the same |
+| `boot` | 3.5 kg, 20 m/s, and 1200 N of leg behind it | `add({ ...HITTERS.boot, x, y })`, `meet` at every step; take it away when the leg is stretched |
+| `cannonball` | 5.4 kg, 11 cm, 300 m/s | `add({ ...HITTERS.cannonball, x, y })`, `meetAll` |
+| `car` | 1200 kg, 14 m/s, its nose as round as 1.4 m | the same; `grip: 0.6` brakes it |
+
+On 65 kg the bat gives 0.8 m/s and springs back at 19; the car gives 18 and drives on at 13.
+
+**A car or cart** (`view: "top"`, `wheels: true`): set `push`, `brake` and
+`spin`, and it slides out when a turn asks more than its tyres have. Tyres,
+weight and hills come to the same numbers as the rules of the taxi game it grew from.
+
+The same start and calls give the same path at any frame rate and in any
+browser: only plus, minus, times, divide and the square root are used. A body
+is a plain object: `JSON` puts it away, `add` takes it back and it goes on as
+it would have (`surface` and `rim: Infinity` aside). A step takes 0.0003 ms for
+one body and 0.011 for 36 (Node 22, a cloud machine, no phone); `meetAll` adds 0.001 for 40
+that lie touching and 0.004 for 40 that fly about.
+
+**Drawing it**: from its foot, `seen.y - radius` up, and not round its middle: it is
+flattest a few pictures after it touched, when it is on its way up again.
+
+**Not in it**: boxes that tumble on their corners, towers that bear weight, joints, ropes. A dozen round things in a heap lie
+still; forty sink into each other by up to a tenth and still stir a little. A blow goes down a tight row by one or more of them a step. Every
+body is round, and touches the ground straight below its middle: so make walls
+boxes, and not steps in `height`, or it goes in up to its middle. A ridge
+narrower than its radius can be jumped at more than 32 radii a step, but it
+never ends up in the ground. Air slows its flight and not its spin. No engine,
+gears or steering. `examples/body/` is one to hit. Types are in
+`addons/fried-body.d.ts`.
 
 ## fried-epub.js — optional: an EPUB book read into plain paragraphs
 
