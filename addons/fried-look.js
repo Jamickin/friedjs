@@ -31,7 +31,7 @@
 // coloured pixels (a sprite) into glyph cells, two pixels to a cell down;
 // paintCells draws them on a canvas, on a cut-out of the look's ground.
 // Plain data, runs in Node (paintCells takes any 2D context).
-import { mixColor, scaleColor, litColor, luma, quantize, hex } from "./fried-grid.js";
+import { mixColor, scaleColor, litColor, luma, quantize, hex, TRANSPARENT } from "./fried-grid.js";
 
 // The type a fried game is set in. The first is the default (fried-grid's
 // renderer uses it when no font is given); the rest are choices to offer.
@@ -231,13 +231,16 @@ export function shadePixels({ width, height, pixels }, { box = null } = {}) {
  * (shadePixels, with `box` if given); `shade` true or false says so in any
  * look.
  * Returns { cols, rows, ch, fg, filled } (Uint32Array code points, colours,
- * and 1 for each cell in the cut-out).
+ * and 1 for each cell in the cut-out). `backing`: the game's fried-backing
+ * setting; with it on there is a `bg` too, some of the picture's own colour
+ * behind each character, TRANSPARENT where only a part of the cell is filled.
  */
-export function pixelsToCells(picture, { look = createLook(), ramp = null, light = 1, down = 2, outline = true, fine = false, shade = null, box = null } = {}) {
+export function pixelsToCells(picture, { look = createLook(), ramp = null, light = 1, down = 2, outline = true, fine = false, shade = null, box = null, backing = null } = {}) {
   const lk = typeof look === "string" ? createLook(look) : look;
   // A lit look (Colour on paper) lights the picture itself and reads it with the denser ramp, unless told otherwise.
   if (ramp === null) ramp = lk.lit ? RAMPS.dense : RAMPS.plain;
   const { width, height, pixels } = (shade ?? !!lk.lit) ? shadePixels(picture, { box }) : picture;
+  if (backing && backing.on) return backed(pixelsToCells({ width, height, pixels }, { look: lk, ramp, light, down, outline, fine, shade: false }), { width, height, pixels }, fine ? 2 : 1, fine ? 4 : down, lk, backing);
   if (fine) return fineCells({ width, height, pixels }, lk, ramp, light);
   const cols = width, rows = Math.ceil(height / down), n = cols * rows;
   const ch = new Uint32Array(n), fg = new Uint32Array(n), filled = new Uint8Array(n);
@@ -271,6 +274,18 @@ export function pixelsToCells(picture, { look = createLook(), ramp = null, light
     fg[i] = cell.fg;
   }
   return { cols, rows, ch, fg, filled };
+}
+
+// The cells with some of the picture's own colour behind them: the mean of the `wide` x `high` pixels each one shows.
+function backed(cells, { width, height, pixels }, wide, high, lk, backing) {
+  const { cols, rows, filled, fg } = cells, bg = new Uint32Array(cols * rows).fill(TRANSPARENT);
+  for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) {
+    if (!filled[i]) continue;
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let v = y * high; v < Math.min(height, (y + 1) * high); v++) for (let u = x * wide; u < Math.min(width, (x + 1) * wide); u++) { const c = pixels[v * width + u]; if (c >= 0) { r += (c >> 16) & 255; g += (c >> 8) & 255; b += c & 255; n++; } }
+    if (n * 8 >= wide * high * 5) bg[i] = backing.behind(lk.mono ? fg[i] : (r / n << 16) | (g / n << 8) | b / n, lk.paper ? 1 : 0.65);
+  }
+  return { ...cells, bg };
 }
 
 // Fine pixel art: each cell reads a block of 2 x 4 pixels and the glyph is
@@ -365,20 +380,23 @@ export function paletteRows(rows, palette) {
 
 /**
  * Draw cells (from pixelsToCells) on a 2D canvas context: the cut-out in
- * `ground` first (one flat colour; leave it out for glyphs alone), then each
+ * `ground` first (one flat colour; leave it out for glyphs alone; a cell with
+ * a `bg` of its own is laid in that), then each
  * glyph centred in its cell. `cw` x `chh` is a cell in canvas pixels, (x, y)
  * the top left corner.
  */
 export function paintCells(ctx, cells, { x = 0, y = 0, cw, chh, font = FONTS[0].css, weight = "400", ground = null, groundAlpha = 1 }) {
-  const { cols, rows, ch, fg, filled } = cells, css = (c) => "#" + (c & 0xffffff).toString(16).padStart(6, "0");
-  if (ground !== null && ground !== undefined) {
-    ctx.save(); ctx.globalAlpha = groundAlpha; ctx.fillStyle = css(ground);
+  const { cols, rows, ch, fg, filled, bg } = cells, css = (c) => "#" + (c & 0xffffff).toString(16).padStart(6, "0");
+  const flat = ground === null || ground === undefined ? -1 : ground;
+  if (flat >= 0 || bg) {
+    ctx.save(); ctx.globalAlpha = groundAlpha;
     for (let r = 0; r < rows; r++) {
-      let s = -1;
+      let s = 0, was = -1;                             // (the run in hand: where it began, its colour)
       for (let c = 0; c <= cols; c++) {
-        const on = c < cols && filled[r * cols + c];
-        if (on && s < 0) s = c;
-        else if (!on && s >= 0) { ctx.fillRect(x + Math.round(s * cw), y + Math.round(r * chh), Math.round(c * cw) - Math.round(s * cw), Math.round((r + 1) * chh) - Math.round(r * chh)); s = -1; }
+        const i = r * cols + c, now = c < cols && filled[i] ? (bg && bg[i] !== TRANSPARENT ? bg[i] : flat) : -1;
+        if (now === was) continue;
+        if (was >= 0) { ctx.fillStyle = css(was); ctx.fillRect(x + Math.round(s * cw), y + Math.round(r * chh), Math.round(c * cw) - Math.round(s * cw), Math.round((r + 1) * chh) - Math.round(r * chh)); }
+        s = c; was = now;
       }
     }
     ctx.restore();

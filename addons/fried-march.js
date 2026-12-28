@@ -222,12 +222,12 @@ const edgeLit = (fg, albedo, fade) => mixColor(fg, scaleColor(mixColor(albedo, 0
 // -- the marcher -------------------------------------------------------------------------------------------
 /**
  * @typedef {{ top?: number, rows?: number, aspect?: number, fade?: number, look?: any,
- *   pick?: (cell: any) => { ch: number, fg: number }, edgeInk?: (fg: number, albedo: number, fade: number) => number,
+ *   pick?: (cell: any) => { ch: number, fg: number, bg?: number }, backing?: { on: boolean, behind: (albedo: number, tone?: number, light?: number[] | null) => number } | null, edgeInk?: (fg: number, albedo: number, fade: number) => number,
  *   ground?: number, grain?: (x: number, y: number) => number, steps?: number, shadowSteps?: number, maxT?: number }} MarchOptions
  */
 /** @param {MarchOptions} [defaults] options every render starts from */
 export function createMarcher(defaults = {}) {
-  let depth = null, ids = null, glyph = null, ink = null, alb = null, shine = null, W = 0, H = 0, top = 0;
+  let depth = null, ids = null, glyph = null, ink = null, alb = null, shine = null, paper = null, W = 0, H = 0, top = 0;
   let cam = null, fw = null, rt = null, up = null, focal = 1, aspect = 2.1;
   let shapes = [], planes = [], topSurf = null, list = [], skipTop = false, hitShape = null, hitPlane = null;
   const cand = [], shadowCand = [], close = [];
@@ -310,6 +310,8 @@ export function createMarcher(defaults = {}) {
     const fade = o.fade === undefined ? 1 : o.fade, lk = o.look || null, pick = o.pick || (lk ? (c) => pickLook(lk, c) : pickLit), edgeInk = o.edgeInk || (lk ? (fg, albedo) => lk.drawn(albedo, 0.55) : edgeLit), ground = o.ground !== undefined ? o.ground : lk ? lk.ground : 0, grain = o.grain || grainOf;
     const steps = o.steps || 72, shadowSteps = o.shadowSteps || 16, maxT = o.maxT || 100, n = W * H;
     if (!depth || depth.length !== n) { depth = new Float32Array(n); ids = new Int32Array(n); glyph = new Uint32Array(n); ink = new Uint32Array(n); alb = new Uint32Array(n); shine = new Uint8Array(n); }
+    const backing = o.backing && o.backing.on ? o.backing : null;      // (fried-backing: some of each surface's own colour behind its characters)
+    if (backing && (!paper || paper.length !== n)) paper = new Uint32Array(n);
     const given = scene.shapes || [];
     shapes.length = 0;
     for (let i = 0; i < given.length; i++) shapes.push(record(given[i], i + 1));
@@ -402,7 +404,8 @@ export function createMarcher(defaults = {}) {
         }
         const lum = lr * 0.3 + lg * 0.59 + lb * 0.11, tone = lum <= 0 ? 0 : 1 - Math.exp(-lum * 1.85);
         const ch = look.ch ? cp(look.ch) : 0;
-        const r = pick({ x: cx, y: cy, tone, light: [lr, lg, lb], albedo, ramp: look.ramp || [BLANK, 0x2e, 0x3a, 0x2b, 0x23], ch, emit: look.emit || 0, own: look.own || 0, fade, grain: grain(cx, cy) });
+        const cell = { x: cx, y: cy, tone, light: [lr, lg, lb], albedo, ramp: look.ramp || [BLANK, 0x2e, 0x3a, 0x2b, 0x23], ch, emit: look.emit || 0, own: look.own || 0, fade, grain: grain(cx, cy) }, r = pick(cell);
+        if (backing) paper[di] = r.bg !== undefined ? r.bg : lk && lk.mono ? backing.behind(r.fg, look.emit ? 0.6 : cell.tone) : look.emit ? backing.behind(look.emit, 0.6) : backing.behind(cell.albedo, cell.tone, cell.light);
         glyph[di] = cp(r.ch) || BLANK; ink[di] = r.fg; alb[di] = look.emit ? 0 : albedo; shine[di] = look.emit ? 1 : 0;
       }
     }
@@ -429,7 +432,7 @@ export function createMarcher(defaults = {}) {
         ink[di] = edgeInk(ink[di], alb[di], fade);
       }
     }
-    for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) { const di = cy * W + cx; grid.set(cx, top + cy, glyph[di], quantize(ink[di], 6), ground); }
+    for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) { const di = cy * W + cx; grid.set(cx, top + cy, glyph[di], quantize(ink[di], 6), backing && isFinite(depth[di]) ? paper[di] : ground); }
     return { cells: n, hits };
   }
 

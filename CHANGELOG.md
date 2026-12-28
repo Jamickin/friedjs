@@ -7,7 +7,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
-## [0.57.0] - 2026-12-28
+## [0.59.0] - 2026-12-28
 
 ### Added
 - `fried-engine`: the sound of an engine, worked out from its numbers, with no recordings. `createEngine(numbers)`
@@ -36,6 +36,22 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - `fried-sound`: what a voice with loops of its own changes is set as far ahead as the device works, whether `latency` was asked for or not: its loops are kept in step by counting. All else changes as soon as it did.
 
 Nothing else changed.
+
+## [0.58.0] - 2026-12-28
+
+### Added
+- `fried-backing`: one switch for background colours, for every game: `createBacking({ own, on, flat })`, and `apply(grid)` between
+  the scene and the words. `own` says whether the art has colours behind its characters; that look is left as it is, and the other
+  is worked out from the finished picture. `apply` takes `keep`, `at`, `as` (`"plain"`, `"scene"`, `"thing"`, `"area"`, `"far"`: how it is read), `over` and `to`; `cell`,
+  `seen` and `behind` do one cell or one colour, for what a game draws itself.
+- `fried-mesh`, `fried-march`: `backing`, that setting: while it is on, each surface's own colour lies behind its characters. A
+  `pick` may answer with a `bg`.
+- `fried-look`: `pixelsToCells` takes `backing` and gives a `bg`, which `paintCells` paints.
+- `fried-far`: `veil` takes `backing`, and fades those colours too.
+
+Without them everything is drawn as it was.
+
+(There is no 0.57.0 either, for the same reason.)
 
 ## [0.56.0] - 2026-12-28
 
@@ -104,7 +120,7 @@ Without them every picture is what it was, and takes as long.
 
 ## [0.50.0] - 2026-12-28
 
-(There is no 0.49.0: the engine sounds had it in their pull request, and came in as 0.57.0.)
+(There is no 0.49.0: the engine sounds had it in their pull request, and came in as 0.59.0.)
 
 ### Added
 - `fried-drivers`: drivers who decide for themselves, for a game with cars in it. `drivers.think(id, see, wish)`: the game tells one

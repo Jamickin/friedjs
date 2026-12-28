@@ -77,7 +77,7 @@ and timers are plain JavaScript. Everything else is optional, in `addons/`:
   `fried-preload.js`.
 - **Screens made of characters** (a game, a visualisation, anything that
   moves every frame): `fried-grid.js`, `fried-loop.js`, `fried-pointer.js`,
-  `fried-grid-ui.js`, `fried-raster.js`, `fried-light.js`, `fried-look.js`,
+  `fried-grid-ui.js`, `fried-raster.js`, `fried-light.js`, `fried-look.js`, `fried-backing.js`,
   `fried-cycle.js`, `fried-fire.js`, `fried-fluid.js`, `fried-elements.js`, `fried-sound.js`, `fried-engine.js`, `fried-terrain.js`,
   `fried-ornate.js`, `fried-gilt.js`, `fried-march.js`,
   `fried-mesh.js`, `fried-far.js`, `fried-fine.js`, `fried-layer.js`, `fried-shutter.js`, `fried-reel.js`, `fried-tape.js`. Use `fried-look.js` for any new one

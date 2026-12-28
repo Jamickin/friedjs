@@ -9,7 +9,7 @@ import { SMALL } from "../../addons/fried-grid.js";
 import { box, buildRoad, headingAt, LONG, spot, STUFF } from "./road.js";
 
 export const look = createLook("scratch");
-const FULL = ["#", "#"], OUT = { ch: 0, fg: 0 }, LANE = -1.85, ROADS = new Set(["road", "line", "kerb"].map((k) => 1 + Object.keys(STUFF).indexOf(k)));
+const FULL = ["#", "#"], OUT = { ch: 0, fg: 0, bg: undefined }, LANE = -1.85, ROADS = new Set(["road", "line", "kerb"].map((k) => 1 + Object.keys(STUFF).indexOf(k)));
 
 // A car on (0, 0, 0), its nose along x. Its lamps are what shows of it far off.
 function car(paint) {
@@ -25,13 +25,15 @@ function placed(meshes, at, a) {
   return meshes.map((e) => { const P = e.mesh.positions, out = new Float32Array(e.mesh.triangles * 9); for (let i = 0; i < out.length; i += 3) { out[i] = P[i] * c - P[i + 2] * n + at[0]; out[i + 1] = P[i + 1] + at[1]; out[i + 2] = P[i] * n + P[i + 2] * c + at[2]; } return { ...e, mesh: createMesh(out) }; });
 }
 
-/** The road and all that is drawn of it: `drive(dt)` moves it on, `draw(grid)` draws it. far: options for createFar. */
-export function createScene({ length, far: options, fine: size } = {}) {
+/** The road and all that is drawn of it: `drive(dt)` moves it on, `draw(grid)` draws it. far: options for createFar. backing: a fried-backing setting. */
+export function createScene({ length, far: options, fine: size, backing = null } = {}) {
   const mesh = createMeshRenderer(), mesh2 = createMeshRenderer(), fine = createFine(size), far = createFar(buildRoad(length), options), mine = car(0xe0a020), paints = [0x4aa0c0, 0xc85a4a, 0xb8b8b0, 0x6ab04a];
   const scene = {
     mesh, far, fine, last: null,
     /** Metres driven, metres a second, and how far one sees. */
     s: 60, speed: 0, reach: 1000,
+    /** The colour behind everything, where nothing of the road shows. */
+    sky: look.ground,
     /** The other cars: how far ahead of this one, how fast (minus: coming towards it), and what they look like. */
     others: Array.from({ length: 14 }, (_, k) => ({ ahead: 40 + k * 137, speed: k % 2 ? -22 : 19, model: far.piece(car(paints[k % 4])) })),
     drive(dt) {
@@ -57,15 +59,18 @@ export function createScene({ length, far: options, fine: size } = {}) {
         };
         const pick = (c) => {
           const ramp = c.ramp, g = c.grain;
+          OUT.bg = undefined;
           if (!ramp.flat) return look.cell(c, OUT);
+          // (The ground's grain is for its characters. The colour behind them, where there is one, stays even.)
+          if (backing && backing.on) OUT.bg = backing.behind(c.albedo, c.tone * 0.87, c.light);
           c.ramp = FULL; c.tone *= 0.62 + 0.5 * ((g * 7) % 1); c.grain = 0.5; look.cell(c, OUT); OUT.ch = ramp[Math.min(ramp.length - 1, (g * ramp.length) | 0)];
           return OUT;
         };
-        const seen = mesh.render(out, { camera, meshes, sun: { dir: [0.5, -0.75, 0.42], col: [1, 0.96, 0.88], power: 1.15 }, ambient: [0.2, 0.21, 0.25] }, { look, pick, grain, aspect, part, only });
-        veil(out, mesh.depth, { from: scene.reach * 0.75, to: scene.reach });
+        const seen = mesh.render(out, { camera, meshes, sun: { dir: [0.5, -0.75, 0.42], col: [1, 0.96, 0.88], power: 1.15 }, ambient: [0.2, 0.21, 0.25] }, { look, pick, grain, aspect, part, only, backing, ground: scene.sky });
+        veil(out, mesh.depth, { from: scene.reach * 0.75, to: scene.reach, backing, color: backing && backing.on ? scene.sky : null });
         return seen;
       };
-      scene.last = grid.clear(" ", 0, look.ground);
+      scene.last = grid.clear(" ", 0, scene.sky);
       const seen = paint(mesh, grid, null, null);
       fine.draw(grid, mesh.depth, (small) => paint(mesh2, small.grid, small.part, small.only, small.from));
       return seen;
