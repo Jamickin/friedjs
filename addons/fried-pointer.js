@@ -29,8 +29,14 @@
 // `turn` how many degrees the line between them has turned since, clockwise. On a
 // laptop's touchpad a pinch arrives as a wheel whose event.ctrlKey is true.
 //
+// Two thumbs, one that steers and one on a button: many: true. Each finger is
+// then a press of its own, all at once, with taps, holds and drags of its own;
+// press.id tells them apart (it is the event's pointerId, so onMove(p, event)
+// can too). ptr.presses holds one for each finger that is down. Two fingers are
+// then never a pinch: onPinch is not called.
+//
 // p is whatever toLocal returned (default: { x, y } in client pixels).
-// press is { button, start, at, t0, pointerType, moved, held, dragging, data } -- `data` is
+// press is { id, button, start, at, t0, pointerType, moved, held, dragging, data } -- `data` is
 // yours: set it in onDown and read it in the later callbacks of that press.
 //
 // dragPx is how far a press may move before it is a drag: 4 for a mouse or a
@@ -40,6 +46,10 @@
 // given the press (dragPx(button, press)), with the `data` onDown set on it:
 // a press that is meant to be held (a hand laid flat) can ask for a wider
 // margin than one that is meant to be dragged (a line drawn).
+//
+// A hold is for a page that asks for it, by onHold or a holdMs of its own.
+// Where neither is given a press may last as long as it likes: let go it is a
+// tap, moved it is a drag (press.held still says it was a slow one).
 //
 // A hold is final by default: moved afterwards, it does not become a drag.
 // dragAfterHold (true, or a function of the press) lets it: onHold has been
@@ -65,7 +75,7 @@ const TOUCH_DRAG_PX = 12;
 export function createPointer(opts = {}) {
   const {
     toLocal = (x, y) => ({ x, y }),
-    holdMs = 450, dragPx = undefined, dragAfterHold = false,
+    holdMs = 450, many = false, dragPx = undefined, dragAfterHold = false,
     setTimer = (fn, ms) => setTimeout(fn, ms), clearTimer = (id) => clearTimeout(id),
     now = () => (typeof performance !== "undefined" ? performance.now() : Date.now()),
     preventContextMenu = true,
@@ -78,11 +88,18 @@ export function createPointer(opts = {}) {
   // says it is button 0, so without this a second one (a thumb resting on the
   // screen) ended the first one's drag and then pulled it about.
   let owner, ownerType = "";
-  const other = (e) => presses.size > 0 && !!e && e.pointerId !== undefined && owner !== undefined && e.pointerId !== owner;
+  const other = (e) => (many ? !finger(e) && [...presses.values()].some((q) => !q.finger) : presses.size > 0) && !!e && e.pointerId !== undefined && owner !== undefined && e.pointerId !== owner;
+  // (many: a finger's press goes by the finger, any other by its button.)
+  const finger = (e) => many && !!e && e.pointerType === "touch";
+  const keyOf = (e) => (finger(e) ? "finger " + e.pointerId : e.button);
+  const own = (e) => [...presses.values()].filter((q) => !many || (finger(e) ? q.finger && q.id === e.pointerId : !q.finger));
+  // Whether anybody asked for holds. If not, a press that lasts is still a tap or a drag, and not lost.
+  const final = (press) => press.held && (!!opts.onHold || opts.holdMs !== undefined);
   // (A palm comes down beside a pen, and each says it is the first of its kind.)
   // (A pen that has said nothing for three seconds has gone: its end was lost.)
   let penAt = 0;
   const palm = (e) => ownerType === "pen" && e.pointerType === "touch" && Date.now() - penAt < 3000;
+  const drawing = () => [...presses.values()].some((q) => q.pointerType === "pen");
   let pinch = null;                                  // the two fingers of one: their ids, where each is, how far apart
   const lean = () => Math.atan2(pinch.y[1] - pinch.y[0], pinch.x[1] - pinch.x[0]) * 180 / Math.PI;
   const reach = () => Math.max(1, Math.hypot(pinch.x[0] - pinch.x[1], pinch.y[0] - pinch.y[1]));
@@ -91,7 +108,7 @@ export function createPointer(opts = {}) {
   // A press that is over, however it ended: no tap.
   function end(press, p, e) {
     clearTimer(press.timer);
-    if (presses.get(press.button) === press) presses.delete(press.button);
+    if (presses.get(press.key) === press) presses.delete(press.key);
     if (press.dragging) call("onDragEnd", p, press, e);
     call("onUp", p, press, e);
   }
@@ -129,7 +146,10 @@ export function createPointer(opts = {}) {
   function down(e) {
     if (onControl(e)) return;
     if (pinch) { if (!e.isPrimary) return; pinch = null; }
-    if (other(e)) {
+    if (finger(e)) {
+      if (drawing() && palm(e)) return;
+      if (e.isPrimary) for (const lost of [...presses.values()]) if (lost.finger) end(lost, lost.at, null);     // (the first finger down: the end of any other never reached us)
+    } else if (other(e)) {
       const first = [...presses.values()][0];
       if (palm(e)) return;
       if (!e.isPrimary) {                           // a second finger: not ours, unless it makes a pinch
@@ -140,19 +160,19 @@ export function createPointer(opts = {}) {
         cancel();
         return;
       }
-      cancel();                                     // a new first finger: the old press's end never reached us
+      for (const lost of own(e)) end(lost, lost.at, null);      // a new first finger: the old press's end never reached us
     }
-    owner = e.pointerId; ownerType = e.pointerType || ""; penAt = Date.now();
+    if (!finger(e)) { owner = e.pointerId; ownerType = e.pointerType || ""; penAt = Date.now(); }
     const p = local(e);
     ptr.at = p; ptr.inside = true;
-    const old = presses.get(e.button);
+    const key = keyOf(e), old = presses.get(key);
     if (old) end(old, old.at, null);                // its release never reached us: finish it first
-    const press = { button: e.button, start: p, at: p, px: e.clientX, py: e.clientY, cx: e.clientX, cy: e.clientY, t0: now(), pointerType: e.pointerType || "", moved: false, held: false, dragging: false, data: null, timer: 0 };
-    presses.set(e.button, press);
+    const press = { id: e.pointerId, key, finger: finger(e), button: e.button, start: p, at: p, px: e.clientX, py: e.clientY, cx: e.clientX, cy: e.clientY, t0: now(), pointerType: e.pointerType || "", moved: false, held: false, dragging: false, data: null, timer: 0 };
+    presses.set(key, press);
     capture(e);
     call("onDown", p, press, e);
     press.timer = setTimer(() => {
-      if (presses.get(press.button) !== press || press.moved) return;
+      if (presses.get(press.key) !== press || press.moved) return;
       press.held = true;
       call("onHold", press.at, press);
     }, holdMs);
@@ -172,21 +192,21 @@ export function createPointer(opts = {}) {
     if (other(e)) return;
     // No button is down, yet a press is open: its release went elsewhere (a
     // dialog the press opened), and the thing dragged would stick to the mouse.
-    if (e.buttons === 0 && e.button === -1 && presses.size && e.pointerType !== "touch") { const p0 = local(e); for (const press of [...presses.values()]) end(press, p0, e); }
-    // Another button went down or came up while one was held.
-    if (e.button >= 0 && e.buttons !== undefined && BIT[e.button]) {
+    if (e.buttons === 0 && e.button === -1 && presses.size && e.pointerType !== "touch") { const p0 = local(e); for (const press of own(e)) end(press, p0, e); }
+    // Another button went down or came up while one was held. (A finger of many has one button only, and its press isn't kept by it.)
+    if (!finger(e) && e.button >= 0 && e.buttons !== undefined && BIT[e.button]) {
       const isDown = (e.buttons & BIT[e.button]) !== 0;
       if (isDown && !presses.has(e.button)) return down(e);
       if (!isDown && presses.has(e.button)) return up(e);
     }
     const p = local(e);
     ptr.at = p; ptr.inside = true;
-    for (const press of presses.values()) {
+    for (const press of many ? own(e) : presses.values()) {
       press.at = p; press.cx = e.clientX; press.cy = e.clientY;
       if (!press.moved && Math.hypot(e.clientX - press.px, e.clientY - press.py) > slop(press)) {
         press.moved = true;
         clearTimer(press.timer);
-        if (!press.held || afterHold(press)) { press.dragging = true; call("onDragStart", press.start, press, e); }
+        if (!final(press) || afterHold(press)) { press.dragging = true; call("onDragStart", press.start, press, e); }
       }
       if (press.dragging) call("onDrag", p, press, e);
     }
@@ -204,17 +224,20 @@ export function createPointer(opts = {}) {
     if (unpinch(e) || other(e)) return;
     const p = local(e);
     ptr.at = p;
-    const press = presses.get(e.button);
+    const key = keyOf(e), press = presses.get(key);
     if (!press) return;
-    presses.delete(e.button);
+    presses.delete(key);
     clearTimer(press.timer);
     press.at = p;
     if (press.dragging) call("onDragEnd", p, press, e);
-    else if (!press.held && !press.moved) { dropClick(e); call("onTap", p, press, e); }
+    else if (!final(press) && !press.moved) { dropClick(e); call("onTap", p, press, e); }
     call("onUp", p, press, e);
     // No button is down any more: whatever press is still open missed its release.
-    if (e.buttons === 0) for (const left of [...presses.values()]) end(left, p, e);
+    if (e.buttons === 0) for (const left of own(e)) end(left, p, e);
   }
+
+  // The same for one pointer, when it is the only one it was taken from.
+  function lose(e) { if (many) for (const press of own(e)) end(press, press.at, null); else cancel(); }
 
   // Every press ends without a tap (the pointer was taken away from us).
   function cancel() {
@@ -226,9 +249,12 @@ export function createPointer(opts = {}) {
     onpointerdown: down,
     onpointermove: move,
     onpointerup: up,
-    onpointercancel: (e) => { if (!unpinch(e) && !other(e)) cancel(); },
-    onlostpointercapture: (e) => { if (!pinch && presses.size && !other(e)) cancel(); },
-    onpointerleave: () => { ptr.inside = false; call("onLeave"); },
+    onpointercancel: (e) => { if (!unpinch(e) && !other(e)) lose(e); },
+    onlostpointercapture: (e) => { if (!pinch && presses.size && !other(e)) lose(e); },
+    onpointerleave: (e) => {
+      if (finger(e) && presses.size > own(e).length) return;      // (another finger is still on it)
+      ptr.inside = false; call("onLeave");
+    },
     oncontextmenu: (e) => { if (preventContextMenu && e.preventDefault) e.preventDefault(); },
     onwheel: (e) => { call("onWheel", local(e), e.deltaY, e); },
   };
