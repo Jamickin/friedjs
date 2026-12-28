@@ -730,3 +730,21 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-shutter.test.js` (14), on a canvas in arithmetic: the background stays as it is, dark and light, ink spreads along the way and nowhere else, three kinds of screen, a picture that changes size, and nothing drawn at rest; the example's page at 280, 360, 390 and 800 wide.
 - gates run: see the pull request.
 - consumers migrated: none. The taxi has its own; its lengths need turning into CSS pixels.
+
+## 71. A picture that changes all over (0.46.1)
+- id: 71
+- date: 2026-12-27
+- friction evidence: the owner's taxi game, passed on by its session (2026-12-27): with a low camera nearly every character changes in every picture, and at 1920 x 1080 on a cloud machine working the picture out took about 11 ms and drawing the characters about 17. For sixty a second both together have to stay under 16.7. The owner: "need to be able to draw a LOT further away".
+- measured first (Node 22, one core of a cloud machine; a street of houses, walls, trees and lamps made in code, camera 3.7 m up, 326 x 96 characters). 300 m of view: 12.8 ms to work out. 1,000 m: 15.3. So most of the time goes by the character and not by the distance, and had to be won there first.
+- cause, `fried-grid`: a cell was worked out pixel by pixel, 72 of them at 6 x 12, where a glyph inks a dozen or two; and the store of finished cells only helps where the same glyph in the same colours comes again, which light, haze and distance see to it that it doesn't.
+- change, `addons/fried-grid.js`: a mask is the list of the pixels that get ink. A row's changed cells get their paper first, a run of one colour at a time, and then their ink. The store of finished cells is gone: slower than this wherever a glyph is not nearly all ink, and up to 4 MB. An ink's band of brightness is found by comparing, not by a power.
+- red and blue in one sum: two products of 8 by 8 bits fit side by side in 32. Only where no channel of the ink is darker than its paper; the rest go one by one, as before.
+- change, `addons/fried-mesh.js`: light, normal, side and id are worked out when the face changes, not at every character. The places characters show are only worked out where there are lamps. A row of a triangle begins where it enters it. Arrays are kept from one picture to the next.
+- why the pictures are the same to the last bit, and not nearly: a glyph picked anew somewhere is a flicker somewhere. Every sum that decides something is the one that was there, in the same order.
+- checked against 0.46.0: 20,000 pictures of random boxes, loose triangles and the street (names, lamps, looks, culling, fade, cameras inside models), 70 million characters, no difference in glyph, ink, paper, depth or id; and after sixty full redraws of random glyphs at four sizes of cell, in few colours and in many, no difference in any pixel.
+- after, medians in ms, without what the browser itself takes to put the picture up. Characters, each in a colour of its own: 82 x 90 of 5 x 10 pixels 3.3, now 1.1; of 15 x 30 pixels 15.8, now 4.4; 326 x 96 of 6 x 12 17.7, now 5.7; of 12 x 24 45, now 13. In five colours in all, where the store helped most: 1.1 and 1.0, 9.3 and 4.2, 7.3 and 5.3, 25 and 12. The street, 300 m of it, worked out: 326 x 96 12.8, now 8.7; 82 x 90 3.7, now 2.7.
+- no WebGL: it wasn't needed for this.
+- not checked: a real browser or phone. `putImageData` is the browser's own and is not made faster by this.
+- tests: one in `tests/fried-grid-pixels.test.js` (every pixel of eight pictures against the sum, on dark, light and no paper), one in `tests/fried-mesh.test.js` (twelve pictures against what 0.46.0 drew).
+- gates run: see the pull request.
+- consumers migrated: none needed: no name, setting or picture changed.

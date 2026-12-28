@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createGrid } from "../addons/fried-grid.js";
-import { createLook } from "../addons/fried-look.js";
+import { createLook, RAMPS } from "../addons/fried-look.js";
 import { createCamera } from "../addons/fried-march.js";
 import { createMesh, readStl, writeStl, meshInfo, orbitCamera, stepAngle, createMeshRenderer } from "../addons/fried-mesh.js";
 
@@ -234,4 +234,23 @@ test("fried-mesh: a light with only a place, a colour as 0xRRGGBB, and names for
   const r = createMeshRenderer();
   r.render(createGrid(44, 16), { camera, meshes: [{ mesh, id: "crate" }, { mesh: createMesh(crate(4, [3, 10, 3])), id: "lid" }] });
   assert.equal(new Set([...r.ids].filter(Boolean)).size, 2);
+});
+
+// What fried 0.46.0 drew: twelve pictures, each summed up in one number, so that making it faster can't quietly make it other.
+const DRAWN = [2336445025,1136365916,3545023061,4081790767,3889529679,3002246147,1716101832,511319150,1991381936,4046431875,2972270941,4041233491];
+function pictures(mesh) {
+  let s = 11; const r = (a, b) => a + (s = (s * 16807) % 2147483647) / 2147483647 * (b - a), out = [];
+  for (let k = 0; k < 12; k++) {
+    const meshes = Array.from({ length: 9 }, (_, i) => { const x = r(-6, 6), y = r(-6, 6), z = r(-6, 6); return { mesh: mesh.createMesh(i % 4 === 3 ? Array.from({ length: 90 }, () => r(-7, 7)) : boxTris(x, y, z, x + r(0.1, 8), y + r(0.1, 8), z + r(0.1, 8))), color: i ? Math.floor(r(0, 0xffffff)) : undefined, ramp: i % 2 ? RAMPS.wall : undefined, id: [undefined, "lid", 3][i % 3], emit: i === 5 ? { ch: "o" } : undefined }; });
+    const g = createGrid(70, 32), m = mesh.createMeshRenderer(), eye = [r(-12, 12), r(-12, 12), r(-12, 12)];
+    const res = m.render(g, { camera: { pos: eye, look: [r(-2, 2), r(-2, 2), r(-2, 2)], fov: r(20, 90) }, meshes, outline: k !== 4, creases: [undefined, 0, 20][k % 3], sun: k % 2 ? { dir: [0.4, -0.8, 0.45], col: 0xffeecc } : undefined, lights: k % 4 === 1 ? [{ p: eye, col: [1, 0.7, 0.4], power: 2, r: 5 }] : undefined }, { look: k % 3 ? createLook(["scratch", "colour"][k % 2]) : null, aspect: 2, cull: k % 5 === 2, fade: k === 7 ? 0.6 : 1, top: k === 8 ? 3 : 0 });
+    let h = res.hits * 31 + res.triangles;
+    for (let i = 0; i < g.n; i++) h = Math.imul(h ^ g.ch[i], 16777619) ^ g.fg[i] ^ g.bg[i];
+    for (const id of m.ids) h = Math.imul(h ^ id, 16777619);
+    out.push(h >>> 0);
+  }
+  return out;
+}
+test("fried-mesh: twelve pictures come out as 0.46.0 drew them, character for character", () => {
+  assert.deepEqual(pictures({ createMesh, createMeshRenderer }), DRAWN);
 });

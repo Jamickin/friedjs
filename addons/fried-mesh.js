@@ -31,7 +31,7 @@ import { edgeGlyph } from "./fried-raster.js";
 import { RAMPS } from "./fried-look.js";
 
 const BLANK = 32;
-const CLIP = [];
+const ON = new Float64Array(9);
 const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 // -- reading -------------------------------------------------------------------------------------------------
@@ -257,6 +257,45 @@ export function orbitCamera(info, options = {}) {
 const edgeLit = (fg, albedo, fade) => mixColor(fg, scaleColor(mixColor(albedo, 0xffffff, 0.25), Math.max(0.15, fade)), 0.55);
 const grainOf = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
+// One triangle of model m, its corners on the screen and 1/depth at each (in ON): onto the characters whose middles it covers, nearest kept.
+function lay(m, t, inv, tri, mid, W, H, cull) {
+  const x0 = ON[0], y0 = ON[1], i0 = ON[2], x1 = ON[3], y1 = ON[4], i1 = ON[5], x2 = ON[6], y2 = ON[7], i2 = ON[8];
+  const left = Math.max(0, Math.ceil((x0 < x1 ? (x0 < x2 ? x0 : x2) : x1 < x2 ? x1 : x2) - 0.5)), right = Math.min(W - 1, Math.floor((x0 > x1 ? (x0 > x2 ? x0 : x2) : x1 > x2 ? x1 : x2) - 0.5));
+  if (!(left <= right)) return;
+  const high = Math.max(0, Math.ceil((y0 < y1 ? (y0 < y2 ? y0 : y2) : y1 < y2 ? y1 : y2) - 0.5)), low = Math.min(H - 1, Math.floor((y0 > y1 ? (y0 > y2 ? y0 : y2) : y1 > y2 ? y1 : y2) - 0.5));
+  if (!(high <= low)) return;
+  let area = (x1 - x0) * (y2 - y0) - (x2 - x0) * (y1 - y0);
+  if (Math.abs(area) < 1e-12) return;
+  // (Screen y runs down, so a triangle wound counter-clockwise toward the eye has a negative area here.)
+  if (cull && area > 0) return;
+  const s = area > 0 ? 1 : -1; area *= s;
+  const a0 = x2 - x1, b0 = y2 - y1, a1 = x0 - x2, b1 = y0 - y2, a2 = x1 - x0, b2 = y1 - y0, wide = right - left > 3;
+  for (let cy = high; cy <= low; cy++) {
+    const py = cy + 0.5, k0 = a0 * (py - y1), k1 = a1 * (py - y2);
+    let from = left, to = right;
+    // Where this row enters and leaves the triangle, a character to spare on both sides: the test below still decides.
+    if (wide) {
+      let lo = -Infinity, hi = Infinity;
+      if (b0 !== 0) { const x = x1 + k0 / b0; if (b0 * s > 0) hi = x; else lo = x; }
+      if (b1 !== 0) { const x = x2 + k1 / b1; if (b1 * s > 0) { if (x < hi) hi = x; } else if (x > lo) lo = x; }
+      if (b2 !== 0) { const x = x0 + a2 * (py - y0) / b2; if (b2 * s > 0) { if (x < hi) hi = x; } else if (x > lo) lo = x; }
+      if (lo - 1.5 > from) from = Math.floor(lo - 0.5);
+      if (hi + 0.5 < to) to = Math.ceil(hi + 0.5);
+    }
+    for (let cx = from, i = cy * W + from; cx <= to; cx++, i++) {
+      const px = cx + 0.5, w0 = s * (k0 - b0 * (px - x1));
+      if (w0 < 0) continue;
+      const w1 = s * (k1 - b1 * (px - x2));
+      if (w1 < 0) continue;
+      const w2 = area - w0 - w1;
+      if (w2 < 0) continue;
+      const z = (w0 * i0 + w1 * i1 + w2 * i2) / area;
+      if (z <= inv[i]) continue;
+      inv[i] = z; tri[i] = t; mid[i] = m;
+    }
+  }
+}
+
 /**
  * @typedef {{ top?: number, rows?: number, aspect?: number, look?: any, pick?: (cell: any) => { ch: number|string, fg: number },
  *   edgeInk?: (fg: number, albedo: number, fade: number) => number, ground?: number, grain?: (x: number, y: number) => number,
@@ -265,6 +304,8 @@ const grainOf = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = Mat
 /** @param {MeshOptions} [defaults] options every render starts from */
 export function createMeshRenderer(defaults = {}) {
   let depth = null, ids = null, tri = null, mid = null, W = 0, H = 0, top = 0;
+  // What a picture is worked out in, kept from one to the next: a screenful of new arrays every frame is work for nobody.
+  let glyph = null, ink = null, alb = null, shine = null, nrm = null, mark = null, shows = new Uint8Array(0);
 
   /**
    * Draws `scene` into rows [top, top + rows) of `grid`. Returns `{ cells, hits, triangles }` (triangles: how many
@@ -281,112 +322,93 @@ export function createMeshRenderer(defaults = {}) {
     const edgeInk = o.edgeInk || (look ? (fg, albedo) => look.drawn(albedo, 0.55) : edgeLit);
     const ground = o.ground !== undefined ? o.ground : look ? look.ground : 0, grain = o.grain || grainOf;
     const n = W * H;
-    if (!depth || depth.length !== n) { depth = new Float32Array(n); ids = new Int32Array(n); tri = new Int32Array(n); mid = new Int32Array(n); }
+    if (!depth || depth.length !== n) {
+      depth = new Float32Array(n); ids = new Int32Array(n); tri = new Int32Array(n); mid = new Int32Array(n);
+      glyph = new Uint32Array(n); ink = new Uint32Array(n); alb = new Uint32Array(n); shine = new Uint8Array(n); nrm = new Float32Array(n * 3); mark = new Uint32Array(n);
+    }
     const inv = depth; inv.fill(0); tri.fill(-1); mid.fill(-1); ids.fill(0);
     const cam = createCamera(scene.camera, { cols: W, rows: H, aspect });
     const pos = cam.pos, fw = cam.fw, rt = cam.rt, up = cam.up, focal = cam.focal;
     const meshes = scene.meshes || [];
-    const sx = new Float64Array(3), sy = new Float64Array(3), iz = new Float64Array(3);
+    const [px0, py0, pz0] = pos, [fx, fy, fz] = fw, [rx, ry, rz] = rt, [ux, uy, uz] = up, midX = W / 2, midY = H / 2;
     // How near the eye a triangle that runs past it is cut off: a small part of the way to what is looked at.
     const cut = Math.max(1e-6, Math.hypot(scene.camera.look[0] - pos[0], scene.camera.look[1] - pos[1], scene.camera.look[2] - pos[2]) * 1e-3);
     // 1. Every triangle onto the characters whose middles it covers, nearest kept (by 1/depth, exact under perspective).
     for (let m = 0; m < meshes.length; m++) {
       const mesh = meshes[m].mesh, P = mesh.positions, N = mesh.normals;
-      for (let t = 0; t < mesh.triangles; t++) {
+      for (let t = 0, o = 0; t < mesh.triangles; t++, o += 9) {
         if (N[t * 3] === 0 && N[t * 3 + 1] === 0 && N[t * 3 + 2] === 0) continue;
-        const o9 = t * 9;
-        let behind = 0;
-        for (let k = 0; k < 3; k++) {
-          const vx = P[o9 + k * 3] - pos[0], vy = P[o9 + k * 3 + 1] - pos[1], vz = P[o9 + k * 3 + 2] - pos[2];
-          const z = vx * fw[0] + vy * fw[1] + vz * fw[2];
-          if (z <= 1e-6) behind++;
-          sx[k] = (vx * rt[0] + vy * rt[1] + vz * rt[2]) * focal / z + W / 2;
-          sy[k] = H / 2 - (vx * up[0] + vy * up[1] + vz * up[2]) * focal / z / aspect;
-          iz[k] = 1 / z;
+        const ax = P[o] - px0, ay = P[o + 1] - py0, az = P[o + 2] - pz0, bx = P[o + 3] - px0, by = P[o + 4] - py0, bz = P[o + 5] - pz0, cx = P[o + 6] - px0, cy = P[o + 7] - py0, cz = P[o + 8] - pz0;
+        const za = ax * fx + ay * fy + az * fz, zb = bx * fx + by * fy + bz * fz, zc = cx * fx + cy * fy + cz * fz;
+        if (za > 1e-6 && zb > 1e-6 && zc > 1e-6) {
+          const x0 = (ax * rx + ay * ry + az * rz) * focal / za + midX, x1 = (bx * rx + by * ry + bz * rz) * focal / zb + midX, x2 = (cx * rx + cy * ry + cz * rz) * focal / zc + midX;
+          // (Between two middles across, or off to a side: nothing of it shows. In a big scene that is most of them.)
+          const x = x0 < x1 ? (x0 < x2 ? x0 : x2) : x1 < x2 ? x1 : x2, to = x0 > x1 ? (x0 > x2 ? x0 : x2) : x1 > x2 ? x1 : x2;
+          if (to < 0.5 || x > W - 0.5 || Math.ceil(x - 0.5) > Math.floor(to - 0.5)) continue;
+          ON[0] = x0; ON[1] = midY - (ax * ux + ay * uy + az * uz) * focal / za / aspect; ON[2] = 1 / za;
+          ON[3] = x1; ON[4] = midY - (bx * ux + by * uy + bz * uz) * focal / zb / aspect; ON[5] = 1 / zb;
+          ON[6] = x2; ON[7] = midY - (cx * ux + cy * uy + cz * uz) * focal / zc / aspect; ON[8] = 1 / zc;
+          lay(m, t, inv, tri, mid, W, H, cull);
+          continue;
         }
-        if (behind === 3) continue;
+        if (!(za > 1e-6 || zb > 1e-6 || zc > 1e-6)) continue;
         // Partly behind the eye (a floor being stood on, the inside of a room): the part in front is drawn, as one
         // or two triangles. (Such a triangle used to be left out whole.)
-        const at = CLIP;
-        let parts = 1;
-        if (behind) {
-          at.length = 0;
-          for (let k = 0; k < 3; k++) {
-            const a = o9 + k * 3, b = o9 + ((k + 1) % 3) * 3;
-            const ax = P[a] - pos[0], ay = P[a + 1] - pos[1], az = P[a + 2] - pos[2], bx = P[b] - pos[0], by = P[b + 1] - pos[1], bz = P[b + 2] - pos[2];
-            const za = ax * fw[0] + ay * fw[1] + az * fw[2], zb = bx * fw[0] + by * fw[1] + bz * fw[2];
-            if (za >= cut) at.push(ax, ay, az);
-            if ((za >= cut) !== (zb >= cut)) { const u = (cut - za) / (zb - za); at.push(ax + (bx - ax) * u, ay + (by - ay) * u, az + (bz - az) * u); }
-          }
-          parts = at.length / 3 - 2;
+        const at = [];
+        for (const [px, py, pz, zp, qx, qy, qz, zq] of [[ax, ay, az, za, bx, by, bz, zb], [bx, by, bz, zb, cx, cy, cz, zc], [cx, cy, cz, zc, ax, ay, az, za]]) {
+          if (zp >= cut) at.push(px, py, pz);
+          if ((zp >= cut) !== (zq >= cut)) { const u = (cut - zp) / (zq - zp); at.push(px + (qx - px) * u, py + (qy - py) * u, pz + (qz - pz) * u); }
         }
-        for (let part = 0; part < parts; part++) {
-          if (behind) for (let k = 0; k < 3; k++) {
-            const o = k === 0 ? 0 : (part + k) * 3, vx = at[o], vy = at[o + 1], vz = at[o + 2], z = vx * fw[0] + vy * fw[1] + vz * fw[2];
-            sx[k] = (vx * rt[0] + vy * rt[1] + vz * rt[2]) * focal / z + W / 2;
-            sy[k] = H / 2 - (vx * up[0] + vy * up[1] + vz * up[2]) * focal / z / aspect;
-            iz[k] = 1 / z;
-          }
-          let area = (sx[1] - sx[0]) * (sy[2] - sy[0]) - (sx[2] - sx[0]) * (sy[1] - sy[0]);
-          if (Math.abs(area) < 1e-12) continue;
-          // (Screen y runs down, so a triangle wound counter-clockwise toward the eye has a negative area here.)
-          if (cull && area > 0) continue;
-          const x0 = Math.max(0, Math.ceil(Math.min(sx[0], sx[1], sx[2]) - 0.5)), x1 = Math.min(W - 1, Math.floor(Math.max(sx[0], sx[1], sx[2]) - 0.5));
-          const y0 = Math.max(0, Math.ceil(Math.min(sy[0], sy[1], sy[2]) - 0.5)), y1 = Math.min(H - 1, Math.floor(Math.max(sy[0], sy[1], sy[2]) - 0.5));
-          if (x0 > x1 || y0 > y1) continue;
-          const s = area > 0 ? 1 : -1; area *= s;
-          for (let cy = y0; cy <= y1; cy++) {
-            const py = cy + 0.5;
-            for (let cx = x0; cx <= x1; cx++) {
-              const px = cx + 0.5;
-              const w0 = s * ((sx[2] - sx[1]) * (py - sy[1]) - (sy[2] - sy[1]) * (px - sx[1]));
-              if (w0 < 0) continue;
-              const w1 = s * ((sx[0] - sx[2]) * (py - sy[2]) - (sy[0] - sy[2]) * (px - sx[2]));
-              if (w1 < 0) continue;
-              const w2 = area - w0 - w1;
-              if (w2 < 0) continue;
-              const z = (w0 * iz[0] + w1 * iz[1] + w2 * iz[2]) / area, i = cy * W + cx;
-              if (z <= inv[i]) continue;
-              inv[i] = z; tri[i] = t; mid[i] = m;
-            }
-          }
-        }
+        const put = (k, j) => { const x = at[j], y = at[j + 1], z = at[j + 2], d = x * fx + y * fy + z * fz; ON[k] = (x * rx + y * ry + z * rz) * focal / d + midX; ON[k + 1] = midY - (x * ux + y * uy + z * uz) * focal / d / aspect; ON[k + 2] = 1 / d; };
+        for (let k = 3; k + 3 < at.length; k += 3) { put(0, 0); put(3, k); put(6, k + 3); lay(m, t, inv, tri, mid, W, H, cull); }
       }
     }
     // 2. Light each character from the face it shows (facets: one light per triangle, which is the look of a
     //    model built of flat faces). Both sides of a face are lit, so a model wound the wrong way still shows.
     const amb = scene.ambient || [0.14, 0.14, 0.15], lights = (scene.lights || []).map(lightOf);
     const sun = scene.sun ? { ...scene.sun, col: tint(scene.sun.col) } : { dir: norm([rt[0] * 0.55 - up[0] * 0.75 + fw[0] * 0.4, rt[1] * 0.55 - up[1] * 0.75 + fw[1] * 0.4, rt[2] * 0.55 - up[2] * 0.75 + fw[2] * 0.4]), col: [1, 0.97, 0.92], power: 1.05 };
-    const glyph = new Uint32Array(n), ink = new Uint32Array(n), alb = new Uint32Array(n), shine = new Uint8Array(n), nrm = new Float32Array(n * 3);
+    alb.fill(0); shine.fill(0);
     // (An id may be a name, "lid": the lines and `ids` work on numbers, so a name is given one.)
-    const names = [], idOf = (id, m) => { if (id === undefined) return m + 1; let k = names.indexOf(id); if (k < 0) k = names.push(id) - 1; return (1 << 20) + k; };
-    let hits = 0;
-    const seen = new Set();
-    for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) {
-      const i = cy * W + cx;
+    const names = [], idOf = (id, m) => { if (typeof id === "number") return id; if (id === undefined) return m + 1; let k = names.indexOf(id); if (k < 0) k = names.push(id) - 1; return (1 << 20) + k; };
+    // (Which triangles show, one byte for each in the scene.)
+    const first = [];
+    let all = 0;
+    for (const e of meshes) { first.push(all); all += e.mesh.triangles; }
+    if (shows.length < all) shows = new Uint8Array(all); else shows.fill(0, 0, all);
+    const power = sun.power === undefined ? 1 : sun.power, sees = lights.length > 0;
+    let hits = 0, count = 0;
+    // The model and the triangle of the character before, and what holds for all of it: most of a row is a few triangles.
+    let wasM = -1, wasT = -1, entry = null, id = 0, albedo = 0, nx = 0, ny = 0, nz = 0, r0 = 0, g0 = 0, b0 = 0;
+    for (let cy = 0, i = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++, i++) {
+      const t = tri[i];
       glyph[i] = BLANK; ink[i] = ground;
-      if (tri[i] < 0) { depth[i] = Infinity; continue; }
+      if (t < 0) { depth[i] = Infinity; continue; }
       hits++;
-      seen.add(mid[i] * 4294967296 + tri[i]);
-      const entry = meshes[mid[i]], N = entry.mesh.normals, t = tri[i], zz = 1 / inv[i];
+      const m = mid[i], zz = 1 / inv[i];
+      if (m !== wasM || t !== wasT) {
+        if (m !== wasM) { entry = meshes[m]; id = idOf(entry.id, m); albedo = entry.color === undefined ? 0xb8b0a0 : entry.color; }
+        wasM = m; wasT = t;
+        if (!shows[first[m] + t]) { shows[first[m] + t] = 1; count++; }
+        const N = entry.mesh.normals, P = entry.mesh.positions;
+        nx = N[t * 3]; ny = N[t * 3 + 1]; nz = N[t * 3 + 2];
+        if (nx * (P[t * 9] - px0) + ny * (P[t * 9 + 1] - py0) + nz * (P[t * 9 + 2] - pz0) > 0) { nx = -nx; ny = -ny; nz = -nz; }
+        const sk = Math.max(0, -(nx * sun.dir[0] + ny * sun.dir[1] + nz * sun.dir[2])) * power;
+        r0 = amb[0] + sun.col[0] * sk; g0 = amb[1] + sun.col[1] * sk; b0 = amb[2] + sun.col[2] * sk;
+      }
       depth[i] = zz;
-      ids[i] = typeof entry.id === "number" ? entry.id : idOf(entry.id, mid[i]);
-      const d = cam.ray(cx + 0.5, cy + 0.5), along = zz / (d[0] * fw[0] + d[1] * fw[1] + d[2] * fw[2]);
-      const p = [pos[0] + d[0] * along, pos[1] + d[1] * along, pos[2] + d[2] * along];
-      let nx = N[t * 3], ny = N[t * 3 + 1], nz = N[t * 3 + 2];
-      if (nx * d[0] + ny * d[1] + nz * d[2] > 0) { nx = -nx; ny = -ny; nz = -nz; }
+      ids[i] = id;
       nrm[i * 3] = nx; nrm[i * 3 + 1] = ny; nrm[i * 3 + 2] = nz;
-      const albedo = entry.color === undefined ? 0xb8b0a0 : entry.color;
       if (entry.emit) { glyph[i] = (typeof entry.emit === "object" && entry.emit.ch ? cp(entry.emit.ch) : 0x2a); ink[i] = look ? look.shine(albedo) : albedo; shine[i] = 1; continue; }
-      let lr = amb[0], lg = amb[1], lb = amb[2];
-      const sk = Math.max(0, -(nx * sun.dir[0] + ny * sun.dir[1] + nz * sun.dir[2])) * (sun.power === undefined ? 1 : sun.power);
-      lr += sun.col[0] * sk; lg += sun.col[1] * sk; lb += sun.col[2] * sk;
-      for (const L of lights) {
-        const vx = L.p[0] - p[0], vy = L.p[1] - p[1], vz = L.p[2] - p[2], dist = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1e-6;
-        const nd = Math.max(0, (nx * vx + ny * vy + nz * vz) / dist);
-        if (nd <= 0) continue;
-        const k = L.power * nd / (1 + (dist / L.r) * (dist / L.r) * 4);
-        lr += L.col[0] * k; lg += L.col[1] * k; lb += L.col[2] * k;
+      let lr = r0, lg = g0, lb = b0;
+      if (sees) {
+        const d = cam.ray(cx + 0.5, cy + 0.5), along = zz / (d[0] * fx + d[1] * fy + d[2] * fz), x = px0 + d[0] * along, y = py0 + d[1] * along, z = pz0 + d[2] * along;
+        for (const L of lights) {
+          const vx = L.p[0] - x, vy = L.p[1] - y, vz = L.p[2] - z, dist = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1e-6;
+          const nd = Math.max(0, (nx * vx + ny * vy + nz * vz) / dist);
+          if (nd <= 0) continue;
+          const k = L.power * nd / (1 + (dist / L.r) * (dist / L.r) * 4);
+          lr += L.col[0] * k; lg += L.col[1] * k; lb += L.col[2] * k;
+        }
       }
       lr *= fade; lg *= fade; lb *= fade;
       const lum = lr * 0.3 + lg * 0.59 + lb * 0.11, tone = lum <= 0 ? 0 : 1 - Math.exp(-lum * 1.85);
@@ -396,19 +418,23 @@ export function createMeshRenderer(defaults = {}) {
     // 3. Lines: where a model stands in front of something farther off (or of nothing), and along a fold sharper
     //    than `creases` degrees, which way the line runs picked as fried-raster picks an edge's glyph.
     if (scene.outline !== false) {
-      const farther = (a, b) => tri[b] < 0 || (ids[b] !== ids[a] && depth[b] - depth[a] > Math.max(1e-6, depth[a] * 0.02)) || (depth[b] - depth[a] > depth[a] * 0.12 && !runsOn(a, b));
       // Whether b only lies farther because one flat face runs away from the eye (a floor seen low along it, which
       // used to be ruled across at every row): facing the same way, and as deep as a's own face would be there.
       const runsOn = (a, b) => {
         if (tri[a] === tri[b] && mid[a] === mid[b]) return true;
         const nx = nrm[a * 3], ny = nrm[a * 3 + 1], nz = nrm[a * 3 + 2];
         if (nx * nrm[b * 3] + ny * nrm[b * 3 + 1] + nz * nrm[b * 3 + 2] < 0.99) return false;
-        const f = cam.fw, da = cam.ray(a % W + 0.5, Math.floor(a / W) + 0.5), db = cam.ray(b % W + 0.5, Math.floor(b / W) + 0.5);
-        const flat = (d) => (nx * d[0] + ny * d[1] + nz * d[2]) / (d[0] * f[0] + d[1] * f[1] + d[2] * f[2]);
-        return Math.abs(flat(da) / flat(db) * depth[a] - depth[b]) < depth[b] * 0.05;
+        const f = (nx * fx + ny * fy + nz * fz) * focal, r = nx * rx + ny * ry + nz * rz, u = (nx * ux + ny * uy + nz * uz) * aspect, ya = Math.floor(a / W), yb = Math.floor(b / W);
+        const flat = (x, y) => f + r * (x + 0.5 - midX) + u * (midY - y - 0.5);
+        return Math.abs(flat(a - ya * W, ya) / flat(b - yb * W, yb) * depth[a] - depth[b]) < depth[b] * 0.05;
+      };
+      const farther = (a, b) => {
+        const by = depth[b] - depth[a], near = depth[a];
+        if (by <= near * 0.02) return false;                  // (most of them)
+        return tri[b] < 0 || (ids[b] !== ids[a] && by > 1e-6) || (by > near * 0.12 && !runsOn(a, b));
       };
       const creaseCos = Math.cos((scene.creases === undefined ? 40 : scene.creases) * Math.PI / 180), creases = scene.creases !== 0;
-      const mark = new Uint32Array(n);
+      mark.fill(0);
       for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) {
         const i = cy * W + cx;
         if (tri[i] < 0 || shine[i]) continue;
@@ -434,7 +460,7 @@ export function createMeshRenderer(defaults = {}) {
       for (let i = 0; i < n; i++) if (mark[i]) { glyph[i] = mark[i]; ink[i] = edgeInk(ink[i], alb[i], fade); }
     }
     for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) { const i = cy * W + cx; grid.set(cx, top + cy, glyph[i], quantize(ink[i], 6), ground); }
-    return { cells: n, hits, triangles: seen.size };
+    return { cells: n, hits, triangles: count };
   }
 
   return {
