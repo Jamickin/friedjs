@@ -117,9 +117,11 @@ function madeFrom({ from = DEFAULT_LOOK, ui = {}, ...own }) {
  * theme) and what a cell turns into in it. An unknown id gives the default,
  * and says so on the console. Or one of your own: { from: the id it begins
  * as, ground, ink, ui: any of its words' colours, id, name, note }.
+ * @param {string | { from?: string, ground?: number, ink?: number, ui?: object, id?: string, name?: string, note?: string }} [id]
  */
 export function createLook(id = DEFAULT_LOOK) {
-  const L = id !== null && typeof id === "object" ? madeFrom(id) : named(id), paper = L.paper, mono = L.mono, lit = !!L.lit;
+  /** @type {any} */ const L = id !== null && typeof id === "object" ? madeFrom(id) : named(id);
+  const paper = L.paper, mono = L.mono, lit = !!L.lit;
   const INK = L.ink ?? INK0, sheet = lit ? Math.min(1, luma(L.ground) / luma(PAPER)) : 1;       // (on a darker paper things are inked darker, to be read as well)
   // (One thing handed on, not five numbers: a number with a fraction is put in a box of its own on the way.)
   const loose = { ramp: null, albedo: 0, tone: 0.5, grain: 0.5, light: null };
