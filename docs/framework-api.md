@@ -22,6 +22,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-loop.js` | something moves by itself |
 | `fried-pointer.js` | taps, holds and drags on a canvas |
 | `fried-look.js` | always, unless the owner asks for another style: which glyph and ink a thing gets |
+| `fried-backing.js` | a switch for background colours: some of each thing's colour behind its characters, or none |
 | `fried-grid-ui.js` | words, buttons, menus and fields in the grid |
 | `fried-raster.js` | shapes: lines, ellipses, polygons, at any size |
 | `fried-light.js` | lamps, lit sides and shadows |
@@ -942,7 +943,7 @@ import { createLook, LOOKS, DEFAULT_LOOK, RAMPS, FONTS, toneOf, amber, pixelsToC
 
 FriedJS's own style, taken from the first game built on it (Spellcraft's
 "We Have Magic at Home"). Characters only: the ground behind them is one
-flat colour per look, never a cell background, and how bright a thing is,
+flat colour per look, never a cell background (`fried-backing` is the switch for those who want one), and how bright a thing is,
 its colour and its shadow are carried by which glyph a cell gets and what
 colour that glyph is. A bare surface takes the glyph for how much light
 falls on it from its material's ramp; a drawn line keeps its glyph and
@@ -984,7 +985,8 @@ is already in this look.
   rise out of the dark, slow to burn out.
 - `amber(t)` -- phosphor's one gun at 0..1.
 - `pixelsToCells({ width, height, pixels }, { look?, ramp?, light?, down?,
-  outline?, fine?, shade?, box? })` -> `{ cols, rows, ch, fg, filled }`: pixel art in the look.
+  outline?, fine?, shade?, box?, backing? })` -> `{ cols, rows, ch, fg, filled }`: pixel art in the look
+  (and `bg` with a `fried-backing` setting that is on).
   `pixels` holds a colour per pixel, -1 for nothing. A cell is one pixel
   across and `down` (2) pixels down, so the picture keeps its shape in
   cells twice as tall as wide. A cell whose pixels are all filled takes a
@@ -1016,6 +1018,108 @@ is already in this look.
   `ground` (one flat colour, in runs; left out, the glyphs alone), then
   each glyph centred in its `cw` x `chh` cell. For a small picture (a
   sprite, an icon) that does not need a whole `createGridRenderer`.
+
+## fried-backing.js — optional switch for colours behind the characters
+
+```js
+const { createBacking } = await addon("fried-backing.js"), { createLook } = await addon("fried-look.js"), look = createLook();
+const backing = createBacking({ own: true, flat: look.ground }), gui = createGridUi();
+
+function picture() {
+  grid.fill(20, 8, 12, 6, " ", 0, 0xc8503c);                 // the scene: here a wall that is nothing but colour
+  backing.apply(grid);                                       // between the scene and the words
+  gui.begin(grid, { x: -1, y: -1, down: false });
+  if (gui.button("backing", 2, 2, backing.on ? "Background colours: on" : "Background colours: off")) backing.on = !backing.on;   // live
+  gui.end();
+  renderer.draw(grid);
+}
+picture();
+```
+
+Some pictures made of characters look better with some of each thing's own
+colour behind its characters, others as characters alone on one flat ground.
+This is one setting for it, the same in every game.
+
+- `createBacking({ own, on, flat, strength, ramp, least })` -> `{ on, own, flat, strength, least, set, apply, cell, seen, behind }`.
+  `own` (false): how the game's art is made: true if it has colours behind
+  its characters by itself. It is also how the switch starts; `on` starts it
+  otherwise (a saved choice). `flat`: the one ground colour of the look
+  without them (Scratchboard's if left out). `strength` (0.6): how much of a
+  thing's colour lies behind it where fried works it out. `ramp` (`FILL`):
+  glyphs from nothing to dense. `least` (80): on a dark ground, how bright, of
+  255, the ink is at least that stands for a colour; lower (58) keeps a night
+  dark and lets one lit window shine. `on` may be set at any time; `set({ ... })`
+  changes any of them.
+- `backing.apply(grid, { keep, at, as, to, own, flat })` turns a finished picture into the
+  look that is on, and returns the grid that holds it. **In the look the art is
+  made in it touches nothing.** In the other:
+  - *Off*, from colours: every ground goes. A cell that was only ground gets a
+    character as dense as the ground stood out, and `. - | ( ) '` where a
+    shape ends, so a head or a wall that was nothing but colour is still there.
+    A wide stretch of one colour (a sky, a field) is woven, every other cell,
+    fewer and fainter: what stands before it has to be seen first. The art's
+    own tufts in it stay. Blocks (`█ ▀ ▄`) turn into
+    characters of about their shape. A dark line on a light ground turns light
+    (on paper, light words on red turn dark); coloured ink keeps its colour. On
+    a dark ground ink gets a fourth brighter, its hue kept. On paper it gets
+    darker and its hue half as strong again, and rims are drawn dark, so that a
+    white cloud or a hen is still there by day.
+  - *On*, from characters alone: cells that lie among others with ink get some
+    of that ink's colour behind them, and the bare ones between them too; a
+    star, a spark or a thin line by itself doesn't. A cell with a ground of its
+    own keeps it. This is a guess from what shows: a surface drawn with few
+    characters comes out in patches. `fried-mesh` and `fried-march` know the
+    surface: give them the setting (below).
+  - `keep`: `[[x, y, wide, high], ...]`, what stays as it is: a speech box
+    painted among the scene. A colour in the list, `0xfff8e0`, keeps every cell
+    on that ground: all speech, every sign. Words painted after `apply` need nothing.
+  - `at`: `{ x, y }`, the world's character in the grid's top left corner: the
+    characters then travel with a camera, and `renderer.scroll` keeps its
+    worth. A `fried-layer` layer fits as it is.
+  - `as`: for a sheet drawn by itself, how it is read without its colours:
+    `"thing"` (full), `"area"` (ground and walls: woven) or `"far"` (hills and
+    clouds: thinner, and mixed into the flat ground). Left out, wide stretches
+    are found in the picture, which costs a little more.
+  - `to`: another grid of the same size to write into, for a picture that isn't
+    painted afresh each time. `own`, `flat`: other than the setting's, for this
+    picture.
+- `backing.cell(ch, fg, bg?, out?)` -> `{ ch, fg }`: one cell without its ground, for a
+  game that draws part of that look itself. A face five characters wide or
+  less reads better so: `.---.` over `(: :)`. A block is one character here,
+  however bright: an axe head is `##`.
+- `backing.seen(color, least?)` -> that colour as ink that can be seen by itself on
+  the flat ground, for an outline or a far figure with nothing behind it.
+- `backing.behind(albedo, tone, light)` -> the colour behind a surface, by its own
+  colour and what falls on it (`tone` 0..1, `light` `[r, g, b]`), in 21 steps of tone, darker
+  than its ink on a dark ground and lighter on paper.
+- `BARE`: a character with no ink. A cell of it stays empty when its ground
+  goes: a dark doorway, the white of an eye.
+
+**3D.** `createMeshRenderer().render(grid, scene, { look, backing })` and
+fried-march's `render` lay each surface's colour behind its characters, blank
+cells too, when the setting is on; otherwise the picture is the one without it.
+The colour goes by the tone and light as your `pick` leaves them. `pick` may
+also answer with a `bg` of its own: a road whose tone goes by its grain looks
+patched until it says `bg: backing.behind(c.albedo, evenTone, c.light)`. Give the
+small picture of `fried-fine` the same `backing`, and both pictures the sky's
+colour at the horizon as `ground`. `veil` takes `backing` too. **Pixel art**:
+`pixelsToCells(picture, { look, backing })` has a `bg`, and `paintCells` paints it.
+
+**Bold.** Characters by themselves need more ink than characters on a colour:
+at 4 x 8 pixels, on paper above all, this does more than any other step.
+`renderer.setFont(renderer.font, backing.on ? 400 : 700)` for the near things;
+it does nothing while the weight is the same.
+
+**With `fried-shutter`**: a `ground` makes it brighten thin strokes, and a
+picture with colours comes out twice as bright or more. While they are on:
+`shutter.set({ ground: backing.on ? null : look.ground })`.
+
+An app that draws only when something changed puts `backing.on` into what it
+compares. Taking the colours from 90 x 98 characters takes about 0.6 ms on a cloud
+machine, guessing them the same, and a road from fried-mesh costs the same with
+them as without; a phone takes longer. `examples/backing/` has a farmyard painted in colour and a road
+drawn in characters, each with the switch (`node examples/backing/build.mjs`
+makes it one HTML file). Types are in `addons/fried-backing.d.ts`.
 
 ## fried-cycle.js — optional colour cycling
 
@@ -2140,7 +2244,7 @@ function draw(time) {
   at `p` (farther is smaller). `aspect` defaults to render()'s 2.1.
 - `createMarcher(defaults?)` -> `{ render, project, visible, loose, depth,
   ids }`. `render(grid, scene, { top, rows, aspect, look, fade, pick,
-  edgeInk, ground, grain, steps, shadowSteps, maxT })` draws rows `top..top+rows`
+  edgeInk, ground, grain, steps, shadowSteps, maxT, backing })` draws rows `top..top+rows`
   of `grid` and returns `{ cells, hits }` (defaults: `aspect` 2.1, `fov`
   40 degrees, `steps` 72, `shadowSteps` 16). `scene` is `{ camera: { pos,
   look, fov }, shapes, planes, top, lights, sun, ambient, fog, vignette,
@@ -2163,7 +2267,8 @@ function draw(time) {
   fixed glyph, lit), or `{ ch, emit }` (it shines: drawn as bright as it
   is); `own: k` mixes k of its own colour into its lit ink. `pick(cell)`
   replaces how a glyph and ink are chosen (cell: `{ x, y, tone, light,
-  albedo, ramp, ch, emit, own, fade, grain }`; return `{ ch, fg }`) and
+  albedo, ramp, ch, emit, own, fade, grain }`; return `{ ch, fg }`, and a `bg` if
+  you like where `backing`, a `fried-backing` setting, is on) and
   `edgeInk(fg, albedo, fade)` an outline's ink: for a look of your own.
   `project(p)` -> `[column, row, distance]` of a point in the picture last
   rendered (null behind the camera); `visible(x, y, distance)` -> whether
@@ -2230,7 +2335,7 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   360. fried turns things a jump at a time, never smoothly.
 - `createMeshRenderer(defaults?)` -> `{ render, depth, ids }`.
   `render(grid, scene, { top, rows, aspect, look, pick, edgeInk, ground,
-  grain, cull, fade, part, only })` draws rows `top..top+rows` of `grid` and returns
+  grain, cull, fade, part, only, backing })` draws rows `top..top+rows` of `grid` and returns
   `{ cells, hits, triangles }` (characters, characters showing a model,
   triangles showing in at least one). `scene` is `{ camera, meshes, sun,
   lights, ambient, outline, creases }`: `camera` as fried-march takes it
@@ -2247,7 +2352,8 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   model wound the wrong way still shows. `cull: true` skips faces turned
   away from the eye. `look` (a `createLook`) picks glyphs, inks and the
   ground in that look; without it, `pick` and `edgeInk` work as
-  fried-march's do (default `pickLit`). `depth` (how far along the line of
+  fried-march's do (default `pickLit`). `backing` (a `fried-backing` setting): while it is on,
+  some of each surface's own colour lies behind its characters. `depth` (how far along the line of
   sight each character's surface lies; Infinity for nothing) and `ids`
   (which model it shows; 0 for nothing) are the last render's, row by
   row. Measured in Node at 90 x 60: 20,000 triangles in about 2 ms, 400,000
@@ -2333,9 +2439,9 @@ function draw(grid, camera) {
 - `keep: true` grows each face round its own middle to a character and up to
   half more. Give it to few things, and in meshes of their own: a wood kept
   whole is a wall of leaves.
-- `veil(grid, depth, { from, to, color, steps, top })` takes the ink of what
+- `veil(grid, depth, { from, to, color, steps, top, backing })` takes the ink of what
   lies past `from` to `color` (its own paper if left out) at `to`, in `steps`
-  (6). The sky, where no model shows, is left alone.
+  (6), and with a `fried-backing` setting that is on the colours behind it too. The sky, where no model shows, is left alone.
 - With `fried-fine`: `view(eye, { reach, from, part })` gives only what is at
   least `from` off and can show in that part, `of(car, distance, focal, true)`
   and `sees(eye, at, radius, reach, part)` the same for what moves. The small
@@ -2548,7 +2654,8 @@ function drawn(car) {                                    // each frame, after th
     light. Give it: a thin stroke spread over 50 pixels has a fiftieth of its
     strength, an eye would not see it so, and only with the background known
     can the ink get it back and the background stay as it is. (On a middling
-    grey with ink both darker and lighter than it, leave it out.)
+    grey with ink both darker and lighter than it, leave it out. So too where things have
+    colours behind their characters: they would come out twice as bright.)
   - `alpha` (false): the picture has nothing in it in places, because it is a
     sheet over another one (a renderer with `alpha: true`). Its smear is then as
     see-through as it should be; without this it comes out as solid bars, and says so once on the

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Background colours, on and off</title>
+  <meta name="claude:search" content="Two pictures made of text characters, a farmyard and a road with cars, each with one switch: some of every thing's own colour behind its characters, or characters alone on one flat ground. The time a picture takes is shown for both. A demo of a game graphics setting.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+  <style>
+    html, body { margin: 0; height: 100%; background: #070605; overflow: hidden; }
+    #stage { position: fixed; inset: 0; overflow: hidden; }
+    #stage canvas { position: absolute; }
+    #words { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  </style>
+</head>
+<body>
+  <div id="stage"><canvas id="picture" role="img" aria-label="A farmyard with a farmer and hens, or a road with cars, drawn in characters."></canvas><canvas id="words" role="img" aria-label="What is shown, with the switch for background colours."></canvas></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

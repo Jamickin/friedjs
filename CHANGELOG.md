@@ -7,6 +7,20 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.58.0] - 2026-12-28
+
+### Added
+- `fried-backing`: one switch for background colours, for every game: `createBacking({ own, on, flat })`, and `apply(grid)` between
+  the scene and the words. `own` says whether the art has colours behind its characters; that look is left as it is, and the other
+  is worked out from the finished picture. `apply` takes `keep`, `at`, `as` (`"thing"`, `"area"`, `"far"`: how a sheet by itself is read) and `to`; `cell`,
+  `seen` and `behind` do one cell or one colour, for what a game draws itself.
+- `fried-mesh`, `fried-march`: `backing`, that setting: while it is on, each surface's own colour lies behind its characters. A
+  `pick` may answer with a `bg`.
+- `fried-look`: `pixelsToCells` takes `backing` and gives a `bg`, which `paintCells` paints.
+- `fried-far`: `veil` takes `backing`, and fades those colours too.
+
+Without them everything is drawn as it was.
+
 ## [0.56.0] - 2026-12-28
 
 ### Added

@@ -971,3 +971,22 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-sprites.test.js` (1 more), `tests/fried-grid-ui.test.js` (2 more); all fail without the change.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 85. Colours behind the characters, on and off (0.58.0)
+- id: 85 (77 is the engine draft, 0.57.0)
+- date: 2026-12-28
+- friction evidence: James, in his manager sim: "I just feel like drawing background colour's with ascii on top like rat game and village looks better. I want toggle settings as I think some games look better with background colour's drawn in and others not. So rat game, village, all of fried games graphics have this setting". The rat game and the village each colour their cells by hand; the taxi draws characters on black.
+- checked first: `fried-look` says "characters only", `fried-mesh` writes one ground under every character, and nothing in fried turns one look into the other.
+- change 1, `addons/fried-backing.js`: the setting, and a pass over a finished grid. A pass, and not a flag in the renderer: words and buttons are often painted on the same grid and have to keep their ground, and only the game knows where the scene ends.
+- change 2: whoever knows the surface lays the colour itself: `fried-mesh`, `fried-march` (`backing`, and `bg` from `pick`), `pixelsToCells`, `veil`.
+- `own`: the same switch goes opposite ways in different games, so the setting is told which look the art is made in. That one is never touched, so a game that takes the setting on looks as before until somebody turns it.
+- tried and changed: with a character as dense as its ground was bright everywhere, a sky was as loud as the clouds in it: wide stretches get fewer and fainter ones now. Colours cut to five bits a channel, as inks are, turned a grey road green and violet: they are rounded to six, and the light goes in steps. A stone in a field got a bright box of its own: a speck unlike all round it takes their colour. White characters on a white wall couldn't be read: the ground stops getting brighter before they do.
+- mended after two games tried a first version (6bdfec3), 28 Dec. The village: its night had no dark left (ink never under 120; now `least`, 80, and a game may say 58), a red cross on a bandage turned white (the brightest channel is compared now, not the luma), an axe head came out in three characters (`cell` gives a block one), and its outlines had to be brightened by a function of its own (`seen` is handed out). The rat game, whose own switch works by day on paper: white things and pale colours were nearly gone there, so inks on paper are darker and stronger in hue, rims are dark and the density counts colour too; three ways of reading a sheet (`as`); woven areas; bold; colours that keep their ground (`keep`); and what a colour turns into is remembered. Its shutter hint was in the docs already.
+- found on the way: `fried-shutter` with a `ground` makes a picture with colours 2.3 to 2.8 times as bright. Nothing to mend: the ground isn't one colour then, and without it the smear is the plain mean. The docs say so.
+- what it costs: at 90 x 98 characters 0.6 ms to take the colours away (1.1 before a table of what each colour turns into), 0.6 to guess them, nothing in the art's own look; the far road made and drawn the same (Node 22, Xeon).
+- checked: drawn at 280, 360, 390 and 1280 wide on a real canvas (Skia) and looked at, both pictures both ways, on black and on paper; the village's way of drawing five heads, by day and night.
+- not checked: a real browser or phone, and the games themselves with this version: the village ran the first one, 28 frames of its own look the same to the last pixel.
+- left to a game: a face five characters wide or less is better outlined by hand; two colours in one cell become one character; a light that lies in the ground needs characters.
+- tests: `tests/fried-backing.test.js` (28, all new).
+- gates run: see the pull request.
+- consumers migrated: none.

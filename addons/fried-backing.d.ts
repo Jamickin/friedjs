@@ -10,6 +10,8 @@ export interface BackingSettings {
   strength?: number;
   /** Glyphs from nothing to dense, for cells that were only ground. */
   ramp?: readonly (string | number)[];
+  /** On a dark ground, how bright the ink is at least that stands for a colour, 0 to 255 (80). */
+  least?: number;
 }
 /** A fried-grid grid, or the parts of one that are needed here. */
 export interface GridLike { cols: number; rows: number; n: number; ch: Uint32Array; fg: Uint32Array; bg: Uint32Array; copyFrom(other: any): any }
@@ -18,19 +20,24 @@ export interface Backing {
   readonly own: boolean;
   readonly flat: number;
   readonly strength: number;
+  readonly least: number;
   set(settings: BackingSettings): Backing;
   /** What lies behind a cell of a surface of colour `albedo`, at `tone` 0..1 and in `light`'s colour. */
   behind(albedo: number, tone?: number, light?: readonly number[] | null): number;
+  /** A colour as ink that can be seen by itself on the flat ground. */
+  seen(color: number, least?: number): number;
   /** One cell without its ground, for a game that draws part of that look itself. */
   cell(ch: string | number, fg: number, bg?: number, out?: { ch: number; fg: number }): { ch: number; fg: number };
   /** Turns a finished picture into the look that is on. Returns the grid that holds it: `to`, or the one it was given. */
   apply<G extends GridLike>(grid: G, options?: {
     /** Another grid of the same size to write into. */
     to?: G | null;
-    /** What stays as it is: [x, y, wide, high] in cells. */
-    keep?: readonly (readonly number[])[] | null;
+    /** What stays as it is: [x, y, wide, high] in cells, or the colour of a ground, 0xRRGGBB. */
+    keep?: readonly (readonly number[] | number)[] | null;
     /** The world's character in the grid's top left corner. */
     at?: { x: number; y: number } | null;
+    /** How a sheet drawn by itself is read without its colours. Left out, wide stretches are found in the picture. */
+    as?: "thing" | "area" | "far" | null;
     own?: boolean;
     flat?: number;
   }): G;
