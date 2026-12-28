@@ -995,3 +995,24 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-backing.test.js` (40, all new).
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 91. Depth for pictures seen from above (0.64.0)
+- id: 91 (86 to 90 are the drafts 0.59.0 to 0.63.0)
+- date: 2026-12-28
+- friction evidence: James, looking at his painted village: "needs some depth, know what i mean, how can we systematically allow fried to have it too, cuase i dont think our lighting engine is fully developed".
+- checked first: `fried-light` had heights, slopes, lamps, swept shadows and a light kept between pictures. It had no light without a place (the village's sun was a lamp far off, with a reach of 400 rows), nothing dark where things meet the ground, and nothing that carried its light onto cells with ink and a ground: `toneOf` bends bright light together, so half the sun gone was a sixth of the tone.
+- change, all in `addons/fried-light.js`: `daylight` (one light for the map, kept), `paint` (the picture times the light), `dayAt`, `stands`, `movers`, `inset`, `lightAt`. No new module and nothing changed in `fried-backing`: a lit picture goes through `apply` both ways as any other does.
+- the light is said against open level ground, which is 1 at noon. So a game's colours stay its own, and strength 0 is the flat picture.
+- shadows: from each cell a walk toward the sun, the same steps for all cells, each taking in the two cells it passes between. A sweep down the sun's lines is cheaper, but its lines jump from cell to cell as the sun turns; here a shadow's edge slides. In a test an afternoon goes by in 120 steps and under 0.5% of the cells go to and fro.
+- a cell leans only toward what is lower beside it. With the usual slope the ground in front of a wall leaned too, and shone.
+- tried and changed: the first darkness at the ground (0.5) drew black outlines round everything; 0.3, less of it behind a thing than before it, and less in a shadow, or a wood had black holes. A dusk with a strong orange sun turned grass to olive: half as orange. The sun stood too high at noon to throw a shadow worth seeing. Its way over the picture passes above the middle after noon and not at noon, or the hour most games are played at has no lit side.
+- after the village's own trial (its files village-trial/depth): its things are seen from above but drawn from the front, and one height a cell laid a tree's shadow all the way up beside it, as if it had been felled. `stands` puts a thing down where it stands, and the walk starts from there. Side by side it is plainly better, so the example says it; heights alone still work. Its other points: front walls were black at midday in its first version (here the walk starts behind the thing, and `upright` takes 40% of the sun off), shadows popped in at the edge (`inset`), people needed shadows of their own (`movers`). It ran the first version beside its own and missed a fire's light on a roof: a cell higher than a lamp gets nothing (`dz > 0.05`), which is right for a thing that lies where it is drawn. A cell that stands is asked by where it stands and which way it faces instead, and lamps throw their shadows from the ground. Cells that say nothing answer as before, to the last bit.
+- kept light is checked against light worked out from nothing in 158,000 random scenes (heights up and down to infinity, feet, people, suns from everywhere, lamps). That found four slips, all in how far from a change it is worked out again.
+- decided against: a second height for the air under a treetop. With `stands` the shadow starts at the trunk, and that was what looked wrong.
+- the taxi has real shapes with sides of their own, and its road is seen from behind the car: it gains nothing from this.
+- what it costs, 100 x 90 characters: people walking 0.5 ms, at night with four lamps 1.0, a sun that moves at every picture 3 to 4 (Node 22, Xeon). Nothing is made for it until it is first asked for.
+- checked: the example's grids drawn at 280, 360, 390 and 1280 wide and looked at, flat and deep, at morning, noon, dusk and night, in colours and in ink alone; heights three times as large.
+- not checked: a real browser or phone, Safari, Firefox; no game has it yet.
+- tests: `tests/fried-light-day.test.js` (30, all new).
+- gates run: see the pull request.
+- consumers migrated: none.

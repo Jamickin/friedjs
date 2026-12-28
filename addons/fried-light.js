@@ -19,7 +19,12 @@
 //   - spill: whatever shines by itself (a flame, a live rune) lights the
 //     cells round it.
 //
-// Two ways to use it. Frame by frame: normals(), ambient(), point() for each
+// For a map seen from above there is a sun, too: paint() takes a picture that
+// was painted flat and an hour of the day, and lights it from the same
+// heights: a lit side and a dark side, shadows that lengthen toward dusk, a
+// little darkness where a wall or a tree meets the ground, lamps by night.
+//
+// Two ways to use the lamps by themselves. Frame by frame: normals(), ambient(), point() for each
 // light, finish(). Or KEPT: relight({ ambient, fields, lights }) remembers
 // each light's share and, called again, works out only what a changed height
 // or a changed light can have altered (a hand moving across a desk re-sweeps
@@ -49,6 +54,37 @@ function placed(x, y, h, power) {
   if (Number.isFinite(x + y + h + power)) return true;
   warn("place", `a light needs numbers for x, y (cells), h (rows) and power; got x ${x}, y ${y}, h ${h}, power ${power}: that light is left out`);
   return false;
+}
+
+// Daylight: how much a side turned to the sun gains, how dark a closed-in corner is, the most steps toward the sun.
+const SIDE = 0.55, CLOSED = 0.3, MOST = 96;
+// The hours of a day: [hour, sky, sun, how high the sun is (rows up for a row along)]. Open ground gets sky + sun. (Between sun and
+// moon there is neither: the shadows of one are gone before those of the other come from elsewhere.)
+/** @type {[number, number[], number[], number][]} */
+const HOURS = [
+  [0, [0.27, 0.32, 0.47], [0.08, 0.10, 0.14], 0.9], [4.4, [0.27, 0.32, 0.47], [0.08, 0.10, 0.14], 0.9],
+  [5.4, [0.46, 0.48, 0.61], [0, 0, 0], 0.4], [6, [0.44, 0.44, 0.54], [0.26, 0.17, 0.10], 0.34], [7.5, [0.50, 0.51, 0.58], [0.47, 0.38, 0.25], 0.5], [10, [0.50, 0.53, 0.60], [0.50, 0.46, 0.37], 0.8],
+  [12.5, [0.50, 0.53, 0.60], [0.50, 0.47, 0.40], 1], [15.5, [0.50, 0.52, 0.59], [0.50, 0.45, 0.35], 0.76], [17.5, [0.47, 0.47, 0.56], [0.47, 0.33, 0.18], 0.42],
+  [18.8, [0.38, 0.38, 0.52], [0.29, 0.16, 0.10], 0.32], [19.6, [0.44, 0.43, 0.61], [0, 0, 0], 0.4], [21, [0.27, 0.32, 0.47], [0.08, 0.10, 0.14], 0.9], [24, [0.27, 0.32, 0.47], [0.08, 0.10, 0.14], 0.9],
+];
+const mix3 = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+/** The light of an hour (0 to 24, any part of one): { sky, sun, from, high }, for daylight() and paint(). */
+export function dayAt(hour) {
+  hour = ((Number.isFinite(hour) ? hour : 12) % 24 + 24) % 24;
+  let k = 1; while (HOURS[k][0] < hour) k++;
+  const a = HOURS[k - 1], b = HOURS[k], t = (hour - a[0]) / (b[0] - a[0]);
+  // The sun goes from the left over the top to the right, and never below: lit from under, a hill reads as a hole. The moon stands at the upper left.
+  const turn = hour < 5.4 || hour > 19.6 ? 0.72 : Math.PI * (0.06 + 0.88 * Math.max(0, Math.min(1, (hour - 5.4) / 13.8)) ** 1.25);
+  return { sky: mix3(a[1], b[1], t), sun: mix3(a[2], b[2], t), from: [-Math.cos(turn), -0.35 - 0.65 * Math.sin(turn)], high: a[3] + (b[3] - a[3]) * t };
+}
+const NOON = dayAt(12.5);
+// (fried-grid's SMALL, by its number: this file needs no other.)
+const SMALL = 0x10fffd;
+// A colour in a light, and as much of it lost in the haze as `far` says.
+function tone(c, r, g, b, far, hr, hg, hb) {
+  let x = (c >> 16 & 255) * r, y = (c >> 8 & 255) * g, z = (c & 255) * b;
+  if (far) { x += (hr - x) * far; y += (hg - y) * far; z += (hb - z) * far; }
+  return (x > 255 ? 255 : x) << 16 | (y > 255 ? 255 : y) << 8 | (z > 255 ? 255 : z);
 }
 
 export function createLighting(cols, rows, { aspect = 2 } = {}) {
@@ -88,7 +124,7 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
   // beside it: that cell is part of the horizon too, or the light would shine
   // through a wall one cell thick that runs diagonally.
   function ray(vis, x, y, h, tx, ty, xa, xb, ya, yb) {
-    const H = L.height, ddx = tx + 0.5 - x, ddy = ty + 0.5 - y, steps = Math.ceil(Math.max(Math.abs(ddx), Math.abs(ddy)));
+    const H = L._ground || L.height, ddx = tx + 0.5 - x, ddy = ty + 0.5 - y, steps = Math.ceil(Math.max(Math.abs(ddx), Math.abs(ddy)));
     if (steps < 1) return;
     const sx = ddx / steps, sy = ddy / steps, dStep = Math.sqrt((sx / aspect) * (sx / aspect) + sy * sy);
     const ix = 1 / sx, iy = 1 / sy;
@@ -123,7 +159,7 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
   }
   // Nothing stands in the box, so nothing throws a shadow in it (a lamp over open road).
   function bare(xa, xb, ya, yb) {
-    const H = L.height;
+    const H = L._ground || L.height;
     for (let cy = ya; cy <= yb; cy++) for (let i = cy * cols + xa, z = cy * cols + xb; i <= z; i++) if (H[i] !== 0) return false;
     return true;
   }
@@ -151,19 +187,59 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
     else { let a = (y0 - ay) / dy, b = (y1 - ay) / dy; if (a > b) { const t = a; a = b; b = t; } if (a > t0) t0 = a; if (b < t1) t1 = b; if (t0 > t1) return -1; }
     return t0;
   }
+  // Where things STAND, for a picture that said so (stands): each is put down on its row of ground, as many rows deep as it takes and
+  // as tall as its tallest cell in that column, with whoever walks about. What is not drawn up the screen is where it is.
+  // Returns how many rows up the screen a cell is from its foot at most, and how deep a thing is at most.
+  const laid = { reach: 0, thick: 0, top: 0 };
+  function layGround(out, movers) {
+    const H = L.height, F = L.foot, D = L.deep;
+    let reach = 0, thick = 0, top = 0;
+    for (let i = 0; i < n; i++) { const v = H[i]; out[i] = F !== null && D[i] > 0 ? 0 : v >= -99 && v <= 99 ? v : v > 99 ? 99 : v < -99 ? -99 : 0; }
+    if (F !== null) for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) {
+      if (!(D[i] > 0)) continue;
+      const f = F[i], h = H[i] > 99 ? 99 : H[i];
+      if (f > reach) reach = f; if (D[i] > thick) thick = D[i];
+      const foot = Math.round(y + f);
+      for (let v = Math.max(0, foot - Math.max(1, Math.round(D[i])) + 1); v <= foot && v < rows; v++) if (h > out[v * cols + x]) out[v * cols + x] = h;
+    }
+    if (movers) for (const m of movers) {
+      const { x, foot, wide = 1, tall = 1.6 } = m, v = Math.floor(foot);
+      if (!(v >= 0 && v < rows && tall > 0)) continue;
+      for (let u = Math.max(0, Math.floor(x)); u < x + wide && u < cols; u++) if (tall > out[v * cols + u]) out[v * cols + u] = tall > 99 ? 99 : tall;
+    }
+    for (let i = 0; i < n; i++) if (out[i] > top) top = out[i];
+    laid.reach = Math.ceil(reach); laid.thick = Math.ceil(thick); laid.top = top;
+    return out;
+  }
+  // What a lamp gives a cell that is drawn up the screen. It stands on another row than it is drawn on, and may well be higher than
+  // the lamp: a fire on the ground lights the wall before it and the side of the roof that is turned to it. `q` is the falloff's
+  // part of the way, `dx` across from the lamp in rows.
+  function standing(i, cy, dx, y, h, q) {
+    const up = Math.min(L.foot[i], L.height[i]), dy = cy + L.foot[i] + 0.5 - y, dz = h - up, wall = L.upright[i] > 0 ? L.upright[i] : 0;
+    const ax = L.nx[i], ay = 0.75 + 0.25 * wall, az = L.nz[i] * (0.6 - 0.5 * wall), len = Math.sqrt((dx * dx + dy * dy + dz * dz) * (ax * ax + ay * ay + az * az));
+    const facing = len > 0 ? ((-dx * ax - dy * ay + dz * az) / len + 0.2) / 1.2 : 1;
+    return (1 - q) * (1 - q) * (0.12 + 0.88 * (facing > 0 ? facing : 0)) * 1.25;
+  }
+  // The row of ground where such a cell asks whether the lamp is in sight: just before its thing or just behind it, on the lamp's
+  // side, or its own body would be in the way.
+  function asks(i, cy, y, ya, yb) {
+    const foot = Math.round(cy + L.foot[i]), back = foot - Math.max(1, Math.round(L.deep[i])), row = y >= foot + 1 ? foot + 1 : y <= back ? back : foot;
+    return row < ya ? ya : row > yb ? yb : row;
+  }
   // How much of a light gets to each cell of a box (its colour and power left
   // out): written to `out`, 0 where none does. `vis` is the sweep's answer,
   // or null for a light that casts no shadow. With `mark`, a cell whose share
   // came out different is marked, and its row's `lo` and `hi` widened to it.
   function factors(out, vis, x, y, h, radius, x0, x1, y0, y1, mark = null, lo = null, hi = null) {
-    const H = L.height, { nx, ny, nz } = L, inv = 1 / (radius * radius), dark = L.shade;
+    const H = L.height, { nx, ny, nz } = L, inv = 1 / (radius * radius), dark = L.shade, S = L.deep;
     for (let cy = y0; cy <= y1; cy++) {
       const dy = cy + 0.5 - y;
       let a = cols, z = -1;
       for (let cx = x0, i = cy * cols + x0; cx <= x1; cx++, i++) {
         const dx = (cx + 0.5 - x) / aspect, d2 = dx * dx + dy * dy, q = d2 * inv;
         let f = 0;
-        if (q < 1) {
+        if (q < 1 && S !== null && S[i] > 0) { f = standing(i, cy, dx, y, h, q); if (vis) f *= dark + (1 - dark) * vis[asks(i, cy, y, y0, y1) * cols + cx]; }
+        else if (q < 1) {
           const dz = h - H[i];
           if (dz > 0.05) {                          // (else the light is below this cell's top)
             let facing = (-dx * nx[i] - dy * ny[i] + dz * nz[i]) / Math.sqrt(d2 + dz * dz);
@@ -179,6 +255,151 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
     }
   }
 
+  // -- daylight ---------------------------------------------------------------------
+  // What daylight() remembers, made when it is first asked for: a game with lamps only pays nothing for it.
+  function createDay() {
+    const H = new Float32Array(n), sunny = new Float32Array(n).fill(1), near = new Float32Array(n), leanX = new Float32Array(n), leanY = new Float32Array(n);
+    const day = (L.day = { cols, rows, r: new Float32Array(n), g: new Float32Array(n), b: new Float32Array(n) }), done = { changed: false, whole: false, cells: 0 };
+    let first = true, moved = false, was = "", mixed = "", steps = 0, top = 0, low = 0, south = false;
+    // How high the GROUND is taken, spot by spot. Without feet that is the picture's own heights. With them, what is drawn up the
+    // screen is put down where it stands: T is that map, F, D and U what feet() was last told, T2 the map being made.
+    let T = H, T2 = null, F = null, D = null, U = null, reach = 0, thick = 0;
+    // The walk toward the sun, the same for every cell: at each step the cell it is in and the one beside it, how much of
+    // each it goes through, how far it has risen, and how soft a shadow's edge is by then.
+    const dx = new Int32Array(MOST), dy = new Int32Array(MOST), one = new Int32Array(MOST), two = new Int32Array(MOST), part = new Float32Array(MOST), rise = new Float32Array(MOST), edge = new Float32Array(MOST);
+    function walk(from, high, longest) {
+      const l = Math.hypot(from[0], from[1]) || 1, ux = from[0] / l * aspect, uy = from[1] / l, m = Math.max(Math.abs(ux), Math.abs(uy)), sx = ux / m, sy = uy / m, wide = Math.abs(ux) >= Math.abs(uy);
+      steps = 0; south = uy > 0;
+      for (let k = 1; k <= MOST && k / m <= longest; k++) {
+        const x = sx * k, y = sy * k, across = wide ? y : x, a = Math.floor(across), d = k / m;
+        dx[steps] = wide ? Math.round(x) : a; dy[steps] = wide ? a : Math.round(y);
+        one[steps] = dy[steps] * cols + dx[steps]; two[steps] = wide ? cols : 1; part[steps] = across - a;
+        // (Toward its longest a shadow gives out, or it would end in a line.)
+        rise[steps] = high * d + 0.12 + Math.max(0, d / longest - 0.6) * 2.5 * Math.max(1, high * longest * 0.3); edge[steps] = 1 / (0.45 + d * 0.06);
+        steps++;
+      }
+    }
+    // How much of the sun gets to the cells of a box.
+    function shine(x0, y0, x1, y1) {
+      for (let y = y0; y <= y1; y++) for (let x = x0, i = y * cols + x0; x <= x1; x++, i++) {
+        // (What is drawn up the screen asks from the ground behind what it is part of, as high up as it is drawn: its own body is
+        // no shadow on it.)
+        const up = F !== null && D[i] > 0, h = up ? Math.min(F[i], H[i]) : H[i], g = up ? cut(Math.round(south ? y + F[i] + 1 : y + F[i] - D[i]), rows) : y, room = top - h, from = g * cols + x;
+        let dark = 0;
+        for (let k = 0; k < steps; k++) {
+          const risen = rise[k];
+          if (risen >= room) break;                      // (nothing in the scene is taller than the way to the sun by now)
+          const u = x + dx[k], v = g + dy[k];
+          if (u < 0 || v < 0 || u >= cols || v >= rows) break;
+          const j = from + one[k], q = part[k];
+          let t = T[j];
+          if (q > 0 && (two[k] === 1 ? u + 1 < cols : v + 1 < rows)) t += (T[j + two[k]] - t) * q;
+          const over = (t - h - risen) * edge[k];
+          if (over > dark) { dark = over; if (dark >= 1) { dark = 1; break; } }
+        }
+        sunny[i] = 1 - dark;
+      }
+    }
+    // Which way each cell leans, and how closed in it is. A cell leans toward what is LOWER beside it: the ground at the foot of
+    // a wall is level, whatever stands next to it, and the top of the wall falls away on both its sides.
+    function stand(x0, y0, x1, y1) {
+      for (let y = y0; y <= y1; y++) for (let x = x0, i = y * cols + x0; x <= x1; x++, i++) {
+        const h = H[i], l = x > 0 ? h - H[i - 1] : 0, r = x < cols - 1 ? h - H[i + 1] : 0, u = y > 0 ? h - H[i - cols] : 0, d = y < rows - 1 ? h - H[i + cols] : 0;
+        const ax = ((r > 0 ? r : 0) - (l > 0 ? l : 0)) * aspect, ay = (d > 0 ? d : 0) - (u > 0 ? u : 0), inv = 1 / Math.sqrt(ax * ax + ay * ay + 1);
+        leanX[i] = ax * inv; leanY[i] = ay * inv;
+        const up = F !== null && D[i] > 0;
+        let c = 0, e = 0;
+        for (let k = 0; k < ROUND.length; k += 3) {
+          const p = x + ROUND[k], q = y + ROUND[k + 1];
+          if (p < 0 || q < 0 || p >= cols || q >= rows) continue;
+          const j = q * cols + p, o = H[j] - h;
+          if (o > 0.15) c += (o > 1.5 ? 1.5 : o) * ROUND[k + 2];
+          if (T2 !== null && !up) { const o = T[j] - h; if (o > 0.15) e += (o > 1.5 ? 1.5 : o) * ROUND[k + 2]; }
+        }
+        // (With feet the dark lies where a thing stands; behind what is drawn up the screen only a little of it, to set it off.)
+        if (up) c = c * 0.6 + (U[i] > 0 ? 0.5 * Math.exp(-F[i] * 1.2) : 0);
+        else if (T2 !== null) { e = (e + (T[i] - h > 0.15 ? 0.3 : 0)) * (F === null ? 1 : 0.75); c = Math.max(F === null ? c : c * 0.45, e); }
+        near[i] = c;
+      }
+    }
+    let ROUND = new Float32Array(0);
+    { const taps = [], far = 1.9, wide = Math.ceil(far * aspect); let sum = 0; for (let y = -1; y <= 1; y++) for (let x = -wide; x <= wide; x++) { const d = Math.hypot(x / aspect, y); if (d > 0 && d < far) { const w = (1 - d / far) ** 1.5 * (y > 0 ? 0.35 : y < 0 ? 1 : 0.8); taps.push(x, y, w); sum += w; } } for (let k = 2; k < taps.length; k += 3) taps[k] /= sum * 0.5; ROUND = Float32Array.from(taps); }
+    const boxes = [], ground = [];
+    // The ground as it is now, and the boxes in which it is another than before.
+    function lay(movers) {
+      layGround(T2, movers); reach = laid.reach; thick = laid.thick;
+      ground.length = 0;
+      for (let y = 0, i = 0; y < rows; y++) { let a = -1, z = -1, t = 0; for (let x = 0; x < cols; x++, i++) { const v = T2[i], h = T[i]; if (v !== h) { if (a >= 0 && x - z > 6) { join(ground, a, y, z, t); a = -1; t = 0; } if (a < 0) a = x; z = x; if (v > t) t = v; if (h > t) t = h; } } if (a >= 0) join(ground, a, y, z, t); }
+      const t = T; T = T2; T2 = t;
+    }
+    return function (sky, sun, from, high, strength, contact, longest, movers) {
+      const given = L.height, foot = L.foot, deep = L.deep, upright = L.upright;
+      done.changed = done.whole = false; done.cells = 0;
+      if (foot && !F) { F = new Float32Array(n); D = new Float32Array(n); U = new Float32Array(n); first = true; }
+      if (!T2 && (F || movers)) { T = new Float32Array(n); T2 = new Float32Array(n); first = true; }
+      const key = `${from[0]} ${from[1]} ${high} ${longest}`, mix = `${sky} ${sun} ${from} ${strength} ${contact}`, sunMoved = key !== was, all = first || sunMoved, l = Math.hypot(from[0], from[1]) || 1, sx = from[0] / l, sy = from[1] / l;
+      // What changed, as a few boxes: a run of changed cells joins the box it lies by.
+      let peak = 0, pit = 0; boxes.length = 0;
+      for (let y = 0, i = 0; y < rows; y++) {
+        let a = -1, z = -1, t = 0;
+        for (let x = 0; x < cols; x++, i++) {
+          let v = given[i];
+          if (!(v >= -99 && v <= 99)) v = v > 99 ? 99 : v < -99 ? -99 : 0;       // (a NaN is level ground)
+          if (v > peak) peak = v; else if (v < pit) pit = v;
+          const h = H[i];
+          let other = v !== h;
+          if (F !== null && (F[i] !== foot[i] || D[i] !== deep[i] || U[i] !== upright[i])) { other = true; F[i] = foot[i]; D[i] = deep[i]; U[i] = upright[i]; }
+          if (other) { if (a >= 0 && x - z > 6) { join(boxes, a, y, z, t); a = -1; t = 0; } if (a < 0) a = x; z = x; if (v > t) t = v; if (h > t) t = h; H[i] = v; }
+        }
+        if (a >= 0) join(boxes, a, y, z, t);
+      }
+      top = L.top = peak; low = pit;
+      if (T2) {
+        if (boxes.length || first || movers || moved) { lay(movers); top = L.top = Math.max(peak, laid.top); } else ground.length = 0;
+        moved = !!(movers && movers.length);
+      }
+      if (sunMoved) { was = key; walk(from, high, longest); }
+      if (all) { if (first || boxes.length || ground.length) stand(0, 0, cols - 1, rows - 1); shine(0, 0, cols - 1, rows - 1); light(0, 0, cols - 1, rows - 1); done.changed = done.whole = true; done.cells = n; }
+      else {
+        const again = mix !== mixed;
+        if (T2) { for (const b of boxes) redo(b, -1, 0, 0, again); for (const b of ground) redo(b, b[4], reach, thick, again); }
+        else for (const b of boxes) redo(b, b[4], 0, 0, again);
+        if (again) { light(0, 0, cols - 1, rows - 1); done.changed = true; done.cells = n; }
+      }
+      first = false; mixed = mix;
+      return done;
+
+      // Works out again what a box of changes can have altered: itself, the cells round it, and its shadow, which lies the other
+      // way from the sun, as far as a thing `t` high can throw one (-1: it throws none). (up, down: how far from its ground a cell may be drawn.)
+      function redo(b, t, up, down, later) {
+        stand(cut(b[0] - 4, cols), cut(b[1] - 1, rows), cut(b[2] + 4, cols), cut(b[3] + 1, rows));
+        // (A way to the sun passes between two cells and takes in some of each, so what stands beside a change counts too.)
+        if (t >= 0) for (let y = cut(b[1] - 1, rows), z = cut(b[3] + 1, rows); y <= z; y++) for (let x = cut(b[0] - 1, cols), w = cut(b[2] + 1, cols); x <= w; x++) if (T[y * cols + x] > t) t = T[y * cols + x];
+        if (t >= 0) for (const o of T2 ? ground : boxes) if (o[4] > t && o[0] <= b[2] + 1 && o[2] >= b[0] - 1 && o[1] <= b[3] + 1 && o[3] >= b[1] - 1) t = o[4];
+        let k = 0; if (t >= 0) while (k < steps && rise[k] < t - low) k++;
+        const u = k ? dx[k - 1] : 0, v = k ? dy[k - 1] : 0;
+        const x0 = cut(b[0] - Math.max(0, u) - 4, cols), x1 = cut(b[2] - Math.min(0, u) + 4, cols), y0 = cut(b[1] - Math.max(0, v) - 2 - up, rows), y1 = cut(b[3] - Math.min(0, v) + 2 + down, rows);
+        shine(x0, y0, x1, y1); done.changed = true;
+        if (!later) { light(x0, y0, x1, y1); done.cells += (x1 - x0 + 1) * (y1 - y0 + 1); }
+      }
+      function light(x0, y0, x1, y1) {
+        const { r, g, b } = day, s = strength;
+        for (let y = y0; y <= y1; y++) for (let i = y * cols + x0, z = y * cols + x1; i <= z; i++) {
+          const lean = leanX[i] * sx + leanY[i] * sy, lit = sunny[i], front = U !== null ? 1 - 0.4 * s * U[i] : 1;
+          // (Less so in a shadow, or a wood is full of black holes.)
+          const k = 1 - Math.min(0.75, near[i] * CLOSED * contact * s * (0.4 + 0.6 * lit));
+          const w = (1 - s * (1 - lit)) * (1 + s * SIDE * lean) * front, a = (w > 0 ? w : 0) * k, e = (1 + s * 0.18 * lean) * k;
+          r[i] = sky[0] * e + sun[0] * a; g[i] = sky[1] * e + sun[1] * a; b[i] = sky[2] * e + sun[2] * a;
+        }
+      }
+    };
+    function cut(v, size) { return v < 0 ? 0 : v >= size ? size - 1 : v; }
+    function join(list, x0, y, x1, t) {
+      for (const b of list) if (y - b[3] <= 2 && x0 <= b[2] + 6 && x1 >= b[0] - 6) { b[0] = Math.min(b[0], x0); b[2] = Math.max(b[2], x1); b[3] = y; b[4] = Math.max(b[4], t); return; }
+      list.push([x0, y, x1, y, t]);
+    }
+  }
+
   const L = {
     cols, rows, n, aspect,
     height: new Float32Array(n),                       // how tall each cell's thing stands (rows)
@@ -186,8 +407,19 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
     r: new Float32Array(n), g: new Float32Array(n), b: new Float32Array(n),
     lum: new Float32Array(n),
     shade: 0.22,                                         // how much light still reaches a shadowed cell
-    maxHeight: 0,
-    clearHeights() { L.height.fill(0); return L; },
+    maxHeight: 0, top: 0,
+    day: null, foot: null, deep: null, upright: null,
+    clearHeights() { L.height.fill(0); if (L.foot) { L.foot.fill(0); L.deep.fill(0); L.upright.fill(0); } return L; },
+
+    // For a picture seen from above whose things are drawn from the front: a wall goes up the screen, and all of it stands on one
+    // row of ground. Said once, for the cells that are drawn so: `foot`, how many rows below this cell its thing stands; `deep`,
+    // how many rows of ground the thing takes; `upright`, 1 for a wall that faces you, 0 for a roof or a treetop. Then its shadow
+    // starts where it stands. A cell nobody says it of, or with `deep` 0, is where it is drawn. (daylight() and paint() read this.)
+    stands(i, foot, deep = 2, upright = 0) {
+      if (!L.foot) { L.foot = new Float32Array(n); L.deep = new Float32Array(n); L.upright = new Float32Array(n); }
+      if (i >= 0 && i < n) { L.foot[i] = foot > 0 ? foot : 0; L.deep[i] = deep > 0 ? deep : 0; L.upright[i] = upright; }
+      return L;
+    },
 
     // Normals from the height field. Call after the heights are painted.
     // (relight() does this itself, and only where the heights changed.)
@@ -196,6 +428,7 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
       let top = 0;
       for (let i = 0; i < n; i++) if (h[i] > top) top = h[i];
       normalsIn(0, 0, cols - 1, rows - 1);
+      if (L.foot) layGround(L._ground || (L._ground = new Float32Array(n)), null);
       L.maxHeight = top;
       return L;
     },
@@ -223,7 +456,7 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
       const rx = radius * aspect, xa = Math.max(0, Math.floor(x - rx)), xb = Math.min(cols - 1, Math.ceil(x + rx));
       const ya = Math.max(Math.floor(y0), 0, Math.floor(y - radius)), yb = Math.min(Math.ceil(y1) - 1, rows - 1, Math.ceil(y + radius));
       if (xa > xb || ya > yb) return L;
-      const inv = 1 / (radius * radius), cr = color[0] * power, cg = color[1] * power, cb = color[2] * power, dark = L.shade;
+      const inv = 1 / (radius * radius), cr = color[0] * power, cg = color[1] * power, cb = color[2] * power, dark = L.shade, S = L.deep;
       const walk = String(shadows) === "walk", swept = !!shadows && !walk && top > 0.05;
       let vis = null;
       if (swept) { vis = L._vis || (L._vis = new Float32Array(n)); sweep(vis, x, y, h, xa, xb, ya, yb); }
@@ -233,6 +466,7 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
           const dx = (cx + 0.5 - x) / aspect, d2 = dx * dx + dy * dy, q = d2 * inv;
           if (q >= 1) continue;
           const i = cy * cols + cx, h0 = H[i], dz = h - h0;
+          if (S !== null && S[i] > 0) { let f = standing(i, cy, dx, y, h, q); if (swept) f *= dark + (1 - dark) * vis[asks(i, cy, y, ya, yb) * cols + cx]; L.r[i] += cr * f; L.g[i] += cg * f; L.b[i] += cb * f; continue; }
           if (!(dz > 0.05)) continue;                     // the light is below this cell's top
           const dist = Math.sqrt(d2 + dz * dz);
           // How squarely the light strikes the surface here.
@@ -289,7 +523,7 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
     // b. Returns what was done: { changed, x0, y0, x1, y1 (the box of cells
     // whose light changed, when changed), full, partial (lights worked out
     // whole, in part), rays (rays swept) }. The same object every call.
-    relight({ ambient = 0, fields = [], lights = [], refresh = false } = {}) {
+    relight({ ambient = 0, fields = [], lights = [], refresh = false, movers = null } = {}) {
       let K = L._keep;
       const first = !K;
       if (!K) {
@@ -320,9 +554,22 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
         dlo[y] = a; dhi[y] = z;
         if (z >= 0) { if (a < dx0) dx0 = a; if (z > dx1) dx1 = z; if (y < dy0) dy0 = y; dy1 = y; }
       }
+      // Where things say where they stand, or somebody walks about, shadows start from the ground (layGround), and a lamp whose
+      // reach that has changed in is worked out whole.
+      let newly = false;
+      if (K.told || L.foot || movers) {
+        if (!K.told) { newly = true; K.told = { ground: new Float32Array(n), last: new Float32Array(n), foot: new Float32Array(n), deep: new Float32Array(n), upright: new Float32Array(n) }; }
+        const { ground, last, foot, deep, upright } = K.told, now = layGround(last, movers), F = L.foot, D = L.deep, U = L.upright;
+        K.told.ground = now; K.told.last = ground; L._ground = now; if (laid.top > top) top = laid.top;
+        for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) {
+          let other = now[i] !== ground[i];
+          if (F !== null && (F[i] !== foot[i] || D[i] !== deep[i] || U[i] !== upright[i])) { other = true; foot[i] = F[i]; deep[i] = D[i]; upright[i] = U[i]; }
+          if (other) { if (x < dx0) dx0 = x; if (x > dx1) dx1 = x; if (y < dy0) dy0 = y; if (y > dy1) dy1 = y; }
+        }
+      }
       L.maxHeight = top;
       const swept = top > 0.05, dirty = dx1 >= 0;
-      const all = first || refresh || swept !== K.swept || L.shade !== K.shade;
+      const all = newly || first || refresh || swept !== K.swept || L.shade !== K.shade;
       K.swept = swept; K.shade = L.shade;
       if (all) normalsIn(0, 0, cols - 1, rows - 1);
       else if (dirty) normalsIn(Math.max(0, dx0 - 1), Math.max(0, dy0 - 1), Math.min(cols - 1, dx1 + 1), Math.min(rows - 1, dy1 + 1));
@@ -376,6 +623,10 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
           // The heights changed and this light did not: how much of it can that have altered?
           const ex0 = Math.max(xa, dx0 - 1), ex1 = Math.min(xb, dx1 + 1), ey0 = Math.max(ya, dy0 - 1), ey1 = Math.min(yb, dy1 + 1);
           if (ex0 > ex1 || ey0 > ey1) continue;               // out of its reach: nothing
+          if (K.told) whole = true;
+        }
+        if (!whole && dirty) {
+          const ex0 = Math.max(xa, dx0 - 1), ex1 = Math.min(xb, dx1 + 1), ey0 = Math.max(ya, dy0 - 1), ey1 = Math.min(yb, dy1 + 1);
           // (A slope at a cell is made of its four neighbours: where the share
           // may be different is each changed row's span and a cell more, and
           // the same span in the row above and the row below.)
@@ -527,6 +778,71 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
     restore() {
       if (L.kept) { L.r.set(L.kept.r); L.g.set(L.kept.g); L.b.set(L.kept.b); }
       return L;
+    },
+
+    // ---- daylight: one light for a whole map ----
+    //
+    // A lamp has a place; the sun has a direction, and is everywhere. daylight()
+    // works out, for each cell and from `height` alone, how much of the sun gets
+    // there (one walk toward it, shadows and all), which way what stands there
+    // leans, and how closed in it is by what stands round it, and makes the light
+    // of it all: L.day, a field { r, g, b }. Open level ground gets sky + sun, and
+    // everything else is said against that, so a picture's colours stay the ones it
+    // was painted in. strength: 0 is the same light everywhere, 1 is the look it was
+    // made for.
+    //
+    // KEPT, like relight: called again it works out only what a changed height can
+    // have altered (somebody walking: the cells round them and their shadow), and
+    // all of it when the sun itself has moved.
+    daylight({ sky = NOON.sky, sun = NOON.sun, from = NOON.from, high = NOON.high, strength = 1, contact = 1, longest = 14, movers = null } = {}) {
+      const D = L._day || (L._day = createDay());
+      return D(tint(sky), tint(sun), from, high, strength, contact, longest, movers);
+    },
+
+    // One step that lights a picture. `grid` was painted flat, each thing in its own colours; `height` says how high each cell
+    // stands; the ink and the colour behind it are lit together, so a character reads in a shadow as it did in the light.
+    //   hour      0 to 24: the light of that hour (dayAt). Or `day`, an object like the one dayAt gives.
+    //   lamps     lights as relight takes them. They come up as the day goes down, and cost nothing at noon.
+    //   strength  how deep it looks: 0 is flat (the hour's light all over), 1 the usual, 1.5 a lot.
+    //   flat      the one ground colour of a picture of characters alone: it is left as it is, and only ink is lit.
+    //   keep      cells to leave alone, one number each (not 0): what shines by itself, words.
+    //   haze      0 to 1: how far off the ground lies, for a picture seen from high up. What stands high stays clearer.
+    //   movers    who walks about: [{ x, foot, wide = 1, tall = 1.6 }], the left cell and the row they stand on. Each throws a shadow
+    //             from there, and the picture's heights need not hear of them. Paint them afterwards, in L.lightAt()'s light.
+    //   inset     [left, top]: `grid` shows only a part of what is lit, from this cell on. Make the lighting larger than the
+    //             picture (28 columns and 14 rows a side will do), or as large as the whole map, and shadows come in from
+    //             outside instead of popping up at the edge, and nothing is worked out again when the view slides.
+    //   to        another grid of the same size to write into, for a picture that isn't painted afresh each time.
+    paint(grid, { hour = 12.5, day = null, lamps = null, strength = 1, contact = 1, longest = 14, flat = -1, keep = null, haze = 0, hazeColor = 0xa8bcc8, inset = null, movers = null, to = null } = {}) {
+      const of = day ? { ...NOON, ...day } : dayAt(hour), sky = tint(of.sky), sun = tint(of.sun), out = to || grid, H = L.height;
+      const left = inset ? Math.floor(inset[0]) : 0, over = inset ? Math.floor(inset[1]) : 0, gc = grid.cols, gr = grid.rows;
+      if ((!inset && (gc !== cols || gr !== rows)) || left < 0 || over < 0 || left + gc > cols || over + gr > rows || out.n !== grid.n) { warn("paint", `paint(grid): a grid of ${grid.cols} x ${grid.rows} does not fit this ${cols} x ${rows} lighting (make it again after a resize): left as it was`); return out; }
+      L.daylight({ sky, sun, from: of.from, high: of.high, strength, contact, longest, movers });
+      const level = [sky[0] + sun[0], sky[1] + sun[1], sky[2] + sun[2]], dark = Math.max(0, Math.min(1, (0.85 - (level[0] * 0.3 + level[1] * 0.59 + level[2] * 0.11)) * 2.4)), D = L.day;
+      let K = null;
+      if (lamps && lamps.length && dark > 0) { L.relight({ lights: lamps, movers }); K = L.kept; }
+      const hz = Math.max(0, Math.min(1, haze)), hr = (hazeColor >> 16 & 255) * level[0], hg = (hazeColor >> 8 & 255) * level[1], hb = (hazeColor & 255) * level[2], clear = 1 / Math.max(1, L.top);
+      L._lamp = K ? dark : 0;
+      for (let y = 0, i = 0; y < gr; y++) for (let x = 0, j = (y + over) * cols + left; x < gc; x++, i++, j++) {
+        const c = grid.ch[i], f = grid.fg[i], p = grid.bg[i];
+        if (out !== grid) out.ch[i] = c;
+        if ((keep && keep[i]) || c === SMALL) { out.fg[i] = f; out.bg[i] = p; continue; }
+        let r = D.r[j], g = D.g[j], b = D.b[j];
+        if (K) { r += K.r[j] * dark; g += K.g[j] * dark; b += K.b[j] * dark; }
+        // (In steps, or a slow sun would change every cell at every picture, and a renderer draws what changed.)
+        r = Math.round(r * 32) / 32; g = Math.round(g * 32) / 32; b = Math.round(b * 32) / 32;
+        const far = hz && hz * (1 - 0.7 * Math.max(0, Math.min(1, H[j] * clear)));
+        out.fg[i] = tone(f, r, g, b, far, hr, hg, hb);
+        out.bg[i] = p === flat || p > 0xffffff ? p : tone(p, r, g, b, far, hr, hg, hb);
+      }
+      return out;
+    },
+
+    // The light on a cell after paint(), [r, g, b], 1 for open ground at noon: for somebody painted afterwards (litColor). Ask it
+    // a row above their feet, out of their own shadow.
+    lightAt(x, y) {
+      const i = Math.max(0, Math.min(rows - 1, Math.floor(y))) * cols + Math.max(0, Math.min(cols - 1, Math.floor(x))), D = L.day, K = L.kept, k = L._lamp || 0;
+      return D ? [D.r[i] + (k ? K.r[i] * k : 0), D.g[i] + (k ? K.g[i] * k : 0), D.b[i] + (k ? K.b[i] * k : 0)] : [1, 1, 1];
     },
 
     // What shines by itself spills into the cells round it. `em` is a colour

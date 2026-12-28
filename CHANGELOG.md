@@ -7,6 +7,21 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.64.0] - 2026-12-28
+
+### Added
+- `fried-light`: depth for a picture seen from above. `paint(grid, { hour, lamps, strength })` lights a picture that was painted flat,
+  from how high each thing stands: a sun for the whole map, a lit side and a dark side, shadows that lengthen toward dusk, a little
+  darkness where a wall or a tree meets the ground, and lamps by night. Characters and the colours behind them are lit together.
+- `fried-light`: `stands(i, foot, deep, upright)`, for things drawn from the front: the shadow starts where the thing stands, and a lamp
+  lights the wall before it and its side of a roof taller than it is.
+- `fried-light`: `dayAt(hour)`, `daylight()` and its field `day`, `lightAt(x, y)`; `movers` (shadows for who walks about), `inset` (a view
+  over a larger lit map), `haze`.
+- `examples/depth`: a village with a switch between flat and deep, the hour and the strength on sliders.
+- `addons/fried-light.d.ts`: types for all of `fried-light`.
+
+Without them everything is lit and drawn as it was.
+
 ## [0.58.0] - 2026-12-28
 
 ### Added

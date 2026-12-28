@@ -25,7 +25,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-backing.js` | a switch for background colours: some of each thing's colour behind its characters, or none |
 | `fried-grid-ui.js` | words, buttons, menus and fields in the grid |
 | `fried-raster.js` | shapes: lines, ellipses, polygons, at any size |
-| `fried-light.js` | lamps, lit sides and shadows |
+| `fried-light.js` | lamps, lit sides and shadows; a sun over a whole map, so that a flat picture seen from above gets depth |
 | `fried-cycle.js` | water, rain, a glow: colours that flow through a still drawing |
 | `fried-fire.js` | fire, sparks, embers, smoke |
 | `fried-fluid.js` | water you can stir: currents, waves, ink, a sea |
@@ -819,7 +819,7 @@ nothing.
 ## fried-light.js — optional lighting for a character grid
 
 ```js
-import { createLighting, shareLight, toneGlyph } from "./addons/fried-light.js";
+import { createLighting, dayAt, shareLight, toneGlyph } from "./addons/fried-light.js";
 ```
 
 `fried-grid`'s `createLight` is a flat field: it knows where light falls,
@@ -880,7 +880,8 @@ if (!matchMedia("(prefers-reduced-motion: reduce)").matches) loop.start();
 
 - `createLighting(cols, rows, { aspect? })` -> `{ height, nx, ny, nz, r, g,
   b, lum, shade, maxHeight, clearHeights, normals, ambient, addField, point,
-  relight, restore, kept, spill, finish }`. Each frame: write `height` (in rows), call `normals()`, then
+  relight, restore, kept, spill, finish, paint, daylight, day, stands, foot, deep, upright, lightAt }`
+  (the last eight are the daylight, below). Each frame: write `height` (in rows), call `normals()`, then
   `ambient(r, g, b)`, any `addField(lightField, k)` (a `createLight`
   field of the same size, worked out some other way: moonlight), one `point({ x, y, h,
   radius, color, power, shadows })` per lamp (x, y in cells; h, 6 by default, and radius, 20,
@@ -900,7 +901,7 @@ if (!matchMedia("(prefers-reduced-motion: reduce)").matches) loop.start();
   most to the nearest. It costs only the cells that shine (a blur of a
   whole field costs every cell, every pass).
   The KEPT light, for a scene where most things stand still:
-  `relight({ ambient, fields, lights, refresh? })` gives the same light as
+  `relight({ ambient, fields, lights, refresh?, movers? })` gives the same light as
   `normals()`, `ambient()`, `addField()` for each `[field, k]` of `fields`
   and `point()` for each of `lights`, into `kept` (`{ r, g, b }`), and
   remembers each lamp's share. Called again, it finds in each row the span
@@ -934,6 +935,57 @@ if (!matchMedia("(prefers-reduced-motion: reduce)").matches) loop.start();
   from a ramp of characters (nothing to dense); `jitter` (-0.5..0.5, a
   stable hash of the cell) roughens the band edges, `bands` snaps to hard
   steps first.
+
+### Depth for a picture seen from above
+
+```js
+const { createGrid } = await addon("fried-grid.js"), { createLighting } = await addon("fried-light.js");
+const COLS = 40, ROWS = 20, flat = createGrid(COLS, ROWS), shown = createGrid(COLS, ROWS), L = createLighting(COLS, ROWS);
+flat.clear(".", 0x9ab86a, 0x5c8a3c);                              // a field, painted flat, no light worked in
+const put = (x, y, ch, fg, bg, height, foot, deep, upright) => { const i = flat.index(x, y); flat.set(x, y, ch, fg, bg); L.height[i] = height; L.stands(i, foot - y, deep, upright); };
+for (let x = 10; x < 24; x++) for (let y = 5; y < 13; y++) y < 10     // a hut that stands on row 12: its roof, and the wall that faces you
+  ? put(x, y, "/", 0xf0d088, 0xd0a850, 4.6 - Math.abs(x - 16.5) * 0.3, 12, 4, 0)
+  : put(x, y, " ", 0, 0xd0ac7c, 1.8, 12, 4, 1);
+L.paint(flat, { hour: 17.5, to: shown });                         // low sun from the right: a long shadow to the left
+L.paint(flat, { hour: 22, lamps: [{ id: "lamp", x: 27, y: 14, h: 4, radius: 12, color: 0xffbc78 }], to: shown });
+```
+
+- The one step, `paint(grid, { hour?, day?, lamps?, strength?, contact?, longest?, flat?, keep?, haze?, hazeColor?, movers?, inset?, to? })`
+  lights a finished picture from `height`, and returns the grid that holds the result. Paint each thing in its own colours, with no
+  light in them, and say how high it stands. Ink and the colour behind it are lit together, so what could be read in the sun can be
+  read in a shadow. Open level ground at noon keeps exactly the colours it was painted in.
+  `hour` is 0 to 24 (12.5), any part of one; or `day`, a light of your own like `dayAt` gives (what it leaves out is noon's).
+  `strength` is how deep it looks: 0 flat, 1 the usual, 1.5 a lot. `contact` (1) is the darkness where things meet the ground.
+  `lamps` are lights as `relight` takes them; they come up as the day goes down and cost nothing by day.
+  `longest` (14) is the longest shadow in rows: seen three times as close, heights are three times as many rows, so give 42.
+  `flat` is the one ground colour of art made of characters alone: it stays and only the ink is lit. `keep` has a number for each
+  cell of the grid, and one that isn't 0 is left alone (a lit window, words). `haze` (0 to 1) makes a picture from high up paler and
+  cooler (`hazeColor`), the ground more than what stands on it. `to` is another grid of the same size to write into, so that the
+  painting stays flat and needn't be painted again; without it, paint afresh before each call. Then `fried-backing`'s `apply`, then
+  words, flames and whatever shines by itself.
+- Where a thing stands, `stands(i, foot, deep = 2, upright = 0)`, for things drawn from the front in a picture seen from above: a wall goes up the
+  screen, and all of it stands on one row of ground. Say it beside `height` for each cell drawn so: how many rows below this one the
+  thing stands, how many rows of ground it takes, and 1 for a wall that faces you. Then a tree's shadow starts at its trunk, and a
+  front wall is a little darker than the roof but never black.
+  Lamps know it too: a fire on the ground lights the wall behind it and the side of a roof that is turned to it, however much taller
+  than the fire; put a lamp on the ground before a wall, not in it. With heights alone a thing lies where it is drawn, and its shadow
+  runs all the way up beside it. `stands(i, 0, 0)` takes it back; `foot`, `deep` and `upright` are the arrays, `null` before the first.
+- Shadows for who walks about, `movers`, `[{ x, foot, wide = 1, tall = 1.6 }]`: their left cell and the row they stand on. Each throws a shadow and
+  `height` needn't hear of them. Paint them after, in `lightAt(x, y)`'s light (`[r, g, b]` for `litColor`), asked a row above their feet.
+  Or paint them into the flat picture with a `height` of their own: only what they alter is worked out again.
+- A view that slides, `inset`, `[left, top]`: the grid shows only a part of what is lit, from this cell on. Make the lighting 28 columns and 14 rows
+  larger on each side, or as large as the map: shadows then come in from outside instead of popping up at the edge, and nothing is
+  worked out again while the view slides. Lamps, movers and heights count in the lighting's cells.
+- `dayAt(hour)` -> `{ sky, sun, from, high }`: the light of an hour. `from` points to the sun on the picture (up is negative; it is
+  always in the upper half, since a hill lit from under reads as a hole), `high` is how many rows the way there climbs for a row
+  along. By night it is the moon.
+- The daylight alone, `daylight({ sky, sun, from, high, strength, contact, longest, movers })`, is worked out into `day`, a field `{ r, g,
+  b }` with 1 for open ground at noon, for a game that chooses its characters by the light: `L.relight({ lights }); L.restore()
+  .addField(L.day).finish()`. It is kept, as `relight` is, and returns `{ changed, whole, cells }`.
+- Heights should rise evenly: a step of a cell shows as an edge. A roof wants its slope, a treetop a dome.
+- It costs, at 100 x 90 characters, 0.5 ms a picture with people walking, 1 at night with four lamps, 3 to 4 when the sun moves too
+  (Node 22, Xeon; a phone takes longer). `examples/depth/` has a village with a switch between flat and deep, the hour and the
+  strength on sliders (`node examples/depth/build.mjs` makes it one HTML file). Types are in `addons/fried-light.d.ts`.
 
 ## fried-look.js — optional: the look fried games are drawn in
 
