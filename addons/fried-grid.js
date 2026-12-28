@@ -21,6 +21,7 @@
 export const TRANSPARENT = 0x1000000;
 /** The glyph of a cell in whose place small ones stand (see draw's `small`, and fried-fine). */
 export const SMALL = 0x10fffd;
+const NONE = 0xffffffff;                               // (no glyph: what a renderer remembers of a cell that has yet to be drawn)
 
 export const rgb = (r, g, b) => ((r & 255) << 16) | ((g & 255) << 8) | (b & 255);
 export const hex = (s) => parseInt(s.charAt(0) === "#" ? s.slice(1) : s, 16) & 0xffffff;
@@ -376,6 +377,12 @@ export function spriteView({ x = 0, y = 0, w, h, grow = 1, min = 0, max = Infini
 // r.resize(cols, rows, cssWidth, cssHeight, dpr)   fit the grid to a box (the
 //                    old picture stays, scaled, until the next draw)
 // r.draw(grid)       redraw the cells whose key changed; returns how many
+// r.scroll(dx, dy)   the whole picture has moved by that many characters (whole
+//                    ones; right and down are more): the next draw moves what is
+//                    on the canvas along, and does only the characters that came
+//                    in or are others than they were. A camera that goes right by
+//                    one says scroll(-1, 0). Said wrongly it costs time and never
+//                    a wrong picture: every character is still compared.
 // r.sprites(list, view?)  [{ x, y, ch, color, alpha?, scale?, add?, glow? }], x/y in
 //                    cells; or, with a view, in the view's own units (see
 //                    spriteView below), placed and sized for the grid as it
@@ -436,6 +443,7 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
   const octx = overlay ? overlay.getContext("2d") : null;
   let cols = 0, rows = 0, cw = 0, chh = 0, dpr = 1, fontPx = 0;
   let pCh = null, pFg = null, pBg = null, full = true, shown = false, painted = false;   // (shown: a grid was drawn at this size; painted: at any)
+  let goX = 0, goY = 0;                              // (how far the picture has moved since it was drawn, in characters: see scroll)
   let todo = null, slotAt = null;                    // the cells changed this frame, and each one's place in the atlas
   let atlas = null, actx = null, slots = new Map(), perRow = 0, atlasRows = 0, capacity = 0;
   const fresh = [];                                  // (the changed cells whose glyph is not in the atlas yet)
@@ -646,6 +654,40 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     }
   }
 
+  /**
+   * The picture has moved by whole characters (right and down are more; several calls before a draw add up). What is
+   * drawn already moves with it at the next draw, which then does only what is new or changed.
+   */
+  function scroll(dx, dy = 0) {
+    if (!Number.isInteger(dx) || !Number.isInteger(dy)) { warnOnce("scroll", `scroll(${dx}, ${dy}): a picture moves by whole characters. It is drawn whole this time. Slide the canvas itself for less than one (fried-layer does).`); full = true; return; }
+    goX += dx; goY += dy;
+  }
+  // The rows of a list that is `w` wide and `h` high, moved by (dx, dy). What came in gets `gone`; without it the old stays there, to be drawn over.
+  function move(a, w, h, dx, dy, gone) {
+    const to = Math.max(0, dx), from = Math.max(0, -dx), n = w - Math.abs(dx);
+    for (let k = 0; k < h; k++) {
+      const y = dy > 0 ? h - 1 - k : k, o = y * w, was = (y - dy) * w;      // (from the end it moves to, so that no row is written over before it was read)
+      if (y - dy < 0 || y - dy >= h) { if (gone !== undefined) a.fill(gone, o, o + w); continue; }
+      a.copyWithin(o + to, was + from, was + from + n);
+      if (gone !== undefined && dx) a.fill(gone, dx > 0 ? o : o + n, dx > 0 ? o + dx : o + w);
+    }
+  }
+  // Moves what is on the canvas, and what is remembered of it, by what scroll() said. True when it did.
+  function moved() {
+    const dx = goX, dy = goY;
+    goX = goY = 0;
+    if (full || (!dx && !dy)) return false;
+    if (Math.abs(dx) >= cols || Math.abs(dy) >= rows) { full = true; return false; }
+    move(pCh, cols, rows, dx, dy, NONE); move(pFg, cols, rows, dx, dy); move(pBg, cols, rows, dx, dy);
+    if (small) for (const a of [small.ch, small.fg, small.bg]) move(a, cols * small.per, rows * small.per, dx * small.per, dy * small.per);
+    if (pixels) { move(px, cols * cw, rows * chh, dx * cw, dy * chh); return true; }
+    // (Nothing of the old picture may show through where paper is see-through, so there it takes the canvas's place whole.)
+    ctx.globalCompositeOperation = alpha ? "copy" : "source-over";
+    ctx.drawImage(canvas, dx * cw, dy * chh);
+    ctx.globalCompositeOperation = "source-over";
+    return true;
+  }
+
   // (pixels) Changed cells are written into the picture, a row at a time: their
   // paper first, a run of cells of one colour at once, then the ink. Then each
   // band of rows that changed goes to the canvas at once.
@@ -654,6 +696,7 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     if (fine && !(fine.per > 1 && fine.grid && cw >= fine.per && chh >= fine.per)) fine = null;
     if (fine && (!small || small.per !== fine.per || small.ch.length !== cols * rows * fine.per ** 2)) { const n = cols * rows * fine.per ** 2; small = { per: fine.per, ch: new Uint32Array(n), fg: new Uint32Array(n), bg: new Uint32Array(n), sizes: smallSizes(fine.per) }; }
     const y2 = fine ? fine.y + fine.grid.rows / fine.per : 0, x2 = fine ? fine.x + fine.grid.cols / fine.per : 0;
+    const slid = moved();
     let drawn = 0, y0 = rows, y1 = -1;
     for (let cy = 0, i = 0; cy < rows; cy++) {
       const top = cy * chh * W, was = drawn;
@@ -675,8 +718,9 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
       rowLo[cy] = lo; rowHi[cy] = hi;
       if (hi >= 0) { if (cy < y0) y0 = cy; y1 = cy; }
     }
-    // Rows that changed and lie together go up together.
-    for (let cy = y0; cy <= y1; cy++) {
+    // Rows that changed and lie together go up together. (All of a picture that moved lies elsewhere: it goes up whole.)
+    if (slid) ctx.putImageData(img, 0, 0);
+    else for (let cy = y0; cy <= y1; cy++) {
       if (rowHi[cy] < 0) continue;
       let lo = rowLo[cy], hi = rowHi[cy], end = cy;
       while (end + 1 <= y1 && rowHi[end + 1] >= 0) { end++; if (rowLo[end] < lo) lo = rowLo[end]; if (rowHi[end] > hi) hi = rowHi[end]; }
@@ -699,6 +743,7 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     if (pixels) return drawPixels(grid, fine);
     if (fine && fine.per > 1) warnOnce("small", "draw(grid, { small }): only a renderer with `pixels: true` draws small characters. Their cells stay empty.");
     if (fresh.length) { fresh.length = 0; buildAtlas(); }      // (the last draw threw part way, a glyph that is no character: start afresh)
+    moved();
     const { ch, fg, bg } = grid;
     let drawn = 0;
     // The paper first, a run of cells at a time (a whole changed row of one
@@ -755,7 +800,7 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
   // something changes would otherwise keep the old glyphs, or a blank canvas,
   // until it next did. (The next draw still redraws every cell.)
   function again() {
-    full = true;
+    full = true; goX = goY = 0;
     if (!cw) return;
     buildAtlas();
     if (shown) { draw({ cols, rows, ch: pCh, fg: pFg, bg: pBg }, small ? { small: { per: small.per, x: 0, y: 0, grid: { cols: cols * small.per, rows: rows * small.per, ch: small.ch, fg: small.fg, bg: small.bg } } } : {}); full = true; }
@@ -824,5 +869,5 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     return true;
   }
 
-  return { resize, draw, sprites, cellAt, setFont, destroy, get font() { return font; }, invalidate(o) { full = true; if (o && o.atlas) buildAtlas(); }, stats, get cell() { return { w: cw / dpr, h: chh / dpr }; } };
+  return { resize, scroll, draw, sprites, cellAt, setFont, destroy, get font() { return font; }, invalidate(o) { full = true; if (o && o.atlas) buildAtlas(); }, stats, get cell() { return { w: cw / dpr, h: chh / dpr }; } };
 }

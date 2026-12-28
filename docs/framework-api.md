@@ -37,6 +37,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-mesh.js` | a 3D model from an STL file |
 | `fried-far.js` | a big scene for fried-mesh, seen a long way: far things drawn plainer |
 | `fried-fine.js` | smaller characters where a picture shows what is far off |
+| `fried-layer.js` | a camera that runs over a world of characters: sheets that slide, near and far ones at speeds of their own |
 | `fried-shutter.js` | speed: a picture that rushes past smears along the way it goes |
 | `fried-reel.js` | a cut scene or title sequence: timed shots, skippable |
 | `fried-tape.js` | a cut scene too dear to work out live: recorded, then played back |
@@ -638,6 +639,15 @@ integers.
   draw nothing, and each says so once on the console.
   `fill` is how large a glyph is in its cell (1; about 1.3 for a picture of
   very small cells, which the usual margin round each glyph would leave dim).
+  `scroll(dx, dy)` says that the whole picture has moved by that many whole
+  characters since the last draw (right and down are more; a camera that goes
+  one to the right says `scroll(-1, 0)`). The next `draw` moves what is on the
+  canvas along and does only the characters that came in, or are others than
+  they were; the picture is the same to the last pixel as one drawn anew. Said
+  wrongly it costs time and never a wrong picture. A side-scroller's sheet of 92 x 101
+  characters on a phone's 3 pixels to one takes 1.2 ms a character of travel, where drawn
+  whole it takes 4.3 (`pixels: true`, on a cloud machine, without the canvas's own upload,
+  which is one whole picture either way). `fried-layer` says it for you.
   `draw(grid, { small })` puts small characters in the cells whose glyph is
   `SMALL` (see `fried-fine`; only with `pixels: true`).
   With `pixels: true` nothing is blitted: each glyph is kept as a mask (which
@@ -2257,6 +2267,64 @@ is seen so nearly edge on that all of it is less than one small character high. 
 shows there is what stands up beside it, and a road that climbs.
 
 Types are in `addons/fried-fine.d.ts`.
+
+## fried-layer.js — optional sheets of characters that slide under a camera
+
+Reach for it when a camera runs over a world of characters: a side-scroller, a
+map, hills that go by slower than the ground. A camera seldom stands on a whole
+character, and drawing between two of them blurs every glyph. So each sheet is
+drawn one character bigger than the view, for the whole character the camera has
+reached, and its canvas slides by the rest, rounded to a pixel of the screen.
+
+```js
+import { createGrid, createGridRenderer } from "./addons/fried-grid.js";
+import { createLayer } from "./addons/fried-layer.js";
+
+// <div id="view" style="position: fixed; inset: 0; overflow: hidden"><canvas id="far"></canvas><canvas id="near"></canvas></div>
+// (each canvas: position: absolute; left: 0; top: 0)
+const make = (id, speed, alpha) => {
+  const canvas = document.querySelector(id), layer = createLayer({ renderer: createGridRenderer({ canvas, pixels: true, alpha }), canvas, speed });
+  return { layer, grid: null };
+};
+const hills = make("#far", 0.25, false), ground = make("#near", 1, true);
+
+function fit() {
+  for (const s of [hills, ground]) {
+    s.layer.fit(innerWidth, innerHeight, 6, 12, devicePixelRatio || 1);        // characters of about 6 x 12 CSS pixels
+    s.grid = createGrid(s.layer.cols, s.layer.rows);
+  }
+}
+
+function draw(s, cam, paint) {                                                // each picture; cam in characters of the world
+  if (!s.layer.at(cam.x, cam.y)) return;                                      // it slid, and that was all
+  paint(s.grid, s.layer.x, s.layer.y);                                        // the world from (layer.x, layer.y) on
+  s.layer.renderer.draw(s.grid);
+}
+```
+
+- `createLayer({ renderer, canvas, speed })`: `canvas` is what slides, the
+  renderer's canvas or a list of it and its overlay. `speed` (1) is how far the
+  sheet goes for each character of the camera, 0.25 for hills far off, 0 for a
+  sky that stands still; `[across, down]` for one of each.
+- `layer.fit(width, height, cellWidth, cellHeight, screen, sharp)` sizes the
+  renderer to cover a view in CSS pixels, and says in `cols` and `rows` how big
+  its grid has to be. `screen` is `devicePixelRatio`. `sharp`: the pixels to a CSS
+  pixel the picture is drawn in, if they're to be fewer on a slow phone; it still
+  slides by the screen's own.
+- `layer.at(x, y)`: the camera's top left corner, in characters of the world,
+  with fractions. Slides the canvas there, and answers `true` when a new sheet is
+  due: paint the world from `layer.x`, `layer.y` on and draw it in the same
+  picture. It has told the renderer how far the sheet moved (`scroll`), so that
+  costs what came in. If something in the world moved by itself, paint and draw as
+  well: only what changed is drawn.
+- `layer.x`, `layer.y` (the world's character in the sheet's corner) turn places
+  around: a sprite of the world goes at `x - layer.x`, a tap at
+  `renderer.cellAt(...)` is at `x + layer.x`. `layer.left`, `layer.top` are where
+  the canvas lies now, in CSS pixels, for a picture that is put together by hand.
+
+Round the camera nowhere else: two roundings that disagree are where judder comes
+from. What moves with the camera (a hero in the middle) goes on a canvas of its own.
+Types are in `addons/fried-layer.d.ts`.
 
 ## fried-shutter.js — optional speed blur over a finished picture
 
