@@ -64,6 +64,8 @@ const [DOT, TICK, DASH, BAR, LEFT, RIGHT, BOTH] = [".", "'", "-", "|", "(", ")",
 export const FILL = [" ", ".", ":", "+", "=", "x", "o", "#"];
 /** The same for a thing on a sheet of its own (`as: "thing"`): denser, by how much ink each lays down when it is bold. */
 export const DENSE = [" ", ".", ":", "+", "x", "o", "%", "0", "&", "8"];
+// With `full`, after the rat game's own: ground, which is woven, so that a faint colour is none; things on a dark ground; hills on paper.
+const GROUND = [" ", " ", " ", ":", ":", "+", "+", "x", "x", "o", "o"], DUSK = [" ", ":", "x", "o", "%", "0", "0", "&", "8", "8"], HILLS = [" ", ".", ":", "+", "+", "x", "x", "o", "o", "%", "%"];
 // Characters with little ink in them: as a shade on a ground they give way to one that stands for the ground.
 const THIN = new Uint8Array(128); for (const c of ".,:;'`-~_\"^") THIN[cp(c)] = 1;
 const THING = 0x2000000, ALONE = 0x4000000;
@@ -71,7 +73,7 @@ const THING = 0x2000000, ALONE = 0x4000000;
 const LINE = 0x1c1614;
 const WAYS = ["plain", "scene", "thing", "area", "far"];
 
-const KNOWN = ["own", "on", "flat", "strength", "ramp", "least", "away", "stars", "bright", "vivid", "pen"];
+const KNOWN = ["own", "on", "flat", "strength", "ramp", "least", "away", "stars", "bright", "vivid", "pen", "whole", "full"];
 const said = new Set();
 function warnOnce(text) { if (!said.has(text)) { said.add(text); console.warn("fried-backing: " + text); } }
 function checked(o) {
@@ -93,17 +95,22 @@ function checked(o) {
  * looks at least, 0 to 1, by its luma: a red of 213 looks as dark as a dim grey, though its strongest channel passes `least`
  * (0.35 is good). vivid: true, and an "area" keeps as much more of its hue on a dark ground as a "thing" does, and has
  * `bright` too. pen: on paper, how far a dark line drawn on a pale thing is mixed into the black of a pen, 0 to 1 (0.6 is good).
- * @param {{ own?: boolean, on?: boolean, flat?: number, strength?: number, ramp?: readonly (string | number)[], least?: number, away?: number | null, stars?: boolean, bright?: number, vivid?: boolean, pen?: number }} [options]
+ *
+ * And two for large things in many shades. whole: true, and a "far" or an "area" sheet has no rim where two of its own
+ * colours meet, as a "thing" has none, and a character that is only a shade of its ground gives way: lines and capitals stay.
+ * full: true, and three rows of denser characters stand in for `ramp` where it isn't yours: an "area", a "thing" on a dark
+ * ground, and a "far" sheet on paper.
+ * @param {{ own?: boolean, on?: boolean, flat?: number, strength?: number, ramp?: readonly (string | number)[], least?: number, away?: number | null, stars?: boolean, bright?: number, vivid?: boolean, pen?: number, whole?: boolean, full?: boolean }} [options]
  */
 export function createBacking(options = {}) {
   checked(options);
-  const set = { own: false, flat: 0x070605, strength: 0.6, ramp: FILL, least: 80, away: null, stars: false, bright: 0, vivid: false, pen: 0, ...options };
+  const set = { own: false, flat: 0x070605, strength: 0.6, ramp: FILL, least: 80, away: null, stars: false, bright: 0, vivid: false, pen: 0, whole: false, full: false, ...options };
   let on = options.on === undefined ? !!set.own : !!options.on;
   // (Kept from one picture to the next: what is made anew sixty times a second has to be cleared away again.)
   let eff = new Uint32Array(0), kept = new Uint8Array(0), reds = new Int32Array(0), rest = new Int32Array(0), a3 = reds, b3 = rest, sizes = rest;
   // What a colour turns into is worked out once and remembered, in a table that never grows: of a colour (and the ground it stood on, or none), its ink and how dense it is.
   const keyInk = new Uint32Array(SLOTS).fill(NONE), keyOn = new Uint32Array(SLOTS), inkOf = new Uint32Array(SLOTS), rise = new Float32Array(SLOTS);
-  const thick = Uint32Array.from(DENSE, cp);
+  const thick = Uint32Array.from(DENSE, cp), fuller = [GROUND, DUSK, HILLS].map((r) => Uint32Array.from(r, cp));
   let known = -1, floor = -1, from = null, codes = null;
   const fresh = (flat) => { if (known !== flat || floor !== set.least) { known = flat; floor = set.least; keyInk.fill(NONE); } };
   // (`on` with THING added, or ALONE for no ground: read as a thing by itself, and more of its hue kept. Colours that change with every picture are never found here, so what isn't asked isn't worked out.)
@@ -239,7 +246,7 @@ export function createBacking(options = {}) {
 
   // Characters alone, from a picture with colours behind it.
   function bare(g, flat, x0, y0, as, over) {
-    const { ch, fg, bg, cols, rows, n } = g, light = luma(flat) > 0.5, thing = as === "thing", glyphs = thing && set.ramp === FILL ? thick : ramp(), last = glyphs.length - 1, far = as === "far", strong = thing || (as === "area" && set.vivid), bareOn = strong ? ALONE : NONE, away = set.away ?? (light ? 0.32 : 0.5), stars = set.stars;
+    const { ch, fg, bg, cols, rows, n } = g, light = luma(flat) > 0.5, thing = as === "thing", far = as === "far", area = as === "area", usual = set.ramp === FILL, full = set.full && usual ? (area ? fuller[0] : thing && !light ? fuller[1] : far && light ? fuller[2] : null) : null, glyphs = full || (thing && usual ? thick : ramp()), last = glyphs.length - 1, whole = set.whole && (far || area), thin = full && area ? 1 : 0.45, loose = full && area ? 0 : 0.4, strong = thing || (as === "area" && set.vivid), bareOn = strong ? ALONE : NONE, away = set.away ?? (light ? 0.32 : 0.5), stars = set.stars;
     fresh(flat);
     // What each cell's ground amounts to: a block that fills half of it or more is ground too.
     for (let i = 0; i < n; i++) {
@@ -252,11 +259,14 @@ export function createBacking(options = {}) {
     const ends = (i, j) => {
       const a = eff[i], none = eff[j] === NONE, b = none ? flat : eff[j];
       if (none && ch[j] !== BLANK) return false;             // (a character drawn there by itself is the rim already)
-      if (thing && !none) return false;                      // (and none between two colours of one thing: bands of light on a dress)
+      if ((thing || whole) && !none) return false;           // (and none between two colours of one thing: bands of light on a dress)
       if (a === b || kept[j] || apart(a, b) < 48) return false;
       const u = apart(a, flat), v = apart(b, flat);
       return u > v || (u === v && i < j);
     };
+    // The character for a ground that stands out by k. (With `full` a faint one is bare on paper; on a dark ground it gets the thinnest there is, or a field at night would be gone.)
+    const lowest = full && area ? (light ? 0 : 3) : 1;
+    const stands = (k, g0) => glyphs[k >= lowest ? (k > last ? last : k) : apart(g0, flat) > 24 ? lowest : 0];
     const scene = as === "scene", texture = scene || far;
     if (scene) measure(g);
     x0 = Math.floor(x0); y0 = Math.floor(y0);
@@ -272,14 +282,16 @@ export function createBacking(options = {}) {
       } else if (c === NO_DOTS) { ch[i] = BLANK; ink = flat; }
       else {
         if (g0 !== lastTint) {
-          const own = recall(g0, bareOn, flat, light); lastTint = g0; lastInk = inkOf[own]; lastRise = rise[own] * last * (far ? 0.7 : 1);
-          wide = scene ? wides[stepOf(g0)] === 1 : as === "area"; faded = mixColor(lastInk, flat, 1 - (wide ? 0.62 : 1) * (far ? 1 - away : 1));
+          const own = recall(g0, bareOn, flat, light); lastTint = g0; lastInk = inkOf[own]; lastRise = rise[own] * last * (far && !full ? 0.7 : 1);
+          wide = scene ? wides[stepOf(g0)] === 1 : area; faded = mixColor(lastInk, flat, 1 - (wide ? 0.62 : 1) * (far ? 1 - away : 1));
         }
         // What is read: the character, or the ground under it. Plainly read, every character the art drew stays. In a scene and far off a
         // thin one that is only a shade of its ground is a texture on it, and gives way. In a thing by itself every shade does, and a dot
         // or a dash on a strong colour too; a line stays, and a capital.
         let ground = c === BLANK || f === bg[i] || !!(block && block.full >= 0.5);
-        if (!ground && !wide && (thing || (texture && c < 128 && THIN[c] === 1)) && !(c > 64 && c < 91)) {
+        // (A whole sheet is read as a thing is; but where so faint a colour gets no character the art's own stays.)
+        if (!ground && whole && !(c > 64 && c < 91) && stands(Math.round(lastRise * (wide ? thin : 1)), g0) !== BLANK) { const a = luma(f); ground = !(a < 0.13 || Math.abs(a - luma(g0)) > 0.34); }
+        else if (!ground && !wide && (thing || (texture && c < 128 && THIN[c] === 1)) && !(c > 64 && c < 91)) {
           const a = luma(f), b = luma(g0);
           ground = thing ? !(a < 0.13 || Math.abs(a - b) > 0.34) || (c < 128 && THIN[c] === 1 && Math.abs(luma(flat) - b) * 1.35 + hue(g0) * 0.6 > 0.3) : apart(f, g0) < 90 || !(a < 0.13 || Math.abs(a - b) > 0.34);
         }
@@ -293,8 +305,8 @@ export function createBacking(options = {}) {
           } else {
             const p = x + x0, q = y + y0;
             if (wide && (p + q) & 1) { ch[i] = BLANK; fg[i] = bg[i] = flat; continue; }     // (a wide stretch is woven: every other one, tied to the world)
-            const k = Math.round(lastRise * (wide ? 0.45 : 1) + SPECKS[(q & 63) << 6 | p & 63] * (wide ? 0.4 : 1));
-            ch[i] = glyphs[k < 1 ? (apart(g0, flat) > 24 ? 1 : 0) : k > last ? last : k];
+            const k = Math.round(lastRise * (wide ? thin : 1) + SPECKS[(q & 63) << 6 | p & 63] * (wide ? loose : 1));
+            ch[i] = stands(k, g0);
             fg[i] = faded; bg[i] = flat; continue;
           }
         }
@@ -342,7 +354,8 @@ export function createBacking(options = {}) {
     get on() { return on; }, set on(v) { on = !!v; },
     get own() { return set.own; }, get flat() { return set.flat; }, get strength() { return set.strength; }, get least() { return set.least; },
     get away() { return set.away; }, get stars() { return set.stars; }, get bright() { return set.bright; }, get vivid() { return set.vivid; }, get pen() { return set.pen; },
-    /** Settings changed, at once: flat when the scene goes to another ground, strength, ramp, least, own, on, and the five for the look without colours. */
+    get whole() { return set.whole; }, get full() { return set.full; },
+    /** Settings changed, at once: flat when the scene goes to another ground, strength, ramp, least, own, on, and the seven for the look without colours. */
     set(o) { const { on: now, ...others } = checked(o); if (now !== undefined) on = !!now; Object.assign(set, others); known = -1; return backing; },
     behind,
     /** A colour as ink that can be seen by itself on the flat ground: for an outline or a far figure the game draws with nothing behind it. least: as the setting, for this one. */

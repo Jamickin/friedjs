@@ -7,6 +7,17 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [Unreleased]
+
+### Added
+- `fried-elements`: `warm(x, y, { even: true })`: by distance alone, whatever `ragged` says, so that how strong it is says how soon it lights.
+- `fried-backing`: two settings for the look without colours. `whole`: no rim where two shades of a `"far"` or an `"area"` sheet meet.
+  `full`: denser characters for large things. Left out, every look is what it was.
+
+### Fixed
+- `fried-elements`: `calm` was true while ground was still warm, so a page that rests on it kept the warmth for ever. It turns true
+  once the ground has cooled: up to 4 seconds later than before when a fire has gone out.
+
 ## [0.61.0] - 2026-12-28
 
 ### Added

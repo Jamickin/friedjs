@@ -102,7 +102,6 @@ export function createElements(cols, rows, opts = {}) {
   /** @type {{ id: number, x: number, y: number, tall: number, power: number, reach: number, color: number, lit: boolean, hot: number }[]} */
   const wicks = [];
   let named = 0, ticks = 0, last = null, burning = 0, damp = 0, flames = 0;
-  let warmed = false;                                    // whether `warm` was called and the ground hasn't cooled since
   const catching = [], lamps = new Map();
   const happened = { caught: [], doused: [], burnt: [], lit: [], out: [] };
   const inside = (x, y) => x >= 0 && y >= 0 && x < cols && y < rows;
@@ -123,14 +122,14 @@ export function createElements(cols, rows, opts = {}) {
   }
 
   // Fire at (x, y), `far` rows away (0 is right there), warms one character for `dt` seconds.
-  function warm(x, y, far, dt) {
+  function warm(x, y, far, dt, even = false) {
     if (!inside(x, y)) return;
     const i = y * cols + x;
     if (wall[i] > 0 || burn[i] > 0 || firebreak[i] > 0) return;
     if (wet[i] > 0) { wet[i] = Math.max(0, wet[i] - dt / rules.boil); if (wet[i] >= rules.damp) return; }
     if (!(fuel[i] > 0)) return;
     // (Dry straw in one place, damp in another: each cell takes its own time.)
-    const own = 1 + (hash(x, y, seed) * 2 - 1) * rules.ragged * 0.9;
+    const own = even ? 1 : 1 + (hash(x, y, seed) * 2 - 1) * rules.ragged * 0.9;
     hot[i] += dt / (rules.spread * Math.max(0.25, far) * own);
     if (hot[i] >= 1) catching.push(i);
   }
@@ -157,7 +156,6 @@ export function createElements(cols, rows, opts = {}) {
   function step(dt) {
     ticks++;
     sayWalls();
-    let hotter = 0;
     // (Written hot enough by the page: it catches, like what a flame has warmed.)
     for (let i = 0; i < n; i++) if (hot[i] >= 1 && fuel[i] > 0 && !(burn[i] > 0) && !(wall[i] > 0) && !(firebreak[i] > 0) && wet[i] < rules.damp) catching.push(i);
     // Where the water is now, the ground is wet.
@@ -180,10 +178,9 @@ export function createElements(cols, rows, opts = {}) {
           if (fuel[i] > 0) { burn[i] = Math.min(1, burn[i] + dt * 2.5); burning++; around(x, y, dt * burn[i]); }
           else { fuel[i] = burn[i] = hot[i] = 0; ash[i] = 1; happened.burnt.push(i); }
         }
-      } else if (hot[i] > 0) { hot[i] = Math.max(0, hot[i] - dt * 0.25); hotter++; }
+      } else if (hot[i] > 0) hot[i] = Math.max(0, hot[i] - dt * 0.25);
       if (wet[i] > 0) { wet[i] = Math.max(0, wet[i] - dt / rules.dry); damp++; }
     }
-    if (!hotter) warmed = false;
     // A wick is a flame that never runs out of fuel; everything else about it is the same.
     flames = 0;
     for (const w of wicks) {
@@ -317,11 +314,11 @@ export function createElements(cols, rows, opts = {}) {
     get ticks() { return ticks; },
     /** How many characters burn now, lit wicks not counted. */
     get burning() { return burning; },
-    /** Nothing burns, runs or dries: a step would change nothing, so a page can rest. */
+    /** Nothing burns, runs, dries or cools: a step would change nothing, so a page can rest. */
     get calm() {
-      if (burning || flames || damp || warmed || catching.length || (water && !water.calm) || fire.top(0, cols - 1, 0.01) >= 0) return false;
-      // (What the page has written into the fields since the last step.)
-      for (let i = 0; i < n; i++) if (burn[i] > 0 || wet[i] > 0 || (hot[i] >= 1 && fuel[i] > 0)) return false;
+      if (burning || flames || damp || catching.length || (water && !water.calm) || fire.top(0, cols - 1, 0.01) >= 0) return false;
+      // (What is still cooling, and what the page has written into the fields since the last step.)
+      for (let i = 0; i < n; i++) if (burn[i] > 0 || wet[i] > 0 || hot[i] > 0) return false;
       return true;
     },
     /**
@@ -412,9 +409,10 @@ export function createElements(cols, rows, opts = {}) {
      * it stands there. What it warms slower than it cools never catches, and nothing is warmed
      * from the other side of a wall or a firebreak. `stop` is a field of your own, one number a
      * character, that stops this warmth as well where it is over 0 (null: none), and no flame:
-     * chalk that a fire runs across and a stone's heat doesn't.
+     * chalk that a fire runs across and a stone's heat doesn't. `even: true` leaves `ragged` out:
+     * by distance alone, so how strong it is says how soon it lights, and no dry straw is first.
      */
-    warm(x, y, { radius = 2, power = 1, size = 0, dt = 1 / rate, stop = null } = {}) {
+    warm(x, y, { radius = 2, power = 1, size = 0, dt = 1 / rate, stop = null, even = false } = {}) {
       place("warm", x, y, radius, power, size, dt);
       if (stop && stop.length !== n) throw new Error(`fried-elements: warm's stop is one number for each character, ${n} of them for ${cols} x ${rows} (got ${stop.length})`);
       const bars = stop ? (i) => noFire(i) || stop[i] > 0 : noFire;
@@ -422,9 +420,8 @@ export function createElements(cols, rows, opts = {}) {
       const cx = Math.floor(x), cy = Math.floor(y), reach = Math.max(0, size) + Math.max(0, radius) + 0.5;
       for (let b = Math.max(0, Math.ceil(cy - reach)); b <= Math.min(rows - 1, cy + reach); b++) for (let a = Math.max(0, Math.ceil(cx - reach * 2)); a <= Math.min(cols - 1, cx + reach * 2); a++) {
         const far = Math.max(0, Math.sqrt(((a - cx) / 2) ** 2 + (b - cy) ** 2) - Math.max(0, size)), k = 1 - far / (Math.max(0, radius) + 0.5);
-        if (k > 0 && openTo(cx, cy, a, b, bars)) warm(a, b, 0.5, dt * power * k);
+        if (k > 0 && openTo(cx, cy, a, b, bars)) warm(a, b, 0.5, dt * power * k, even);
       }
-      warmed = true;
       return world;
     },
     /** Sets light to what can burn within `radius` rows of (x, y), wicks too. Returns how many caught: 0 where all is bare, wet or wall. */
@@ -502,7 +499,7 @@ export function createElements(cols, rows, opts = {}) {
     /** A bare, dry, dark ground again: no fuel, no walls, no water, no wicks. */
     clear() {
       for (const f of [wet, fuel, burn, ash, wall, hot, firebreak, dam, bed]) f.fill(0);
-      wicks.length = catching.length = 0; lamps.clear(); burning = flames = damp = 0; warmed = false;
+      wicks.length = catching.length = 0; lamps.clear(); burning = flames = damp = 0;
       sayWalls();
       if (water) water.clear();
       fire.clear();

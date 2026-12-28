@@ -1041,7 +1041,7 @@ Some pictures made of characters look better with some of each thing's own
 colour behind its characters, others as characters alone on one flat ground.
 This is one setting for it, the same in every game.
 
-- `createBacking({ own, on, flat, strength, ramp, least, away, stars, bright, vivid, pen })` -> `{ on, own, flat, strength, least, away, stars, bright, vivid, pen, set, apply, cell, seen, behind }`.
+- `createBacking({ own, on, flat, strength, ramp, least, away, stars, bright, vivid, pen, whole, full })` -> `{ on, own, flat, strength, least, away, stars, bright, vivid, pen, whole, full, set, apply, cell, seen, behind }`.
   `own` (false): how the game's art is made: true if it has colours behind
   its characters by itself. It is also how the switch starts; `on` starts it
   otherwise (a saved choice). `flat`: the one ground colour of the look
@@ -1051,7 +1051,7 @@ This is one setting for it, the same in every game.
   255, the ink is at least that stands for a colour; lower (58) keeps a night
   dark and lets one lit window shine, higher (130) keeps a black piano to be
   seen at night. A game with both keeps two settings: one for hills and ground
-  at 80, one for its things at 130, and turns them together. Five more make the look
+  at 80, one for its things at 130, and turns them together. Seven more make the look
   without colours stronger, for a game that finds it pale; leave them out and it is as it was:
   - `away` (0.32 on paper, 0.5 on a dark ground): how far a `"far"` sheet is mixed into the
     flat ground. Clouds and fences by day are nearly the paper's colour already: 0.2.
@@ -1063,6 +1063,12 @@ This is one setting for it, the same in every game.
     does, and has `bright` too: grass stays green at night.
   - `pen` (0; 0.6 is good): on paper, how far a dark line on a pale thing is mixed into the black of a
     pen, like the rims fried draws itself.
+  - `whole` (false): a `"far"` or an `"area"` sheet is read as one thing: no rim where two of its own
+    colours meet, so a hill in bands of light or a tiled roof has no stripes across it. Of what was drawn
+    on a colour only lines (ink far from its ground in light) and capitals stay, as on a `"thing"`, so a
+    pale line between two boards goes too: draw that dark, or read that sheet without it. It still ends in a rim where the sheet does.
+  - `full` (false): large things get denser characters: an `"area"`, a `"thing"` on a dark ground and a `"far"`
+    sheet on paper, each from a row of its own. Very pale ground on paper stays bare. A `ramp` of your own goes before it.
 
   `on` may be set at any time; `set({ ... })`
   changes any of them.
@@ -1570,20 +1576,22 @@ what can burn lights at 1. The rest of what a ground has:
   amount })` pours water along a stroke (in one place, it splashes), `wipe(x0, y0, x1, y1, { radius,
   amount })` takes it away again, and the wet it left, and `ignite(x, y, radius)` says how
   many characters and wicks it lit: 0 where all is bare, wet or wall.
-- Something hot: `warm(x, y, { radius, power, size, dt, stop })` at every step while it stands there. What
+- Something hot: `warm(x, y, { radius, power, size, dt, stop, even })` at every step while it stands there. What
   burns within `radius` rows of it (2) warms, the nearest most, dries first if it is wet, and catches
   by itself. `size` is how far the hot thing itself reaches, in rows (0): the warmth is counted from
   its rim. At `power` 1 the nearest takes as long as beside a flame; what warms slower than it cools
   never catches. Nothing is warmed from the other side of a wall or a firebreak. `stop` is a field of
   your own, one number a character, that stops this warmth too where it is over 0, and no flame: chalk
-  that a fire runs across and a stone's heat doesn't.
+  that a fire runs across and a stone's heat doesn't. `even: true` goes by distance alone: on `ragged` ground
+  some character near a hot thing is always dry straw and lights almost at once, however weak the heat; evenly
+  warmed, `power` says how soon the first one does.
 - Wicks (a candle, a torch, a pilot light): `addWick({ x, y, tall, power, reach, color, lit })`
   returns an id for `setWick(id, { ... })` and `removeWick(id)`. A wick lights what is beside it,
   goes out when water reaches its foot, and is lit again by fire once it's dry.
 - Time: `update(time)` steps it on to a loop's clock and returns how many steps it took;
   `step(dt)` is one by hand. `happened` lists what the last one did: characters that `caught`,
   were `doused` or `burnt` out, and wicks `lit` or put `out`, for steam and words (`fried-sound`'s `soundElements` hears it).
-  `calm` is true when nothing burns, runs or dries, so a page can rest; `burning` counts.
+  `calm` is true when nothing burns, runs, dries or cools, so a page can rest; `burning` counts.
 - Light: `relight({ ambient, lights, fields })` gives the finished `fried-light` lighting (`r`,
   `g`, `b`, `lum`), with your own `lights` added: a moon, a headlight. Heights of your own go
   into `lighting.height`. `lights()` is the list of lamps alone, for a lighting you already have.
