@@ -410,15 +410,19 @@ export function createElements(cols, rows, opts = {}) {
      * (the default) the nearest takes as long as beside a flame. `size` is how far the hot thing
      * itself reaches, in rows (0): the warmth is counted from its rim. Call it at every step while
      * it stands there. What it warms slower than it cools never catches, and nothing is warmed
-     * from the other side of a wall or a firebreak.
+     * from the other side of a wall or a firebreak. `stop` is a field of your own, one number a
+     * character, that stops this warmth as well where it is over 0 (null: none), and no flame:
+     * chalk that a fire runs across and a stone's heat doesn't.
      */
-    warm(x, y, { radius = 2, power = 1, size = 0, dt = 1 / rate } = {}) {
+    warm(x, y, { radius = 2, power = 1, size = 0, dt = 1 / rate, stop = null } = {}) {
       place("warm", x, y, radius, power, size, dt);
+      if (stop && stop.length !== n) throw new Error(`fried-elements: warm's stop is one number for each character, ${n} of them for ${cols} x ${rows} (got ${stop.length})`);
+      const bars = stop ? (i) => noFire(i) || stop[i] > 0 : noFire;
       if (!(dt > 0 && power > 0)) return world;
       const cx = Math.floor(x), cy = Math.floor(y), reach = Math.max(0, size) + Math.max(0, radius) + 0.5;
       for (let b = Math.max(0, Math.ceil(cy - reach)); b <= Math.min(rows - 1, cy + reach); b++) for (let a = Math.max(0, Math.ceil(cx - reach * 2)); a <= Math.min(cols - 1, cx + reach * 2); a++) {
         const far = Math.max(0, Math.sqrt(((a - cx) / 2) ** 2 + (b - cy) ** 2) - Math.max(0, size)), k = 1 - far / (Math.max(0, radius) + 0.5);
-        if (k > 0 && openTo(cx, cy, a, b, noFire)) warm(a, b, 0.5, dt * power * k);
+        if (k > 0 && openTo(cx, cy, a, b, bars)) warm(a, b, 0.5, dt * power * k);
       }
       warmed = true;
       return world;

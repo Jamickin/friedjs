@@ -1569,11 +1569,13 @@ what can burn lights at 1. The rest of what a ground has:
   amount })` pours water along a stroke (in one place, it splashes), `wipe(x0, y0, x1, y1, { radius,
   amount })` takes it away again, and the wet it left, and `ignite(x, y, radius)` says how
   many characters and wicks it lit: 0 where all is bare, wet or wall.
-- Something hot: `warm(x, y, { radius, power, size, dt })` at every step while it stands there. What
+- Something hot: `warm(x, y, { radius, power, size, dt, stop })` at every step while it stands there. What
   burns within `radius` rows of it (2) warms, the nearest most, dries first if it is wet, and catches
   by itself. `size` is how far the hot thing itself reaches, in rows (0): the warmth is counted from
   its rim. At `power` 1 the nearest takes as long as beside a flame; what warms slower than it cools
-  never catches. Nothing is warmed from the other side of a wall or a firebreak.
+  never catches. Nothing is warmed from the other side of a wall or a firebreak. `stop` is a field of
+  your own, one number a character, that stops this warmth too where it is over 0, and no flame: chalk
+  that a fire runs across and a stone's heat doesn't.
 - Wicks (a candle, a torch, a pilot light): `addWick({ x, y, tall, power, reach, color, lit })`
   returns an id for `setWick(id, { ... })` and `removeWick(id)`. A wick lights what is beside it,
   goes out when water reaches its foot, and is lit again by fire once it's dry.

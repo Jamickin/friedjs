@@ -10,8 +10,8 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 ## [0.63.0] - 2026-12-28
 
 ### Added
-- `fried-elements`: `warm(x, y, { radius, power, size })`, something hot that lights what stands near it, the nearest first; and
-  its field `hot`, how near each character is to catching, to read and to write.
+- `fried-elements`: `warm(x, y, { radius, power, size, stop })`, something hot that lights what stands near it, the nearest first, up to
+  a wall, a firebreak or a field of the page's own; and its field `hot`, how near each character is to catching, to read and to write.
 - `fried-elements`: two fields that stop only one of the two: `firebreak` the flames, `dam` the water.
 - `fried-elements`, `fried-fluid`: `wipe`, a rag: takes water away along a stroke.
 - `fried-fire`: `setWind(cells)`, a wind of its own for each place, so two fires can lean two ways.

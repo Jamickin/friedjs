@@ -55,7 +55,11 @@ export interface Elements {
   /** Takes the share `amount` of the water along a stroke, and of the wet it left. */
   wipe(x0: number, y0: number, x1?: number, y1?: number, opts?: { radius?: number; amount?: number }): Elements;
   /** Something hot there for `dt` seconds: what burns within `radius` rows of its rim warms, dries and catches. */
-  warm(x: number, y: number, opts?: { radius?: number; power?: number; size?: number; dt?: number }): Elements;
+  warm(x: number, y: number, opts?: {
+    radius?: number; power?: number; size?: number; dt?: number;
+    /** A field of your own that stops this warmth, and no flame, where it is over 0. */
+    stop?: ArrayLike<number> | null;
+  }): Elements;
   ignite(x: number, y: number, radius?: number): number;
   addWick(wick: { x: number; y: number } & Partial<Omit<Wick, "id">>): number;
   setWick(id: number, next: Partial<Omit<Wick, "id">>): Elements;
