@@ -452,18 +452,22 @@ test("fried-backing: whole: a hill in bands has no line inside it, keeps its rim
   for (const as of ["thing", "plain", "scene"]) same(hill(paper, { whole: true, full: true }, as), hill(paper, {}, as));
 });
 
-test("fried-backing: full: more ink in ground, in things at night and in hills by day, and none in a row of one's own", () => {
+test("fried-backing: full: more ink in ground, in hills and in things at night, and none in a row of one's own", () => {
   const paper = 0xf4e4c4, night = 0x14161c, W = " .,:-+=xo%0&8#", weight = (g) => { let k = 0; for (const c of g.ch) k += W.indexOf(String.fromCodePoint(c)); return k; };
   const one = (o, as, c, flat) => { const g = createGrid(40, 20).clear(" ", c, c); return createBacking({ own: true, on: false, flat, ...o }).apply(g, { as }); };
-  for (const [as, flat, c] of [["area", paper, 0x78b850], ["area", paper, 0xd8a868], ["area", paper, 0x4898d0], ["area", night, 0x36532a], ["thing", night, 0x2c5a1e], ["thing", night, 0x981418], ["far", paper, 0x8a6a58], ["far", paper, 0xd06848]])
+  for (const [as, flat, c] of [["area", paper, 0x78b850], ["area", paper, 0xd8a868], ["area", paper, 0x4898d0], ["area", night, 0x36532a], ["thing", night, 0x2c5a1e], ["thing", night, 0x981418], ["far", paper, 0x8a6a58], ["far", paper, 0xd06848], ["far", night, 0x5a4a40], ["far", night, 0x3a5058], ["far", night, 0xc8a030]])
     assert.ok(weight(one({ full: true }, as, c, flat)) > weight(one({}, as, c, flat)) * 1.15, `${as}, ${c.toString(16)}`);
   // Ground that is hardly there: bare on paper, still a field at night.
   assert.equal(weight(one({ full: true }, "area", 0xf0e2c6, paper)), 0);
+  assert.equal(weight(one({ full: true }, "area", 0xfbe6b8, 0xe6f2dc)), 0, "a cream wall");
+  // A house front at night in two near shades is one wall: no step of more than a character between them.
+  const row0 = one({ full: true, whole: true }, "far", 0x44585e, night), row1 = one({ full: true, whole: true }, "far", 0x4a6066, night), steps = " :+xxoo%%0", mid = (g) => steps.indexOf(String.fromCodePoint(g.ch[10 * 40 + 20]));
+  assert.ok(mid(row0) > 0 && mid(row1) >= mid(row0) && mid(row1) - mid(row0) <= 1);
   assert.ok(weight(one({ full: true }, "area", 0x2c3034, night)) > 0);
-  // The other three ways to see a sheet, and a row of the game's own, are left alone.
+  // A thing on paper, the plain and the scene, and a row of the game's own, are left alone.
   same(one({ full: true }, "thing", 0x78b850, paper), one({}, "thing", 0x78b850, paper));
-  same(one({ full: true }, "far", 0x5a4a40, night), one({}, "far", 0x5a4a40, night));
   same(one({ full: true }, "plain", 0x5a4a40, night), one({}, "plain", 0x5a4a40, night));
+  same(one({ full: true }, "scene", 0x5a4a40, night), one({}, "scene", 0x5a4a40, night));
   for (const as of ["area", "thing", "far"]) same(one({ full: true, ramp: [" ", "a", "b"] }, as, 0x4898d0, night), one({ ramp: [" ", "a", "b"] }, as, 0x4898d0, night));
   // Heard at once.
   const b = createBacking({ own: true, on: false, flat: paper }); assert.deepEqual([b.whole, b.full], [false, false]);

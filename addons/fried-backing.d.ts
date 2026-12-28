@@ -24,7 +24,7 @@ export interface BackingSettings {
   pen?: number;
   /** A "far" or an "area" sheet is one thing: no rim where two of its own colours meet, and what is only a shade of its ground gives way (false). */
   whole?: boolean;
-  /** Denser characters for an "area", a "thing" on a dark ground and a "far" sheet on paper, unless `ramp` is yours (false). */
+  /** Denser characters for an "area", a "far" sheet, and a "thing" on a dark ground, unless `ramp` is yours (false). Best with `whole`, but for ground at night. */
   full?: boolean;
 }
 /** A fried-grid grid, or the parts of one that are needed here. */

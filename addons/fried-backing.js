@@ -64,8 +64,8 @@ const [DOT, TICK, DASH, BAR, LEFT, RIGHT, BOTH] = [".", "'", "-", "|", "(", ")",
 export const FILL = [" ", ".", ":", "+", "=", "x", "o", "#"];
 /** The same for a thing on a sheet of its own (`as: "thing"`): denser, by how much ink each lays down when it is bold. */
 export const DENSE = [" ", ".", ":", "+", "x", "o", "%", "0", "&", "8"];
-// With `full`, after the rat game's own: ground, which is woven, so that a faint colour is none; things on a dark ground; hills on paper.
-const GROUND = [" ", " ", " ", ":", ":", "+", "+", "x", "x", "o", "o"], DUSK = [" ", ":", "x", "o", "%", "0", "0", "&", "8", "8"], HILLS = [" ", ".", ":", "+", "+", "x", "x", "o", "o", "%", "%"];
+// With `full`, by what is read, on paper and on a dark ground. Ground is woven, so a very pale one on paper (a wall) is none; far things at night go up in small steps, or a house front looks torn.
+const ROWS = { area: ["    :+xoooo", "   ::++xxoo"], thing: [null, " :xo%00&88"], far: [" .:++xxoo%%", " :+xxoo%%0"] };
 // Characters with little ink in them: as a shade on a ground they give way to one that stands for the ground.
 const THIN = new Uint8Array(128); for (const c of ".,:;'`-~_\"^") THIN[cp(c)] = 1;
 const THING = 0x2000000, ALONE = 0x4000000;
@@ -98,8 +98,9 @@ function checked(o) {
  *
  * And two for large things in many shades. whole: true, and a "far" or an "area" sheet has no rim where two of its own
  * colours meet, as a "thing" has none, and a character that is only a shade of its ground gives way: lines and capitals stay.
- * full: true, and three rows of denser characters stand in for `ramp` where it isn't yours: an "area", a "thing" on a dark
- * ground, and a "far" sheet on paper.
+ * full: true, and rows of denser characters stand in for `ramp` where it isn't yours: for an "area", a "far" sheet, and a
+ * "thing" on a dark ground. By day set both, and at night for a "far" sheet; for ground at night look first, as `whole`
+ * takes the tufts off dark grass.
  * @param {{ own?: boolean, on?: boolean, flat?: number, strength?: number, ramp?: readonly (string | number)[], least?: number, away?: number | null, stars?: boolean, bright?: number, vivid?: boolean, pen?: number, whole?: boolean, full?: boolean }} [options]
  */
 export function createBacking(options = {}) {
@@ -110,7 +111,7 @@ export function createBacking(options = {}) {
   let eff = new Uint32Array(0), kept = new Uint8Array(0), reds = new Int32Array(0), rest = new Int32Array(0), a3 = reds, b3 = rest, sizes = rest;
   // What a colour turns into is worked out once and remembered, in a table that never grows: of a colour (and the ground it stood on, or none), its ink and how dense it is.
   const keyInk = new Uint32Array(SLOTS).fill(NONE), keyOn = new Uint32Array(SLOTS), inkOf = new Uint32Array(SLOTS), rise = new Float32Array(SLOTS);
-  const thick = Uint32Array.from(DENSE, cp), fuller = [GROUND, DUSK, HILLS].map((r) => Uint32Array.from(r, cp));
+  const thick = Uint32Array.from(DENSE, cp), fuller = {}; for (const k in ROWS) fuller[k] = ROWS[k].map((r) => r && Uint32Array.from([...r], cp));
   let known = -1, floor = -1, from = null, codes = null;
   const fresh = (flat) => { if (known !== flat || floor !== set.least) { known = flat; floor = set.least; keyInk.fill(NONE); } };
   // (`on` with THING added, or ALONE for no ground: read as a thing by itself, and more of its hue kept. Colours that change with every picture are never found here, so what isn't asked isn't worked out.)
@@ -246,7 +247,7 @@ export function createBacking(options = {}) {
 
   // Characters alone, from a picture with colours behind it.
   function bare(g, flat, x0, y0, as, over) {
-    const { ch, fg, bg, cols, rows, n } = g, light = luma(flat) > 0.5, thing = as === "thing", far = as === "far", area = as === "area", usual = set.ramp === FILL, full = set.full && usual ? (area ? fuller[0] : thing && !light ? fuller[1] : far && light ? fuller[2] : null) : null, glyphs = full || (thing && usual ? thick : ramp()), last = glyphs.length - 1, whole = set.whole && (far || area), thin = full && area ? 1 : 0.45, loose = full && area ? 0 : 0.4, strong = thing || (as === "area" && set.vivid), bareOn = strong ? ALONE : NONE, away = set.away ?? (light ? 0.32 : 0.5), stars = set.stars;
+    const { ch, fg, bg, cols, rows, n } = g, light = luma(flat) > 0.5, thing = as === "thing", far = as === "far", area = as === "area", usual = set.ramp === FILL, full = set.full && usual && fuller[as] ? fuller[as][light ? 0 : 1] : null, glyphs = full || (thing && usual ? thick : ramp()), last = glyphs.length - 1, whole = set.whole && (far || area), thin = full && area ? 1 : 0.45, loose = full && area ? 0 : 0.4, strong = thing || (as === "area" && set.vivid), bareOn = strong ? ALONE : NONE, away = set.away ?? (light ? 0.32 : 0.5), stars = set.stars;
     fresh(flat);
     // What each cell's ground amounts to: a block that fills half of it or more is ground too.
     for (let i = 0; i < n; i++) {

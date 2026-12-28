@@ -1067,8 +1067,14 @@ This is one setting for it, the same in every game.
     colours meet, so a hill in bands of light or a tiled roof has no stripes across it. Of what was drawn
     on a colour only lines (ink far from its ground in light) and capitals stay, as on a `"thing"`, so a
     pale line between two boards goes too: draw that dark, or read that sheet without it. It still ends in a rim where the sheet does.
-  - `full` (false): large things get denser characters: an `"area"`, a `"thing"` on a dark ground and a `"far"`
-    sheet on paper, each from a row of its own. Very pale ground on paper stays bare. A `ramp` of your own goes before it.
+  - `full` (false): large things get denser characters: an `"area"`, a `"far"` sheet, and a `"thing"` on a dark
+    ground, each from a row of its own. Very pale ground on paper, a cream wall, stays bare. A `ramp` of your
+    own goes before it.
+
+  Which of the two, by what two games with them saw: by day both, for hills and for ground (`full` alone
+  leaves broken dark stripes, worst on hills). At night both for a `"far"` sheet, so that a house front is one
+  even wall with its windows lit; but for ground at night look at the pictures first: `whole` turns the tufts of
+  dark grass into dashes. Keep one setting for each sheet and turn them together.
 
   `on` may be set at any time; `set({ ... })`
   changes any of them.
