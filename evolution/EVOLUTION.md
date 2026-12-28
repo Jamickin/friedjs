@@ -927,3 +927,18 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-pointer.test.js` (3 more; two fail without the change, the third without that last mend).
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 82. Sounds that are ready (0.54.0)
+- id: 82 (77 to 81 are drafts of their own)
+- date: 2026-12-28
+- friction evidence: Bat That Rat, findings 5 and 6. Each of its 47 sounds is worked out inside its first `play`, on the very picture in which the broom hits. It got round that by playing each once, too softly to hear. And it made its own AudioContext, for a little sound in reserve; the taxi game needed the same.
+- checked first, on unmodified 0.48.2: both hold. Six of its long sounds take 3.9 to 13.5 ms each at their first play (Node 22, Xeon at 2.1 GHz; their machine 3 to 6). There's no setting for the device.
+- change 1, `addons/fried-sound.js`: `ready(names?)`. Working a sound out needs no device, only laying it into a buffer does, so the two are apart now, and `ready` can run before the first tap. One take each time the browser has nothing to do, or a sixtieth of a second apart where it doesn't say so (Safari).
+- left as it is: a take is worked out in one piece. The longest here takes 14 ms, on a phone more, so even an idle moment can cost a picture; the docs say to call it while the page opens.
+- change 2: `latency`, by the name and with the meaning it has in the engine draft (entry 77), so that both can go in. One difference: a value goes over to a new one that much later only where `latency` was asked for. There it does so for everyone, by about 3 thousandths of a second.
+- after: the same six sounds, made ready: 0.03 to 0.32 ms at their first play. All 19 takes were ready after half a second.
+- checked: the same samples, and the same takes in the same order, with it as without.
+- not checked: a real sound device, a browser or a phone.
+- tests: `tests/fried-sound.test.js` (3 more; all fail without the change).
+- gates run: see the pull request.
+- consumers migrated: none.
