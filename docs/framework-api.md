@@ -1423,6 +1423,7 @@ const sound = createSound({
   sounds: { knock: { vol: 0.6, parts: [{ wave: "triangle", freq: 160, to: 60, dur: 0.12 }] } },
 });
 if (typeof window !== "undefined") sound.attach(window);        // it wakes at the first tap
+sound.ready();                                                  // worked out from now on, in idle moments, not when first played
 sound.play("knock");
 sound.play("crackle", { x: 40, y: 8 });                         // from there: quieter, and to the right
 const hum = sound.voice({ freq: 90, parts: { tone: { wave: "saw", vol: 0.6 }, air: { wave: "noise", cut: 900, vol: 0.4 } } });
@@ -1438,8 +1439,9 @@ back. While the page is hidden it is silent. An iPhone's mute switch silences it
 - `createSound(opts?)` -> a player. `sounds` (your own, by name, beside `SOUNDS` or in their place),
   `hearing`, `on` (true), `volume` (0.8), `voices` (how many played once sound together at most,
   12), `least` (too faint to start, 0.01), `rest` (seconds of silence before the device sleeps, 20;
-  0 for never), `seed`, `rate`, `hold`, `bits` and `frame` as in `renderSound`, `context` (makes the
-  AudioContext: an `OfflineAudioContext`, to measure what comes out). Where there is no Web Audio, in
+  0 for never), `latency` (how much the device keeps in reserve: `"interactive"`, the least, `"balanced"`, `"playback"` or
+  seconds; see below), `seed`, `rate`, `hold`, `bits` and `frame` as in `renderSound`, `context` (makes the
+  AudioContext: an `OfflineAudioContext`, to measure what comes out; `latency` is then yours to give it). Where there is no Web Audio, in
   Node or a test, every call does nothing.
 - `SOUNDS` -> what it comes with: `crackle`, `pop`, `roar` (goes on), `hiss`, `flare`, `snuff`, `drip`
   and `tap`. Each is data: `vol`, `parts`, and if you like `pitch` (the range each playing is picked
@@ -1453,12 +1455,20 @@ A player has:
 - To wake it and to stop: `attach(target)`, `wake()` (what `attach` calls at a tap), `set({ on, volume })`, `close()`; `on`, `volume`, `awake` (would a sound be
   heard now), `sounding` (how many), `level` (how much of the whole is taken, 0..1), `names`.
 - Once: `play(name, { volume, pitch, wait, x, y, dull, pan })`. True if it was started.
+- Beforehand: `ready(names?)`. A sound is worked out when it's first played, and a long one takes 3 to 15 ms on a cloud
+  machine and more on a phone: a picture lost, on the very blow it goes with. `ready` does it one take at a time in the
+  page's idle moments, all of them or those you name, also before the first tap. It answers a promise that is kept when they're
+  done; one played before its turn comes is worked out at once, as ever. Call it while the page opens or a menu stands.
 - One that lasts: `voice(what, first)`, below.
 
 **It never clips.** A sound played once gets less than what is free of one whole, so a hundred at
 once don't add up past it. Lasting voices leave room for those, and share what they have. If the sum
 still goes over three quarters it's rounded off, never cut; under that nothing is touched. When `voices` sound, a louder one takes the faintest one's
 place. What is too faint is never started, so what is far off costs nothing.
+
+**When it breaks up.** A device works a little ahead of what is heard, on a phone some 5 to 20 thousandths of a second. If the
+game keeps the processor busy for longer, there's a gap. `createSound({ latency: 0.04 })` asks for 40, and all sounds are heard
+some 30 later. It's asked when the device is made and can't be changed after; the browser gives what it can.
 
 ### Voices that last
 

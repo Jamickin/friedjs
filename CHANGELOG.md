@@ -7,6 +7,16 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.54.0] - 2026-12-28
+
+### Added
+- `fried-sound`: `sound.ready(names?)` works sounds out before they're wanted, one take at a time in the page's idle moments, also
+  before the first tap. A first `play` of a long sound took 3 to 15 ms on a cloud machine; made ready, under 0.4.
+- `fried-sound`: `createSound({ latency })`, how much the device keeps in reserve. What a voice changes is set at least that far
+  ahead.
+
+Without them everything sounds as it did, and when it did.
+
 ## [0.48.2] - 2026-12-28
 
 ### Changed

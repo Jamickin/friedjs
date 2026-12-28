@@ -7,6 +7,7 @@
 //
 //   const sound = createSound({ hearing: createHearing(cols, rows) });
 //   sound.attach(window);                         // it wakes at the first tap: browsers allow none before
+//   sound.ready();                                // worked out now, a little at a time, and not when they're first played
 //   sound.play("tap");
 //   sound.hearing.setWalls(wall);                 // the ground's walls, one number a character
 //   sound.hearing.moveTo(10, 12);                 // where the listener stands
@@ -264,10 +265,12 @@ const BLOW = (p) => Math.exp(-6 * p);
  * - `least`: too faint to start (0.01). `rest`: seconds of silence before it sleeps (20; 0 for never).
  * - `rate`, `hold`, `bits`, `frame`: the grain, as in `renderSound`.
  * - `seed`: which takes and pitches come up.
+ * - `latency`: how much the device keeps in reserve, "interactive" (the least, and what you get unless you say), "balanced",
+ *   "playback" or seconds. More of it and a phone that is busy drawing doesn't break the sound up; all of it is heard that much later.
  * - `context`: makes the AudioContext (for tests, or one you have already).
  * @param {any} [opts]
  */
-export function createSound({ sounds = {}, hearing = null, on = true, volume = 0.8, voices = 12, least = 0.01, rest = 20, seed = 1, context = null, ...grain } = {}) {
+export function createSound({ sounds = {}, hearing = null, on = true, volume = 0.8, voices = 12, least = 0.01, rest = 20, seed = 1, latency = "interactive", context = null, ...grain } = {}) {
   const table = { ...SOUNDS, ...sounds }, rng = dice(seed), kept = new Map(), last = new Map(), turns = new Map();
   /** @type {any} */ let ctx = null;
   /** @type {any} */ let master = null;
@@ -275,32 +278,40 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
   /** @type {any} */ let hush = null;                   // white noise, one for all of them
   /** @type {Promise<void> | null} */ let waking = null;
   /** @type {any} */ let timer = null;
-  let place = hearing, broken = false, asleep = false;
+  let place = hearing, broken = false, asleep = false, closed = false;
   /** @type {any[]} */ let playing = [];
   const lasting = new Set();
-  let shared = 1;
+  let shared = 1, lead = LEAD;
   number("volume", volume, 0, 1); number("voices", voices, 1, 256);
+  if (typeof latency === "number") number("latency", latency, 0, 1); else if (!["interactive", "balanced", "playback"].includes(latency)) throw new Error(`fried-sound: latency is interactive, balanced, playback or seconds (got ${latency})`);
 
   const recipe = (name) => { const s = Object.hasOwn(table, name) ? table[name] : null; if (!s) throw new Error(`fried-sound: there is no sound "${name}": ${Object.keys(table).join(", ")}`); return s; };
   const hidden = () => typeof document !== "undefined" && document.hidden;
   const make = () => {
     if (context) return context();
     const AC = globalThis.AudioContext || /** @type {any} */ (globalThis).webkitAudioContext;
-    return typeof AC === "function" ? new AC() : null;
+    return typeof AC === "function" ? new AC({ latencyHint: latency }) : null;
   };
 
   /** A sound's samples as the device takes them, and how loud it still gets from each sixteenth of it on. */
   function take(name, k) {
+    const t = work(name, k);
+    if (!t.buffer) { t.buffer = ctx.createBuffer(1, t.data.length, t.rate); t.buffer.getChannelData(0).set(t.data); t.data = null; }
+    return t;
+  }
+  // The dear part of it, which needs no device: so it can be done before the first tap.
+  function work(name, k) {
     const key = name + " " + k;
     let t = kept.get(key);
     if (!t) {
-      const rate = grain.rate ?? 22050, data = renderSound(table[name], { ...grain, seed: k + 1 }), buffer = ctx.createBuffer(1, data.length, rate), after = new Float32Array(17);
-      buffer.getChannelData(0).set(data);
+      const rate = grain.rate ?? 22050, data = renderSound(table[name], { ...grain, seed: k + 1 }), after = new Float32Array(17);
       for (let i = data.length - 1, m = 0; i >= 0; i--) { m = Math.max(m, Math.abs(data[i])); after[Math.floor((i / data.length) * 16)] = m; }
-      kept.set(key, (t = { buffer, after, long: data.length / rate }));
+      kept.set(key, (t = { data, buffer: null, rate, after, long: data.length / rate }));
     }
     return t;
   }
+  // A moment when the page has nothing to do; a sixtieth later where the browser doesn't tell (Safari), so never two in one picture.
+  const pause = () => new Promise((ok) => { const idle = /** @type {any} */ (globalThis).requestIdleCallback; if (typeof idle === "function") idle(() => ok(null), { timeout: 100 }); else setTimeout(ok, 17); });
 
   // How much of the whole is taken, now: each voice by what is left of it.
   const left = (v, now) => (now < v.at ? v.gain : v.gain * v.after[Math.min(16, Math.floor(((now - v.at) / v.long) * 16))]);
@@ -328,7 +339,7 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
   }
   const tone = (dull) => Math.min(16000 * Math.pow(0.035, dull), ctx.sampleRate / 2);      // (all of it, down to about 560 Hz)
   // To another value without a click, from wherever it is now. (One such call after another needs nothing cancelled between.)
-  const ease = (param, to, now, over = EASE) => param.setTargetAtTime(to, now + LEAD, over);
+  const ease = (param, to, now, over = EASE) => param.setTargetAtTime(to, now + lead, over);
 
   /** One turn of a wave of your own as the device takes it, its loudest at 1; `mean` is what it lies above 0. */
   function turnOf(wave) {
@@ -386,7 +397,7 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
       const faint = playing.reduce((a, b) => (left(a, now) <= left(b, now) ? a : b));
       if (left(faint, now) >= s.gain) return false;
       ease(faint.g.gain, 0, now, 0.004);
-      faint.src.stop(now + LEAD + 0.03);
+      faint.src.stop(now + lead + 0.03);
       playing.splice(playing.indexOf(faint), 1);
     }
     const t = take(name, Math.floor(rng() * (table[name].takes ?? 1))), src = ctx.createBufferSource();
@@ -462,9 +473,21 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
         const half = ctx.createGain(), top = ctx.createWaveShaper();
         half.gain.value = 0.5; top.curve = CEILING; master.connect(half); half.connect(top); top.connect(ctx.destination);
         bus = ctx.createGain(); bus.connect(master);
+        if (latency !== "interactive") lead = Math.max(LEAD, Math.min(0.2, (ctx.baseLatency || 0) + 0.003));     // (it works ahead by so much: sooner than that is too late)
       }
       whenAwake(() => { for (const b of lasting) b.apply(); linger(); return true; }, true);
       return sound;
+    },
+    /**
+     * Works sounds out before they're wanted, one take at a time in the page's idle moments: all of them, or those you name
+     * (a name or a list). What isn't ready when it's first played is worked out there and then, which can cost a picture. Call it when the page
+     * opens, before any tap: it needs no device. A promise that is kept when they're all ready; asked again, only what is missing is done.
+     * @param {string | readonly string[]} [names]
+     */
+    ready(names = Object.keys(table)) {
+      const due = [];
+      for (const name of typeof names === "string" ? [names] : names) for (let k = 0, n = recipe(name).takes ?? 1; k < n; k++) due.push([name, k]);
+      return (async () => { for (const [name, k] of due) { if (kept.has(name + " " + k)) continue; await pause(); if (closed) return; work(name, k); } })();
     },
     /**
      * Plays a sound once. `x`, `y`: where, as the `hearing` hears it. `volume` (0..1), `pitch` (1 is as
@@ -651,7 +674,7 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
       return sound;
     },
     /** Ends it for good and gives the device back. */
-    close() { sound.on = false; clearTimeout(timer); lasting.clear(); playing = []; const c = ctx; ctx = null; broken = true; c?.close?.(); },
+    close() { sound.on = false; closed = true; clearTimeout(timer); lasting.clear(); playing = []; const c = ctx; ctx = null; broken = true; c?.close?.(); },
   };
   return sound;
 }
