@@ -3,6 +3,8 @@ export interface ShutterSettings {
   on?: boolean;
   /** Times how far the picture runs; 0 is none. */
   amount?: number;
+  /** The picture has nothing in it in places (a sheet over another one). Only without ground. */
+  alpha?: boolean;
   /** The picture's own background, 0xrrggbb; null: not known, and thin strokes go dim. */
   ground?: number | null;
   /** How much of their strength thin strokes keep when they are spread out: 1 as an eye sees them, 0 none of it. */

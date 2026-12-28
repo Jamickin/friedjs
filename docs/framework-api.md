@@ -37,9 +37,13 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-mesh.js` | a 3D model from an STL file |
 | `fried-far.js` | a big scene for fried-mesh, seen a long way: far things drawn plainer |
 | `fried-fine.js` | smaller characters where a picture shows what is far off |
+| `fried-layer.js` | a camera that runs over a world of characters: sheets that slide, near and far ones at speeds of their own |
 | `fried-shutter.js` | speed: a picture that rushes past smears along the way it goes |
 | `fried-reel.js` | a cut scene or title sequence: timed shots, skippable |
 | `fried-tape.js` | a cut scene too dear to work out live: recorded, then played back |
+| **Those who decide for themselves** | |
+| `fried-minds.js` | anything with a mind: traits from a seed, whose turn it is to think |
+| `fried-drivers.js` | cars in a game that follow, stop, give way, change lane, get fed up and hear a hoot |
 | **Text, sites and records** | |
 | `fried-epub.js` | reading an EPUB book as plain paragraphs |
 | `fried-lexicon.js` | names in a text that can be tapped, a note for each |
@@ -638,6 +642,18 @@ integers.
   draw nothing, and each says so once on the console.
   `fill` is how large a glyph is in its cell (1; about 1.3 for a picture of
   very small cells, which the usual margin round each glyph would leave dim).
+  `scroll(dx, dy)` says that the whole picture has moved by that many whole
+  characters since the last draw (right and down are more; a camera that goes
+  one to the right says `scroll(-1, 0)`). The next `draw` takes
+  the characters that only moved from where they were and draws the others; the
+  picture is the same to the last pixel as one drawn anew. Said wrongly it costs a
+  few hundredths of the time and never a wrong picture. What it saves hangs on how
+  full the sheet is: with `pixels: true`, a sheet of 92 x 52 characters on a phone's 3
+  pixels to one, a character of travel takes 1.2 ms where it took 5.1 with ink in 60 of
+  100 characters, 0.9 for 2.8 with 15, 0.4 for 0.6 with 3, and with 1 it is drawn as
+  without `scroll` (a cloud machine; the canvas's own upload is in none of these, and
+  is the same with `scroll` as without). Without `pixels` the canvas is copied onto
+  itself, only where that saves drawing a fourth of the characters. `fried-layer` says it for you.
   `draw(grid, { small })` puts small characters in the cells whose glyph is
   `SMALL` (see `fried-fine`; only with `pixels: true`).
   With `pixels: true` nothing is blitted: each glyph is kept as a mask (which
@@ -708,7 +724,11 @@ import { createPointer } from "./addons/fried-pointer.js";
   each move calls it with `p` midway between them and `by`, how much further
   apart they are than at the last call (`zoom *= by`), and `turn`, how many
   degrees clockwise the line between them has turned since; a laptop's touchpad
-  sends a pinch as a wheel whose `event.ctrlKey` is true. Per mouse button, a press becomes a tap (`onTap`), a
+  sends a pinch as a wheel whose `event.ctrlKey` is true. With `many: true` every
+  finger is a press of its own, all at once, each with its own taps, holds and
+  drags: one thumb steers while the other taps a button. `press.id` tells them
+  apart (it is the event's `pointerId`), `presses` holds one for each finger that
+  is down, and two fingers are then never a pinch. Per mouse button, a press becomes a tap (`onTap`), a
   hold (`onHold`, after `holdMs`, 450 by default, without moving) or a
   drag (`onDragStart`, `onDrag`, `onDragEnd`, past `dragPx`: 4 pixels for a
   mouse and 12 for a finger unless you say, a number of
@@ -720,7 +740,7 @@ import { createPointer } from "./addons/fried-pointer.js";
   `onMove(p)`, `onUp`, `onWheel(p, deltaY)` and `onLeave()` are also called. `toLocal(
   clientX, clientY, element)` converts positions once for every callback
   (to grid cells, say). The press callbacks get the position and the press
-  (`{ button, pointerType, start, at, moved, held, dragging, data }`; `data`
+  (`{ id, button, pointerType, start, at, moved, held, dragging, data }`; `data`
   is yours).
   The pointer is captured for the length of a press. A press that starts
   on a `button`, `a`, `input`, `textarea`, `select` or `[data-pointer-free]`
@@ -733,7 +753,9 @@ import { createPointer } from "./addons/fried-pointer.js";
   opened ends at the next move. When a finger's `onTap` puts something else
   over the element (a page, a menu), the click the browser sends after the
   tap does not press it. Losing the pointer capture ends every
-  press, as `cancel()` does. A hold is final by default (moved afterwards,
+  press, as `cancel()` does. A hold is for a page that asks for it, with `onHold`
+  or a `holdMs` of its own: where neither is given, a press may last as long as
+  it likes and is still a tap or a drag. A hold is final by default (moved afterwards,
   it is no drag); `dragAfterHold` (`true`, or a function of the press,
   which can read the `data` set in `onDown`) lets a held press become a drag
   as well once it moves past `dragPx`, with `press.held` still true: for a
@@ -1432,6 +1454,7 @@ const sound = createSound({
   sounds: { knock: { vol: 0.6, parts: [{ wave: "triangle", freq: 160, to: 60, dur: 0.12 }] } },
 });
 if (typeof window !== "undefined") sound.attach(window);        // it wakes at the first tap
+sound.ready();                                                  // worked out from now on, in idle moments, not when first played
 sound.play("knock");
 sound.play("crackle", { x: 40, y: 8 });                         // from there: quieter, and to the right
 const hum = sound.voice({ freq: 90, parts: { tone: { wave: "saw", vol: 0.6 }, air: { wave: "noise", cut: 900, vol: 0.4 } } });
@@ -1447,8 +1470,9 @@ back. While the page is hidden it is silent. An iPhone's mute switch silences it
 - `createSound(opts?)` -> a player. `sounds` (your own, by name, beside `SOUNDS` or in their place),
   `hearing`, `on` (true), `volume` (0.8), `voices` (how many played once sound together at most,
   12), `least` (too faint to start, 0.01), `rest` (seconds of silence before the device sleeps, 20;
-  0 for never), `seed`, `rate`, `hold`, `bits` and `frame` as in `renderSound`, `context` (makes the
-  AudioContext: an `OfflineAudioContext`, to measure what comes out). Where there is no Web Audio, in
+  0 for never), `latency` (how much the device keeps in reserve: `"interactive"`, the least, `"balanced"`, `"playback"` or
+  seconds; see below), `seed`, `rate`, `hold`, `bits` and `frame` as in `renderSound`, `context` (makes the
+  AudioContext: an `OfflineAudioContext`, to measure what comes out; `latency` is then yours to give it). Where there is no Web Audio, in
   Node or a test, every call does nothing.
 - `SOUNDS` -> what it comes with: `crackle`, `pop`, `roar` (goes on), `hiss`, `flare`, `snuff`, `drip`
   and `tap`. Each is data: `vol`, `parts`, and if you like `pitch` (the range each playing is picked
@@ -1462,12 +1486,20 @@ A player has:
 - To wake it and to stop: `attach(target)`, `wake()` (what `attach` calls at a tap), `set({ on, volume })`, `close()`; `on`, `volume`, `awake` (would a sound be
   heard now), `sounding` (how many), `level` (how much of the whole is taken, 0..1), `names`.
 - Once: `play(name, { volume, pitch, wait, x, y, dull, pan })`. True if it was started.
+- Beforehand: `ready(names?)`. A sound is worked out when it's first played, and a long one takes 3 to 15 ms on a cloud
+  machine and more on a phone: a picture lost, on the very blow it goes with. `ready` does it one take at a time in the
+  page's idle moments, all of them or those you name, also before the first tap. It answers a promise that is kept when they're
+  done; one played before its turn comes is worked out at once, as ever. Call it while the page opens or a menu stands.
 - One that lasts: `voice(what, first)`, below.
 
 **It never clips.** A sound played once gets less than what is free of one whole, so a hundred at
 once don't add up past it. Lasting voices leave room for those, and share what they have. If the sum
 still goes over three quarters it's rounded off, never cut; under that nothing is touched. When `voices` sound, a louder one takes the faintest one's
 place. What is too faint is never started, so what is far off costs nothing.
+
+**When it breaks up.** A device works a little ahead of what is heard, on a phone some 5 to 20 thousandths of a second. If the
+game keeps the processor busy for longer, there's a gap. `createSound({ latency: 0.04 })` asks for 40, and all sounds are heard
+some 30 later. It's asked when the device is made and can't be changed after; the browser gives what it can.
 
 ### Voices that last
 
@@ -1794,6 +1826,149 @@ gui.attach(canvas, redraw);
 
 - `wrapText(text, width)` -> lines no wider than `width` cells.
 - `BOX` and `BOX_PLAIN` -- border glyph sets for `box`.
+
+## fried-minds.js — optional traits and turns for anything that decides for itself
+
+Reach for it when a game has many who each decide for themselves: drivers
+(`fried-drivers`, built on this), villagers, animals. It says who each of them
+is and when it thinks. What they think is the game's.
+
+```js
+import { createMinds } from "./addons/fried-minds.js";
+
+const minds = createMinds({ seed: 7, max: 100, traits: { patience: [6, 30], lazy: [0, 1, 3] } });
+for (let id = 0; id < 100; id++) minds.add(id, 0);
+
+function step(time) {                                    // in every step of the rules, always from the lowest id up
+  for (let id = 0; id < 100; id++) if (minds.due(id, time)) {
+    if (minds.roll(id) < minds.traits.lazy[id]) { /* leaves it for now */ }
+    minds.again(id, time, id < 20 ? 0.1 : 0.5);          // those near think often, those far off seldom
+  }
+}
+step(1 / 60);
+```
+
+- `createMinds({ seed, max, traits })`: `max` slots, numbered from 0. `traits`:
+  a range for each, `[from, to]`, and a third number above 1 to have most of
+  them near `from`. Rolled from the seed, the slot and the trait's name: one
+  more trait changes none of the others.
+- `minds.add(id, time, own)`: a mind in that slot, from `time` on; `own`
+  (`{ patience: 40 }`) in place of what would be rolled. `minds.remove(id)`.
+- `minds.due(id, time)` -> whether it is its turn; `minds.again(id, time, seconds)`:
+  it has thought, and does so again after that long; `minds.since(id, time)`:
+  how long ago that was. First turns lie spread over a tenth of a second, so
+  they never all think in one step.
+- `minds.roll(id)`: the next chance of that one, 0 up to 1. `minds.traits.lazy[id]`,
+  `minds.on[id]`: lists, by slot.
+- `dice(seed, id, k)`: a number from 0 up to 1, the same for the same three.
+
+No clock and no `Math.random`: the same seed and steps, the same minds, on any
+machine. Nothing is left behind to be cleared away. Types are in
+`addons/fried-minds.d.ts`.
+
+## fried-drivers.js — optional drivers who decide for themselves
+
+Reach for it when a game has cars in it that nobody drives. The game keeps the
+lanes, the lights, who is where, and moves the cars; a driver is told in
+numbers what there is to see and answers in numbers what it wants. So the same
+drivers work on any streets. They follow, stop, give way, take turns at a
+stop street, change lane, look up late at a green light, get fed up, hoot,
+hear a hoot, stand after a knock and let somebody in. Needs `fried-minds`.
+
+```js
+import { createCrossing, createDrivers, KIND, LIGHT, LIGHTS, LINE } from "./addons/fried-drivers.js";
+
+const drivers = createDrivers({ seed: 7, max: 300 }), see = drivers.see(), wish = drivers.wish();
+const car = { id: 0, v: 10, at: 0, pull: 0 };
+drivers.add(car.id, 0);
+
+function step(time, dt) {                                // one car, on its way to a red light 80 m on
+  if (drivers.due(car.id, time)) {
+    see.time = time; see.id = car.id; see.v = car.v; see.limit = 16.7;
+    see.lineRoom = 80 - car.at; see.lineWhy = LINE.robot; see.light = LIGHT.red; see.lightFor = time;
+    drivers.think(car.id, see, wish);
+    car.pull = wish.pull;                                // kept until it thinks again
+  }
+  car.v = Math.max(0, car.v + car.pull * dt); car.at += car.v * dt;
+}
+for (let k = 1; k <= 1200; k++) step(k / 60, 1 / 60);    // it stands at the line now
+```
+
+- `createDrivers({ seed, max, traits })`. `drivers.add(id, time, own)`,
+  `drivers.remove(id)`, `drivers.due(id, time)`: as in `fried-minds`. Ask `due`
+  in every step, from the lowest id up. They think every 0.1 s, those with
+  `see.far` over 150 m every 0.2, over 400 m every 0.4, and keep more room for it.
+- `drivers.see()`, `drivers.wish()`: the two objects, made once, filled in anew
+  for every thought. `drivers.think(id, see, wish)`: reads one, fills in the other.
+- `drivers.stand(id, time, seconds)`: it stands where it is with its hazards on;
+  a hoot from behind cuts that short, 0 ends it. `drivers.mood[id]`: 0 calm to 1 fed up.
+- `TRAITS`: what there is and from where to where: `pace` (times the limit),
+  `push` (m/s² pulling away), `gap` (seconds behind the one ahead), `patience`
+  (seconds until it is fed up), `wake` (seconds until it notices a green
+  light), `stubborn` (how often it ignores a hoot), `kind` (how soon it lets
+  somebody in), `temper`.
+
+**What it sees** (metres, seconds, `Infinity` for nothing there; room is from
+bumper to bumper, or bumper to line):
+
+- itself: `time`, `far` (to the nearest player), `v`, `pull` and `brake` (the
+  most its body can do), `still` (how long it has stood);
+- its lane: `limit`, `bend` and `bendRoom` (the speed for the next bend, and how
+  far off), `laneLeft`, `next` (-1 it turns left at the end, 1 right), `changing`;
+- ahead: `aheadRoom`, `aheadV`, `aheadStill`, `aheadHazards`, `aheadKind`
+  (`KIND`: car, player, rival, thing), through the crossing too, and one that
+  has turned off for as long as its tail is in the way;
+- the next line: `lineRoom`, `lineWhy` (`LINE`: free, robot, stop, yield),
+  `light` (`LIGHT`: green, amber, red, off) and `lightFor`, `clear` and `need`
+  (seconds until somebody with right of way is there, and until this one would
+  be through), `mine` (its turn at a stop street), `full` (no room for it past
+  the crossing), `taken`, `waiting` (how long somebody has waited for it to let
+  them in);
+- a crossing it has been given: `gotRoom` (to its line, `Infinity` once over
+  it) and `gotLight`;
+- the lanes beside, `left` and `right`: `is`, `good` (1 leads where it wants to
+  go, -1 only that one does), `aheadRoom`, `aheadV`, `backRoom`, `backV`;
+- what it hears and feels: `hootAgo`, `hootRoom`, `hootFrom` (-1 behind), `hootKind`; `hitAgo`, `hitBy`, `hitHard`.
+
+**What it wants**: `pull` (m/s², below 0 the brake; the body never rolls
+backwards), `go` (1: asks for the crossing, 0: gives it back), `lane` (-1, 1),
+`side` (-1 to 1, where in its lane), `hoot`, `lights` (`LIGHTS`: none, hazards,
+flash; -1 and 1 the indicators), `mood`, `turn` (1: its way is full, give it
+another) and `doing`, a number for `DOING`, which has it in words.
+
+**`go` is asking.** Two drivers can see the same gap in the same moment, so a
+crossing is given to one at a time, whole. `createCrossing(crosses)` keeps
+that book; `crosses[line]` lists the lines whose ways it crosses or runs into:
+
+```js
+import { createCrossing } from "./addons/fried-drivers.js";
+
+const crossing = createCrossing([[1], [0]]);             // two ways through, that cross
+crossing.came(0, 7, 12.5);                               // car 7 stands at line 0 since 12.5 s
+crossing.first(1, 9);                                    // false: car 7 came before (for `mine`)
+crossing.ask(0, 7);                                      // true: it has it
+crossing.taken(1);                                       // true: nobody gets line 1 meanwhile
+crossing.leave(0, 7);                                    // its tail is out
+```
+
+`crossing.first(line, id, can)` passes over those for whom `can(line, id)` is
+false; `crossing.has(line, id)`, `crossing.inside(line)`: who has it. Rules a
+game has to keep around it, or it jams for good: ask only for the first car at
+its line, or for one whose car ahead has *that* crossing; only when there is
+room past it for all who have it and this one; and when the car ahead gives it
+back, the one behind gives it back too.
+
+What makes it safe is not care. A driver keeps so far back that it can stop
+whatever the one ahead does, and a crossing has one owner. Moods and hoots
+change only how soon, how close and how patient. So a hoot never sends anybody
+through a red light, into a taken crossing or into the one ahead.
+
+A thought takes about 0.0001 ms and leaves nothing behind. `examples/traffic/`
+is a town of 80 to 300 of them with a hoot button; its `town.js` is all a game
+has to bring along, in one file: `node examples/traffic/build.mjs` makes the
+page one HTML file. Not in it: finding the way to an address, passing one that
+stands in the only lane (they wait and hoot), rivals. Types are in
+`addons/fried-drivers.d.ts`.
 
 ## fried-epub.js — optional: an EPUB book read into plain paragraphs
 
@@ -2267,6 +2442,65 @@ shows there is what stands up beside it, and a road that climbs.
 
 Types are in `addons/fried-fine.d.ts`.
 
+## fried-layer.js — optional sheets of characters that slide under a camera
+
+Reach for it when a camera runs over a world of characters: a side-scroller, a
+map, hills that go by slower than the ground. A camera seldom stands on a whole
+character, and drawing between two of them blurs every glyph. So each sheet is
+drawn one character bigger than the view, for the whole character the camera has
+reached, and its canvas slides by the rest, rounded to a pixel of the screen.
+
+```js
+import { createGrid, createGridRenderer } from "./addons/fried-grid.js";
+import { createLayer } from "./addons/fried-layer.js";
+
+const view = document.body;                                                   // whatever clips them: position: fixed; inset: 0; overflow: hidden
+const make = (speed, alpha) => {
+  const canvas = document.createElement("canvas");
+  canvas.style.cssText = "position: absolute; left: 0; top: 0";
+  view.append(canvas);
+  return { layer: createLayer({ renderer: createGridRenderer({ canvas, pixels: true, alpha }), canvas, speed }), grid: null };
+};
+const hills = make(0.25, false), ground = make(1, true);                      // the first lies at the back
+
+function fit() {
+  for (const s of [hills, ground]) {
+    s.layer.fit(innerWidth, innerHeight, 6, 12, devicePixelRatio || 1);        // characters of about 6 x 12 CSS pixels
+    s.grid = createGrid(s.layer.cols, s.layer.rows);
+  }
+}
+
+function draw(s, cam, paint) {                                                // each picture; cam in characters of the world
+  if (!s.layer.at(cam.x, cam.y)) return;                                      // it slid, and that was all
+  paint(s.grid, s.layer.x, s.layer.y);                                        // the world from (layer.x, layer.y) on
+  s.layer.renderer.draw(s.grid);
+}
+```
+
+- `createLayer({ renderer, canvas, speed })`: `canvas` is what slides, the
+  renderer's canvas or a list of it and its overlay. `speed` (1) is how far the
+  sheet goes for each character of the camera, 0.25 for hills far off, 0 for a
+  sky that stands still; `[across, down]` for one of each.
+- `layer.fit(width, height, cellWidth, cellHeight, screen, sharp)` sizes the
+  renderer to cover a view in CSS pixels, and says in `cols` and `rows` how big
+  its grid has to be. `screen` is `devicePixelRatio`. `sharp`: the pixels to a CSS
+  pixel the picture is drawn in, if they're to be fewer on a slow phone; it still
+  slides by the screen's own.
+- `layer.at(x, y)`: the camera's top left corner, in characters of the world,
+  with fractions. Slides the canvas there, and answers `true` when a new sheet is
+  due: paint the world from `layer.x`, `layer.y` on and draw it in the same
+  picture. It has told the renderer how far the sheet moved (`scroll`), so that
+  costs what came in. If something in the world moved by itself, paint and draw as
+  well: only what changed is drawn.
+- `layer.x`, `layer.y` (the world's character in the sheet's corner) turn places
+  around: a sprite of the world goes at `x - layer.x`, a tap at
+  `renderer.cellAt(...)` is at `x + layer.x`. `layer.left`, `layer.top` are where
+  the canvas lies now, in CSS pixels, for a picture that is put together by hand.
+
+Round the camera nowhere else: two roundings that disagree are where judder comes
+from. What moves with the camera (a hero in the middle) goes on a canvas of its own.
+Types are in `addons/fried-layer.d.ts`.
+
 ## fried-shutter.js — optional speed blur over a finished picture
 
 Reach for it when the whole picture runs over the screen and should feel
@@ -2309,6 +2543,16 @@ function drawn(car) {                                    // each frame, after th
     strength, an eye would not see it so, and only with the background known
     can the ink get it back and the background stay as it is. (On a middling
     grey with ink both darker and lighter than it, leave it out.)
+  - `alpha` (false): the picture has nothing in it in places, because it is a
+    sheet over another one (a renderer with `alpha: true`). Its smear is then as
+    see-through as it should be; without this it comes out as solid bars, and says so once on the
+    console. **Use it** where the sheet itself is hidden while it smears, so with a smear
+    everywhere (`clear` and `full` 0): `sheet.style.visibility = shutter.shown ? "hidden" :
+    "visible"` (a hidden canvas can still be read). What lies behind stays sharp, as it
+    should where only the sheet moves. **Don't use it** where the sharp sheet stays in view
+    under its smear, as with a clear way ahead, or where what is behind it rushes past too:
+    the sharp edge of a roof shows through the smear wherever that is thin. There, draw the
+    sheets together on one full canvas and blur that, without `alpha`. Not needed with a `ground`.
   - `bright` (1): how much of their strength strokes keep; 0 none of it.
   - `clear` (0), `full` (0): sharp within `clear` of the way ahead, more and
     more smear from there, all of it from `full` on. Both 0: smear everywhere.
@@ -3316,7 +3560,7 @@ fails, and records the version, the commit and each file's hash in
 the consumer's lock file (fried.lock.json). It warns when a copied file imports one that isn't in the
 list (`fried-grid-ui`, `fried-look`, `fried-cycle`, `fried-fire`, `fried-fluid` and
 `fried-march` need `fried-grid`; `fried-elements` needs grid, fire, fluid and light; `fried-mesh` needs grid, look, raster and
-march, `fried-far` needs `fried-mesh`, and `fried-fine` needs `fried-grid`; `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
+march, `fried-far` needs `fried-mesh`, and `fried-fine` needs `fried-grid`; `fried-drivers` needs `fried-minds`, `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
 stops, names the file and the command that shows the change, and writes
 nothing. Make the change here and sync again, or pass `--overwrite` to drop
 it. Also `--dry-run`, `--no-test` and `--force` (keep the new files even when
