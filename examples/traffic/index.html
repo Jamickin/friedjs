@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Drivers with a mind of their own</title>
+  <meta name="claude:search" content="A small town seen from above, drawn in text characters, full of cars whose drivers decide for themselves: they queue at traffic lights, give way, change lanes, dream at a green light and hoot. A yellow taxi is yours. Buttons hoot, stop it with its hazards on, switch the lights off, and put 80, 180 or 300 cars on the streets; the time each step takes is shown. A traffic simulation toy.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400&display=swap">
+  <style>
+    html, body { margin: 0; height: 100%; background: #070605; overflow: hidden; }
+    #stage { position: fixed; inset: 0; overflow: hidden; }
+    #stage canvas { position: absolute; }
+    #words { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  </style>
+</head>
+<body>
+  <div id="stage"><canvas id="streets" role="img" aria-label="A town from above, with cars driving through it and a yellow taxi in the middle."></canvas><canvas id="words" role="img" aria-label="What the taxi and the car ahead are doing, with buttons."></canvas></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
