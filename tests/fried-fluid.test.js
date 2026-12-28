@@ -509,3 +509,24 @@ test("walls: water, waves and ink stop at them, thin, slanted or with a gap; wit
   a.splash(20, 10); run(a, 20);
   assert.ok(finite(a));
 });
+
+test("wipe takes ink away along a stroke, by the share asked, one ink or all, and moves nothing", () => {
+  const W = 60, H = 30, make = (o) => { const f = createFluid(W, H, { inks: 2, ...o }); for (const y of [6, 14, 22]) { f.stir(4, y, 56, y, { dt: 1e6, ink: 0 }); f.stir(4, y + 3, 56, y + 3, { dt: 1e6, ink: 1 }); } return f; };
+  const f = make(), was = make(), flow = f.flow(30, 14);
+  f.wipe(20, 14.5, 40, 14.5, { radius: 1 });
+  assert.equal(f.ink(30, 14), 0);
+  assert.equal(f.ink(30, 6), was.ink(30, 6)); assert.equal(f.ink(10, 14), was.ink(10, 14)); assert.ok(was.ink(30, 14) > 0.5);
+  assert.deepEqual(f.flow(30, 14), flow);
+  const one = make().wipe(20, 15.5, 40, 15.5, { radius: 1, amount: 0.25, ink: 1 });
+  assert.equal(one.ink(30, 15, 0), was.ink(30, 15, 0)); assert.ok(Math.abs(one.ink(30, 15, 1) - was.ink(30, 15, 1) * 0.75) < 1e-6 && was.ink(30, 15, 1) > 0.1);
+  // A slanted stroke that crosses a wall takes nothing from the far side of where it is.
+  const cells = new Uint8Array(W * H).fill(1, 15 * W, 16 * W), w = make().setWalls(cells), behind = w.ink(30, 17);
+  w.wipe(30, 13, 30, 13, { radius: 5 });
+  assert.equal(w.ink(30, 17), behind); assert.ok(behind > 0 && w.ink(30, 13) === 0);
+  // Round the joined edges, off the grid, and all of it: then the water rests.
+  const r = make({ borders: "wrap" }).wipe(0, 14.5, 0, 14.5, { radius: 2 });
+  assert.equal(r.ink(58, 14), 0);
+  const clean = make().wipe(-50, 15, 200, 15, { radius: 60 });
+  assert.equal(total(clean), 0); clean.step(0.1); assert.equal(clean.ink(30, 14), 0);
+  assert.throws(() => f.wipe(1, NaN), /wipe needs numbers/); assert.throws(() => f.wipe(1, 1, 2, 2, { ink: 7 }), /which ink to take/);
+});

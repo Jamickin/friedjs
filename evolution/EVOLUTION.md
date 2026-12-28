@@ -1019,3 +1019,42 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-body.test.js` (30, all new).
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 90. Heat, chalk, a rag and two winds (0.61.0)
+- id: 90 (86 to 89 are left to the drafts before it)
+- date: 2026-12-28
+- friction evidence: James, in his magic game: "make sure magic is using fried most updated and its fire and fluid physics, most of them really". Moving Spellcraft onto `fried-elements` left five things the game had to do beside it. Each was made small first, on 0.58.0, and all five were so; the second was worse than told: `paint("burn")` and `paint("wet")` went unheard by `calm` too.
+- 1, heat: `hot` was private, so the warmth round a stone was a table of the game's own. The field is handed out, and `warm` puts heat into it: from the rim of the hot thing outward, dying off with distance, stopped by what stops fire. It goes the way a flame's own warmth goes, so what is wet dries first and each character takes its own time. Spellcraft tried it and its chalk has to stop a stone's heat and let a flame run across, so `warm` takes a field of the page's own as `stop`: one for the warmth it is given to, and not a ninth field for every ground.
+- 2, `calm`: it counts from the last step, and what a page writes comes after it. It now looks at the fields once everything else says rest: 13 microseconds at 45 x 46 where it took 5, and only while nothing happens.
+- 3, chalk: one `wall` for flames, water and light. Two more fields, not flags inside `wall`: `wall` is a height, which a game writes and draws. They lie flat, so the light knows nothing of them. A wick's flame reaches three columns to each side; it doesn't reach over a firebreak. (It still does over a wall one or two characters thick, as it always has: left alone here, since it would change games that have one.)
+- 4, a rag: `wipe`. Each character loses by how near the stroke came to it, once: worked out splat by splat, as `stir` pours, a slow stroke would take more than a quick one.
+- 5, wind: `setWind(cells)`, an array like the bed. A wind to each source was the other way: a ground has no sources, and a flame that has left its fuel should bend with the air it is in.
+- not changed: with none of it used, old and new were compared over 4.1 million values (60 worlds: burn, wet, fuel, light, characters, colours, `calm`; fires with rows and wind) and none differ.
+- cost, old and new turn about (Node 22, a cloud machine, medians): a step at 45 x 46 0.55 and 0.57 ms, at 136 x 36 1.32 and 1.32; a fire's step 0.16 and 0.17 at 136 x 36, 0.14 with `setWind`.
+- checked: drawn on a real canvas (Skia) and looked at: a ring of each kind round a fire and round poured water, a place warmed until it catches, a wiped streak, two fires leaning apart and together.
+- not checked: a real browser or phone, and Spellcraft itself with it.
+- tests: 4 more in `tests/fried-elements.test.js`, one in `tests/fried-fire.test.js` and in `tests/fried-fluid.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 91. Round corners that meet their lines (0.61.0)
+- id: 91
+- date: 2026-12-28
+- friction evidence: the magic game: the corners of its boxes sit one device pixel off their lines (cells of 15 x 32, DejaVu Sans Mono).
+- so, and worse: since 0.33.0 the light lines and the square corners are drawn as shapes, and the four round ones were left to the font. At 15 x 32 and 22 x 46 there was a gap under the top corners as well, at 9 x 18 the corner was two pale pixels wide beside a line of one.
+- change: `addons/fried-grid.js`: a quarter circle as large as the cell allows, whose two ends are the ends of the lines beside it, of their thickness and paleness.
+- a picture changes: boxes with round corners, and nothing else. Before and after at six sizes were looked at side by side.
+- tests: one in `tests/fried-grid-polish.test.js`, at five sizes.
+- gates run: see the pull request.
+
+## 92. A stronger look without colours, for who asks (0.61.0)
+- id: 92
+- date: 2026-12-28
+- friction evidence: the rat game, on 0.58.0, kept its own switch: with colours off, clouds and fences by day faded into the paper, the open mouth at night (its cue to swing) was a dull red, the grass grey and the stars dim. The figures it had gone by said "a little paler"; the frames said more. It tried five changes in a copy and liked them.
+- change: `addons/fried-backing.js`: those five, each a setting: `away`, `stars`, `bright`, `vivid`, `pen`. Not new defaults, though they are better by the rat game's eye: the village and the taxi had said yes to the look as it is.
+- why `bright` beside `least`: `least` goes by the strongest channel, which keeps a hue whole and lets a red pass that looks as dark as a dim grey. `bright` goes by luma, and a red as strong as it gets is let be there.
+- not changed: with none set, compared with 0.58.0 on 5.4 million cells (three grounds, three values of `least`, flat colours and a shade for every cell, each `as`, colours guessed), and `cell` and `seen` on 648,000 colours: none differ. With all five set, compared with the rat game's own trial on 2.7 million cells as `"thing"`, `"area"` and `"far"`: none differ. No slower (70 x 60: 0.2 ms, `"far"` 0.5).
+- checked: a head with an open mouth, a cloud, a fence, grass and stars, by day and night, drawn on a real canvas (Skia) with none and with all, and looked at.
+- not checked: the rat game with this version, a real browser or phone.
+- tests: 2 more in `tests/fried-backing.test.js`.
+- gates run: see the pull request.

@@ -7,6 +7,23 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.61.0] - 2026-12-28
+
+### Added
+- `fried-elements`: `warm(x, y, { radius, power, size, stop })`, something hot that lights what stands near it, the nearest first, up to
+  a wall, a firebreak or a field of the page's own; and its field `hot`, how near each character is to catching, to read and to write.
+- `fried-elements`: two fields that stop only one of the two: `firebreak` the flames, `dam` the water.
+- `fried-elements`, `fried-fluid`: `wipe`, a rag: takes water away along a stroke.
+- `fried-fire`: `setWind(cells)`, a wind of its own for each place, so two fires can lean two ways.
+- `fried-backing`: five settings for the look without colours, for a game that finds it pale: `away`, `stars`, `bright`, `vivid` and
+  `pen`. Left out, every look is what it was.
+
+### Fixed
+- `fried-elements`: `calm` stayed true when a page wrote `burn` or `wet` into a ground at rest (or painted them), so one that waits
+  for it never moved again.
+- `fried-grid`: the round corners `╭╮╰╯` sat a pixel off the lines beside them, at some sizes with a gap below. They are drawn as
+  shapes now, like the lines (since 0.33.0). A box with round corners looks a little different: its corners are rounder.
+
 ## [0.60.0] - 2026-12-28
 
 ### Added

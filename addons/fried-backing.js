@@ -71,12 +71,13 @@ const THING = 0x2000000, ALONE = 0x4000000;
 const LINE = 0x1c1614;
 const WAYS = ["plain", "scene", "thing", "area", "far"];
 
-const KNOWN = ["own", "on", "flat", "strength", "ramp", "least"];
+const KNOWN = ["own", "on", "flat", "strength", "ramp", "least", "away", "stars", "bright", "vivid", "pen"];
 const said = new Set();
 function warnOnce(text) { if (!said.has(text)) { said.add(text); console.warn("fried-backing: " + text); } }
 function checked(o) {
   for (const k of Object.keys(o)) if (!KNOWN.includes(k)) warnOnce(`there is no setting "${k}". They are ${KNOWN.join(", ")}.`);
   if (o.flat !== undefined && !Number.isInteger(o.flat)) throw new TypeError(`createBacking({ flat }): a colour is a number, 0xRRGGBB, and got ${JSON.stringify(o.flat)}. In a look of fried's it is look.ground.`);
+  for (const k of ["away", "bright", "pen"]) if (o[k] !== undefined && !(k === "away" && o[k] === null) && !(typeof o[k] === "number" && o[k] >= 0 && o[k] <= 1)) throw new TypeError(`createBacking({ ${k} }): a number from 0 to 1, and got ${JSON.stringify(o[k])}`);
   return o;
 }
 
@@ -85,11 +86,18 @@ function checked(o) {
  * start, a saved choice). flat: the one ground colour of the look without them: fried-look's look.ground. strength: how
  * much of a thing's colour lies behind it where fried works it out, 0 to 1. ramp: glyphs from nothing to dense. least: on a
  * dark ground, how bright (0 to 255) the ink is at least that stands for a colour; lower keeps a night a night.
- * @param {{ own?: boolean, on?: boolean, flat?: number, strength?: number, ramp?: readonly (string | number)[], least?: number }} [options]
+ *
+ * Five more for the look without colours; left out, it is what it was before there were any. away: how far a "far" sheet is
+ * mixed into the flat ground, 0 to 1 (by itself 0.32 on paper and 0.5 on a dark ground). stars: true, and a character that
+ * stands by itself on the flat ground of a "far" sheet isn't mixed at all. bright: on a dark ground, how bright a "thing"
+ * looks at least, 0 to 1, by its luma: a red of 213 looks as dark as a dim grey, though its strongest channel passes `least`
+ * (0.35 is good). vivid: true, and an "area" keeps as much more of its hue on a dark ground as a "thing" does, and has
+ * `bright` too. pen: on paper, how far a dark line drawn on a pale thing is mixed into the black of a pen, 0 to 1 (0.6 is good).
+ * @param {{ own?: boolean, on?: boolean, flat?: number, strength?: number, ramp?: readonly (string | number)[], least?: number, away?: number | null, stars?: boolean, bright?: number, vivid?: boolean, pen?: number }} [options]
  */
 export function createBacking(options = {}) {
   checked(options);
-  const set = { own: false, flat: 0x070605, strength: 0.6, ramp: FILL, least: 80, ...options };
+  const set = { own: false, flat: 0x070605, strength: 0.6, ramp: FILL, least: 80, away: null, stars: false, bright: 0, vivid: false, pen: 0, ...options };
   let on = options.on === undefined ? !!set.own : !!options.on;
   // (Kept from one picture to the next: what is made anew sixty times a second has to be cleared away again.)
   let eff = new Uint32Array(0), kept = new Uint8Array(0), reds = new Int32Array(0), rest = new Int32Array(0), a3 = reds, b3 = rest, sizes = rest;
@@ -231,7 +239,7 @@ export function createBacking(options = {}) {
 
   // Characters alone, from a picture with colours behind it.
   function bare(g, flat, x0, y0, as, over) {
-    const { ch, fg, bg, cols, rows, n } = g, light = luma(flat) > 0.5, thing = as === "thing", glyphs = thing && set.ramp === FILL ? thick : ramp(), last = glyphs.length - 1, far = as === "far", bareOn = thing ? ALONE : NONE, away = light ? 0.32 : 0.5;
+    const { ch, fg, bg, cols, rows, n } = g, light = luma(flat) > 0.5, thing = as === "thing", glyphs = thing && set.ramp === FILL ? thick : ramp(), last = glyphs.length - 1, far = as === "far", strong = thing || (as === "area" && set.vivid), bareOn = strong ? ALONE : NONE, away = set.away ?? (light ? 0.32 : 0.5), stars = set.stars;
     fresh(flat);
     // What each cell's ground amounts to: a block that fills half of it or more is ground too.
     for (let i = 0; i < n; i++) {
@@ -275,7 +283,7 @@ export function createBacking(options = {}) {
           const a = luma(f), b = luma(g0);
           ground = thing ? !(a < 0.13 || Math.abs(a - b) > 0.34) || (c < 128 && THIN[c] === 1 && Math.abs(luma(flat) - b) * 1.35 + hue(g0) * 0.6 > 0.3) : apart(f, g0) < 90 || !(a < 0.13 || Math.abs(a - b) > 0.34);
         }
-        if (!ground) { if (block) ch[i] = block.as; ink = inkOf[recall(f, thing ? g0 + THING : g0, flat, light)]; if (wide && !far) ink = mixColor(ink, flat, 0.25); }
+        if (!ground) { if (block) ch[i] = block.as; ink = inkOf[recall(f, strong ? g0 + THING : g0, flat, light)]; if (wide && !far) ink = mixColor(ink, flat, 0.25); }
         else {
           const l = x > 0 && eff[i - 1] !== g0 && ends(i, i - 1), r = x < cols - 1 && eff[i + 1] !== g0 && ends(i, i + 1), u = y > 0 && eff[i - cols] !== g0 && ends(i, i - cols), d = y < rows - 1 && eff[i + cols] !== g0 && ends(i, i + cols);
           ink = lastInk;
@@ -291,7 +299,7 @@ export function createBacking(options = {}) {
           }
         }
       }
-      fg[i] = far && ink !== flat ? mixColor(ink, flat, away) : ink;
+      fg[i] = far && ink !== flat && !(stars && g0 === NONE) ? mixColor(ink, flat, away) : ink;
       bg[i] = flat;
     }
     // A sheet over another one: the cells round what stands on it are closed too, or the characters below run into its own.
@@ -310,7 +318,7 @@ export function createBacking(options = {}) {
   }
   // Ink that was there for its ground (a dark line on a face, white words on red) is read as the other way round.
   function turned(f, g0, flat, light, thing) {
-    if (light) return luma(flat) - luma(f) > 0.3 ? (luma(g0) - luma(f) > 0.25 ? f : seen(f, flat, light)) : luma(flat) - luma(g0) > 0.2 ? seen(g0, flat, light) : mixColor(seen(f, flat, light), LINE, 0.4);
+    if (light) return luma(flat) - luma(f) > 0.3 ? (luma(g0) - luma(f) > 0.25 ? (set.pen > 0 ? mixColor(f, LINE, set.pen) : f) : seen(f, flat, light)) : luma(flat) - luma(g0) > 0.2 ? seen(g0, flat, light) : mixColor(seen(f, flat, light), LINE, 0.4);
     return most(f) < most(g0) * 0.6 ? mixColor(seen(g0, flat, light, set.least, thing), 0xffffff, thing ? 0.1 : 0.45) : seen(f, flat, light, set.least, thing);
   }
   // A colour as ink that has to be seen by itself on the flat ground, its hue kept: on a dark one a fourth brighter, since a
@@ -325,14 +333,17 @@ export function createBacking(options = {}) {
     const bright = Math.min(255, Math.max(least, m * 1.25));
     if (!more) return scaleColor(c, bright / m);
     const l = luma(c) * 255, part = (v) => Math.max(0, Math.min(255, l + (v - l) * 1.5)) | 0, d = part(c >> 16 & 255) << 16 | part(c >> 8 & 255) << 8 | part(c & 255);
-    return scaleColor(d, bright / most(d));
+    if (!(set.bright > 0)) return scaleColor(d, bright / most(d));
+    const up = Math.max(bright / most(d), (255 * set.bright) / Math.max(1, luma(d) * 255)), lit = (v) => Math.min(255, v * up) | 0;
+    return lit(d >> 16 & 255) << 16 | lit(d >> 8 & 255) << 8 | lit(d & 255);
   }
 
   const backing = {
     get on() { return on; }, set on(v) { on = !!v; },
     get own() { return set.own; }, get flat() { return set.flat; }, get strength() { return set.strength; }, get least() { return set.least; },
-    /** Settings changed, at once: flat when the scene goes to another ground, strength, ramp, own, on. */
-    set(o) { const { on: now, ...others } = checked(o); if (now !== undefined) on = !!now; Object.assign(set, others); return backing; },
+    get away() { return set.away; }, get stars() { return set.stars; }, get bright() { return set.bright; }, get vivid() { return set.vivid; }, get pen() { return set.pen; },
+    /** Settings changed, at once: flat when the scene goes to another ground, strength, ramp, least, own, on, and the five for the look without colours. */
+    set(o) { const { on: now, ...others } = checked(o); if (now !== undefined) on = !!now; Object.assign(set, others); known = -1; return backing; },
     behind,
     /** A colour as ink that can be seen by itself on the flat ground: for an outline or a far figure the game draws with nothing behind it. least: as the setting, for this one. */
     seen: (color, least = set.least) => seen(color, set.flat, luma(set.flat) > 0.5, least),
