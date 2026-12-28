@@ -415,7 +415,7 @@ const BYTES_RGBA = new Uint8Array(new Uint32Array([0x01020304]).buffer)[0] === 1
 // in linear light and brought back, the way text rasterisers judge it. (BANDS:
 // the light each band begins at, so that no cell needs a power worked out.)
 const LINEAR = Float32Array.from({ length: 256 }, (_, v) => Math.pow(v / 255, 2.2)), BANDS = Array.from({ length: 8 }, (_, b) => Math.pow(Math.max(0, b * 32 - 0.5) / 255, 2.2));
-function inkBand(c) {
+export function inkBand(c) {
   const y = LINEAR[(c >> 16) & 255] * 0.2126 + LINEAR[(c >> 8) & 255] * 0.7152 + LINEAR[c & 255] * 0.0722;
   let b = y >= BANDS[4] ? 4 : 0;
   if (y >= BANDS[b + 2]) b += 2;
@@ -440,6 +440,46 @@ export function squareGrid(side, cell, ratio = 1, { min = 2, max = Infinity } = 
 
 // (The default type is fried-look's first font, the look fried games are drawn in.)
 const LOOK_FONT = "'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace";
+/** One glyph, in one colour, in the cell whose corner is (x, y) of a 2D canvas context `c`: the cell is w x h pixels, its type px of them high. */
+export function drawGlyph(c, ch, x, y, color, { w: cw, h: chh, px: fontPx, font = LOOK_FONT, weight = "400" }) {
+  c.fillStyle = cssColor(color);
+  if (ch >= 0x2800 && ch <= 0x28ff) {
+    // Braille, drawn as real dots so it is crisp whatever the font has.
+    const bits = ch - 0x2800, dw = Math.max(1, Math.round(cw * 0.3)), dh = Math.max(1, Math.round(chh * 0.15));
+    for (const [bit, dx, dy] of BRAILLE_DOT) {
+      if (bits & bit) c.fillRect(x + Math.round(cw * (0.25 + 0.5 * dx) - dw / 2), y + Math.round(chh * (0.125 + 0.25 * dy) - dh / 2), dw, dh);
+    }
+  } else if (ch === 0x2588) c.fillRect(x, y, cw, chh);
+  else if (ch === 0x2580) c.fillRect(x, y, cw, Math.round(chh / 2));
+  else if (ch > 0x2580 && ch < 0x2588) { const h = Math.round(chh * (ch - 0x2580) / 8) || 1; c.fillRect(x, y + chh - h, cw, h); }       // ▁▂▃▄▅▆▇
+  else if (ch > 0x2588 && ch < 0x2590) c.fillRect(x, y, Math.round(cw * (0x2590 - ch) / 8) || 1, chh);                                   // ▉▊▋▌▍▎▏
+  else if (ch === 0x2595) { const w = Math.round(cw / 8) || 1; c.fillRect(x + cw - w, y, w, chh); }
+  else if (LINE_ARMS.has(ch)) {
+    // A border's lines, drawn to the very edges of the cell: a font's own
+    // stop short of them in most sizes, and the border had a gap each row.
+    const arms = LINE_ARMS.get(ch), t = Math.max(1, Math.round(fontPx * 0.08)), mx = Math.round((cw - t) / 2), my = Math.round((chh - t) / 2);
+    c.globalAlpha = Math.min(1, fontPx * 0.08);          // (thinner than a pixel: fainter, as a font does it)
+    if (arms & 3) c.fillRect(arms & 1 ? x : x + mx, y + my, arms & 1 ? (arms & 2 ? cw : mx + t) : cw - mx, t);
+    if (arms & 4) c.fillRect(x + mx, y, t, my);
+    if (arms & 8) c.fillRect(x + mx, y + my + t, t, chh - my - t);
+    if ((arms & 3) === 0) c.fillRect(x + mx, y + my, t, t);
+    c.globalAlpha = 1;
+  } else if (ch === 0x2590) c.fillRect(x + Math.round(cw / 2), y, cw - Math.round(cw / 2), chh);
+  else if (ch >= 0x2591 && ch <= 0x2593) { c.globalAlpha = (ch - 0x2590) * 0.25; c.fillRect(x, y, cw, chh); c.globalAlpha = 1; }
+  else {
+    c.save();
+    c.beginPath(); c.rect(x, y, cw, chh); c.clip();
+    c.font = `${weight} ${fontPx}px ${font}`;
+    c.textAlign = "center"; c.textBaseline = "middle";
+    const s = String.fromCodePoint(ch);
+    // An emoji or a Chinese character is about two cells wide, and a cell
+    // showed the middle of it: it is drawn smaller, to fit the one it has.
+    const wide = ch >= 0x1100 ? c.measureText(s) : null;
+    if (wide && wide.width > cw * 1.5) c.font = `${weight} ${Math.max(4, Math.floor(fontPx * cw * 1.05 / wide.width))}px ${font}`;
+    c.fillText(s, x + cw / 2, y + chh / 2 + chh * 0.04);
+    c.restore();
+  }
+}
 export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_FONT, weight: weight0 = "400", makeCanvas = null, alpha = false, pixels = false, fill = 1, fonts = undefined }) {
   if (!canvas || typeof canvas.getContext !== "function") throw new TypeError("createGridRenderer({ canvas }): canvas must be the <canvas> element itself, and got " + (canvas === null ? "null" : typeof canvas) + ". Make the renderer once the element is on the page: ui(\"canvas\", { ref: (el) => { if (el && !renderer) renderer = createGridRenderer({ canvas: el }); } }).");
   let font = font0, weight = weight0;
@@ -539,46 +579,7 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     inkGlyph(actx, ch, x, y, color);
   }
 
-  // One glyph, in one colour, in the cell whose corner is (x, y) of `c`.
-  function inkGlyph(c, ch, x, y, color, cw = size.w, chh = size.h, fontPx = size.px) {
-    c.fillStyle = cssColor(color);
-    if (ch >= 0x2800 && ch <= 0x28ff) {
-      // Braille, drawn as real dots so it is crisp whatever the font has.
-      const bits = ch - 0x2800, dw = Math.max(1, Math.round(cw * 0.3)), dh = Math.max(1, Math.round(chh * 0.15));
-      for (const [bit, dx, dy] of BRAILLE_DOT) {
-        if (bits & bit) c.fillRect(x + Math.round(cw * (0.25 + 0.5 * dx) - dw / 2), y + Math.round(chh * (0.125 + 0.25 * dy) - dh / 2), dw, dh);
-      }
-    } else if (ch === 0x2588) c.fillRect(x, y, cw, chh);
-    else if (ch === 0x2580) c.fillRect(x, y, cw, Math.round(chh / 2));
-    else if (ch > 0x2580 && ch < 0x2588) { const h = Math.round(chh * (ch - 0x2580) / 8) || 1; c.fillRect(x, y + chh - h, cw, h); }       // ▁▂▃▄▅▆▇
-    else if (ch > 0x2588 && ch < 0x2590) c.fillRect(x, y, Math.round(cw * (0x2590 - ch) / 8) || 1, chh);                                   // ▉▊▋▌▍▎▏
-    else if (ch === 0x2595) { const w = Math.round(cw / 8) || 1; c.fillRect(x + cw - w, y, w, chh); }
-    else if (LINE_ARMS.has(ch)) {
-      // A border's lines, drawn to the very edges of the cell: a font's own
-      // stop short of them in most sizes, and the border had a gap each row.
-      const arms = LINE_ARMS.get(ch), t = Math.max(1, Math.round(fontPx * 0.08)), mx = Math.round((cw - t) / 2), my = Math.round((chh - t) / 2);
-      c.globalAlpha = Math.min(1, fontPx * 0.08);          // (thinner than a pixel: fainter, as a font does it)
-      if (arms & 3) c.fillRect(arms & 1 ? x : x + mx, y + my, arms & 1 ? (arms & 2 ? cw : mx + t) : cw - mx, t);
-      if (arms & 4) c.fillRect(x + mx, y, t, my);
-      if (arms & 8) c.fillRect(x + mx, y + my + t, t, chh - my - t);
-      if ((arms & 3) === 0) c.fillRect(x + mx, y + my, t, t);
-      c.globalAlpha = 1;
-    } else if (ch === 0x2590) c.fillRect(x + Math.round(cw / 2), y, cw - Math.round(cw / 2), chh);
-    else if (ch >= 0x2591 && ch <= 0x2593) { c.globalAlpha = (ch - 0x2590) * 0.25; c.fillRect(x, y, cw, chh); c.globalAlpha = 1; }
-    else {
-      c.save();
-      c.beginPath(); c.rect(x, y, cw, chh); c.clip();
-      c.font = `${weight} ${fontPx}px ${font}`;
-      c.textAlign = "center"; c.textBaseline = "middle";
-      const s = String.fromCodePoint(ch);
-      // An emoji or a Chinese character is about two cells wide, and a cell
-      // showed the middle of it: it is drawn smaller, to fit the one it has.
-      const wide = ch >= 0x1100 ? c.measureText(s) : null;
-      if (wide && wide.width > cw * 1.5) c.font = `${weight} ${Math.max(4, Math.floor(fontPx * cw * 1.05 / wide.width))}px ${font}`;
-      c.fillText(s, x + cw / 2, y + chh / 2 + chh * 0.04);
-      c.restore();
-    }
-  }
+  const inkGlyph = (c, ch, x, y, color, cw = size.w, chh = size.h, fontPx = size.px) => drawGlyph(c, ch, x, y, color, { w: cw, h: chh, px: fontPx, font, weight });
 
   // (pixels) A glyph's mask: the pixels of a cell that get ink (`at`, counted
   // from the cell's first pixel in the picture) and how much each gets (`much`,
