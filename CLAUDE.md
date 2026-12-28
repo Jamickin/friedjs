@@ -81,6 +81,8 @@ and timers are plain JavaScript. Everything else is optional, in `addons/`:
   `fried-cycle.js`, `fried-fire.js`, `fried-fluid.js`, `fried-elements.js`, `fried-sound.js`, `fried-terrain.js`, `fried-ornate.js`, `fried-gilt.js`, `fried-march.js`,
   `fried-mesh.js`, `fried-far.js`, `fried-fine.js`, `fried-layer.js`, `fried-shutter.js`, `fried-reel.js`, `fried-tape.js`. Use `fried-look.js` for any new one
   unless the owner asks for another style.
+- **Those who decide for themselves** (rules only, no pictures): `fried-minds.js`,
+  `fried-drivers.js`.
 - **Text, sites, records**: `fried-epub.js`, `fried-lexicon.js`,
   `fried-forge.js`, `fried-brain.js`.
 - **A local server**, in `addons/server/`, Node only: `fried-score.js`,

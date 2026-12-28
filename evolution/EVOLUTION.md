@@ -848,6 +848,27 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - gates run: see the pull request.
 - consumers migrated: none.
 
+## 78. Drivers who decide for themselves (0.50.0)
+- id: 78 (77 is the engine sounds, in a pull request of their own)
+- date: 2026-12-28
+- friction evidence: the owner, for his taxi game: "Fried needs also an AI system" for other cars and rival taxis (2026-12-27, passed on by its session), and "hooting which calls passengers closer, and eventually signals cars to move. Start the cars and AI for it in parallel with fried" (2026-12-28).
+- the split: the game keeps lanes, lights, bodies and who is where; fried decides. Drafted by the taxi's session as `mind.think(see, wish, dt)` and taken over, changed where running it showed a need. A first shape, fried running all the traffic on lanes handed to it, was written down and withdrawn: the taxi has its own streets and bodies, and a driver that knows only numbers fits any.
+- change: `addons/fried-minds.js`, `addons/fried-drivers.js`, their types, `examples/traffic/`. Nothing else in fried changed.
+- what makes it safe: (1) the pull it asks for is never more than lets it stop behind something that brakes with 9 m/s² the moment it looks away, for as long as it doesn't look (0.1, 0.2 or 0.4 s); (2) a crossing has one owner. Everything with a mood in it lies on top of that.
+- found by running it, in the order it came up:
+  - `go` as a decision isn't enough: two see the same gap. It became a question, `createCrossing` the answer.
+  - traffic slowed to nothing over ten minutes: a car could get a crossing while the one before it, which hadn't, still had its tail in the last one. It stood behind that one with the crossing its own, for ever. The rule in the docs, "one whose car ahead has *that* crossing", and giving it back in a chain, cured it.
+  - a crossing given couldn't be given back at amber: the driver no longer saw its line. `gotRoom` and `gotLight`.
+  - a circle ran one car at a time while "room past it" counted a car that rolls on as one that stands.
+  - somebody who stood with a crossing nearly reached gave it back and rolled over the line: now only if it can stop before it.
+  - behind a car with its hazards on they stood too close to steer out: 8 m now, where there is a lane beside.
+- measured (Node 22, not a phone): a thought 0.0001 ms and 5 bytes; a step of the whole town at 60 a second 0.005 ms with 50 cars and 0.026 with 300, at 120 a second 0.003 and 0.020; 0.2 KB and 1.5 KB a step thrown away, all of it the example's.
+- ran, with the code as it is: 56 towns of 32 to 300 cars for 200 s each with hoots, knocks and cars that stand, corners compared ten times a second: no two touched. 200 and 220 cars, near as many as fit, for 40 minutes, robots on and out: no slower at the end than after 5 (before the last changes to what `doing` says).
+- not checked: a real phone or browser; right-hand traffic (the drivers don't know which side they drive on, the example keeps left); streets as a real map has them.
+- tests: `tests/fried-drivers.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none; the taxi game builds against it.
+
 ## 79. A sheet that slides (0.51.0)
 - id: 79 (77 and 78 are drafts of their own)
 - date: 2026-12-28
