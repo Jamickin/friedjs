@@ -13,6 +13,8 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - `fried-body`: `place(body, x, y, angle)`, for what is somewhere else now without having flown there: a held thing moved while the game
   made no steps threw everything beside it away.
 - `fried-body`: `meetAll(each, may)`: `may(a, b)` says whether two count, a stone over a cloth.
+- `fried-body`: `foot(body, alpha)`, for drawing: how high its foot is, held on what it landed on until it is flattest. Drawn where it is, the
+  pancake hung in the air.
 - `fried-body`: `body.flattest`, in the one step it is flattest after a blow how wide it is, 0 in every other.
 
 Every earlier call gives the same results.

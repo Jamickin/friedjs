@@ -1059,7 +1059,7 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: 2 more in `tests/fried-backing.test.js`.
 - gates run: see the pull request.
 
-## 95. Four wishes from two games on fried-body (unreleased)
+## 95. Five wishes from two games on fried-body (unreleased)
 - id: 95 (93 is the panel's draft, 94 left for the depth draft, which has 91 now)
 - date: 2026-12-28
 - friction evidence: Spellcraft and the slime, both on 0.61.0. Spellcraft: its page steps only while something moves, and a held stone moved in between flung everything near it; it got round that by writing `endX`, `endY`, which are inside numbers. Its kicks once a picture made a heap tremble, and a stone had to pass over a cloth. The slime holds its picture at the flattest moment and had to look for it itself.
@@ -1067,8 +1067,9 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - change, `addons/fried-body.js`: `place(body, x, y, angle)`. Tried in thought and left: a held body that never hits hard (a paddle has to), and a limit on how fast it may be carried (a number to tune, and results would change).
 - `meetAll(each, may)`: asked only of pairs that are near each other both ways, so forty on a desk ask little. A mask of bits as other engines have it was left out: a function says the same and more.
 - `flattest`: the way it is struck is kept with the blow, and it is said in the step in which it stops giving way that way. At a landing of the slime 10 steps after the touch, 5 pictures, as it measured. What only lies on something is no blow.
+- `foot(body, alpha)`, the slime's next one: it is flattest when it is 0.3 m up again, so the pancake hangs in the air, and the slime held its foot down by itself. First tried as `flattest` and three lines in a game's own drawing. That does for a soft one on level ground, but a stiff one, which never says `flattest`, lay on the ground for a whole bounce (0.7 s), one that sways at 0.5 a second for half a second. So it is a call: it knows whether there is a blow to wait for, waits 0.15 s at most, holds by as much as the body is `soft`, goes along a slope, and stands on a box too. It reads and changes nothing the rules read. Drawn both ways and looked at.
 - the trembling heap: 20 round things pulled to one point, seen from above, move at 0.005 m/s with the pull in `forceX` and `forceY`, 0.028 with it given as one kick every second step, 0.063 every fourth. A kick is a blow, and a blow bounces. Nothing to mend; the docs say so.
 - results as before: 270,000 steps with 5,500 meetings and every earlier call, the same to the last bit as 0.61.0.
 - not checked: a real browser or phone, and the two games with it.
-- tests: 3 more in `tests/fried-body.test.js` (33).
+- tests: 4 more in `tests/fried-body.test.js` (34).
 - gates run: see the pull request.

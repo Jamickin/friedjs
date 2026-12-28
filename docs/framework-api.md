@@ -2290,7 +2290,9 @@ one body and 0.011 for 36 (Node 22, a cloud machine, no phone); `meetAll` adds 0
 that lie touching and 0.004 for 40 that fly about.
 
 **Drawing it**: from its foot, `seen.y - radius` up, and not round its middle: it is
-flattest a few pictures after it touched, when it is on its way up again.
+flattest a few pictures after it touched, when it is on its way up again. So the pancake hangs in the air, unless its
+foot comes from `bodies.foot(body, alpha)`: that stays on what it landed on until it is flattest, 0.15 s at most, and
+lets go over 0.1 s. For drawing only: nothing of the body changes, and a stiff one is never held.
 
 **Not in it**: boxes that tumble on their corners, towers that bear weight, joints, ropes. A dozen round things in a heap lie
 still; forty sink into each other by up to a tenth and still stir a little. A blow goes down a tight row by one or more of them a step. Every

@@ -39,6 +39,7 @@ export interface Bodies {
   place(body: Body, x: number, y: number, angle?: number): Body;
   step(): void;
   at(body: Body, alpha?: number, out?: Partial<Seen>): Seen;
+  foot(body: Body, alpha?: number): number;
   shove(body: Body, jx: number, jy: number): Body;
   hit(body: Body, bat?: Bat, swing?: Swing, out?: Partial<Blow> | null): number;
   meet(a: Body, b: Body, out?: Partial<Meeting> | null): number;
