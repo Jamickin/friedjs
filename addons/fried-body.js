@@ -53,6 +53,7 @@ function turnTo(a) {
 }
 
 const FREE = 0, GROUND = 1, STUCK = 2;       // what it touches: nothing, the ground, a wall or a thing it sticks to
+/** @returns {any} */
 const blank = () => ({
   x: 0, y: 0, vx: 0, vy: 0, angle: 0, spin: 0,
   mass: 1, radius: 0.5, rim: 0.4, bounce: 0.5, grip: 0.6, roll: 0.02, stick: 0, drag: 0.47, lift: 0, curl: 0, float: 0, pull: 1,
@@ -60,7 +61,8 @@ const blank = () => ({
   wasX: 0, wasY: 0, wasAngle: 0, on: false, landed: 0, slip: 0, surface: null, wide: 1, tall: 1, slant: 0,
   endX: 0, endY: 0, endAngle: 0, wasWide: 1, wasSlant: 0, owed: 0, touch: FREE, wallX: 0, wallY: 1, flat: 0, flatV: 0, skew: 0, skewV: 0,
 });
-const KNOWN = blank(), PLAIN = Object.freeze({}), SPOT = ["x", "y", "vx", "vy", "angle", "spin"];
+/** @type {any} */ const KNOWN = blank(), PLAIN = Object.freeze({});
+const SPOT = ["x", "y", "vx", "vy", "angle", "spin"];
 
 /** @param {{ view?: "side" | "top", step?: number, gravity?: number, air?: number, windX?: number, windY?: number, ground?: any, place?: any }} [options] */
 export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81, air = 1.2, windX = 0, windY = 0, ground = undefined, place = null } = {}) {
@@ -275,7 +277,7 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
     list,
 
     /** A body, there from the next step on: what isn't named is the normal one. A whole body can be handed in as well, and goes on where it was. */
-    add(o = {}) {
+    add(o = /** @type {any} */ ({})) {
       const b = blank();
       for (const k of Object.keys(o)) {
         if (!(k in KNOWN)) throw new TypeError(`add: a body has no ${k}; it has ${[...SPOT, ...Object.keys(BODY), "wheels", "held"].join(", ")}`);
@@ -318,7 +320,7 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
      * Hit by something swung. bat: { mass, length, sweet, bounce, grip }; swing: { speed, at, dirX, dirY, faceX, faceY }. -> m/s that it gained.
      * Away from the sweet spot the bat turns in the hands instead: less of its weight is behind it.
      */
-    hit(b, bat = {}, swing = {}) {
+    hit(b, bat = /** @type {any} */ ({}), swing = /** @type {any} */ ({})) {
       take(b); where(b); mend(b);
       const long = read(bat.length, [0.85, 0.01, 1e3]), sweet = read(bat.sweet, [long * 0.7, 0.001, 1e3]), at = read(swing.at, [sweet, 0, long]), d = (at - sweet) / long;
       const M = read(bat.mass, [1, 0.001, 1e6]) / (1 + 12 * d * d), speed = (read(swing.speed, SPEED) * at) / sweet;
@@ -347,7 +349,7 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
     },
 
     /** Bounces it off something there: `at` as `crosses` fills it, with `vx`, `vy` and `mass` of its own if it moves. -> how hard, m/s. */
-    strike(b, at, surface = PLAIN) {
+    strike(b, at, surface = /** @type {any} */ (PLAIN)) {
       take(b); where(b); mend(b); way(at.nx, at.ny, 0, 1); const nx = wayOf.x, ny = wayOf.y, on = surface || PLAIN;
       if (at.x !== undefined) { b.x = read(at.x, ANY); b.y = read(at.y, ANY); }
       const hard = contact(b, nx, ny, read(at.vx ?? 0, SPEED), read(at.vy ?? 0, SPEED), read(at.mass, MASS), on, 1), left = read(at.left, [0, 0, dt]);

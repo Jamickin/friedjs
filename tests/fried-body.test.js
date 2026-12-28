@@ -168,3 +168,32 @@ test("a step throws next to nothing away, with one body or with 36", () => {
     assert.equal(r.status, 0, r.stderr); const { bytes, us } = JSON.parse(r.stdout); assert.ok(bytes < 400 * count, `${bytes} bytes a step for ${count}`); assert.ok(us < 100 * Math.max(1, count / 4), `${us} µs a step for ${count}`);
   }
 });
+
+// ---- the page
+const { createApp, SLIDERS } = await import("../examples/body/app.js");
+const { createMouse } = await import("../addons/fried-probe.js");
+function page(w, h) {
+  const none = () => {}, ctx = new Proxy({ createImageData: (width, height) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }), getImageData: (x, y, cw, ch) => ({ data: new Uint8ClampedArray(cw * ch * 4).fill(255) }) }, { get: (o, k) => o[k] ?? none, set: () => true });
+  const canvas = () => { const c = { width: 0, height: 0, style: {}, getContext: () => ctx, getBoundingClientRect: () => ({ left: parseFloat(c.style.left) || 0, top: parseFloat(c.style.top) || 0, width: parseFloat(c.style.width), height: parseFloat(c.style.height) }), setPointerCapture: none, releasePointerCapture: none, addEventListener: none, removeEventListener: none }; return c; };
+  const over = canvas(); let ms = 0; const app = createApp({ canvas: canvas(), over, size: () => ({ w, h, dpr: 1 }), clock: () => ms, loopOptions: { raf: () => 0, caf: none }, rendererOptions: { fonts: null, makeCanvas: canvas } });
+  const run = (s) => { for (let i = 0; i < Math.round(s * 20); i++) app.loop.tick((ms += 50)); }, line = (y) => String.fromCodePoint(...Array.from(app.hud.ch.subarray(y * app.hud.cols, (y + 1) * app.hud.cols), (c) => c || 32)), mouse = createMouse(app.ptr.props, { target: over, type: "touch" });
+  const spot = (x, y) => { const r = over.getBoundingClientRect(); return [r.left + ((x + 0.5) * r.width) / app.hud.cols, r.top + ((y + 0.5) * r.height) / app.hud.rows]; };
+  const find = (name) => { for (let y = app.hud.rows - app.foot; y < app.hud.rows; y++) { const x = line(y).indexOf(name); if (x >= 0) return [x, y]; } assert.fail(`no ${name}`); };
+  return { app, run, line, spot, find, mouse, over, press(name) { const [x, y] = find(name); mouse.click(spot(x + 1, y)); run(0.1); } };
+}
+for (const [w, h] of [[280, 653], [360, 740], [390, 844], [1280, 800]]) test(`fried-body's page at ${w} x ${h}: every slider and button whole, big enough for a finger, and each does its work`, () => {
+  const p = page(w, h), { app } = p; p.run(0.5); const r = p.over.getBoundingClientRect(); assert.ok(r.left >= 0 && r.left + r.width <= w); assert.ok((3 * r.height) / app.hud.rows >= 40); assert.ok(app.grid.n <= 27000, `${app.grid.n} characters`);
+  for (const s of SLIDERS) {
+    const [x, y] = p.find(s.id); p.mouse.drag([p.spot(x, y), p.spot(x + 5, y + 1), p.spot(x + 99, y + 5)]); p.run(0.1); assert.equal(app.set[s.id], s.to, `${s.id} all the way up, though the finger strays`); assert.ok(p.line(y).includes(s.id) && p.line(y).includes(s.say(s.to)));
+    p.mouse.click(p.spot(x, y + 1)); p.run(0.1); assert.equal(app.set[s.id], s.from, "and a tap at its left end puts it down"); app.set[s.id] = s.at;
+  }
+  app.start(); p.run(0.5); p.press("HIT IT"); p.run(2); assert.ok(app.mine[0].x > 10, "hit, it flies"); assert.match(p.line(0), /^ GRASS .* m, best \d+ $/);
+  p.press("split"); p.press("split"); assert.equal(app.bodies.list.length, 4); p.press("join"); assert.equal(app.bodies.list.length, 1); near(app.mine[0].mass, 12, 1e-9); near(app.mine[0].radius, 1, 1e-9);
+  p.press("+35"); assert.equal(app.bodies.list.length, 36); assert.match(p.line(2), /^ 36 bodies: /); p.run(3); p.press("-35"); assert.equal(app.bodies.list.length, 1); p.press("start"); near(app.mine[0].x, 4, 1e-6);
+  p.mouse.click(p.spot(app.hud.cols >> 1, 9)); p.run(1); assert.ok(app.mine[0].x > 5, "a tap on the picture hits it too"); for (let y = 0; y < app.hud.rows; y++) assert.equal(p.line(y).length, app.hud.cols);
+});
+
+test("fried-body's page: over every kind of ground, with anything on the sliders, it stays in the picture", () => {
+  const p = page(360, 740), { app } = p, rnd = dice(3), names = new Set(); p.run(0.1); for (let k = 0; k < 60; k++) { for (const s of SLIDERS) app.set[s.id] = s.from + (s.to - s.from) * rnd(); app.start(); app.mine[0].x = 340 * rnd(); app.mine[0].y = 12; p.press("HIT IT"); p.run(1.5); names.add(p.line(0).trim().split("  ")[0]); const b = app.mine[0]; assert.ok(Number.isFinite(b.x + b.y)); assert.ok([...app.grid.bg].some((c) => c === 0xfff8ea || c === 0x2a1208) || b.radius < 0.7 || app.zoom > 1, "its face can be seen"); }
+  assert.equal(names.size, 7, [...names].join());
+});
