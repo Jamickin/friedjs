@@ -101,6 +101,29 @@ const tinted = (albedo, light) => (light ? litColor(albedo, light[0] / top3(ligh
  */
 export function createLook(id = DEFAULT_LOOK) {
   const L = LOOKS.find((l) => l.id === id) || LOOKS[0], paper = L.paper, mono = L.mono, lit = !!L.lit;
+  // (One thing handed on, not five numbers: a number with a fraction is put in a box of its own on the way.)
+  const loose = { ramp: null, albedo: 0, tone: 0.5, grain: 0.5, light: null };
+  function surface(c, middle, out) {
+    const ramp = c.ramp, albedo = c.albedo, t = c.tone, grain = c.grain - middle, light = c.light;
+    if (!ramp || !ramp.length) throw new TypeError("look.bare(ramp, colour, tone): ramp is " + (ramp ? "empty" : ramp) + ". Pass a list of glyphs from nothing to dense, or one of RAMPS: " + Object.keys(RAMPS).join(", ") + ".");
+    if (lit) {
+      // Colour on paper: never left bare (the colour is what shows), denser the darker it is.
+      const last = ramp.length - 1;
+      let k = Math.round((0.1 + (1 - t) * 1.45) * last + grain * 0.95);
+      k = k < 1 ? 1 : k > last ? last : k;
+      out.ch = cp(ramp[k]); out.fg = inkOnPaper(tinted(albedo, light), t);
+      return out;
+    }
+    const last = ramp.length - 1, tt = paper ? 1 - t : t;
+    let k = Math.floor(tt * last + 0.5 + grain * 0.95);
+    k = k < 0 ? 0 : k > last ? last : k;
+    let fg;
+    if (paper) fg = mixColor(INK, scaleColor(albedo, 0.5), 0.55);
+    else if (mono) fg = amber(Math.min(1, 0.12 + t * 0.8));
+    else { const v = (0.2 + 1.55 * t) / top3(light); fg = light ? litColor(albedo, light[0] * v, light[1] * v, light[2] * v) : scaleColor(albedo, v); }
+    out.ch = cp(ramp[k]); out.fg = quantize(fg, 5);
+    return out;
+  }
   return {
     id: L.id, name: L.name, note: L.note, ground: L.ground, paper, mono, lit, ui: { ...L.ui },
     /**
@@ -111,23 +134,14 @@ export function createLook(id = DEFAULT_LOOK) {
      * Returns { ch (a code point), fg }.
      */
     bare(ramp, albedo, t, grain = 0, light = null) {
-      if (!ramp || !ramp.length) throw new TypeError("look.bare(ramp, colour, tone): ramp is " + (ramp ? "empty" : ramp) + ". Pass a list of glyphs from nothing to dense, or one of RAMPS: " + Object.keys(RAMPS).join(", ") + ".");
-      if (lit) {
-        // Colour on paper: never left bare (the colour is what shows), denser the darker it is.
-        const last = ramp.length - 1;
-        let k = Math.round((0.1 + (1 - t) * 1.45) * last + grain * 0.95);
-        k = k < 1 ? 1 : k > last ? last : k;
-        return { ch: cp(ramp[k]), fg: inkOnPaper(tinted(albedo, light), t) };
-      }
-      const last = ramp.length - 1, tt = paper ? 1 - t : t;
-      let k = Math.floor(tt * last + 0.5 + grain * 0.95);
-      k = k < 0 ? 0 : k > last ? last : k;
-      let fg;
-      if (paper) fg = mixColor(INK, scaleColor(albedo, 0.5), 0.55);
-      else if (mono) fg = amber(Math.min(1, 0.12 + t * 0.8));
-      else { const v = (0.2 + 1.55 * t) / top3(light); fg = light ? litColor(albedo, light[0] * v, light[1] * v, light[2] * v) : scaleColor(albedo, v); }
-      return { ch: cp(ramp[k]), fg: quantize(fg, 5) };
+      loose.ramp = ramp; loose.albedo = albedo; loose.tone = t; loose.grain = grain; loose.light = light;
+      return surface(loose, 0, { ch: 0, fg: 0 });
     },
+    /**
+     * The same for a cell as fried-mesh and fried-march hand it to `pick` ({ ramp, albedo, tone, light, and grain from 0 to 1 }). `out`,
+     * when given, is filled in and returned: a picture that asks thousands of times then makes nothing that has to be cleared away.
+     */
+    cell(c, out = { ch: 0, fg: 0 }) { return surface(c, 0.5, out); },
     /** A drawn line keeps its glyph and takes the light as colour: its ink at tone t. */
     drawn(albedo, t, light = null) {
       if (lit) return inkOnPaper(tinted(albedo, light), Math.min(t, 0.6));

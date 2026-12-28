@@ -731,8 +731,125 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - gates run: see the pull request.
 - consumers migrated: none. The taxi has its own; its lengths need turning into CSS pixels.
 
-## 71. Engines, from their numbers (0.47.0)
+## 71. A picture that changes all over (0.46.1)
 - id: 71
+- date: 2026-12-27
+- friction evidence: the owner's taxi game, passed on by its session (2026-12-27): with a low camera nearly every character changes in every picture, and at 1920 x 1080 on a cloud machine working the picture out took about 11 ms and drawing the characters about 17. For sixty a second both together have to stay under 16.7. The owner: "need to be able to draw a LOT further away".
+- measured first (Node 22, one core of a cloud machine; a street of houses, walls, trees and lamps made in code, camera 3.7 m up, 326 x 96 characters). 300 m of view: 12.8 ms to work out. 1,000 m: 15.3. So most of the time goes by the character and not by the distance, and had to be won there first.
+- cause, `fried-grid`: a cell was worked out pixel by pixel, 72 of them at 6 x 12, where a glyph inks a dozen or two; and the store of finished cells only helps where the same glyph in the same colours comes again, which light, haze and distance see to it that it doesn't.
+- change, `addons/fried-grid.js`: a mask is the list of the pixels that get ink. A row's changed cells get their paper first, a run of one colour at a time, and then their ink. The store of finished cells is gone: slower than this wherever a glyph is not nearly all ink, and up to 4 MB. An ink's band of brightness is found by comparing, not by a power.
+- red and blue in one sum: two products of 8 by 8 bits fit side by side in 32. Only where no channel of the ink is darker than its paper; the rest go one by one, as before.
+- change, `addons/fried-mesh.js`: light, normal, side and id are worked out when the face changes, not at every character. The places characters show are only worked out where there are lamps. A row of a triangle begins where it enters it. Arrays are kept from one picture to the next.
+- why the pictures are the same to the last bit, and not nearly: a glyph picked anew somewhere is a flicker somewhere. Every sum that decides something is the one that was there, in the same order.
+- checked against 0.46.0: 20,000 pictures of random boxes, loose triangles and the street (names, lamps, looks, culling, fade, cameras inside models), 70 million characters, no difference in glyph, ink, paper, depth or id; and after sixty full redraws of random glyphs at four sizes of cell, in few colours and in many, no difference in any pixel.
+- after, medians in ms, without what the browser itself takes to put the picture up. Characters, each in a colour of its own: 82 x 90 of 5 x 10 pixels 3.3, now 1.1; of 15 x 30 pixels 15.8, now 4.4; 326 x 96 of 6 x 12 17.7, now 5.7; of 12 x 24 45, now 13. In five colours in all, where the store helped most: 1.1 and 1.0, 9.3 and 4.2, 7.3 and 5.3, 25 and 12. The street, 300 m of it, worked out: 326 x 96 12.8, now 8.7; 82 x 90 3.7, now 2.7.
+- no WebGL: it wasn't needed for this.
+- not checked: a real browser or phone. `putImageData` is the browser's own and is not made faster by this.
+- tests: one in `tests/fried-grid-pixels.test.js` (every pixel of eight pictures against the sum, on dark, light and no paper), one in `tests/fried-mesh.test.js` (twelve pictures against what 0.46.0 drew).
+- gates run: see the pull request.
+- consumers migrated: none needed: no name, setting or picture changed.
+
+## 72. Inside a face there is nothing to look for (0.46.2)
+- id: 72
+- date: 2026-12-27
+- friction evidence: the owner wants his taxi game's picture twice as fine (its session, 2026-12-27). At 646 x 186 characters it took 30.7 ms to work out there, after entry 71; for sixty a second there are 16.7 for everything.
+- measured first (Node 22, one core of a cloud machine, a street of 28,800 triangles, 82,000 characters showing one, with a copy of the game's own `grain` and `pick`): triangles 5.3 ms, light and choosing the character 19 (about 8 of them the game's own), lines 5.4, handing it over 1.4.
+- cause: every character looked at its four neighbours for a line. In a fine picture most have the same face on all four sides, where no line or fold can be. And a face's brightness, the same all over where there are no lamps, went through an `exp` at every character.
+- change, `addons/fried-mesh.js`, nine lines: both are skipped or done once a face.
+- after, medians: 646 x 186 31.7 and now 26.7; with fried's own pick 23.2 and 19.1; 326 x 96 9.6 and 8.8; 86 x 80 no difference that can be told from noise (about 2.6).
+- the picture is the same: against 0.46.0, 50,000 pictures of random boxes, loose triangles and a street (names, lamps, looks, culling, fade), 179 million characters, no difference in glyph, ink, paper, depth, id or answer.
+- left out: one object handed to `pick` over and over and the grid's arrays written straight, about 2.5 ms more: a `pick` that keeps the object it was given would break.
+- not checked: a real browser or phone.
+- tests: the twelve pictures of `tests/fried-mesh.test.js` stand for it.
+- gates run: see the pull request.
+- consumers migrated: none needed: no name, setting or picture changed.
+
+## 73. Far things (0.47.0)
+- id: 73
+- date: 2026-12-27
+- friction evidence: the owner (2026-12-27), about his taxi game, passed on by its session: "need to be able to draw a LOT further away, so fried needs a LOD feature of some sort. cant drive if i cant see". Its low camera does up to 220 km/h, 61 m a second, and saw 300 m.
+- change: `addons/fried-far.js` and its types, `examples/far-road/`. Nothing else in fried changed.
+- where it comes from: the taxi's own answer of the same evening (`far.js`: plainer copies at four distances, thin stripes widened, level fields made one piece, blocks of 16 tiles in one). Kept: small faces go, floors join, what must be seen is widened, made when first wanted.
+- not copies but one list: a piece's faces are sorted once by size, and a plainer piece is that list cut off sooner. So a step costs nothing to make, there can be many small ones, and there is one mesh a piece more in memory and not one a level. Only what is to be kept has a copy a step, of a few faces.
+- floors join along any straight run, sloped or turned, not only level squares on the axes, within 2 cm by default: a floor out by 4 cm shifted the grain on it, at 40 m, under a hundred characters at once.
+- no blocks: far tiles were cut to a face or two each, and leaving out a tile out of sight won more than drawing sixteen in one go.
+- against the taxi's version, on the example's kind of street, 4,000 m, 326 x 96: 30,000 triangles for 84,000, 9.8 ms for 12.0; the longest pause while driving off 3 to 11 ms for 230. (His test ground, all level squares, suits his version better than this street does.)
+- does it flash? One camera, drawn with the last picture's steps and with this one's, 240 pictures at 220 km/h, 1,000 m: 0.7 characters differ on average at 82 x 90, 18 at most; 0.6 and 13 at 326 x 96. The driving itself changes several thousand. Standing still, none. The taxi's hard distances did much the same (0.3 to 0.4, 25 at most) on a road driven one way; slack is for standing on the edge of one.
+- why `from` is 1: with 0.25 each step near the camera changed up to 117 characters and saved next to nothing.
+- why 0.3 of a character: a face smaller than that shows by chance, now and then. 0.15 left a fifth more triangles, 0.6 took a fifth away, and neither changed how many characters flicker.
+- measured, ms to work a picture out, whole and with this: see the docs. At 86 x 80, the grid the owner's phone draws, 1,000 m with this takes 2.6 ms where 0.46.0 took 2.7 for 300 m, and 4,000 m takes 3.4 where it took 9.8. At 326 x 96: 7.0 and 9.7, 8.1 and 16.9.
+- what it doesn't do: from 4 m up, all that lies past 100 m of this street is 1 character in 90. No drawing of far things changes that; a higher camera, a narrower lens or smaller characters do. That is why `keep` matters more than reach: a row of lamps shows where the road goes at 1,000 m, in characters that would else show a roof.
+- left out: far rows worked out less often (they are one or two rows: nothing to win), one wide picture kept for the distance (it would have to be picked anew at every turn), WebGL (not needed).
+- not checked: a real browser, phone or graphics chip; the look in motion.
+- cost: 5 KB gzipped, comments and all; nothing for an app that doesn't import it.
+- tests: `tests/fried-far.test.js` (17, five of them the example's page at 280, 360, 390, 800 and 1920 wide).
+- gates run: see the pull request.
+- consumers migrated: none. The taxi has its own.
+
+## 74. Small characters for the distance (0.48.0)
+- id: 74
+- date: 2026-12-27
+- friction evidence: the owner, driving his taxi game on his phone (2026-12-27, passed on by its session): "On mobile seems like Horizon is drawn into middle and ascii size doest change, maybe fried to adjust by drawing ascii smaller so 4km is actually seeable. If not performant then we find a way".
+- why he couldn't: entry 73 made 1,000 m cheap to draw, but at 86 x 80 the road past 100 m had 7 characters, and past 300 m none.
+- change: `addons/fried-fine.js` and its types; `part` and `only` in `fried-mesh`; `small` in `fried-grid`'s draw; `from` and `part` in `fried-far`; the page.
+- by distance, not a strip: the taxi's session suggested a second, finer grid in a strip round the horizon. A strip has an edge ruled across the picture that would have to be hidden, and it splits a near wall that happens to stand in it: 4,600 small characters at 86 x 80 where 1,100 show something far. Splitting the characters that show something far has its edges where the picture has them already, follows hills, bends and a tipping camera by itself, and costs a little less.
+- in the cell, not on a second canvas: the small characters are written into the same picture, so the browser is asked for nothing more, the shutter takes the canvas as it did, and whatever is written into a cell afterwards covers them.
+- one size: 1, then a third. Half sizes in between would need a third drawing of the scene (2 to 3 ms), and what is near is big enough for the step not to show in the stills. Not judged in motion.
+- a third of a character on the owner's phone is 4 x 8 pixels, and still a character. Smaller isn't: hence `least`, and the 126 x 140 the taxi moved to the same evening gets halves.
+- a quarter (3 x 6 pixels) would give 1.8 times as many, for 1.3 ms more; left out for that reason.
+- does it flash? 900 pictures at 60 a second: at 100 km/h 5.7 cells change size in a picture, 27 at most, of the 1,560 that change anyway; 0.2 change and go straight back. At 220 km/h 10, 31 and 0.8. Standing still, none.
+- what it costs is the far triangles worked out a second time: 26,000 of them for 1,000 small characters. Pieces nearer than `from`, and pieces that stand behind what the big picture shows, are left out; in 1.7 million small characters that changed 32. Drawing far faces plainer than elsewhere saved little and made the lamps too big.
+- found on the way: a mask's rows were counted by the small character's width instead of the picture's, and all far things were a haze of loose dots. Seen in the first still, not in a test; the test that small characters are the pixels of a grid as fine all over came after it.
+- what it can't do: a flat road past a kilometre, seen from 4.5 m up, is less than one small character high.
+- old pictures: 68 million characters against 0.46.0 and 436 million pixels, no difference without the new options.
+- not checked: a real browser, phone or graphics chip; the look in motion.
+- tests: `tests/fried-fine.test.js` (9), the page's at five sizes in `tests/fried-far.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 75. What a picture leaves behind (0.48.1)
+- id: 75
+- date: 2026-12-28
+- friction evidence: the owner's taxi game jumped on his phone (2026-12-27, passed on by its session: "everything jumps"). Its thread measured that `fried-mesh` left 3.3 MB to be cleared away in each picture, 200 MB a second. A phone stops to clear it. A suspect: not measured on the phone.
+- measured first (Node 22, heap sampling, and the heap before and after four pictures with room enough that nothing is cleared meanwhile). `examples/far-road`, 1,000 m, 86 x 80: 5.2 MB a picture, 2.9 without the small characters; 126 x 140: 9.1. By function, 86 x 80: `render` 4.1 MB, `look.bare` 0.25, `far.sees` 0.18, the example's grain 0.11, `runsOn` 0.05, `far.view` 0.05, putting it on the canvas 0.006.
+- cause: not the arrays (kept since entry 71) but numbers. The engine keeps a number with a fraction in a box of its own whenever it is handed to a function it doesn't fold in, or lies in a variable that a closure can see; `render` was one function of 200 lines with closures in it, so nearly every sum of every triangle was boxed. And each character got a new object with a new `light`.
+- change, `addons/fried-mesh.js`: placing, cutting off, lighting and ruling are functions of their own at the top of the file; what they share goes in one `Float64Array`; `pick` gets one cell, filled in anew. `addons/fried-far.js`: a piece's distance lies on the piece; no small arrays; the list as long as last time's from the start. `addons/fried-look.js`: `cell(c, out)`.
+- the one change to behaviour: a `pick` that keeps the cell it was handed sees it change. None in this repository does. Entry 72 left this out for that reason, when all it won was time.
+- after: 0.13 MB at 86 x 80 and 0.17 at 126 x 140, about half of it the example's own cars, moved each picture. A minute's drive (3,600 pictures, canvas too): 1,051 stops of 943 ms in all, now 23 of 83 ms; at 126 x 140 1,824 of 1,428 ms, now 27 of 92. Stops are of 2 to 5 ms on this machine, before and after: there are fewer, not shorter ones. The worst picture went from 104 ms to 45, and 140 to 49.
+- faster with it: 86 x 80 8.0 ms to 6.7, without small characters 3.8 to 2.9; 126 x 140 11.4 to 9.2.
+- a game's own share: with a copy of the taxi's `grain` and `pick` as they were, 3.5 MB a picture at 86 x 96, now 0.40 with nothing changed in the game; 0.11 with its numbers in a `Float64Array` and its answer in one object through `look.cell`.
+- the pictures are the same: 105 million characters against 0.46.0 (boxes, loose triangles, a street, lamps, names, looks), and 57 million big and small ones of the example's drive against 0.48.0, twelve times over: none differ, nor any depth. (With pieces got ready by count. By the clock, `budget`, a drive can differ from itself by a few characters, and did in 0.48.0: how plain a far car is then depends on how many ms there were for it.)
+- a fault of the first go, found by the taxi's session: its `pick` puts a list of its own in `c.light`'s place, which was safe while each character had a new cell. The mesh went on writing to its first list and handed the next character the game's, and the picture came out red. `ch`, `emit`, `own` and `fade` had the same trap: set once a picture. Every field is set for every character now, and the list the mesh writes to is its own. It costs nothing that can be measured (86 x 96, every character a model's: 1.62 ms before, 1.63 after; 126 x 140 3.40 and 3.38; 646 x 186 24.2 and 24.2).
+- `Math.hypot`, 570 KB of what the taxi's own model placing left: in fried it ran for every character in `fried-march` (each ray) and for every step along an outline in `strokePoly`. With `Math.sqrt` 80 x 40 marched takes 1.37 ms for 1.57, an outline 26 us for 32; 960,000 characters and 20,000 outlines (a third of them with whole corners, a third with halves) are the same. Left as they are, since they run once a picture or less, or only when something is loaded or moved: `fried-mesh`, `fried-terrain`, `fried-shutter`, `fried-far`, `fried-gilt`, `fried-ornate`, `fried-fluid`, `fried-pointer`, `fried-fire`; and `fried-sound`, which is being worked on elsewhere: its `hearing` takes one for each character of the map each time the listener moves.
+- left: the rest of `fried-march`, `fried-raster` and the others was not looked at for what it throws away.
+- not checked: a real phone or browser, whose engines box and clear in ways of their own.
+- tests: `tests/fried-waste.test.js` (5): a picture may leave 400 KB at most, `pick`'s cell, whatever a pick does to it, `look.cell`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 76. The far triangles, a second time and cheaper (0.48.2)
+- id: 76
+- date: 2026-12-28
+- friction evidence: `fried-fine` (entry 74) nearly doubles what a picture costs, all of it the far triangles worked out again. The owner, 2026-12-27, passed on by the taxi's session: "If not performant then we find a way".
+- measured first: the small picture of 86 x 80 with 1,000 m in view gets 26,000 faces, of which 450 to 1,040 show; 4.3 ms, of them 1.7 filling characters, 1.5 placing corners, 0.55 lighting. At 4,000 m 43,000 faces.
+- tried, and left out:
+  - only the models that the big picture showed (with up to 120 pictures' memory): 1.3 to 2 ms less, but 4 to 18 small characters in 100 are other ones. What a small character is for is what the big one missed.
+  - the corners that two halves of a face share worked out once: 1 to 7% slower.
+  - a model's box looked up in what is drawn already, before its faces: as long as it saves. Nearest models first: no better.
+  - drawing the far part every other picture: it would go in jerks.
+- change 1, `addons/fried-mesh.js`: with `only`, a table of how many characters are asked for up to each. Four of its numbers tell whether a triangle's box holds one, or one beside one (the lines look at those); if not, it is passed over. What is asked for is the same.
+- change 2, `addons/fried-far.js`: `tiny`, 1.5, where `small` is 0.3. A tenth of the faces fewer at 1,000 m, a quarter to 40% at 4,000. Of the small characters 1.3 in 100 and 1.9 are other ones; the drive itself changes 9 in 100 from picture to picture, with it as without.
+- after, `fried-fine`'s cost, taken in turn with 0.48.0 and 0.48.1 (Node 22): 86 x 80, 1,000 m 4.6 ms, 3.9, now 3.1; 4,000 m 7.2, 5.6, 4.1; 126 x 140 in halves 5.4, 4.4, 3.7; 7.4, 6.2, 4.8.
+- the page: `examples/far-road/` shows how far apart pictures came on this screen, the middle one and the slowest 5 in 100, next to the work, for small characters on and off. What a page works out in 8 ms can still come late, and only the device knows.
+- found on the way: `fried-loop` with a step of a sixtieth moves a scene unevenly on a screen that isn't at exactly 60. At 90 Hz one picture in three shows no step, at 120 one in two; at 60 with a clock in whole milliseconds a third show none and a third two. A page that draws without `alpha` jumps then. The page drives by the time that went by; `fried-loop` is as it was.
+- checked: 28 million characters of any scenes against 0.46.0, and with `tiny: 0.3` 25 million of the drive, big and small, against 0.48.0: none differ.
+- not checked: a real phone or browser.
+- tests: `tests/fried-fine.test.js` (2 more, one changed: with `only`, `depth` holds for what is asked for), `tests/fried-far.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 77. Engines, from their numbers (0.49.0)
+- id: 77
 - date: 2026-12-27
 - friction evidence: the owner (2026-12-27), about his taxi game, passed on by its session: "have it create profile for engines or the like, and do deep research on how an engine works, why it works, what sounds it makes because of its mechanics", "digitise the sounds even if none found, from all evidence and understanding", "we use it and create workeable templates from whichwe and eventually many others will use". The game had one engine, drawn by hand in code (`motor.js`), with nothing in it to change for another car.
 - change: `addons/fried-engine.js` and its types, `docs/engine-sounds.md`, `examples/engines/`. Nothing else in fried changed.

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Far down the road</title>
+  <meta name="claude:search" content="A long road drawn in text characters, seen from low behind a car, to try how far fried can draw. Buttons set how far one sees, from 100 to 4,000 m, how fast it goes, how fine it is drawn, and turn two things on and off: far things drawn plainer, and smaller characters where the picture shows what is far off. It shows how many milliseconds a picture takes on the screen it runs on, and how many it draws a second.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400&display=swap">
+  <style>
+    html, body { margin: 0; height: 100%; background: #070605; overflow: hidden; }
+    #stage { position: fixed; inset: 0; overflow: hidden; }
+    #stage canvas { position: absolute; }
+    #words { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  </style>
+</head>
+<body>
+  <div id="stage"><canvas id="road" role="img" aria-label="A road between houses, from behind a yellow car."></canvas><canvas id="words" role="img" aria-label="How far one sees, how fast it goes and how long a picture takes, with buttons."></canvas></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

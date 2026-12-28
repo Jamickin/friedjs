@@ -7,7 +7,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
-## [0.47.0] - 2026-12-27
+## [0.49.0] - 2026-12-28
 
 ### Added
 - `fried-engine`: the sound of an engine, worked out from its numbers, with no recordings. `createEngine(numbers)`
@@ -35,6 +35,79 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - `fried-sound`: `createSound({ latency })`, how much the device keeps in reserve. What a voice changes is set at least that far ahead.
 
 Nothing else changed.
+
+## [0.48.2] - 2026-12-28
+
+### Changed
+- `fried-mesh`: with `only`, a triangle that covers none of the characters asked for, nor one beside them, is passed over.
+  What is asked for comes out the same; `depth` and `ids` farther from it than that say nothing now.
+- `fried-far`: `tiny` (1.5), what `small` is in `fried-fine`'s picture: a face under that much of a small character goes. One
+  small character in 50 to 75 is another one with it; `tiny: 0.3` is as before.
+- Together `fried-fine` costs a fifth to a quarter less than in 0.48.1, and a third less than in 0.48.0: at 86 x 80 with 1,000 m
+  in view 3.1 ms, it was 3.9 and 4.6; with 4,000 m 4.1, it was 5.6 and 7.2.
+- `examples/far-road/`: how far apart the pictures really came on this screen (the middle one, and the slowest 5 in 100) beside
+  the time each took to work out, for small characters on and off. Driven by the time that went by, not in sixtieths.
+
+## [0.48.1] - 2026-12-28
+
+### Changed
+- `fried-mesh`, `fried-far`: a picture leaves next to nothing behind to be cleared away. `examples/far-road` at 86 x 80
+  characters threw away 5.2 MB a picture, now 0.13; at 126 x 140 9.1 and 0.17. In a minute's drive the engine stopped 1,051
+  times to clear it, now 23. The pictures are the same, and take about a sixth less time to work out.
+- `fried-mesh`: `pick` is handed one cell, filled in anew for each character, where each used to be a new object. A `pick`
+  that keeps the cell itself (or its `light`) for later has to copy what it wants of it. It may write to any of its fields,
+  or put a list of its own in `light`'s place, as before: every field is set again for the next character.
+- `fried-march`, `fried-raster`: lengths by `Math.sqrt` where `Math.hypot` ran for every character: a marched picture takes an
+  eighth less time, a `strokePoly` a sixth. The pictures are the same.
+
+### Added
+- `fried-look`: `look.cell(cell, out)`, `bare` for a cell as `pick` gets it, answering in an object of yours. `fried-march`:
+  `pickLit(cell, out)`, the same.
+
+## [0.48.0] - 2026-12-27
+
+### Added
+- `fried-fine`: smaller characters where a picture shows what is far off. `createFine({ per: 3, from: 100 })` splits each
+  character that shows something at least 100 units away into 3 x 3 small ones; what is near stays as it is. On a phone's
+  86 x 80 characters a road past 100 m gets 52 of them where it had 7, for 4 ms more on the machine all of this is measured on.
+  On a screen without the pixels for it, it stays off.
+- `fried-mesh`: `render` takes `part` (the grid is a part of a larger picture) and `only` (work out these characters).
+- `fried-grid`: `draw(grid, { small })` and the glyph `SMALL`: per x per small characters in the place of one, with `pixels: true`.
+- `fried-far`: `view(eye, { from, part })`, for the same.
+- `examples/far-road/`: small characters on or off, how many characters the road past 100, 300 and 1,000 m gets, 4,000 m in
+  view, and on a tall screen the horizon a quarter of the way down.
+
+Without these options every picture is what it was, to the last pixel.
+
+## [0.47.0] - 2026-12-27
+
+### Added
+- `fried-far`: a big `fried-mesh` scene seen a long way. `createFar(pieces)` and each picture `view(eye, { reach })`:
+  what is in sight, each piece plainer the farther off it stands (small faces gone, floors in one piece), in steps
+  with slack, so nothing flips to and fro. `keep: true` on a mesh: never smaller than a character (the edge of a
+  road, lamps, a car's lights). `piece` and `of` for what moves, `veil` to fade the world's end. A street with
+  4,000 m in view takes 3.4 ms to work out at 86 x 80 characters, where drawn whole it takes 7.8.
+- `examples/far-road/`: a road to drive with 100 to 2,000 m in view, with it on or off, and what a picture costs
+  on the screen it runs on.
+
+Nothing else changed: no other file of fried knows of it.
+
+## [0.46.2] - 2026-12-27
+
+### Changed
+- `fried-mesh`: a fine picture is worked out about a sixth faster (646 x 186 characters: 31.7 ms, now 26.7; 326 x 96:
+  9.6, now 8.8), and comes out the same, character for character. No line is looked for inside a face, and a face no
+  lamp shines on gets its brightness worked out once.
+
+## [0.46.1] - 2026-12-27
+
+### Changed
+- `fried-grid`, with `pixels: true`: a picture where every character changes is drawn in about a third of the
+  time (326 x 96 characters of 6 x 12 pixels, each in a colour of its own: 17.7 ms, now 5.7), to the same pixels.
+  Only the pixels a glyph inks are worked out; the paper round them is laid a whole row of characters at once.
+  It no longer keeps up to 4 MB of finished cells.
+- `fried-mesh`: a picture takes about a third less time where there are many characters (326 x 96: 12.8 ms, now
+  8.7), and comes out the same, character for character. What holds for a whole face is worked out once a face.
 
 ## [0.46.0] - 2026-12-27
 

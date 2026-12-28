@@ -19,6 +19,8 @@
 // A paper colour meaning "nothing here": a renderer made with { alpha: true }
 // clears such a cell instead of filling it, so a grid can lie over another.
 export const TRANSPARENT = 0x1000000;
+/** The glyph of a cell in whose place small ones stand (see draw's `small`, and fried-fine). */
+export const SMALL = 0x10fffd;
 
 export const rgb = (r, g, b) => ((r & 255) << 16) | ((g & 255) << 8) | (b & 255);
 export const hex = (s) => parseInt(s.charAt(0) === "#" ? s.slice(1) : s, 16) & 0xffffff;
@@ -355,8 +357,8 @@ export function spriteView({ x = 0, y = 0, w, h, grow = 1, min = 0, max = Infini
 //   alpha    true lets cells whose paper is TRANSPARENT show what is behind
 //            the canvas (a UI grid over a scene grid)
 //   pixels   true draws by writing pixels, not by canvas calls: each glyph
-//            is kept once as a mask (how much ink each pixel of a cell
-//            gets), a changed cell is written straight into one ImageData,
+//            is kept once as a mask (which pixels of a cell get ink, and how
+//            much), a changed cell is written straight into one ImageData,
 //            and each band of changed rows goes to the canvas in one
 //            putImageData. What a frame costs is then the pixels that
 //            changed. Without it every changed cell is a fillRect and a
@@ -398,12 +400,14 @@ const LINE_ARMS = new Map([..."─│┌┐└┘├┤┬┴┼"].map((c, i) =>
 // the high byte first.
 const BYTES_RGBA = new Uint8Array(new Uint32Array([0x01020304]).buffer)[0] === 1;
 // Which of eight bands of brightness an ink is in: its luminance worked out
-// in linear light and brought back, the way text rasterisers judge it.
-const LINEAR = Float32Array.from({ length: 256 }, (_, v) => Math.pow(v / 255, 2.2));
+// in linear light and brought back, the way text rasterisers judge it. (BANDS:
+// the light each band begins at, so that no cell needs a power worked out.)
+const LINEAR = Float32Array.from({ length: 256 }, (_, v) => Math.pow(v / 255, 2.2)), BANDS = Array.from({ length: 8 }, (_, b) => Math.pow(Math.max(0, b * 32 - 0.5) / 255, 2.2));
 function inkBand(c) {
   const y = LINEAR[(c >> 16) & 255] * 0.2126 + LINEAR[(c >> 8) & 255] * 0.7152 + LINEAR[c & 255] * 0.0722;
-  const band = (Math.pow(y, 1 / 2.2) * 255 + 0.5) >> 5;
-  return band > 7 ? 7 : band;
+  let b = y >= BANDS[4] ? 4 : 0;
+  if (y >= BANDS[b + 2]) b += 2;
+  return y >= BANDS[b + 1] ? b + 1 : b;
 }
 
 // The grid for a square (or round) picture `side` CSS pixels across: cells of whole
@@ -438,9 +442,9 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
   // (pixels: the picture, its pixels as 32-bit words, each glyph's mask, the
   // small canvas a glyph is drawn on to get its mask, and the cells changed
   // in each row this frame.)
-  let img = null, px = null, masks = new Map(), mctx = null, rowLo = null, rowHi = null;
-  // (pixels: cells already worked out, by glyph and colours.)
-  let tiles = null, tileCh = null, tileFg = null, tileBg = null, tileDone = null, tileShift = 0;
+  let img = null, px = null, mctx = null, rowLo = null, rowHi = null;
+  // (A size glyphs are drawn in: a cell's, and its masks; and those of the small ones, see SMALL, with what each showed last.)
+  let size = { w: 0, h: 0, px: 0, masks: new Map() }, small = null;
   const stats = { drawn: 0, cells: 0, atlas: 0 };
 
   // A canvas done with gives its memory back now: left to the garbage collector
@@ -450,19 +454,13 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
   function buildAtlas() {
     letGo(atlas); atlas = actx = null; atlasRows = 0; slots = new Map();
     if (mctx) letGo(mctx.canvas);
+    size = { w: cw, h: chh, px: fontPx, masks: new Map() }; if (small) small = { ...small, sizes: smallSizes(small.per) };
     if (!cw || !chh) return;
     if (pixels) {
       img = ctx.createImageData(cols * cw, rows * chh); px = new Uint32Array(img.data.buffer);
       const m = newCanvas(); m.width = cw; m.height = chh;
       mctx = m.getContext("2d", { willReadFrequently: true });
-      masks = new Map(); rowLo = new Int32Array(rows); rowHi = new Int32Array(rows);
-      // Room for about as many finished cells as the grid has, 4,096 at most and
-      // four megabytes at most: a small picture takes little.
-      let bits = 4;
-      while (bits < 12 && 1 << bits < cols * rows && cw * chh << bits + 1 <= 1048576) bits++;
-      tileShift = 32 - bits;
-      tiles = new Uint32Array(cw * chh << bits);
-      tileCh = new Int32Array(1 << bits).fill(-1); tileFg = new Uint32Array(1 << bits); tileBg = new Uint32Array(1 << bits); tileDone = new Uint8Array(1 << bits);
+      rowLo = new Int32Array(rows); rowHi = new Int32Array(rows);
       return;
     }
     // The most the atlas may ever hold: four times what the grid shows, or four
@@ -528,7 +526,7 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
   }
 
   // One glyph, in one colour, in the cell whose corner is (x, y) of `c`.
-  function inkGlyph(c, ch, x, y, color) {
+  function inkGlyph(c, ch, x, y, color, cw = size.w, chh = size.h, fontPx = size.px) {
     c.fillStyle = cssColor(color);
     if (ch >= 0x2800 && ch <= 0x28ff) {
       // Braille, drawn as real dots so it is crisp whatever the font has.
@@ -568,75 +566,112 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     }
   }
 
-  // (pixels) A glyph's mask: how much ink each pixel of a cell gets, 0..255,
-  // drawn once and read back. null for a glyph with no ink at all. A browser
-  // gives dark text less ink than light text (at five pixels, white gets
+  // (pixels) A glyph's mask: the pixels of a cell that get ink (`at`, counted
+  // from the cell's first pixel in the picture) and how much each gets (`much`,
+  // 1..255), drawn once and read back. null for a glyph with no ink at all. A
+  // browser gives dark text less ink than light text (at five pixels, white gets
   // twice what black does), so a glyph drawn as text has a mask for each of
   // eight bands of ink brightness, drawn in a grey of that brightness.
-  function maskOf(ch, ink) {
+  function maskOf(ch, ink, { w: cw, h: chh, px: fontPx, masks } = size) {
     const shape = (ch >= 0x2800 && ch <= 0x28ff) || (ch >= 0x2580 && ch <= 0x2593) || ch === 0x2595 || LINE_ARMS.has(ch), band = shape ? 7 : inkBand(ink), key = ch * 8 + band;
     let m = masks.get(key);
     if (m !== undefined) return m;
-    if (masks.size >= 16384) masks = new Map();
+    if (masks.size >= 16384) masks.clear();
     mctx.clearRect(0, 0, cw, chh);
     const v = band << 5 | band << 2 | band >> 1;
-    inkGlyph(mctx, ch, 0, 0, v << 16 | v << 8 | v);
-    const d = mctx.getImageData(0, 0, cw, chh).data, size = cw * chh;
-    m = new Uint8Array(size);
-    let any = 0;
-    for (let i = 0; i < size; i++) { m[i] = d[i * 4 + 3]; any |= m[i]; }
-    if (!any) m = null;
+    inkGlyph(mctx, ch, 0, 0, v << 16 | v << 8 | v, cw, chh, fontPx);
+    const d = mctx.getImageData(0, 0, cw, chh).data, n = cw * chh;
+    let k = 0;
+    for (let i = 0; i < n; i++) if (d[i * 4 + 3]) k++;
+    m = k ? { at: new Uint32Array(k), much: new Uint8Array(k) } : null;
+    for (let i = 0, j = 0; j < k; i++) { const a = d[i * 4 + 3]; if (a) { m.at[j] = Math.floor(i / cw) * cols * size.w + i % cw; m.much[j++] = a; } }
     masks.set(key, m);
     return m;
   }
 
-  // (pixels) One cell worked out, into `out` from `o` on, `skip` pixels between its rows.
-  function inkCell(out, o, skip, c, f, b) {
-    const clear = b === TRANSPARENT, paper = clear ? 0 : BYTES_RGBA ? ((b & 0xffffff) << 8 | 255) >>> 0 : (0xff000000 | (b & 255) << 16 | (b & 0xff00) | (b >> 16) & 255) >>> 0;
-    const mask = c === 32 || c === 0x2800 || f === b ? null : maskOf(c, f);
-    if (!mask) { for (let yy = 0; yy < chh; yy++, o += cw + skip) out.fill(paper, o, o + cw); return; }
-    const fr = (f >> 16) & 255, fgn = (f >> 8) & 255, fb = f & 255, br = (b >> 16) & 255, bgn = (b >> 8) & 255, bb = b & 255;
-    const rgbInk = BYTES_RGBA ? ((f & 0xffffff) << 8) >>> 0 : (fb << 16 | fgn << 8 | fr) >>> 0, ink = BYTES_RGBA ? (rgbInk | 255) >>> 0 : (0xff000000 | rgbInk) >>> 0;
-    for (let yy = 0, mo = 0; yy < chh; yy++, o += skip) {
-      for (let xx = 0; xx < cw; xx++, o++, mo++) {
-        const a = mask[mo];
-        if (a === 0) out[o] = paper;
-        else if (clear) out[o] = BYTES_RGBA ? (rgbInk | a) >>> 0 : (a << 24 | rgbInk) >>> 0;       // (ink over nothing: its own alpha)
-        else if (a === 255) out[o] = ink;
-        else {
-          const r = br + (((fr - br) * a + 127) / 255 | 0), g = bgn + (((fgn - bgn) * a + 127) / 255 | 0), bl = bb + (((fb - bb) * a + 127) / 255 | 0);
-          out[o] = BYTES_RGBA ? (r << 24 | g << 16 | bl << 8 | 255) >>> 0 : (0xff000000 | bl << 16 | g << 8 | r) >>> 0;
-        }
+  // (pixels) A paper colour as a word of the picture.
+  const wordOf = (b) => (b === TRANSPARENT ? 0 : BYTES_RGBA ? ((b & 0xffffff) << 8 | 255) >>> 0 : (0xff000000 | (b & 255) << 16 | (b & 0xff00) | (b >> 16) & 255) >>> 0);
+  // (pixels) One glyph's ink into the picture, over the paper that lies there already: only the pixels that get any,
+  // which for most glyphs is a small part of the cell.
+  function inkCell(out, o, c, f, b, of = size) {
+    const mask = maskOf(c, f, of);
+    if (!mask) return;
+    const at = mask.at, much = mask.much, n = at.length, fr = (f >> 16) & 255, fgn = (f >> 8) & 255, fb = f & 255;
+    if (b === TRANSPARENT) {                                 // (ink over nothing: its own alpha)
+      const rgbInk = BYTES_RGBA ? ((f & 0xffffff) << 8) >>> 0 : (fb << 16 | fgn << 8 | fr) >>> 0;
+      for (let k = 0; k < n; k++) out[o + at[k]] = BYTES_RGBA ? (rgbInk | much[k]) >>> 0 : (much[k] << 24 | rgbInk) >>> 0;
+      return;
+    }
+    const br = (b >> 16) & 255, bgn = (b >> 8) & 255, bb = b & 255, dr = fr - br, dg = fgn - bgn, db = fb - bb;
+    // Each channel is paper + (ink - paper) * a / 255, rounded. Ink that is nowhere darker than its paper (most of any
+    // picture on a dark ground) takes red and blue in one sum and green in another, sixteen bits apart, and is added on.
+    if (dr >= 0 && dg >= 0 && db >= 0 && !BYTES_RGBA) {
+      const under = wordOf(b) | 0, two = db << 16 | dr;
+      for (let k = 0; k < n; k++) {
+        const a = much[k], x = Math.imul(two, a) + 0x7f007f | 0, y = dg * a + 127;
+        out[o + at[k]] = under + ((x + 0x10001 + (x >>> 8 & 0xff00ff)) >>> 8 & 0xff00ff) + (y + 1 + (y >> 8) & 0xff00);
       }
+      return;
+    }
+    for (let k = 0; k < n; k++) {
+      const a = much[k], full = a === 255, r = full ? fr : br + ((dr * a + 127) / 255 | 0), g = full ? fgn : bgn + ((dg * a + 127) / 255 | 0), bl = full ? fb : bb + ((db * a + 127) / 255 | 0);
+      out[o + at[k]] = BYTES_RGBA ? r << 24 | g << 16 | bl << 8 | 255 : 0xff000000 | bl << 16 | g << 8 | r;
     }
   }
 
-  // (pixels) Changed cells are written into the picture; then each band of
-  // rows that changed goes to the canvas at once.
-  function drawPixels(grid) {
-    const { ch, fg, bg } = grid, W = cols * cw, size = cw * chh;
+  // (pixels) per x per small characters in a cell: where each begins, and the sizes that come of it (a cell of 13 pixels is 4, 4 and 5).
+  const edge = (k, per, of) => Math.round(k * of / per);
+  function smallSizes(per) {
+    const kinds = new Map();
+    return Array.from({ length: per * per }, (_, k) => {
+      const kx = k % per, ky = Math.floor(k / per), x = edge(kx, per, cw), y = edge(ky, per, chh), w = edge(kx + 1, per, cw) - x, h = edge(ky + 1, per, chh) - y, name = w + "x" + h;
+      if (!kinds.has(name)) kinds.set(name, { w, h, px: Math.max(4, Math.floor(Math.min(h * 0.86, w * 1.72) * fill)), masks: new Map() });
+      return { x, y, of: kinds.get(name) };
+    });
+  }
+  // Whether the small characters of cell (cx, cy) are others than were drawn there; they are taken over.
+  function smallChanged(from, cx, cy) {
+    const { per, ch, fg, bg } = small, g = from.grid, wide = cols * per, x = (cx - from.x) * per, y = (cy - from.y) * per;
+    let other = false;
+    for (let r = 0; r < per; r++) for (let k = 0, i = (cy * per + r) * wide + cx * per, j = (y + r) * g.cols + x; k < per; k++, i++, j++) if (ch[i] !== g.ch[j] || fg[i] !== g.fg[j] || bg[i] !== g.bg[j]) { ch[i] = g.ch[j]; fg[i] = g.fg[j]; bg[i] = g.bg[j]; other = true; }
+    return other;
+  }
+  // The small characters of one cell, whose own paper (that of the first of them) lies there already.
+  function inkSmall(o, cx, cy, W) {
+    const { per, ch, fg, bg, sizes } = small, first = (cy * per * cols + cx) * per;
+    for (let r = 0, k = 0; r < per; r++) for (let q = 0; q < per; q++, k++) {
+      const i = first + r * cols * per + q, { x, y, of } = sizes[k], c = ch[i], f = fg[i], b = bg[i], at = o + y * W + x;
+      if (b !== bg[first]) for (let l = 0, word = wordOf(b); l < of.h; l++) px.fill(word, at + l * W, at + l * W + of.w);
+      if (c !== 32 && c !== 0x2800 && f !== b) inkCell(px, at, c, f, b, of);
+    }
+  }
+
+  // (pixels) Changed cells are written into the picture, a row at a time: their
+  // paper first, a run of cells of one colour at once, then the ink. Then each
+  // band of rows that changed goes to the canvas at once.
+  function drawPixels(grid, fine) {
+    const { ch, fg, bg } = grid, W = cols * cw;
+    if (fine && !(fine.per > 1 && fine.grid && cw >= fine.per && chh >= fine.per)) fine = null;
+    if (fine && (!small || small.per !== fine.per || small.ch.length !== cols * rows * fine.per ** 2)) { const n = cols * rows * fine.per ** 2; small = { per: fine.per, ch: new Uint32Array(n), fg: new Uint32Array(n), bg: new Uint32Array(n), sizes: smallSizes(fine.per) }; }
+    const y2 = fine ? fine.y + fine.grid.rows / fine.per : 0, x2 = fine ? fine.x + fine.grid.cols / fine.per : 0;
     let drawn = 0, y0 = rows, y1 = -1;
     for (let cy = 0, i = 0; cy < rows; cy++) {
-      let lo = cols, hi = -1;
-      for (let cx = 0; cx < cols; cx++, i++) {
-        const c = ch[i], f = fg[i], b = bg[i];
-        if (!full && c === pCh[i] && f === pFg[i] && b === pBg[i]) continue;
-        pCh[i] = c; pFg[i] = f; pBg[i] = b;
-        if (cx < lo) lo = cx;
-        hi = cx; drawn++;
-        // The same glyph in the same colours was most likely worked out already, a
-        // cell ago or a frame ago: copied, it takes a fraction of the time. (One
-        // seen for the first time is only noted: in a picture where every cell
-        // has a colour of its own, none would ever be used again.)
-        const s = (Math.imul(c, 0x9e3779b1) ^ Math.imul(f, 0x85ebca6b) ^ Math.imul(b, 0xc2b2ae35)) >>> tileShift, o = cy * chh * W + cx * cw;
-        if (tileCh[s] !== c || tileFg[s] !== f || tileBg[s] !== b) {
-          tileCh[s] = c; tileFg[s] = f; tileBg[s] = b; tileDone[s] = 0;
-          inkCell(px, o, W - cw, c, f, b);
-          continue;
+      const top = cy * chh * W, was = drawn;
+      let lo = cols, hi = -1, from = -1, paper = -1;      // (the run in hand: where it began, its colour)
+      for (let cx = 0; cx <= cols; cx++) {
+        let b = -1;
+        if (cx < cols) {
+          const c = ch[i], f = fg[i], p = bg[i];
+          if (c === SMALL && fine && cx >= fine.x && cy >= fine.y && cx < x2 && cy < y2) {
+            if (smallChanged(fine, cx, cy) || full || pCh[i] !== SMALL) { pCh[i] = c; todo[drawn++] = i; b = small.bg[(cy * fine.per * cols + cx) * fine.per]; if (cx < lo) lo = cx; hi = cx; }
+          } else if (full || c !== pCh[i] || f !== pFg[i] || p !== pBg[i]) { pCh[i] = c; pFg[i] = f; pBg[i] = p; todo[drawn++] = i; b = p; if (cx < lo) lo = cx; hi = cx; }
+          i++;
         }
-        if (!tileDone[s]) { inkCell(tiles, s * size, 0, c, f, b); tileDone[s] = 1; }
-        for (let yy = 0, from = s * size, to = o; yy < chh; yy++, to += W - cw) for (let xx = 0; xx < cw; xx++) px[to++] = tiles[from++];
+        if (b === paper) continue;
+        if (paper >= 0) { const word = wordOf(paper); for (let o = top + from * cw, end = top + chh * W; o < end; o += W) px.fill(word, o, o + (cx - from) * cw); }
+        from = cx; paper = b;
       }
+      for (let k = was; k < drawn; k++) { const j = todo[k], c = ch[j], f = fg[j], b = bg[j], o = top + (j - cy * cols) * cw; if (c === SMALL) { if (fine) inkSmall(o, j - cy * cols, cy, W); } else if (c !== 32 && c !== 0x2800 && f !== b) inkCell(px, o, c, f, b); }
       rowLo[cy] = lo; rowHi[cy] = hi;
       if (hi >= 0) { if (cy < y0) y0 = cy; y1 = cy; }
     }
@@ -649,18 +684,20 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
       cy = end;
     }
     full = false;
-    stats.drawn = drawn; stats.cells = cols * rows; stats.atlas = masks.size;
+    stats.drawn = drawn; stats.cells = cols * rows; stats.atlas = size.masks.size;
     return drawn;
   }
 
-  function draw(grid) {
+  /** small: { per, grid, x, y }, what the cells that hold SMALL show: per x per characters each, from a grid whose corner is cell (x, y). */
+  function draw(grid, { small: fine = null } = {}) {
     if (!pCh || grid.cols !== cols || grid.rows !== rows) {
       if (!pCh) warnOnce("resize", "draw() before resize(): nothing is drawn until the renderer knows its size. Call renderer.resize(grid.cols, grid.rows, cssWidth, cssHeight, devicePixelRatio) first, and again whenever the size changes.");
       else if (cols) warnOnce("match", `draw() was given a grid of ${grid.cols} x ${grid.rows} cells, and the renderer was last resized to ${cols} x ${rows}: nothing was drawn. Make both from the same columns and rows.`);
       return 0;
     }
     shown = painted = true;
-    if (pixels) return drawPixels(grid);
+    if (pixels) return drawPixels(grid, fine);
+    if (fine && fine.per > 1) warnOnce("small", "draw(grid, { small }): only a renderer with `pixels: true` draws small characters. Their cells stay empty.");
     if (fresh.length) { fresh.length = 0; buildAtlas(); }      // (the last draw threw part way, a glyph that is no character: start afresh)
     const { ch, fg, bg } = grid;
     let drawn = 0;
@@ -698,7 +735,7 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     };
     for (let k = 0; k < drawn; k++) {
       const i = todo[k], c = ch[i], f = fg[i];
-      if (c === 32 || c === 0x2800 || f === bg[i]) { slotAt[k] = -1; continue; }
+      if (c === 32 || c === 0x2800 || c === SMALL || f === bg[i]) { slotAt[k] = -1; continue; }
       const key = c * 16777216 + f;
       let s = slots.get(key);
       if (s === undefined) {
@@ -721,7 +758,7 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     full = true;
     if (!cw) return;
     buildAtlas();
-    if (shown) { draw({ cols, rows, ch: pCh, fg: pFg, bg: pBg }); full = true; }
+    if (shown) { draw({ cols, rows, ch: pCh, fg: pFg, bg: pBg }, small ? { small: { per: small.per, x: 0, y: 0, grid: { cols: cols * small.per, rows: rows * small.per, ch: small.ch, fg: small.fg, bg: small.bg } } } : {}); full = true; }
   }
 
   function sprites(list, view) {
@@ -770,7 +807,7 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     if (listens) canvas.removeEventListener("contextrestored", again);
     cols = rows = cw = chh = 0; shown = false;
     buildAtlas();                                    // (with no size: lets go of the last one)
-    mctx = img = px = tiles = null; masks = new Map();
+    mctx = img = px = small = null;
   }
 
   function cellAt(clientX, clientY) {
