@@ -2280,13 +2280,14 @@ reached, and its canvas slides by the rest, rounded to a pixel of the screen.
 import { createGrid, createGridRenderer } from "./addons/fried-grid.js";
 import { createLayer } from "./addons/fried-layer.js";
 
-// <div id="view" style="position: fixed; inset: 0; overflow: hidden"><canvas id="far"></canvas><canvas id="near"></canvas></div>
-// (each canvas: position: absolute; left: 0; top: 0)
-const make = (id, speed, alpha) => {
-  const canvas = document.querySelector(id), layer = createLayer({ renderer: createGridRenderer({ canvas, pixels: true, alpha }), canvas, speed });
-  return { layer, grid: null };
+const view = document.body;                                                   // whatever clips them: position: fixed; inset: 0; overflow: hidden
+const make = (speed, alpha) => {
+  const canvas = document.createElement("canvas");
+  canvas.style.cssText = "position: absolute; left: 0; top: 0";
+  view.append(canvas);
+  return { layer: createLayer({ renderer: createGridRenderer({ canvas, pixels: true, alpha }), canvas, speed }), grid: null };
 };
-const hills = make("#far", 0.25, false), ground = make("#near", 1, true);
+const hills = make(0.25, false), ground = make(1, true);                      // the first lies at the back
 
 function fit() {
   for (const s of [hills, ground]) {
