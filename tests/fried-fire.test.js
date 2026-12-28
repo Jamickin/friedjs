@@ -441,3 +441,17 @@ test("a bed: any cell can burn, what burns below shows through it, and it is rea
   fire.tick(20);
   assert.ok(fire.heat(14, 18) > 0.3, "rows of fuel still work");
 });
+
+test("fried-fire: with gravity a spark falls; a setting there isn't is said, once", (t) => {
+  const said = t.mock.method(console, "warn", () => {}), after = (o) => { const s = createSparks(); s.emit(1, { y: 10, vy: 0, spread: 0, flutter: 0, life: 9, colors: [1], ...o }); for (let k = 0; k <= 30; k++) s.update(k / 60); return s.sprites()[0].y - 10; };
+  assert.ok(after({ gravity: 40 }) > 2, "down"); assert.ok(after({}) < -0.5, "up, as ever"); assert.equal(after({ gravity: 40 }), after({ rise: -40 })); assert.equal(after({ rise: 10, gravity: 10 }), 0); assert.equal(said.mock.callCount(), 0);
+  after({ gravty: 40 }); after({ gravty: 40 }); assert.equal(said.mock.callCount(), 1); assert.match(String(said.mock.calls[0].arguments[0]), /"gravty".*gravity/s);
+});
+
+test("fried-fire: sparks of a world fill a list of the game's, less the camera's place, the same objects each time", () => {
+  const make = () => { const s = createSparks(); s.emit(12, { x: 100, w: 40, y: 20, h: 6, life: 9, colors: [0xffffff, 0xff0000] }); return s.update(0).update(0.1); }, a = make(), plain = make().sprites(), out = [{ old: true }];
+  assert.equal(a.sprites(out, { x: 95, y: 12 }), out); assert.deepEqual(out, plain.map((p) => ({ ...p, x: p.x - 95, y: p.y - 12 })));
+  const [first] = out; out.push({ word: true }); a.update(0.2); a.sprites(out, { x: 96 }); assert.equal(out.length, 12, "what was pushed after them is gone"); assert.equal(out[0], first, "no new objects");
+  const near = a.sprites([], { x: 100, y: 0, w: 10, h: 40 }).length; assert.ok(near > 0 && near < 12, `${near} of 12 near the picture`);
+  assert.notEqual(a.sprites()[0], a.sprites()[0], "asked for without a list they are yours to keep");
+});

@@ -18,7 +18,9 @@ export const LOOKS: readonly LookInfo[];
 export const DEFAULT_LOOK: 'scratch';
 export function amber(t: number): number;
 export function toneOf(light: number): number;
-export function createLook(id?: string): Look;
+/** One of your own, begun from one of the four. Colours are 0xRRGGBB. */
+export interface OwnLook { from?: string; ground?: number; ink?: number; ui?: Partial<LookTheme>; id?: string; name?: string; note?: string }
+export function createLook(id?: string | OwnLook): Look;
 export interface Box { x: number; y: number; w: number; h: number }
 export function shadePixels(pixels: Pixels, opts?: { box?: Box | null }): { width: number; height: number; pixels: Int32Array };
 export function pixelsToCells(pixels: Pixels, opts?: { look?: Look | string; ramp?: readonly (string | number)[] | null; light?: number; down?: number; outline?: boolean; fine?: boolean; shade?: boolean | null; box?: Box | null }): Cells;
