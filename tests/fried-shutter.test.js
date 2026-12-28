@@ -28,7 +28,17 @@ function fake(w = 300, h = 150, style = {}) {
   };
   const ctx = {
     globalAlpha: 1, globalCompositeOperation: "source-over", fillStyle: "#000", imageSmoothingEnabled: true, imageSmoothingQuality: "low",
-    drawImage(from, dx, dy, dw, dh) {
+    drawImage(from, dx, dy, dw, dh, ...part) {
+      if (part.length) {                                   // (a part of it, no bigger or smaller, to whole pixels: what lies between two of its own is mixed from both, inside that part)
+        const [x0, y0, pw, ph] = part, [sx, sy] = [dx, dy]; assert.deepEqual([pw, ph], [dw, dh]); assert.ok([x0, y0, pw, ph].every(Number.isInteger) && pw > 0 && ph > 0);
+        assert.ok(sx >= 0 && sy >= 0 && sx + dw <= from.width && sy + dh <= from.height, "nothing from beyond its edges");
+        const src = from.data.slice(), wide = from.width, one = (x, y, i) => src[(Math.max(Math.floor(sy), Math.min(Math.ceil(sy + dh) - 1, y)) * wide + Math.max(Math.floor(sx), Math.min(Math.ceil(sx + dw) - 1, x))) * 4 + i];
+        paint((x, y) => {
+          if (x < x0 || y < y0 || x > x0 + pw || y > y0 + ph) return null;
+          const u = x - x0 + sx - 0.5, v = y - y0 + sy - 0.5, a = Math.floor(u), b = Math.floor(v), fx = u - a, fy = v - b;
+          return [0, 1, 2, 3].map((i) => (one(a, b, i) * (1 - fx) + one(a + 1, b, i) * fx) * (1 - fy) + (one(a, b + 1, i) * (1 - fx) + one(a + 1, b + 1, i) * fx) * fy);
+        }, ctx.globalCompositeOperation, ctx.globalAlpha); return;
+      }
       assert.ok(from.width > 0 && from.height > 0, "a browser throws on an empty picture");
       const kx = from.width / dw, ky = from.height / dh, src = from.data, big = Math.max(1, Math.round(kx));
       const one = (x, y, i) => (x < 0 || y < 0 || x >= from.width || y >= from.height ? 0 : src[(y * from.width + x) * 4 + i]);
@@ -100,6 +110,40 @@ test("fried-shutter: thin strokes keep their strength, more or less of it, and w
   const from = picture({ ink: 0x808080 }), seen = (settings) => { const { canvas, shutter } = open(from, settings); shutter.draw({ dx: 40 }); return canvas.at(40, 40)[0]; };
   const kept = seen({}), dim = seen({ bright: 0 }), plain = seen({ ground: null });
   assert.ok(kept > dim * 1.8, `${kept}, ${dim}`); assert.ok(Math.abs(dim - plain) <= 3, `${dim}, ${plain}`); assert.ok(kept <= 0x80 + 2, "and never brighter than they are");
+});
+
+test("fried-shutter: a see-through picture is spread out too: as much ink as there was, in its own colour, and as strong at the edges", () => {
+  const from = picture({ ink: 0xffc040 }), size = 80;
+  for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) { const o = (y * size + x) * 4; if (y >= 60) from.data.set([0x20, 0x80, 0x30, 255], o); else if (x < 38 || x >= 42 || y < 38 || y >= 42) from.data.fill(0, o, o + 4); }
+  const row = (settings, y = 40) => { const { canvas, shutter } = open(from, { ground: null, ...settings }); shutter.draw({ dx: 60 }); return Array.from({ length: size }, (_, x) => canvas.at(x, y)); };
+  const a = row({ alpha: true }).map((p) => p[3] / 255), most = Math.max(...a), sum = a.reduce((p, q) => p + q);
+  assert.ok(most < 0.12, `4 pixels over 60 are 7 in 100 of them each: ${most}`); assert.ok(Math.abs(sum - 4) < 0.8, `${sum} pixels of ink, there were 4`);
+  assert.ok(a.filter((v) => v > 0.03).length > 50); assert.equal(a[2], 0);
+  const [r, g, b] = row({ alpha: true })[40]; assert.ok(r > 230 && Math.abs(g - 0xc0) < 40 && b < 110, `${r}, ${g}, ${b}`);
+  assert.deepEqual(row({ alpha: true }, 70).map((p) => p[3]).filter((v) => v < 250), [], "the ground runs to both edges, and so does its smear");
+  const bar = Math.max(...row({}).map((p) => p[3])); assert.equal(bar, 255, "not asked for: as it was, a solid bar");
+});
+
+test("fried-shutter: a see-through picture smears to its edges as strong as in its middle, and a little more speed changes it a little", () => {
+  const size = 80, smear = (from, dx, dy) => { const { canvas, shutter } = open(from, { ground: null, alpha: true }); shutter.draw({ dx, dy }); return canvas; };
+  const flat = picture({ ink: 0xe5705a }); for (let i = 0; i < size * size; i++) flat.data.set([0xe5, 0x70, 0x5a, 255], i * 4);
+  for (const [dx, dy] of [[30, 0], [23.7, 0], [-22, -34], [40.3, 21.9], [90, 12]]) {
+    const c = smear(flat, dx, dy); let far = 0;
+    for (let i = 0; i < size * size; i++) for (const [q, v] of [0xe5, 0x70, 0x5a, 255].entries()) far = Math.max(far, Math.abs(c.data[i * 4 + q] - v));
+    assert.ok(far <= 12, `one colour all over, run by ${dx}, ${dy}, comes out as that colour: ${far} off`);
+  }
+  const posts = picture({ ink: 0xffffff }); for (let y = 0; y < size; y++) for (let x = 0; x < size; x++) posts.data.fill(x % 16 < 3 ? 255 : 0, (y * size + x) * 4, (y * size + x) * 4 + 4);
+  for (const dx of [5, 12, 30]) { const a = smear(posts, dx, 0).data, b = smear(posts, dx * 1.02, 0).data, most = a.reduce((m, v, i) => Math.max(m, Math.abs(v - b[i])), 0); assert.ok(most <= 14, `run by ${dx} and by a fiftieth more: ${most} of 255 apart`); }
+});
+
+test("fried-shutter: a see-through picture that nobody said was one is told of, once; a full one never", (t) => {
+  const said = t.mock.method(console, "warn", () => {});
+  const go = ({ see, way, ...settings }) => { said.mock.resetCalls(); const from = picture(), canvas = fake(), pen = canvas.getContext(); from.getContext().getContextAttributes = () => way; if (see) from.data.fill(0, 0, 80 * 40 * 4);
+    canvas.ownerDocument.createElement = () => { const c = fake(); c.getContext().getImageData = () => ({ data: c.data }); return c; }; void pen;
+    const s = createShutter({ canvas, from, ...settings }); s.draw({ dx: 30 }); s.draw({ dx: 30 }); return said.mock.callCount(); };
+  assert.equal(go({ see: true, way: { alpha: true } }), 1); assert.match(String(said.mock.calls[0].arguments[0]), /alpha: true/);
+  assert.equal(go({ see: false, way: { alpha: true } }), 0); assert.equal(go({ see: true, way: { alpha: true }, alpha: true }), 0); assert.equal(go({ see: true, way: { alpha: true }, ground: DARK }), 0);
+  assert.equal(go({ see: true, way: undefined }), 0, "a browser that can't say isn't asked again");
 });
 
 test("fried-shutter: clear along the way ahead, all smear beside it, and words stay", () => {
