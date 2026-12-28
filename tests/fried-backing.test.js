@@ -1,7 +1,8 @@
 // Tests for addons/fried-backing.js: one switch for the colours behind a game's characters.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { createBacking, BARE, FILL } from "../addons/fried-backing.js";
+import { readFile } from "node:fs/promises";
+import { createBacking, BARE, FILL, DENSE } from "../addons/fried-backing.js";
 import { createGrid, luma, SMALL, TRANSPARENT } from "../addons/fried-grid.js";
 import { createLook, pixelsToCells, paintCells, LOOKS } from "../addons/fried-look.js";
 import { createMesh, createMeshRenderer } from "../addons/fried-mesh.js";
@@ -90,7 +91,7 @@ test("fried-backing: as says how a sheet is read: far is fainter than a thing, a
     const b = createBacking({ own: true, flat, on: false }), read = (as, x = 0) => { const g = createGrid(24, 12); g.clear(" ", 0, 0x5a9050); return b.apply(g, { as, at: { x, y: 0 } }); }, i = 5 * 24 + 11;
     const off = (g) => Math.abs(luma(flat) - luma(g.fg[i])), bare = (g) => g.ch.filter((c) => c === 32).length;
     const thing = read("thing"), far = read("far"), area = read("area"), moved = read("area", 1);
-    assert.ok(off(far) < off(thing) * 0.8); assert.ok(FILL.indexOf(row(far, 5, 11, 1)) <= FILL.indexOf(row(thing, 5, 11, 1)));
+    assert.ok(off(far) < off(thing) * 0.8); assert.ok(FILL.indexOf(row(far, 5, 11, 1)) / 7 <= DENSE.indexOf(row(thing, 5, 11, 1)) / 9);
     assert.equal(bare(thing), 0); assert.equal(bare(area), 144);
     for (let y = 0; y < 12; y++) assert.equal(row(moved, y, 0, 23), row(area, y, 1, 23));
   }
@@ -133,6 +134,24 @@ test("fried-backing: on, characters that lie together get their colour behind th
   assert.ok(luma(at(9, 7)) > 0.05, "the gap between them is filled"); assert.equal(at(30, 4), FLAT); assert.equal(at(26, 10), FLAT); assert.equal(at(20, 5), FLAT);
 });
 
+test("fried-backing: on, a letter made of characters is one even colour, and a thin line gets none", () => {
+  const flat = 0x0b0f0d, ink = 0x93eaae, H = ["##  ## ##", "#   ## ##", "#   #####", "#   ## ##", "##  ## ##"];
+  for (const [w, h, at] of [[9, 5, 0], [21, 13, 4]]) {
+    const g = createGrid(w, h); g.clear(" ", 0, flat); H.forEach((r, y) => [...r].forEach((c, x) => { if (c !== " ") g.set(x + at, y + at, c, ink); }));
+    createBacking({ own: false, on: true, flat }).apply(g);
+    const letter = new Set(); H.forEach((r, y) => [...r].forEach((c, x) => { const v = g.bg[(y + at) * w + x + at]; if (c === " ") assert.equal(v, flat, `the gap at ${x}, ${y}`); else if (x > 3) letter.add(v); }));
+    assert.equal(letter.size, 1); assert.notEqual([...letter][0], flat);
+  }
+  // A box, a slope, a star and two dots by themselves.
+  const g = createGrid(60, 24); g.clear(" ", 0, flat); g.put(4, 3, "+----------------+", ink); g.put(4, 9, "+----------------+", ink); for (let y = 4; y < 9; y++) { g.set(4, y, "|", ink); g.set(21, y, "|", ink); } for (let k = 0; k < 14; k++) { g.set(30 + k, 20 - k, "/", ink); if (k % 3 === 0) g.set(31 + k, 20 - k, "_", ink); } g.put(50, 4, "\\|/", ink); g.put(50, 5, "-*-", ink); g.put(50, 6, "/|\\", ink); g.put(8, 15, "..", ink);
+  createBacking({ own: false, on: true, flat }).apply(g); assert.ok(g.bg.every((c) => c === flat));
+});
+
+test("fried-backing: SMALL is fried-grid's, though not asked of it, so an older fried-grid will do", async () => {
+  const text = await readFile(new URL("../addons/fried-backing.js", import.meta.url), "utf8");
+  assert.doesNotMatch(text.match(/import \{[^}]*\} from "\.\/fried-grid\.js"/)[0], /SMALL/); assert.equal(Number(text.match(/const SMALL = (0x[0-9a-f]+)/)[1]), SMALL);
+});
+
 test("fried-backing: doing it twice changes nothing more, and `to` leaves the picture as it was", () => {
   for (const own of [true, false]) for (const flat of [FLAT, 0xf4f0e6]) {
     const g = noise(50, 24, 5, flat), was = copy(g), b = createBacking({ own, on: !own, flat }), out = createGrid(50, 24);
@@ -148,7 +167,66 @@ test("fried-backing: a camera that moves takes the characters with it", () => {
   const see = (cam) => { const g = createGrid(60, 30); for (let y = 0; y < 30; y++) for (let x = 0; x < 60; x++) g.set(x, y, " ", 0, world(x + cam)); return b.apply(g, { at: { x: cam, y: 0 } }); };
   const a = see(100), c = see(101); let other = 0;
   for (let y = 0; y < 30; y++) for (let x = 0; x < 59; x++) if (a.ch[y * 60 + x + 1] !== c.ch[y * 60 + x]) other++;
-  assert.ok(other < 59 * 30 * 0.05, `${other} of ${59 * 30} characters are others than before`);
+  assert.ok(other < 59 * 30 * 0.03, `${other} of ${59 * 30} characters are others than before`);
+});
+
+/** A place that goes on: a sky in bands, hills, houses of several colours with a texture, a field in many shades, the earth. */
+function street(g, cx, cy) {
+  const h = (x, y, k = 0) => { let n = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(k, 974711)) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
+  const dim = (c, k) => ((c >> 16 & 255) * k | 0) << 16 | ((c >> 8 & 255) * k | 0) << 8 | (c & 255) * k | 0;
+  for (let y = 0; y < g.rows; y++) for (let x = 0; x < g.cols; x++) {
+    const w = x + cx, v = y + cy, lot = Math.floor(w / 44), at = w - lot * 44; let c = [0x78b8e8, 0x90c0e0, 0xa8c8d8, 0xc0d0d0][Math.max(0, Math.min(3, v >> 4))], ch = " ", ink = 0;
+    if (v >= 52 - Math.round(Math.sin(w / 17) * 5)) c = 0x88b4a0;
+    if (at > 4 && at < 20 + h(lot, 2) * 20 && v > 50 - h(lot, 1) * 18 && v < 66) { c = [0xf0dcb0, 0xc8503c, 0x7890a8, 0xe0a878][Math.floor(h(lot, 3) * 4)]; if (h(w, v, 5) < 0.3) { ch = "."; ink = dim(c, 0.66); } }
+    if (v >= 66) { c = v > 90 ? 0x7c5230 : dim(0x70b850, 0.8 + 0.3 * h(w >> 2, v >> 1, 7)); if (h(w, v) < 0.08) { ch = "\""; ink = dim(c, 0.7); } }
+    g.set(x, y, ch, ink, c);
+  }
+  return g;
+}
+test("fried-backing: a camera that slides step by step changes no character that was already there", () => {
+  for (const [cols, rows] of [[90, 98], [213, 66]]) for (const flat of [FLAT, 0xf4f0e6]) for (const [dx, dy, steps] of [[1, 0, 120], [-2, 0, 60], [0, 1, 12]]) {
+    const b = createBacking({ own: true, flat, on: false }); let before = null, turned = 0, all = 0;
+    for (let s = 0; s < steps; s++) {
+      const x0 = 500 + s * dx, y0 = s * dy, g = b.apply(street(createGrid(cols, rows), x0, y0), { at: { x: x0, y: y0 } });
+      // (The outermost cells have no neighbour on one side: whether a shape ends there can't be known.)
+      if (before) { let other = 0; for (let y = 1; y < rows - 1 - dy; y++) for (let x = 3; x < cols - 3; x++) { const i = y * cols + x, j = (y + dy) * cols + x + dx; all++; if (g.ch[i] !== before.ch[j] || g.fg[i] !== before.fg[j]) other++; } if (other) turned++; }
+      before = g;
+    }
+    // (A field that comes in from below turns when there is enough of it to be one, its shades within a few steps of each other.)
+    assert.ok(turned <= (dy ? 3 : 0), `${cols} x ${rows}, ${dx}, ${dy}: ${turned} of ${steps} steps changed something`); assert.ok(all > 5e4);
+  }
+});
+
+test("fried-backing: a colour with dots on it is as strong as the colour alone, and a face keeps its eyes and mouth", () => {
+  for (const flat of [FLAT, 0xf4f0e6]) for (const [wash, dots, as] of [[0xffcc28, 0x9e7e18, null], [0xc03028, 0x501410, null], [0xffcc28, 0x1a1410, "thing"]]) {
+    const read = (c) => { const g = createGrid(30, 14); g.clear(" ", 0, flat); g.fill(5, 3, 20, 8, c, dots, wash); createBacking({ own: true, flat, on: false }).apply(g, { as }); const i = 7 * 30 + 15; return [g.ch[i], g.fg[i]]; };
+    assert.deepEqual(read("."), read(" ")); assert.ok("=xo#%0&8".includes(String.fromCodePoint(read(".")[0])));
+  }
+  const g = createGrid(20, 10); g.clear(" ", 0, FLAT); g.fill(4, 2, 9, 6, " ", 0, SKIN); g.put(6, 4, ": . :", 0x140c08, SKIN); for (const x of [7, 9]) g.set(x, 4, " ", 0, SKIN); g.put(7, 6, "---", 0x140c08, SKIN);
+  createBacking({ own: true, flat: FLAT, on: false }).apply(g);
+  assert.equal(row(g, 4, 6, 1) + row(g, 4, 8, 1) + row(g, 4, 10, 1), ":.:"); assert.equal(row(g, 6, 7, 3), "---"); assert.ok(luma(g.fg[4 * 20 + 6]) > luma(g.fg[4 * 20 + 7]));
+});
+
+test("fried-backing: a thing by itself: its colours are read and only its lines and capitals stay, so an open mouth turns red", () => {
+  // Mixed characters, each a shade of the colour under it, as pixel art with a wash comes out; an outline in black round it.
+  const make = (flat, open) => { const g = createGrid(20, 12); g.clear(" ", 0, TRANSPARENT); for (let y = 2; y < 10; y++) for (let x = 3; x < 17; x++) { const mouth = x > 8 && y > 3 && y < (open ? 8 : 5), c = mouth ? 0xc82818 : 0x8a7f78; g.set(x, y, ".o:x#,="[(x * 3 + y) % 7], mouth ? 0x7c180e : 0x5a534e, c); } for (let y = 2; y < 10; y++) { g.set(2, y, "(", 0x1a1410); g.set(3, y, "/", 0x1a1410, 0x8a7f78); } g.put(5, 8, "RAT", 0x5a534e, 0x8a7f78); return createBacking({ own: true, flat, on: false }).apply(g, { as: "thing", over: true }); };
+  for (const flat of [0xf2ecdc, 0x1b1e26]) {
+    const red = (g) => g.fg.filter((c, i) => g.ch[i] !== 32 && (c >> 16) > 100 && (c >> 16) > (c >> 8 & 255) * 2.2).length, shut = make(flat, false), wide = make(flat, true);
+    assert.equal(red(shut), 8); assert.equal(red(wide), 32); assert.equal(row(wide, 8, 5, 3), "RAT"); assert.equal(row(wide, 5, 2, 2), "(/");
+    for (let y = 5; y < 7; y++) for (let x = 10; x < 15; x++) assert.ok(DENSE.indexOf(row(wide, y, x, 1)) >= 4, `${row(wide, y, x, 1)} at ${x}, ${y}`);
+  }
+  // At night a dark line keeps the colour it stood on; left to itself a picture turns it nearly white, as before.
+  const line = (as) => { const g = createGrid(9, 5); g.clear(" ", 0, FLAT); g.fill(2, 1, 5, 3, " ", 0, 0x5878d8); g.set(4, 2, "/", 0x0c0c10, 0x5878d8); createBacking({ own: true, flat: FLAT, on: false }).apply(g, { as }); const c = g.fg[2 * 9 + 4]; return (c & 255) - (c >> 16); };
+  assert.ok(line("thing") > 110); assert.ok(line(null) < 90);
+  // Left to itself a character that is a shade keeps its place: a woven coat, a tiled roof.
+  const coat = createGrid(12, 6); coat.clear(" ", 0, FLAT); coat.fill(3, 2, 6, 3, "#", 0xe0705c, 0x7b3e33); createBacking({ own: true, flat: FLAT, on: false }).apply(coat); assert.equal(row(coat, 3, 3, 6), "######");
+});
+
+test("fried-backing: over closes the cells round what stands on a sheet, and leaves the rest see-through", () => {
+  const make = (over) => { const g = createGrid(12, 7); g.clear(" ", 0, TRANSPARENT); g.set(5, 3, "(", 0x1c1614); g.fill(6, 3, 2, 1, " ", 0, 0xc03028); return createBacking({ own: true, flat: 0xf4f0e6, on: false }).apply(g, { as: "thing", over }); };
+  const shut = (g) => Array.from(g.bg, (c, i) => (c === TRANSPARENT ? -1 : i)).filter((i) => i >= 0);
+  assert.deepEqual(shut(make(false)), [41, 42, 43]);
+  const all = shut(make(true)); assert.equal(all.length, 15); for (const i of all) { assert.ok(i % 12 >= 4 && i % 12 <= 8 && i >= 24 && i < 60); assert.equal(make(true).bg[i], 0xf4f0e6); }
 });
 
 test("fried-backing: one cell by itself", () => {

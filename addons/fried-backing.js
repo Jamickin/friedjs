@@ -34,8 +34,10 @@
 // pixelsToCells the same object, as `backing`.
 //
 // Plain arithmetic on a fried-grid: runs in Node.
-import { mixColor, scaleColor, litColor, luma, TRANSPARENT, SMALL } from "./fried-grid.js";
+import { mixColor, scaleColor, litColor, luma, TRANSPARENT } from "./fried-grid.js";
 
+// (fried-grid's SMALL, by its number: an app's own fried-grid may be older than 0.48.0, where it came.)
+const SMALL = 0x10fffd;
 const NONE = 0xffffffff, SLOTS = 4096, BLANK = 32, NO_DOTS = 0x2800;
 /** A character with nothing in it (Braille without a dot). A cell of it stays bare when its ground goes: a dark doorway, the white of an eye. */
 export const BARE = "\u2800";
@@ -52,13 +54,19 @@ const SPECKS = Float32Array.from({ length: 4096 }, (_, i) => { let h = (Math.imu
 // Blocks are paint, not characters. By code from U+2580: how much of the cell each fills, and the character of about its shape.
 const BLOCKS = new Map([["▀", 4, "'"], ["▁", 1, "_"], ["▂", 2, "."], ["▃", 3, "-"], ["▄", 4, "."], ["▅", 5, "="], ["▆", 6, "#"], ["▇", 7, "#"], ["█", 8, "#"], ["▉", 7, "#"], ["▊", 6, "#"], ["▋", 5, ")"], ["▌", 4, ")"], ["▍", 3, "|"], ["▎", 2, "|"], ["▏", 1, "|"], ["▐", 4, "("], ["▔", 1, "-"], ["▕", 1, "|"], ["▖", 2, "."], ["▗", 2, "."], ["▘", 2, "'"], ["▝", 2, "'"], ["▙", 6, "#"], ["▛", 6, "#"], ["▜", 6, "#"], ["▟", 6, "#"], ["▚", 4, "\\"], ["▞", 4, "/"]].map(([c, n, as]) => [cp(c), { full: Number(n) / 8, as: cp(as) }]));
 const blockOf = (c) => (c >= 0x2580 && c <= 0x259f ? BLOCKS.get(c) : undefined);
-// Where a cell looks to tell a wide stretch from a thing: [columns, rows] on.
-const PROBES = [12, 0, -12, 0, 26, 0, -26, 0, 0, 6, 0, -6, 0, 13, 0, -13, 14, 7, -14, 7, 14, -7, -14, -7];
+// Fewer cells together than this get no colour: loose specks round a thin line say nothing.
+const PATCH = 12;
+// When a colour is a wide stretch, a sky or a field: it reaches over most of the picture's width and fills some of it. [to become one, to stay one]
+const REACH = [24, 17], SHARE = [0.05, 0.03], SOME = 400, TOUCH = [0.15, 0.08], ROUND = [0.6, 0.45];
+const bits = (v) => { v -= v >>> 1 & 0x55555555; v = (v & 0x33333333) + (v >>> 2 & 0x33333333); return Math.imul(v + (v >>> 4) & 0x0f0f0f0f, 0x01010101) >>> 24; };
 const [DOT, TICK, DASH, BAR, LEFT, RIGHT, BOTH] = [".", "'", "-", "|", "(", ")", "="].map(cp);
 /** From nothing to dense: what a cell that was only ground turns into, by how far the ground stood out. */
 export const FILL = [" ", ".", ":", "+", "=", "x", "o", "#"];
+/** The same for a thing on a sheet of its own (`as: "thing"`): denser, by how much ink each lays down when it is bold. */
+export const DENSE = [" ", ".", ":", "+", "x", "o", "%", "0", "&", "8"];
 // Characters with little ink in them: as a shade on a ground they give way to one that stands for the ground.
 const THIN = new Uint8Array(128); for (const c of ".,:;'`-~_\"^") THIN[cp(c)] = 1;
+const THING = 0x2000000;
 // The black of a line on paper.
 const LINE = 0x1c1614;
 const WAYS = ["thing", "area", "far"];
@@ -84,14 +92,19 @@ export function createBacking(options = {}) {
   const set = { own: false, flat: 0x070605, strength: 0.6, ramp: FILL, least: 80, ...options };
   let on = options.on === undefined ? !!set.own : !!options.on;
   // (Kept from one picture to the next: what is made anew sixty times a second has to be cleared away again.)
-  let eff = new Uint32Array(0), kept = new Uint8Array(0), reds = new Int32Array(0), rest = new Int32Array(0), a3 = reds, b3 = rest, tint = eff, vast = kept;
+  let eff = new Uint32Array(0), kept = new Uint8Array(0), reds = new Int32Array(0), rest = new Int32Array(0), a3 = reds, b3 = rest, sizes = rest;
   // What a colour turns into is worked out once and remembered, in a table that never grows: of a colour (and the ground it stood on, or none), its ink and how dense it is.
   const keyInk = new Uint32Array(SLOTS).fill(NONE), keyOn = new Uint32Array(SLOTS), inkOf = new Uint32Array(SLOTS), rise = new Float32Array(SLOTS);
+  const thick = Uint32Array.from(DENSE, cp);
   let known = -1, floor = -1, from = null, codes = null;
   const fresh = (flat) => { if (known !== flat || floor !== set.least) { known = flat; floor = set.least; keyInk.fill(NONE); } };
+  // (`on` with THING added: read as a thing by itself. Colours that change with every picture are never found here, so what isn't asked isn't worked out.)
   function recall(c, on, flat, light) {
     const h = Math.imul(c ^ Math.imul(on, 0x9e3779b1), 0x85ebca6b), k = (h ^ (h >>> 15)) >>> 20;
-    if (keyInk[k] !== c || keyOn[k] !== on) { keyInk[k] = c; keyOn[k] = on; inkOf[k] = on === NONE ? seen(c, flat, light) : turned(c, on, flat, light); rise[k] = standsOut(c, flat, light); }
+    if (keyInk[k] !== c || keyOn[k] !== on) {
+      keyInk[k] = c; keyOn[k] = on;
+      if (on === NONE) { inkOf[k] = seen(c, flat, light); rise[k] = standsOut(c, flat, light); } else inkOf[k] = turned(c, on & 0xffffff, flat, light, on >= THING ? 0.1 : 0.45);
+    }
     return k;
   }
   const ramp = () => { if (from !== set.ramp) { from = set.ramp; codes = Uint32Array.from(from, cp); } return codes; };
@@ -107,8 +120,7 @@ export function createBacking(options = {}) {
   function hued(c, l, v) { const top = Math.max(l[0], l[1], l[2], 1e-3); return litColor(c, l[0] / top * v, l[1] / top * v, l[2] / top * v); }
 
   function room(g, keep) {
-    if (eff.length < g.n) { eff = new Uint32Array(g.n); kept = new Uint8Array(g.n); reds = new Int32Array(g.n); rest = new Int32Array(g.n); a3 = new Int32Array(g.n); b3 = new Int32Array(g.n); }
-    if (tint.length < g.cols / 4 + 2) { tint = new Uint32Array(Math.ceil(g.cols / 4) + 2); vast = new Uint8Array(tint.length); }
+    if (eff.length < g.n) { eff = new Uint32Array(g.n); kept = new Uint8Array(g.n); reds = new Int32Array(g.n); rest = new Int32Array(g.n); a3 = new Int32Array(g.n); b3 = new Int32Array(g.n); sizes = new Int32Array(g.n); }
     kept.fill(0, 0, g.n);
     if (keep) for (const it of keep) {
       if (typeof it === "number") { for (let i = 0; i < g.n; i++) if (g.bg[i] === it) kept[i] = 1; continue; }
@@ -135,24 +147,92 @@ export function createBacking(options = {}) {
     }
     for (let y = 0; y < rows; y++) for (let x = 0, i = y * cols; x < cols; x++, i++) {
       const own = rest[i];
+      eff[i] = NONE;
       if (!own) continue;
       const s = b3[i] + (y > 0 ? b3[i - cols] : 0) + (y < rows - 1 ? b3[i + cols] : 0), inked = own > 1 ? 1 : 0, many = s >> 4 & 15, near = (s & 15) - 1;
       if (near < 2 || many === inked) continue;
       const share = (many - inked) / near;               // (of the cells round it, how many have ink)
-      if (inked ? share <= 0.3 : share < 0.6) continue;
+      // (A bare cell counts as a hole in a thing when it has ink on all four sides; between the two legs of an H it doesn't.)
+      if (inked ? share <= 0.3 : share < 0.5 || !hole(i, x, y, cols, rows)) continue;
       const a = a3[i] + (y > 0 ? a3[i - cols] : 0) + (y < rows - 1 ? a3[i + cols] : 0);
       const round = ((a >> 16) / many | 0) << 16 | ((a & 0xffff) / many | 0) << 8 | (s >> 8) / many | 0;
-      const k = strength * (inked ? Math.min(1, (share - 0.3) / 0.3) : 0.8);
       let part = 0;                                      // (of its own ink in the colour: a speck unlike all round it, a stone in a field, takes theirs)
       if (inked) { part = 0.6; if (apart(fg[i], round) > 40) { let like = 0; for (let v = Math.max(0, y - 1); v <= y + 1 && v < rows; v++) for (let u = Math.max(0, x - 1), j = v * cols + u; u <= x + 1 && u < cols; u++, j++) if (j !== i && rest[j] > 1 && apart(fg[j], fg[i]) < 32) like++; if (like < 2) part = 0.1; } }
-      bg[i] = even(mixColor(flat, part ? mixColor(round, fg[i], part) : round, k));
-      if (!inked) { ch[i] = BLANK; fg[i] = bg[i]; }
+      eff[i] = even(mixColor(flat, part ? mixColor(round, fg[i], part) : round, strength * (inked ? 1 : 0.8)));
     }
+    // Which of them lie together: row by row in runs, each joined to those it touches in the row above (a3 where it starts, b3 where
+    // it ends, reds the first run of its patch, sizes how many cells that has). A small patch goes.
+    let runs = 0, above = 0;
+    const first = (k) => { while (reds[k] !== k) k = reds[k] = reds[reds[k]]; return k; };
+    for (let y = 0, i = 0; y < rows; y++) {
+      const from = runs; let k = above;
+      for (let x = 0; x < cols;) {
+        if (eff[i] === NONE) { x++; i++; continue; }
+        const a = i;
+        do { x++; i++; } while (x < cols && eff[i] !== NONE);
+        a3[runs] = a; b3[runs] = i; reds[runs] = runs; sizes[runs] = i - a;
+        while (k < from && b3[k] + cols < a) k++;
+        for (let m = k; m < from && a3[m] + cols <= i; m++) { const p = first(m), q = first(runs); if (p !== q) { reds[q] = p; sizes[p] += sizes[q]; } }
+        runs++;
+      }
+      above = from;
+    }
+    for (let k = 0; k < runs; k++) if (sizes[first(k)] < PATCH) for (let i = a3[k]; i < b3[k]; i++) eff[i] = NONE;
+    for (let i = 0; i < n; i++) { const c = eff[i]; if (c === NONE) continue; bg[i] = c; if (rest[i] === 1) { ch[i] = BLANK; fg[i] = c; } }
+  }
+  const hole = (i, x, y, cols, rows) => (x === 0 || rest[i - 1] > 1) && (x === cols - 1 || rest[i + 1] > 1) && (y === 0 || rest[i - cols] > 1) && (y === rows - 1 || rest[i + cols] > 1);
+
+  // Which colours are wide stretches: what stands before one is nearly always smaller, and has to be seen first, so the stretch
+  // gets fewer characters, and fainter ones. Asked of the whole picture, one answer for a colour wherever it is: asked cell by
+  // cell the answer changed with the place on the screen, and a camera that slid made the characters flicker. What comes into
+  // the picture from its side doesn't reach across it, and a colour near the limit keeps the answer it had. (Colours in steps
+  // of 8, each taken with those next to it, so the shades of one field are one. The width is counted in 32 parts.)
+  const counts = new Uint32Array(32768), parts = new Int32Array(32768), rims = new Uint32Array(32768), along = new Uint32Array(32768), used = [], touch = new Map(), states = new Map();
+  const stepOf = (c) => (c >> 9 & 0x7c00) | (c >> 6 & 0x3e0) | (c >> 3 & 31);
+  let wides = null;
+  function measure(g, as) {
+    const { cols, rows, n } = g, key = cols * 65536 + rows;
+    wides = states.get(key);
+    if (!wides) { if (states.size > 7) states.clear(); states.set(key, wides = new Uint8Array(32768)); }
+    if (as) return;
+    for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols;) {
+      // (Neighbours mostly share a colour, so whole runs are counted.)
+      const c = eff[i], from = x;
+      do { x++; i++; } while (x < cols && eff[i] === c);
+      if (c === NONE) continue;
+      const k = stepOf(c), a = from * 32 / cols | 0, b = (x - 1) * 32 / cols | 0;
+      if (counts[k] === 0) { used.push(k); parts[k] = 0; rims[k] = 0; }
+      counts[k] += x - from; parts[k] |= (b - a === 31 ? -1 : (1 << b - a + 1) - 1) << a;
+    }
+    for (const k of used) {
+      const r = k >> 10, v = k >> 5 & 31, b = k & 31, was = wides[k];
+      let all = 0, over = 0;
+      for (let x = r > 0 ? r - 1 : 0; x <= r + 1 && x < 32; x++) for (let y = v > 0 ? v - 1 : 0; y <= v + 1 && y < 32; y++) for (let z = b > 0 ? b - 1 : 0; z <= b + 1 && z < 32; z++) { const j = x << 10 | y << 5 | z; if (counts[j] > 0) { all += counts[j]; over |= parts[j]; } }
+      wides[k] = bits(over) >= REACH[was] && all >= Math.max(SOME, n * SHARE[was]) ? 1 : was ? 2 : 0;
+    }
+    // A colour that lies along a wide one, with no rim between them, goes on with it: the bands of a sky, down to the last bit
+    // over the hills, and a shade of a field that has mostly that field above and below.
+    for (let y = 1; y < rows; y++) for (let x = 0, i = y * cols; x < cols; x += 4, i += 4) {
+      const a = eff[i], b = eff[i - cols];
+      if (a === b) continue;
+      const j = a === NONE ? -1 : stepOf(a), k = b === NONE ? -1 : stepOf(b);
+      if (j === k) continue;
+      if (j >= 0) rims[j] += 4; if (k >= 0) rims[k] += 4;
+      if (j >= 0 && k >= 0 && (wides[j] !== 1 || wides[k] !== 1) && apart(a, b) < 48) { const pair = j < k ? j * 32768 + k : k * 32768 + j; touch.set(pair, (touch.get(pair) || 0) + 4); }
+    }
+    for (let more = touch.size > 0, turns = 0; more && turns < 16; turns++) {
+      more = false;
+      for (const k of used) along[k] = 0;
+      for (const [pair, long] of touch) { const j = pair >> 15, k = pair & 32767; if (wides[j] === 1) along[k] += long; if (wides[k] === 1) along[j] += long; }
+      for (const k of used) if (wides[k] !== 1 && along[k] > 0 && (along[k] >= cols * TOUCH[wides[k] ? 1 : 0] || along[k] >= rims[k] * ROUND[wides[k] ? 1 : 0])) { wides[k] = 1; more = true; }
+    }
+    for (const k of used) { counts[k] = 0; if (wides[k] === 2) wides[k] = 0; }
+    used.length = 0; touch.clear();
   }
 
   // Characters alone, from a picture with colours behind it.
-  function bare(g, flat, x0, y0, as) {
-    const { ch, fg, bg, cols, rows, n } = g, light = luma(flat) > 0.5, glyphs = ramp(), last = glyphs.length - 1, far = as === "far", away = light ? 0.32 : 0.5;
+  function bare(g, flat, x0, y0, as, over) {
+    const { ch, fg, bg, cols, rows, n } = g, light = luma(flat) > 0.5, thing = as === "thing", glyphs = thing && set.ramp === FILL ? thick : ramp(), last = glyphs.length - 1, far = as === "far", away = light ? 0.32 : 0.5;
     fresh(flat);
     // What each cell's ground amounts to: a block that fills half of it or more is ground too.
     for (let i = 0; i < n; i++) {
@@ -169,55 +249,57 @@ export function createBacking(options = {}) {
       const u = apart(a, flat), v = apart(b, flat);
       return u > v || (u === v && i < j);
     };
-    // How much of a wide stretch of one colour cell i lies in, 0 to 4: a sky, a field. What stands before it is
-    // nearly always smaller, and has to be seen first, so the stretch gets fewer characters, and fainter ones.
-    const wideness = (x, y, a) => {
-      let same = 0, asked = 0;
-      for (let k = 0; k < PROBES.length; k += 2) {
-        const u = x + PROBES[k], v = y + PROBES[k + 1];
-        if (u < 0 || v < 0 || u >= cols || v >= rows) continue;
-        const b = eff[v * cols + u];
-        asked++;
-        if (b !== NONE && (a === b || apart(a, b) < 40)) same++;
-      }
-      return asked ? Math.min(4, Math.floor(same / asked * 6)) : 0;
-    };
+    measure(g, as);
     x0 = Math.floor(x0); y0 = Math.floor(y0);
-    let lastTint = NONE, lastInk = 0, lastRise = 0, fadeOf = -1, faded = 0;
-    // (Asked once for four cells across and two down, and again only where the colour is another.)
-    const wides = Math.ceil(cols / 4) + 1, sx = ((x0 % 4) + 4) % 4, sy = ((y0 % 2) + 2) % 2, always = as === "area" ? 4 : as === "thing" ? 0 : -1;
-    for (let k = 0; k < wides; k++) tint[k] = NONE;
+    let lastTint = NONE, lastInk = 0, lastRise = 0, wide = false, faded = 0;
     for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) {
-      if (x === 0 && (y + sy) % 2 === 0) for (let k = 0; k < wides; k++) tint[k] = NONE;
       const c = ch[i];
       if (kept[i] || c === SMALL) continue;
       const g0 = eff[i], block = blockOf(c), f = fg[i];
       let ink;
-      if (g0 === NONE) { if (c === BLANK || c === NO_DOTS) continue; ink = f; if (block) { ch[i] = block.as; ink = inkOf[recall(f, NONE, flat, light)]; } }
-      else if (c === NO_DOTS) { ch[i] = BLANK; ink = flat; }
-      else if (c !== BLANK && f !== bg[i] && !(block && block.full >= 0.5) && !(c < 128 && THIN[c] && apart(f, g0) < 90)) { if (block) ch[i] = block.as; ink = inkOf[recall(f, g0, flat, light)]; }
+      if (g0 === NONE) {
+        if (c === BLANK || c === NO_DOTS) continue;
+        ink = f; if (block) { ch[i] = block.as; ink = inkOf[recall(f, NONE, flat, light)]; }
+      } else if (c === NO_DOTS) { ch[i] = BLANK; ink = flat; }
       else {
-        if (g0 !== lastTint) { const own = recall(g0, NONE, flat, light); lastTint = g0; lastInk = inkOf[own]; lastRise = rise[own] * last * (far ? 0.7 : 1); fadeOf = -1; }
-        const l = x > 0 && eff[i - 1] !== g0 && ends(i, i - 1), r = x < cols - 1 && eff[i + 1] !== g0 && ends(i, i + 1), u = y > 0 && eff[i - cols] !== g0 && ends(i, i - cols), d = y < rows - 1 && eff[i + cols] !== g0 && ends(i, i + cols);
-        ink = lastInk;
-        if (l || r || u || d) {
-          ch[i] = l || r ? (l && r ? BAR : u ? DOT : d ? TICK : l ? LEFT : RIGHT) : u && d ? BOTH : DASH;
-          if (light) ink = mixColor(ink, LINE, 0.5);         // (on paper a rim is drawn, as with a pen)
-        } else {
-          const at = (x + sx) >> 2;
-          if (tint[at] !== g0) { tint[at] = g0; vast[at] = always < 0 ? wideness(x, y, g0) : always; }
-          const wide = vast[at] / 4, u = x + x0, v = y + y0;
-          if (wide > 0.6 && c !== BLANK && !block && f !== bg[i]) { fg[i] = mixColor(inkOf[recall(f, g0, flat, light)], flat, far ? away : 0.25); bg[i] = flat; continue; }     // (a tuft of the art's own)
-          if (wide > 0.6 && (u + v) & 1) { ch[i] = BLANK; fg[i] = bg[i] = flat; continue; }     // (a wide stretch is woven: every other one, tied to the world)
-          const k = Math.round(lastRise * (1 - 0.6 * wide) + SPECKS[(v & 63) << 6 | u & 63] * (wide > 0.6 ? 0.4 : 1));
-          ch[i] = glyphs[k < 1 ? (apart(g0, flat) > 24 ? 1 : 0) : k > last ? last : k];
-          if (fadeOf !== wide) { fadeOf = wide; faded = mixColor(ink, flat, 1 - (1 - 0.38 * wide) * (far ? 1 - away : 1)); }
-          fg[i] = faded; bg[i] = flat; continue;
+        if (g0 !== lastTint) {
+          const own = recall(g0, NONE, flat, light); lastTint = g0; lastInk = inkOf[own]; lastRise = rise[own] * last * (far ? 0.7 : 1);
+          wide = as ? as === "area" : wides[stepOf(g0)] === 1; faded = mixColor(lastInk, flat, 1 - (wide ? 0.62 : 1) * (far ? 1 - away : 1));
+        }
+        // What is read: the character, or the ground under it. A line stays, and a letter. A thin character that is only a shade of its
+        // ground is a texture on it, and gives way. In a thing by itself every shade does, and a dot or a dash on a strong colour too.
+        let ground = c === BLANK || f === bg[i] || !!(block && block.full >= 0.5);
+        if (!ground && !wide && (thing || (c < 128 && THIN[c] === 1)) && !(c > 64 && c < 91)) {
+          const a = luma(f), b = luma(g0);
+          ground = thing ? !(a < 0.13 || Math.abs(a - b) > 0.34) || (c < 128 && THIN[c] === 1 && Math.abs(luma(flat) - b) * 1.35 + hue(g0) * 0.6 > 0.3) : apart(f, g0) < 90 || !(a < 0.13 || Math.abs(a - b) > 0.34);
+        }
+        if (!ground) { if (block) ch[i] = block.as; ink = inkOf[recall(f, thing ? g0 + THING : g0, flat, light)]; if (wide && !far) ink = mixColor(ink, flat, 0.25); }
+        else {
+          const l = x > 0 && eff[i - 1] !== g0 && ends(i, i - 1), r = x < cols - 1 && eff[i + 1] !== g0 && ends(i, i + 1), u = y > 0 && eff[i - cols] !== g0 && ends(i, i - cols), d = y < rows - 1 && eff[i + cols] !== g0 && ends(i, i + cols);
+          ink = lastInk;
+          if (l || r || u || d) {
+            ch[i] = l || r ? (l && r ? BAR : u ? DOT : d ? TICK : l ? LEFT : RIGHT) : u && d ? BOTH : DASH;
+            if (light) ink = mixColor(ink, LINE, 0.5);       // (on paper a rim is drawn, as with a pen)
+          } else {
+            const p = x + x0, q = y + y0;
+            if (wide && (p + q) & 1) { ch[i] = BLANK; fg[i] = bg[i] = flat; continue; }     // (a wide stretch is woven: every other one, tied to the world)
+            const k = Math.round(lastRise * (wide ? 0.45 : 1) + SPECKS[(q & 63) << 6 | p & 63] * (wide ? 0.4 : 1));
+            ch[i] = glyphs[k < 1 ? (apart(g0, flat) > 24 ? 1 : 0) : k > last ? last : k];
+            fg[i] = faded; bg[i] = flat; continue;
+          }
         }
       }
       fg[i] = far && ink !== flat ? mixColor(ink, flat, away) : ink;
       bg[i] = flat;
     }
+    // A sheet over another one: the cells round what stands on it are closed too, or the characters below run into its own.
+    if (over) for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) {
+      if (bg[i] !== TRANSPARENT || kept[i]) continue;
+      let near = false;
+      for (let v = y > 0 ? y - 1 : 0; !near && v <= y + 1 && v < rows; v++) for (let u = x > 0 ? x - 1 : 0; u <= x + 1 && u < cols; u++) if (bg[v * cols + u] === flat && ch[v * cols + u] !== BLANK) { near = true; break; }
+      if (near) kept[i] = 2;
+    }
+    if (over) for (let i = 0; i < n; i++) if (kept[i] === 2) { ch[i] = BLANK; fg[i] = bg[i] = flat; }
   }
   // How far a colour stands out from the flat one, 0 to 1, and so how dense a character stands for it.
   function standsOut(c, flat, light) {
@@ -226,9 +308,9 @@ export function createBacking(options = {}) {
     return Math.min(1, t > 0.12 ? t + 0.12 : t);
   }
   // Ink that was there for its ground (a dark line on a face, white words on red) is read as the other way round.
-  function turned(f, g0, flat, light) {
+  function turned(f, g0, flat, light, white) {
     if (light) return luma(flat) - luma(f) > 0.3 ? (luma(g0) - luma(f) > 0.25 ? f : seen(f, flat, light)) : luma(flat) - luma(g0) > 0.2 ? seen(g0, flat, light) : mixColor(seen(f, flat, light), LINE, 0.4);
-    return most(f) < most(g0) * 0.6 ? mixColor(seen(g0, flat, light), 0xffffff, 0.45) : seen(f, flat, light);
+    return most(f) < most(g0) * 0.6 ? mixColor(seen(g0, flat, light), 0xffffff, white) : seen(f, flat, light);
   }
   // A colour as ink that has to be seen by itself on the flat ground, its hue kept: on a dark one a fourth brighter, since a
   // character fills a small part of its cell, and never too close to the ground. On paper darker, and its hue half as strong again.
@@ -260,26 +342,27 @@ export function createBacking(options = {}) {
       // (A block is drawn by hand: one shape, one character.)
       else if (block) { out.ch = block.as; out.fg = inkOf[recall(fg, clear || block.full >= 0.5 ? NONE : bg, flat, light)]; }
       else if (c === BLANK || fg === bg) { const own = recall(bg, NONE, flat, light), glyphs = ramp(); out.ch = glyphs[Math.round(rise[own] * (glyphs.length - 1)) || (apart(bg, flat) > 24 ? 1 : 0)]; out.fg = inkOf[own]; }
-      else { out.ch = c; out.fg = clear ? fg : inkOf[recall(fg, bg, flat, light)]; }
+      else { out.ch = c; out.fg = clear ? fg : turned(fg, bg, flat, light, 0.45); }
       return out;
     },
     /**
      * Turns a finished picture into the look that is on. Paint what is to be read (words, buttons, speech) after it, or name
      * where it stands in keep: a list of [x, y, wide, high], which stay as they are; a colour in the list, 0xRRGGBB, keeps
      * every cell on that ground (the white of all speech, a sign's own yellow). as: for a sheet drawn by itself, how it is
-     * read without its colours: "thing" (full), "area" (ground, walls: woven, so that what stands before it is seen first) or
-     * "far" (hills, clouds: thinner, and mixed into the flat ground). Left out, wide stretches are found and woven. to: another grid of the same size to
+     * read without its colours: "thing" (full: denser characters, and of what was drawn on a colour only lines and capitals stay), "area" (ground, walls: woven, so that what stands before it is seen first) or
+     * "far" (hills, clouds: thinner, and mixed into the flat ground). Left out, wide stretches are found and woven.
+     * over: true for a sheet that lies over another: a cell all round what stands on it is closed, so that what is below stops short of it. to: another grid of the same size to
      * write into, for a picture that isn't painted afresh each time. at: { x, y }, the world's character in the grid's top
      * left corner, for a camera that moves (a fried-layer is one). own, flat: other than the setting's, for this picture.
      * Returns the grid that holds the result.
      */
-    apply(grid, { to = null, keep = null, at = null, as = null, own = set.own, flat = set.flat } = {}) {
+    apply(grid, { to = null, keep = null, at = null, as = null, over = false, own = set.own, flat = set.flat } = {}) {
       if (as && !WAYS.includes(as)) throw new TypeError(`backing.apply(grid, { as }): one of ${WAYS.join(", ")}, or left out, and got ${JSON.stringify(as)}`);
       const out = to || grid;
       if (to) { if (to.n !== grid.n || to.cols !== grid.cols) throw new Error(`backing.apply(grid, { to }): both grids need the same size, and are ${grid.cols} x ${grid.rows} and ${to.cols} x ${to.rows}`); if (to !== grid) to.copyFrom(grid); }
       if (on === !!own) return out;
       room(out, keep);
-      if (on) lay(out, flat); else bare(out, flat, at ? at.x : 0, at ? at.y : 0, as);
+      if (on) lay(out, flat); else bare(out, flat, at ? at.x : 0, at ? at.y : 0, as, over);
       return out;
     },
   };

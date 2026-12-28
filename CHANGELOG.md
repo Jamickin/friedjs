@@ -12,7 +12,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 ### Added
 - `fried-backing`: one switch for background colours, for every game: `createBacking({ own, on, flat })`, and `apply(grid)` between
   the scene and the words. `own` says whether the art has colours behind its characters; that look is left as it is, and the other
-  is worked out from the finished picture. `apply` takes `keep`, `at`, `as` (`"thing"`, `"area"`, `"far"`: how a sheet by itself is read) and `to`; `cell`,
+  is worked out from the finished picture. `apply` takes `keep`, `at`, `as` (`"thing"`, `"area"`, `"far"`: how a sheet by itself is read), `over` and `to`; `cell`,
   `seen` and `behind` do one cell or one colour, for what a game draws itself.
 - `fried-mesh`, `fried-march`: `backing`, that setting: while it is on, each surface's own colour lies behind its characters. A
   `pick` may answer with a `bg`.

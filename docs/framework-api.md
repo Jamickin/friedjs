@@ -1050,7 +1050,7 @@ This is one setting for it, the same in every game.
   255, the ink is at least that stands for a colour; lower (58) keeps a night
   dark and lets one lit window shine. `on` may be set at any time; `set({ ... })`
   changes any of them.
-- `backing.apply(grid, { keep, at, as, to, own, flat })` turns a finished picture into the
+- `backing.apply(grid, { keep, at, as, over, to, own, flat })` turns a finished picture into the
   look that is on, and returns the grid that holds it. **In the look the art is
   made in it touches nothing.** In the other:
   - *Off*, from colours: every ground goes. A cell that was only ground gets a
@@ -1058,15 +1058,18 @@ This is one setting for it, the same in every game.
     shape ends, so a head or a wall that was nothing but colour is still there.
     A wide stretch of one colour (a sky, a field) is woven, every other cell,
     fewer and fainter: what stands before it has to be seen first. The art's
-    own tufts in it stay. Blocks (`█ ▀ ▄`) turn into
+    own tufts in it stay. Elsewhere a dot or a dash that was only a shade of its
+    ground gives way to a character for the ground: a yellow cheese with dots on
+    it is yellow, and eyes and mouths, being lines, stay. Blocks (`█ ▀ ▄`) turn into
     characters of about their shape. A dark line on a light ground turns light
     (on paper, light words on red turn dark); coloured ink keeps its colour. On
     a dark ground ink gets a fourth brighter, its hue kept. On paper it gets
     darker and its hue half as strong again, and rims are drawn dark, so that a
     white cloud or a hen is still there by day.
   - *On*, from characters alone: cells that lie among others with ink get some
-    of that ink's colour behind them, and the bare ones between them too; a
-    star, a spark or a thin line by itself doesn't. A cell with a ground of its
+    of that ink's colour behind them, one even colour through a letter made of
+    `#`, and so does a bare cell with ink on all four sides. A star, a spark or
+    a thin line doesn't, nor does any patch of under 12 cells. A cell with a ground of its
     own keeps it. This is a guess from what shows: a surface drawn with few
     characters comes out in patches. `fried-mesh` and `fried-march` know the
     surface: give them the setting (below).
@@ -1077,9 +1080,17 @@ This is one setting for it, the same in every game.
     characters then travel with a camera, and `renderer.scroll` keeps its
     worth. A `fried-layer` layer fits as it is.
   - `as`: for a sheet drawn by itself, how it is read without its colours:
-    `"thing"` (full), `"area"` (ground and walls: woven) or `"far"` (hills and
+    `"thing"` (full: the denser row `DENSE`, and of what was drawn on a
+    colour only lines, ink far from its ground in light, and capital letters
+    stay; for a hero, a sprite with a colour behind each character), `"area"` (ground and walls: woven) or `"far"` (hills and
     clouds: thinner, and mixed into the flat ground). Left out, wide stretches
-    are found in the picture, which costs a little more.
+    are found in the picture: a colour that reaches over three quarters of its
+    width and fills a twentieth of it, and what lies along it with no rim
+    between. A colour has one answer for the whole picture and keeps it, so a
+    camera that slides changes nothing; a field that comes in from above
+    or below changes once, when there is enough of it to be one. A small sheet with one thing on it: say `"thing"`.
+  - `over`: true for a sheet that lies over another: one cell all round what
+    stands on it is closed as well, so that what is below stops short of it.
   - `to`: another grid of the same size to write into, for a picture that isn't
     painted afresh each time. `own`, `flat`: other than the setting's, for this
     picture.
@@ -1114,9 +1125,14 @@ it does nothing while the weight is the same.
 picture with colours comes out twice as bright or more. While they are on:
 `shutter.set({ ground: backing.on ? null : look.ground })`.
 
-An app that draws only when something changed puts `backing.on` into what it
-compares. Taking the colours from 90 x 98 characters takes about 0.6 ms on a cloud
-machine, guessing them the same, and a road from fried-mesh costs the same with
+**The switch alone.** A game that lays its own colours can leave `apply` out and
+read only `backing.on`. That is as good a way to use it: the setting is then the
+same one in every game, and the colours are the ones you chose.
+
+The addon needs nothing newer of `fried-grid` than an app has: it was run beside
+the one of 0.46.0. An app that draws only when something changed puts `backing.on` into what it
+compares. Taking the colours from 90 x 98 characters takes about 0.4 ms on a cloud
+machine with flat colours, twice that where every cell has a shade of its own, guessing them 0.7, and a road from fried-mesh costs the same with
 them as without; a phone takes longer. `examples/backing/` has a farmyard painted in colour and a road
 drawn in characters, each with the switch (`node examples/backing/build.mjs`
 makes it one HTML file). Types are in `addons/fried-backing.d.ts`.

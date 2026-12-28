@@ -38,11 +38,15 @@ export interface Backing {
     at?: { x: number; y: number } | null;
     /** How a sheet drawn by itself is read without its colours. Left out, wide stretches are found in the picture. */
     as?: "thing" | "area" | "far" | null;
+    /** The sheet lies over another: the cells round what stands on it are closed too. */
+    over?: boolean;
     own?: boolean;
     flat?: number;
   }): G;
 }
 export const FILL: readonly string[];
+/** The same for a sheet read as a "thing": denser. */
+export const DENSE: readonly string[];
 /** A character with nothing in it: its cell stays bare when its ground goes. */
 export const BARE: string;
 export function createBacking(options?: BackingSettings): Backing;
