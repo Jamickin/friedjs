@@ -639,7 +639,7 @@ integers.
   four times the grid's own picture or 4 MB at most, whichever is more, and
   never past the 2048 x 2048 pixels it always was before 0.35.1; `destroy()` gives it back at once.) Braille,
   block characters (`█▀▄▌▐░▒▓`, `▁` to `▇`, `▏` to `▉`) and the light border
-  lines (`─│┌┐└┘├┤┬┴┼`) are drawn as rectangles, so they tile whatever the
+  lines (`─│┌┐└┘├┤┬┴┼╭╮╰╯`) are drawn as shapes, so they tile whatever the
   font. A grid that does not match the last `resize`, sprites with no
   `overlay` and a canvas too big for a phone to draw (16.7 million pixels)
   draw nothing, and each says so once on the console.

@@ -1012,3 +1012,13 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: 4 more in `tests/fried-elements.test.js`, one in `tests/fried-fire.test.js` and in `tests/fried-fluid.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 91. Round corners that meet their lines (0.63.0)
+- id: 91
+- date: 2026-12-28
+- friction evidence: the magic game: the corners of its boxes sit one device pixel off their lines (cells of 15 x 32, DejaVu Sans Mono).
+- so, and worse: since 0.33.0 the light lines and the square corners are drawn as shapes, and the four round ones were left to the font. At 15 x 32 and 22 x 46 there was a gap under the top corners as well, at 9 x 18 the corner was two pale pixels wide beside a line of one.
+- change: `addons/fried-grid.js`: a quarter circle as large as the cell allows, whose two ends are the ends of the lines beside it, of their thickness and paleness.
+- a picture changes: boxes with round corners, and nothing else. Before and after at six sizes were looked at side by side.
+- tests: one in `tests/fried-grid-polish.test.js`, at five sizes.
+- gates run: see the pull request.

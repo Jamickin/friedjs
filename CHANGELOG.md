@@ -19,6 +19,8 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 ### Fixed
 - `fried-elements`: `calm` stayed true when a page wrote `burn` or `wet` into a ground at rest (or painted them), so one that waits
   for it never moved again.
+- `fried-grid`: the round corners `╭╮╰╯` sat a pixel off the lines beside them, at some sizes with a gap below. They are drawn as
+  shapes now, like the lines (since 0.33.0). A box with round corners looks a little different: its corners are rounder.
 
 ## [0.58.0] - 2026-12-28
 

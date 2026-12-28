@@ -77,6 +77,23 @@ test("fried-grid: a border's lines reach the edges of their cells", () => {
   assert.ok(lines.some((a) => a[0] === 40 && a[1] === 30 && a[3] === 10), "a quarter block stands on the cell's floor");
 });
 
+test("fried-grid: a box's round corners begin just where the lines beside them end", () => {
+  for (const [w, h] of [[15, 32], [8, 16], [9, 18], [22, 46], [5, 10]]) {
+    const { r, on } = made(), g = createGrid(2, 2);
+    r.resize(2, 2, w * 2, h * 2, 1);
+    g.put(0, 0, "─│", 0xffffff); r.draw(g);
+    const [level, upright] = on("made", "fillRect").map((e) => e.a), middle = [upright[0] + upright[2] / 2 - w, level[1] + level[3] / 2];
+    for (const [c, side, end] of [["╭", w, h], ["╮", 0, h], ["╰", w, 0], ["╯", 0, 0]]) {
+      const { r, on } = made(), g = createGrid(2, 2);
+      r.resize(2, 2, w * 2, h * 2, 1);
+      g.put(0, 0, c, 0xffffff); r.draw(g);
+      assert.equal(on("made", "fillText").length, 0, "not the font's own");
+      assert.deepEqual(on("made", "moveTo")[0].a, [side, middle[1]], `${c} at ${w} x ${h}: on the level line`);
+      assert.deepEqual(on("made", "lineTo").at(-1).a, [middle[0], end], `${c} at ${w} x ${h}: on the upright one`);
+    }
+  }
+});
+
 test("fried-grid: an app that draws once gets its picture back when a font arrives or the browser wiped the canvas", () => {
   const { r, on, events, fonts, log } = made(), g = createGrid(10, 2).clear("a", 0xffffff, 0);
   r.resize(10, 2, 200, 80, 1);
