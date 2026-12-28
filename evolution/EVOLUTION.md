@@ -848,6 +848,86 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - gates run: see the pull request.
 - consumers migrated: none.
 
+## 78. Drivers who decide for themselves (0.50.0)
+- id: 78 (77 is the engine sounds, in a pull request of their own)
+- date: 2026-12-28
+- friction evidence: the owner, for his taxi game: "Fried needs also an AI system" for other cars and rival taxis (2026-12-27, passed on by its session), and "hooting which calls passengers closer, and eventually signals cars to move. Start the cars and AI for it in parallel with fried" (2026-12-28).
+- the split: the game keeps lanes, lights, bodies and who is where; fried decides. Drafted by the taxi's session as `mind.think(see, wish, dt)` and taken over, changed where running it showed a need. A first shape, fried running all the traffic on lanes handed to it, was written down and withdrawn: the taxi has its own streets and bodies, and a driver that knows only numbers fits any.
+- change: `addons/fried-minds.js`, `addons/fried-drivers.js`, their types, `examples/traffic/`. Nothing else in fried changed.
+- what makes it safe: (1) the pull it asks for is never more than lets it stop behind something that brakes with 9 m/s² the moment it looks away, for as long as it doesn't look (0.1, 0.2 or 0.4 s); (2) a crossing has one owner. Everything with a mood in it lies on top of that.
+- found by running it, in the order it came up:
+  - `go` as a decision isn't enough: two see the same gap. It became a question, `createCrossing` the answer.
+  - traffic slowed to nothing over ten minutes: a car could get a crossing while the one before it, which hadn't, still had its tail in the last one. It stood behind that one with the crossing its own, for ever. The rule in the docs, "one whose car ahead has *that* crossing", and giving it back in a chain, cured it.
+  - a crossing given couldn't be given back at amber: the driver no longer saw its line. `gotRoom` and `gotLight`.
+  - a circle ran one car at a time while "room past it" counted a car that rolls on as one that stands.
+  - somebody who stood with a crossing nearly reached gave it back and rolled over the line: now only if it can stop before it.
+  - behind a car with its hazards on they stood too close to steer out: 8 m now, where there is a lane beside.
+- measured (Node 22, not a phone): a thought 0.0001 ms and 5 bytes; a step of the whole town at 60 a second 0.005 ms with 50 cars and 0.026 with 300, at 120 a second 0.003 and 0.020; 0.2 KB and 1.5 KB a step thrown away, all of it the example's.
+- ran, with the code as it is: 56 towns of 32 to 300 cars for 200 s each with hoots, knocks and cars that stand, corners compared ten times a second: no two touched. 200 and 220 cars, near as many as fit, for 40 minutes, robots on and out: no slower at the end than after 5 (before the last changes to what `doing` says).
+- not checked: a real phone or browser; right-hand traffic (the drivers don't know which side they drive on, the example keeps left); streets as a real map has them.
+- tests: `tests/fried-drivers.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none; the taxi game builds against it.
+
+## 79. A sheet that slides (0.51.0)
+- id: 79 (77 and 78 are drafts of their own)
+- date: 2026-12-28
+- friction evidence: Bat That Rat, a game seen from the side, built on 0.48.2. Its findings 8 and 9: every character of a sheet that moves on by one is "changed", because each is somewhere else, and that was the dearest thing in the game; and the taxi game and this one each wrote the same sliding by hand. The owner, 2026-12-28, passed on by his main chat: "Go all out, test fried and make sure it improves".
+- checked first, on unmodified 0.48.2: holds. 92 x 101 characters of 12 x 24 pixels: all 8,772 that show anything new are drawn for one character of travel, 4.3 to 6.1 ms; 194 x 110 of 10 x 20: 20,174, 9.3 ms (Node 22, Xeon at 2.1 GHz; their machine 2.5 and 6.5).
+- change 1, `addons/fried-grid.js`: `scroll(dx, dy)`. It only notes the move; the next draw carries it out. A cell that shows what it should is left alone; one that is due what lay (dx, dy) further back is copied from there, a run of cells at a time (`copyWithin` on the picture's own words); the others are drawn. Small characters too. Without `pixels` the canvas is drawn onto itself. As the move is noted and not done, a font that arrives in between finds a picture and a memory that agree.
+- why a wrong move can't spoil the picture: a cell is copied only where what lay there is what is due, and every other is compared as always.
+- the first try moved the whole picture and put the whole of it on the canvas each time. The game tried it on its own sheets, which are mostly bare: a usual picture on a phone went from 0.84 ms to 1.15, and twice as much was put on the canvas (1.31 sheets a picture, before 0.64). The figures given with that try, 4.3 to 1.2 ms, were of a sheet with ink in 60 of 100 characters and left the upload out, so they said nothing about such a sheet. The game's own mend, to scroll only where it saves a fourth of the characters, gave the phone its time back and took a part of the desktop's gain. Now what is put is what changed, to the pixel the same as without `scroll`, and whether to copy or draw is settled a run of cells at a time.
+- three places where it gives up early, so that it never costs what it doesn't save: a sheet of which less than 1 in 32 cells changed at the last move is drawn as ever; so is a row with a character or two to draw; and where less than an eighth of the first eighth of the sheet was found again (every cell lit anew each time, or a move said wrongly) the rest is drawn.
+- change 2, `addons/fried-layer.js`: `createLayer`. The camera is counted in pixels of the screen first and split into characters after, so a sheet never stands between two pixels, nor a whole character off.
+- after, a character of travel sideways, in turn with 0.48.2 (middle of 120):
+
+  | ink in | phone, 92 x 52 at 3 | desktop, 242 x 70 at 1 | desktop, 194 x 110 at 2 |
+  | --- | --- | --- | --- |
+  | 1 in 100 | 0.27, now 0.27 | 0.40, now 0.41 | 1.0, now 1.0 |
+  | 3 in 100 | 0.61, now 0.43 | 0.81, now 0.72 | 2.0, now 2.0 |
+  | 15 in 100 | 2.8, now 0.9 | 2.2, now 1.0 | 6.5, now 4.0 |
+  | 60 in 100 | 5.1, now 1.2 | 5.9, now 1.4 | 13.1, now 3.9 |
+  | all | 4.7, now 1.2 | 7.1, now 1.4 | 16.4, now 3.9 |
+  | sky, trees, ground | 1.22, now 0.25 | 1.96, now 0.42 | 4.6, now 1.3 |
+
+- downwards and slantwise the same picture. At worst it is 0.02 ms behind (a sheet with ink in 1 of 100, over several runs); said wrongly it costs 1 to 8 in 100 of the draw. Never asked for, a whole picture takes as long as it did (5.29 ms and 5.33, 9.25 and 9.21, taken in turn).
+- checked: 2,160 pictures, on full sheets and nearly bare ones, on a real canvas (Skia, `@napi-rs/canvas`), with and without `pixels`, with see-through paper, small characters, at 1, 1.5 and 3 pixels to one, moves said twice, wrongly, not at all and past the edge, against 0.48.2 drawing each anew: none differ in any byte.
+- not checked: a real browser or phone. How long the way without `pixels` takes: the canvas in Node keeps the memory of every call, and the process ran out of it. The upload of the picture (`putImageData`) is in none of the figures; how much is put was counted, and is the same.
+- tests: `tests/fried-layer.test.js` (7; five of them fail without `scroll`, and two with the first try).
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 80. A smear of a sheet that is see-through (0.52.0)
+- id: 80 (77 to 79 are drafts of their own)
+- date: 2026-12-28
+- friction evidence: Bat That Rat, finding 1. Its ground is a see-through sheet over the hills, and what stood on it grew fatter along the way it moved.
+- checked first, on unmodified 0.48.2: holds, to the figure. A white post 4 pixels wide run over 60: strongest 100 in 100 where 7 are due, and 26.6 pixels of ink where 4 went in. Over an opaque ground 7.5 and 4.2.
+- why: the moments lie over one another at 1, a half, a third. That is their average only where every pixel is full: what is empty takes nothing away from what lies under it.
+- change, `addons/fried-shutter.js`: with `alpha`, each moment is added at its part of the whole (`lighter`), the close ones first and the far ones last, and what a moment leaves bare along an edge comes from the middle one, so that a ground that runs to the edge smears to the edge.
+- the finding's own way (added, far ones first) had 2.8 of the 4 pixels of ink left and put it down to rounding. Most of it was the canvas it was measured on: `@napi-rs/canvas` takes `globalAlpha` twice with `copy` (0.2 comes out as 0.04). Cleared first and then added it is 4.6; with the close ones first 4.2.
+- found by the game when it tried the draft: a sheet of one colour came out up to 45 of 255 too bright near the two edges it came in by. A moment stood at part of a pixel, and the strip taken from the middle one was rounded up to whole ones, so one pixel of each moment was counted twice. The game's cure, whole steps, gives the right colour and flickers: a run of 12 or 60 pixels and one a fiftieth longer were up to 46 of 255 apart, where a full picture's smears are 5 apart. So a moment is still taken from part of a pixel but laid on whole ones, and the strip begins where it ends. No pixel is off, and the two runs are 4 to 11 apart (22 to 29 at 150 pixels, where a full picture has 6 to 9). It takes as long as it did.
+- why it is asked for and not found out: a plain canvas says it can be see-through even when all of it is painted, and today's way is the better one for such a picture. What is found out, once, by looking at 8 by 8 pixels of it, is whether to say something.
+- checked: 24 smears without `alpha` against 0.48.2, full and see-through pictures, with and without a ground, on a real canvas (Skia): the same bytes. A full picture with `alpha` keeps every pixel full, to the edges.
+- not checked: a real browser or phone.
+- tests: `tests/fried-shutter.test.js` (3 more; they fail without the change, the third with whole steps too).
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 81. A slow tap, and two thumbs (0.53.0)
+- id: 81 (77 to 80 are drafts of their own)
+- date: 2026-12-28
+- friction evidence: Bat That Rat, findings 4 and 7. A slow press on something to buy bought nothing. And in the air one thumb steers while the other works a button, which the game had to hear by itself, beside `fried-pointer`.
+- checked first, on unmodified 0.48.2: both hold. `createPointer({ onTap })` with a press of 600 ms says nothing at all, and neither does one that rests half a second and then drags. A second finger is ignored, as its notes say.
+- change 1, `addons/fried-pointer.js`: a hold ends a press's chance to be a tap or a drag only where somebody asked for holds: by `onHold`, or by a `holdMs` of its own. `press.held` still says that it was a slow one, for whoever looks at the press by itself.
+- why not only `onHold`, as the finding has it: an app that gives `holdMs` and no `onHold` has set how long a tap may be.
+- what an app sees: with neither given, presses over 450 ms that came to nothing now arrive as taps and drags. In fried's own examples `elements`, `far-road` and `shutter` a slow press on a button now works too; `epub-reader` has an `onHold` and is as it was.
+- change 2: `many`. Each finger has a press by its own id, a mouse and a pen keep theirs by button. A palm beside a pen is still no finger. A finger the browser takes away takes no other with it.
+- not checked: a real phone, and what each browser says when the third or fourth finger comes down.
+- found by the game when it tried the draft: with `many`, a move whose event says `button: 0` was taken for a new press, since a finger's press is not kept by its button. Browsers say -1; only a test or a script that makes its own events met it. A finger's moves are no longer asked for buttons.
+- tests: `tests/fried-pointer.test.js` (3 more; two fail without the change, the third without that last mend).
+- gates run: see the pull request.
+- consumers migrated: none.
+
 ## 82. Sounds that are ready (0.54.0)
 - id: 82 (77 to 81 are drafts of their own)
 - date: 2026-12-28

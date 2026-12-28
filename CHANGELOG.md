@@ -17,6 +17,51 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 
 Without them everything sounds as it did, and when it did.
 
+## [0.53.0] - 2026-12-28
+
+### Fixed
+- `fried-pointer`: a press longer than 450 ms was neither a tap nor a drag, also where nobody had asked for holds: it was
+  dropped without a word, and older or careful hands press that long. **An app with `onTap` or `onDrag` and neither `onHold` nor
+  `holdMs` now gets those presses.** With either of them given, nothing changed.
+
+### Added
+- `fried-pointer`: `many: true`, a press for each finger, all at once. One thumb steers while the other taps. `press.id` says
+  whose press it is.
+
+## [0.52.0] - 2026-12-28
+
+### Added
+- `fried-shutter`: `alpha: true`, for a picture that is see-through in places (a sheet over another one). Its smear came out as
+  solid bars: a post 4 pixels wide run over 60 kept all its strength and got 6.6 times its ink. Now it is spread, 7 in 100 a
+  pixel and as much ink as there was, up to the edges. For a sheet that is hidden while it smears; the docs say when not to use
+  it. Without `alpha` every smear is what it was.
+- `fried-shutter`: a see-through picture without `alpha` or `ground` is told of once on the console.
+
+## [0.51.0] - 2026-12-28
+
+### Added
+- `fried-grid`: `renderer.scroll(dx, dy)`. The whole picture has moved by whole characters: the next draw takes what only moved
+  from where it was, and draws what came in or changed. The same to the last pixel as drawing it anew, and no more of it goes up
+  to the canvas. What it saves hangs on how full the sheet is. One character of travel, 92 x 52 on a phone's 3 pixels to one:
+  5.1 ms, now 1.2, with ink in 60 of 100 characters; 2.8, now 0.9, with 15; 0.6, now 0.4, with 3; with 1 the same as before.
+- `fried-layer`: sheets that slide under a camera. `createLayer({ renderer, canvas, speed })`, and each picture `layer.at(x, y)`:
+  slides the canvas by less than a character, by whole pixels of the screen, and says when a new sheet is due.
+
+Without them every picture is what it was, and takes as long.
+
+## [0.50.0] - 2026-12-28
+
+(0.49.0 is the engine sounds, in a pull request of their own.)
+
+### Added
+- `fried-drivers`: drivers who decide for themselves, for a game with cars in it. `drivers.think(id, see, wish)`: the game tells one
+  what there is to see, in numbers, and it answers what it wants: pull away, brake, cross, change lane, hoot. Eight traits each, a
+  mood, and ears for a hoot. `createCrossing` gives a crossing to one at a time, so that nobody meets in the middle.
+- `fried-minds`: what any such mind needs: traits and chances from a seed, and turns to think, often for those near and seldom for
+  those far off.
+- `examples/traffic/`: a town of 80, 180 or 300 of them from above, with a hoot button, a taxi that stops to load, and robots (the
+  traffic lights) that can go out. `town.js` in it is the game's side: lanes, crossings, what each one sees. 0.027 ms a step for 300 cars.
+
 ## [0.48.2] - 2026-12-28
 
 ### Changed
