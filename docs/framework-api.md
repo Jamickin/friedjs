@@ -641,13 +641,16 @@ integers.
   very small cells, which the usual margin round each glyph would leave dim).
   `scroll(dx, dy)` says that the whole picture has moved by that many whole
   characters since the last draw (right and down are more; a camera that goes
-  one to the right says `scroll(-1, 0)`). The next `draw` moves what is on the
-  canvas along and does only the characters that came in, or are others than
-  they were; the picture is the same to the last pixel as one drawn anew. Said
-  wrongly it costs time and never a wrong picture. A side-scroller's sheet of 92 x 101
-  characters on a phone's 3 pixels to one takes 1.2 ms a character of travel, where drawn
-  whole it takes 4.3 (`pixels: true`, on a cloud machine, without the canvas's own upload,
-  which is one whole picture either way). `fried-layer` says it for you.
+  one to the right says `scroll(-1, 0)`). The next `draw` takes
+  the characters that only moved from where they were and draws the others; the
+  picture is the same to the last pixel as one drawn anew. Said wrongly it costs a
+  few hundredths of the time and never a wrong picture. What it saves hangs on how
+  full the sheet is: with `pixels: true`, a sheet of 92 x 52 characters on a phone's 3
+  pixels to one, a character of travel takes 1.2 ms where it took 5.1 with ink in 60 of
+  100 characters, 0.9 for 2.8 with 15, 0.4 for 0.6 with 3, and with 1 it is drawn as
+  without `scroll` (a cloud machine; the canvas's own upload is in none of these, and
+  is the same with `scroll` as without). Without `pixels` the canvas is copied onto
+  itself, only where that saves drawing a fourth of the characters. `fried-layer` says it for you.
   `draw(grid, { small })` puts small characters in the cells whose glyph is
   `SMALL` (see `fried-fine`; only with `pixels: true`).
   With `pixels: true` nothing is blitted: each glyph is kept as a mask (which

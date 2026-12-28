@@ -19,13 +19,14 @@ function canvas() {
     fillRect(x, y, cw, ch) { const v = word(ctx.fillStyle); for (let j = y; j < y + ch; j++) for (let i = x; i < x + cw; i++) put(i, j, v); },
     fillText(s, x, y) { const n = s.codePointAt(0), v = word(ctx.fillStyle), x0 = Math.floor(x) - 1, y0 = Math.floor(y) - 2; for (let k = 0; k < 9; k++) if (n >> (k % 7) & 1) put(x0 + k % 3, y0 + Math.floor(k / 3), v); },
     drawImage(from, ...a) {
+      if (from === c) c.copied++;
       const [sx, sy, sw, sh, dx, dy] = a.length === 8 ? a : [0, 0, from.width, from.height, a[0], a[1]], src = from.at.slice(), fw = from.width;
       if (ctx.globalCompositeOperation === "copy") wipe();
       for (let j = 0; j < sh; j++) for (let i = 0; i < sw; i++) { const v = src[(sy + j) * fw + sx + i]; if (v >>> 24) put(dx + i, dy + j, v); }
     },
     save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, measureText: () => ({ width: 1 }),
   };
-  const c = { puts: [], style: {}, getContext: () => ctx, get at() { return at; }, get width() { return w; }, set width(v) { w = v; wipe(); }, get height() { return h; }, set height(v) { h = v; wipe(); } };
+  const c = { puts: [], copied: 0, style: {}, getContext: () => ctx, get at() { return at; }, get width() { return w; }, set width(v) { w = v; wipe(); }, get height() { return h; }, set height(v) { h = v; wipe(); } };
   return c;
 }
 const hash = (x, y) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -69,7 +70,34 @@ test("fried-grid: a move by part of a character is refused aloud, and the pictur
   paint(g, 1, 0); assert.equal(r.draw(g), 40);
   r.scroll(0.5, 0);
   assert.equal(said.mock.callCount(), 1); assert.match(String(said.mock.calls[0].arguments[0]), /whole characters/);
-  assert.equal(r.draw(g), 40);
+  assert.equal(r.draw(g), 0, "as if it had not been said");
+});
+
+test("fried-grid: a move that was told never puts more on the canvas than one that wasn't, bare sheet or full, and draws no more", () => {
+  const cols = 60, rows = 20;
+  for (const pixels of [true, false]) for (const ink of [0, 0.02, 0.1, 0.5, 1]) for (const [dx, dy] of [[1, 0], [0, 1], [-2, 1], [0, 0]]) {
+    const make = () => { const c = canvas(), r = createGridRenderer({ canvas: c, makeCanvas: canvas, pixels, fonts: null }); r.resize(cols, rows, cols * 6, rows * 12, 1); return { c, r, drawn: 0 }; }, told = make(), not = make(), g = createGrid(cols, rows);
+    const area = (c) => c.puts.reduce((n, [, , w, h]) => n + w * h, 0);
+    for (let k = 0; k <= 6; k++) {
+      g.clear(32, 0xffffff, 0x102030); for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const h = hash(x + k * dx, y + k * dy); if (h < ink) g.set(x, y, 33 + Math.floor(h / ink * 80), 0xfff018, 0x102030); }
+      if (k) told.r.scroll(dx ? -dx : dy ? 0 : 1, -dy);        // (the last of the four: told of a move, and nothing moved)
+      const a = told.r.draw(g), b = not.r.draw(g); if (k) { told.drawn += a; not.drawn += b; }
+      assert.deepEqual(told.c.at, not.c.at);
+      if (k === 3) { told.r.draw(g); not.r.draw(g); }          // (and one with nothing new in between)
+    }
+    const what = `pixels: ${pixels}, ${ink * 100}% ink, by ${dx}, ${dy}`;
+    assert.ok(area(told.c) <= area(not.c), `${what}: ${area(told.c)} pixels put, ${area(not.c)} untold`); assert.ok(told.drawn <= not.drawn, what);
+    if (ink < 0.05) assert.equal(told.c.copied, 0, what + ": a nearly bare canvas isn't copied whole");
+    if (ink >= 0.5 && (dx || dy)) assert.ok(told.drawn * 4 < not.drawn, `${what}: ${told.drawn} drawn, ${not.drawn} untold`);
+  }
+});
+
+test("fried-grid: a sheet that is all others each time, and one half of which stands still, come out right when a move is told", () => {
+  const cols = 40, rows = 24, make = () => { const c = canvas(), r = createGridRenderer({ canvas: c, makeCanvas: canvas, pixels: true, fonts: null }); r.resize(cols, rows, cols * 6, rows * 12, 1); return { c, r }; }, told = make(), not = make(), g = createGrid(cols, rows);
+  for (const [dx, dy] of [[1, 0], [-1, 2], [3, -1]]) for (let k = 0; k < 12; k++) {
+    for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { const still = k >= 6 && (y < 5 || x > 30), h = still ? hash(x, y) : k < 6 ? hash(x + k * 911, y) : hash(x + k * dx, y + k * dy); g.set(x, y, 33 + Math.floor(h * 80), 0xfff018, h < 0.2 ? 0x401000 : 0x102030); }
+    told.r.scroll(-dx, -dy); told.r.draw(g); not.r.draw(g); assert.deepEqual(told.c.at, not.c.at, `${dx}, ${dy}, ${k}`);
+  }
 });
 
 test("fried-layer: slides by the screen's own pixels, and asks for a new sheet once a whole character has gone by", () => {

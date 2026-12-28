@@ -853,12 +853,25 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - date: 2026-12-28
 - friction evidence: Bat That Rat, a game seen from the side, built on 0.48.2. Its findings 8 and 9: every character of a sheet that moves on by one is "changed", because each is somewhere else, and that was the dearest thing in the game; and the taxi game and this one each wrote the same sliding by hand. The owner, 2026-12-28, passed on by his main chat: "Go all out, test fried and make sure it improves".
 - checked first, on unmodified 0.48.2: holds. 92 x 101 characters of 12 x 24 pixels: all 8,772 that show anything new are drawn for one character of travel, 4.3 to 6.1 ms; 194 x 110 of 10 x 20: 20,174, 9.3 ms (Node 22, Xeon at 2.1 GHz; their machine 2.5 and 6.5).
-- change 1, `addons/fried-grid.js`: `scroll(dx, dy)`. It only notes the move; the next draw carries it out, on the picture's own words (`copyWithin`, a row at a time) and on what is remembered of each cell, small characters included. What came in is remembered as no glyph at all, so it is drawn. Without `pixels` the canvas is drawn onto itself. As it is noted and not done, a font that arrives in between finds a picture and a memory that agree.
-- why a wrong move can't spoil the picture: every cell is still compared with what lies there after the move.
+- change 1, `addons/fried-grid.js`: `scroll(dx, dy)`. It only notes the move; the next draw carries it out. A cell that shows what it should is left alone; one that is due what lay (dx, dy) further back is copied from there, a run of cells at a time (`copyWithin` on the picture's own words); the others are drawn. Small characters too. Without `pixels` the canvas is drawn onto itself. As the move is noted and not done, a font that arrives in between finds a picture and a memory that agree.
+- why a wrong move can't spoil the picture: a cell is copied only where what lay there is what is due, and every other is compared as always.
+- the first try moved the whole picture and put the whole of it on the canvas each time. The game tried it on its own sheets, which are mostly bare: a usual picture on a phone went from 0.84 ms to 1.15, and twice as much was put on the canvas (1.31 sheets a picture, before 0.64). The figures given with that try, 4.3 to 1.2 ms, were of a sheet with ink in 60 of 100 characters and left the upload out, so they said nothing about such a sheet. The game's own mend, to scroll only where it saves a fourth of the characters, gave the phone its time back and took a part of the desktop's gain. Now what is put is what changed, to the pixel the same as without `scroll`, and whether to copy or draw is settled a run of cells at a time.
+- three places where it gives up early, so that it never costs what it doesn't save: a sheet of which less than 1 in 32 cells changed at the last move is drawn as ever; so is a row with a character or two to draw; and where less than an eighth of the first eighth of the sheet was found again (every cell lit anew each time, or a move said wrongly) the rest is drawn.
 - change 2, `addons/fried-layer.js`: `createLayer`. The camera is counted in pixels of the screen first and split into characters after, so a sheet never stands between two pixels, nor a whole character off.
-- after: 1.2 and 2.0 ms for the same two sheets sideways, 1.3 and 2.1 downwards. Never asked for, a whole picture takes as long as it did (4.83 ms, it was 4.85, taken in turn 700 times each).
-- checked: 720 pictures on a real canvas (Skia, `@napi-rs/canvas`), with and without `pixels`, with see-through paper, small characters, at 1, 1.5 and 3 pixels to one, moves said twice, wrongly, not at all and past the edge, against 0.48.2 drawing each anew: none differ in any byte.
-- not checked: a real browser or phone. How long the way without `pixels` takes: the canvas in Node keeps the memory of every call, and the process ran out of it. The upload of the picture (one whole `putImageData`, before and after) is in none of the figures.
-- tests: `tests/fried-layer.test.js` (5; three of them fail without `scroll`).
+- after, a character of travel sideways, in turn with 0.48.2 (middle of 120):
+
+  | ink in | phone, 92 x 52 at 3 | desktop, 242 x 70 at 1 | desktop, 194 x 110 at 2 |
+  | --- | --- | --- | --- |
+  | 1 in 100 | 0.27, now 0.27 | 0.40, now 0.41 | 1.0, now 1.0 |
+  | 3 in 100 | 0.61, now 0.43 | 0.81, now 0.72 | 2.0, now 2.0 |
+  | 15 in 100 | 2.8, now 0.9 | 2.2, now 1.0 | 6.5, now 4.0 |
+  | 60 in 100 | 5.1, now 1.2 | 5.9, now 1.4 | 13.1, now 3.9 |
+  | all | 4.7, now 1.2 | 7.1, now 1.4 | 16.4, now 3.9 |
+  | sky, trees, ground | 1.22, now 0.25 | 1.96, now 0.42 | 4.6, now 1.3 |
+
+- downwards and slantwise the same picture. At worst it is 0.02 ms behind (a sheet with ink in 1 of 100, over several runs); said wrongly it costs 1 to 8 in 100 of the draw. Never asked for, a whole picture takes as long as it did (5.29 ms and 5.33, 9.25 and 9.21, taken in turn).
+- checked: 2,160 pictures, on full sheets and nearly bare ones, on a real canvas (Skia, `@napi-rs/canvas`), with and without `pixels`, with see-through paper, small characters, at 1, 1.5 and 3 pixels to one, moves said twice, wrongly, not at all and past the edge, against 0.48.2 drawing each anew: none differ in any byte.
+- not checked: a real browser or phone. How long the way without `pixels` takes: the canvas in Node keeps the memory of every call, and the process ran out of it. The upload of the picture (`putImageData`) is in none of the figures; how much is put was counted, and is the same.
+- tests: `tests/fried-layer.test.js` (7; five of them fail without `scroll`, and two with the first try).
 - gates run: see the pull request.
 - consumers migrated: none.
