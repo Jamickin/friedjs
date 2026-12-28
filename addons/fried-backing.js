@@ -66,7 +66,7 @@ export const FILL = [" ", ".", ":", "+", "=", "x", "o", "#"];
 export const DENSE = [" ", ".", ":", "+", "x", "o", "%", "0", "&", "8"];
 // Characters with little ink in them: as a shade on a ground they give way to one that stands for the ground.
 const THIN = new Uint8Array(128); for (const c of ".,:;'`-~_\"^") THIN[cp(c)] = 1;
-const THING = 0x2000000;
+const THING = 0x2000000, ALONE = 0x4000000;
 // The black of a line on paper.
 const LINE = 0x1c1614;
 const WAYS = ["plain", "scene", "thing", "area", "far"];
@@ -98,12 +98,12 @@ export function createBacking(options = {}) {
   const thick = Uint32Array.from(DENSE, cp);
   let known = -1, floor = -1, from = null, codes = null;
   const fresh = (flat) => { if (known !== flat || floor !== set.least) { known = flat; floor = set.least; keyInk.fill(NONE); } };
-  // (`on` with THING added: read as a thing by itself. Colours that change with every picture are never found here, so what isn't asked isn't worked out.)
+  // (`on` with THING added, or ALONE for no ground: read as a thing by itself, and more of its hue kept. Colours that change with every picture are never found here, so what isn't asked isn't worked out.)
   function recall(c, on, flat, light) {
     const h = Math.imul(c ^ Math.imul(on, 0x9e3779b1), 0x85ebca6b), k = (h ^ (h >>> 15)) >>> 20;
     if (keyInk[k] !== c || keyOn[k] !== on) {
       keyInk[k] = c; keyOn[k] = on;
-      if (on === NONE) { inkOf[k] = seen(c, flat, light); rise[k] = standsOut(c, flat, light); } else inkOf[k] = turned(c, on & 0xffffff, flat, light, on >= THING ? 0.1 : 0.45);
+      if (on >= ALONE) { inkOf[k] = seen(c, flat, light, set.least, on === ALONE); rise[k] = standsOut(c, flat, light); } else inkOf[k] = turned(c, on & 0xffffff, flat, light, on >= THING);
     }
     return k;
   }
@@ -231,7 +231,7 @@ export function createBacking(options = {}) {
 
   // Characters alone, from a picture with colours behind it.
   function bare(g, flat, x0, y0, as, over) {
-    const { ch, fg, bg, cols, rows, n } = g, light = luma(flat) > 0.5, thing = as === "thing", glyphs = thing && set.ramp === FILL ? thick : ramp(), last = glyphs.length - 1, far = as === "far", away = light ? 0.32 : 0.5;
+    const { ch, fg, bg, cols, rows, n } = g, light = luma(flat) > 0.5, thing = as === "thing", glyphs = thing && set.ramp === FILL ? thick : ramp(), last = glyphs.length - 1, far = as === "far", bareOn = thing ? ALONE : NONE, away = light ? 0.32 : 0.5;
     fresh(flat);
     // What each cell's ground amounts to: a block that fills half of it or more is ground too.
     for (let i = 0; i < n; i++) {
@@ -244,6 +244,7 @@ export function createBacking(options = {}) {
     const ends = (i, j) => {
       const a = eff[i], none = eff[j] === NONE, b = none ? flat : eff[j];
       if (none && ch[j] !== BLANK) return false;             // (a character drawn there by itself is the rim already)
+      if (thing && !none) return false;                      // (and none between two colours of one thing: bands of light on a dress)
       if (a === b || kept[j] || apart(a, b) < 48) return false;
       const u = apart(a, flat), v = apart(b, flat);
       return u > v || (u === v && i < j);
@@ -259,11 +260,11 @@ export function createBacking(options = {}) {
       let ink;
       if (g0 === NONE) {
         if (c === BLANK || c === NO_DOTS) continue;
-        ink = f; if (block) { ch[i] = block.as; ink = inkOf[recall(f, NONE, flat, light)]; }
+        ink = f; if (block) { ch[i] = block.as; ink = inkOf[recall(f, bareOn, flat, light)]; }
       } else if (c === NO_DOTS) { ch[i] = BLANK; ink = flat; }
       else {
         if (g0 !== lastTint) {
-          const own = recall(g0, NONE, flat, light); lastTint = g0; lastInk = inkOf[own]; lastRise = rise[own] * last * (far ? 0.7 : 1);
+          const own = recall(g0, bareOn, flat, light); lastTint = g0; lastInk = inkOf[own]; lastRise = rise[own] * last * (far ? 0.7 : 1);
           wide = scene ? wides[stepOf(g0)] === 1 : as === "area"; faded = mixColor(lastInk, flat, 1 - (wide ? 0.62 : 1) * (far ? 1 - away : 1));
         }
         // What is read: the character, or the ground under it. Plainly read, every character the art drew stays. In a scene and far off a
@@ -295,10 +296,9 @@ export function createBacking(options = {}) {
     }
     // A sheet over another one: the cells round what stands on it are closed too, or the characters below run into its own.
     if (over) for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) {
-      if (bg[i] !== TRANSPARENT || kept[i]) continue;
-      let near = false;
-      for (let v = y > 0 ? y - 1 : 0; !near && v <= y + 1 && v < rows; v++) for (let u = x > 0 ? x - 1 : 0; u <= x + 1 && u < cols; u++) if (bg[v * cols + u] === flat && ch[v * cols + u] !== BLANK) { near = true; break; }
-      if (near) kept[i] = 2;
+      if (bg[i] !== flat || ch[i] === BLANK) continue;
+      const from = x > 0 ? -1 : 0, to = x < cols - 1 ? 1 : 0;
+      for (let v = y > 0 ? -cols : 0; v <= (y < rows - 1 ? cols : 0); v += cols) for (let u = from; u <= to; u++) { const j = i + v + u; if (bg[j] === TRANSPARENT && !kept[j]) kept[j] = 2; }
     }
     if (over) for (let i = 0; i < n; i++) if (kept[i] === 2) { ch[i] = BLANK; fg[i] = bg[i] = flat; }
   }
@@ -309,19 +309,23 @@ export function createBacking(options = {}) {
     return Math.min(1, t > 0.12 ? t + 0.12 : t);
   }
   // Ink that was there for its ground (a dark line on a face, white words on red) is read as the other way round.
-  function turned(f, g0, flat, light, white) {
+  function turned(f, g0, flat, light, thing) {
     if (light) return luma(flat) - luma(f) > 0.3 ? (luma(g0) - luma(f) > 0.25 ? f : seen(f, flat, light)) : luma(flat) - luma(g0) > 0.2 ? seen(g0, flat, light) : mixColor(seen(f, flat, light), LINE, 0.4);
-    return most(f) < most(g0) * 0.6 ? mixColor(seen(g0, flat, light), 0xffffff, white) : seen(f, flat, light);
+    return most(f) < most(g0) * 0.6 ? mixColor(seen(g0, flat, light, set.least, thing), 0xffffff, thing ? 0.1 : 0.45) : seen(f, flat, light, set.least, thing);
   }
   // A colour as ink that has to be seen by itself on the flat ground, its hue kept: on a dark one a fourth brighter, since a
-  // character fills a small part of its cell, and never too close to the ground. On paper darker, and its hue half as strong again.
-  function seen(c, flat, light, least = set.least) {
+  // character fills a small part of its cell, and never too close to the ground. On paper darker, and its hue half as strong again; on a dark ground too with `more`, for a thing by itself.
+  function seen(c, flat, light, least = set.least, more = false) {
     if (light) {
       const l = luma(c), want = Math.min(luma(flat) * 0.56, Math.max(hue(c) > 0.35 ? 0.3 : 0.1, l * 0.8)), k = l > 0.004 ? want / l : 0, part = (v) => Math.max(0, Math.min(255, (l * 255 + (v - l * 255) * 1.5) * k)) | 0;
       return part(c >> 16 & 255) << 16 | part(c >> 8 & 255) << 8 | part(c & 255);
     }
     const m = most(c);
-    return m < 1 ? c : scaleColor(c, Math.min(255, Math.max(least, m * 1.25)) / m);
+    if (m < 1) return c;
+    const bright = Math.min(255, Math.max(least, m * 1.25));
+    if (!more) return scaleColor(c, bright / m);
+    const l = luma(c) * 255, part = (v) => Math.max(0, Math.min(255, l + (v - l) * 1.5)) | 0, d = part(c >> 16 & 255) << 16 | part(c >> 8 & 255) << 8 | part(c & 255);
+    return scaleColor(d, bright / most(d));
   }
 
   const backing = {
@@ -343,7 +347,7 @@ export function createBacking(options = {}) {
       // (A block is drawn by hand: one shape, one character.)
       else if (block) { out.ch = block.as; out.fg = inkOf[recall(fg, clear || block.full >= 0.5 ? NONE : bg, flat, light)]; }
       else if (c === BLANK || fg === bg) { const own = recall(bg, NONE, flat, light), glyphs = ramp(); out.ch = glyphs[Math.round(rise[own] * (glyphs.length - 1)) || (apart(bg, flat) > 24 ? 1 : 0)]; out.fg = inkOf[own]; }
-      else { out.ch = c; out.fg = clear ? fg : turned(fg, bg, flat, light, 0.45); }
+      else { out.ch = c; out.fg = clear ? fg : turned(fg, bg, flat, light, false); }
       return out;
     },
     /**

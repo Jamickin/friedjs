@@ -272,6 +272,27 @@ test("fried-backing: a thing by itself: its colours are read and only its lines 
   const coat = createGrid(12, 6); coat.clear(" ", 0, FLAT); coat.fill(3, 2, 6, 3, "#", 0xe0705c, 0x7b3e33); createBacking({ own: true, flat: FLAT, on: false }).apply(coat); assert.equal(row(coat, 3, 3, 6), "######");
 });
 
+test("fried-backing: a thing has a rim round it and none between two of its colours; a plain picture has both", () => {
+  // A dress in three bands of light, on a sheet of its own.
+  const make = (as) => { const g = createGrid(14, 12); g.clear(" ", 0, FLAT); [0x58c0c8, 0x2c8088, 0x184850].forEach((c, k) => g.fill(3, 1 + k * 3, 8, 3, " ", 0, c)); return createBacking({ own: true, flat: FLAT, on: false }).apply(g, { as }); };
+  const thing = make("thing"), plain = make("plain"), inner = (g, y) => row(g, y, 4, 6);
+  assert.equal(row(thing, 1, 3, 8), ".------."); assert.equal(row(thing, 9, 3, 8), "'------'"); for (let y = 2; y < 9; y++) { assert.equal(row(thing, y, 3, 1), "("); assert.equal(row(thing, y, 10, 1), ")"); assert.ok(!/[-=|()'.]/.test(inner(thing, y)), `a line across the dress: ${inner(thing, y)}`); }
+  assert.ok([3, 4, 6, 7].some((y) => /-{6}/.test(inner(plain, y))), "left to itself the bands have rims");
+});
+
+test("fried-backing: at night a thing's hues are half as strong again, no darker and no other hue; seen() and cell() keep theirs", () => {
+  const spread = (c) => (most(c) - Math.min(c >> 16, c >> 8 & 255, c & 255)) / most(c), at = (as, c, least) => { const g = createGrid(9, 7); g.clear(" ", 0, FLAT); g.fill(2, 1, 5, 5, " ", 0, c); return createBacking({ own: true, flat: FLAT, least, on: false }).apply(g, { as }).fg[3 * 9 + 4]; };
+  for (const least of [80, 130]) for (const c of [0x9a5048, 0x507860, 0x4a5a80, 0x8a7a50, 0x30302c]) {
+    const thing = at("thing", c, least), plain = at("plain", c, least), b = createBacking({ flat: FLAT, least });
+    assert.ok(spread(thing) > spread(plain) * 1.25, `${c.toString(16)}: ${spread(thing)} and ${spread(plain)}`); assert.ok(Math.abs(most(thing) - most(plain)) <= 3); assert.ok(most(thing) >= least - 2);
+    const order = (v) => [v >> 16, v >> 8 & 255, v & 255].map((p, i) => [p, i]).sort((x, y) => y[0] - x[0])[0][1]; assert.equal(order(thing), order(c));
+    assert.equal(b.seen(c), plain); assert.equal(b.cell(" ", 0, c).fg, plain);
+  }
+  // The same setting used for both, turn about, gives each its own.
+  const b = createBacking({ own: true, flat: FLAT, on: false }), read = (as) => { const g = createGrid(9, 7); g.clear(" ", 0, FLAT); g.fill(2, 1, 5, 5, " ", 0, 0x9a5048); return b.apply(g, { as }).fg[3 * 9 + 4]; };
+  const one = read("thing"), two = read("plain"); assert.notEqual(one, two); assert.equal(read("thing"), one); assert.equal(read("plain"), two);
+});
+
 test("fried-backing: over closes the cells round what stands on a sheet, and leaves the rest see-through", () => {
   const make = (over) => { const g = createGrid(12, 7); g.clear(" ", 0, TRANSPARENT); g.set(5, 3, "(", 0x1c1614); g.fill(6, 3, 2, 1, " ", 0, 0xc03028); return createBacking({ own: true, flat: 0xf4f0e6, on: false }).apply(g, { as: "thing", over }); };
   const shut = (g) => Array.from(g.bg, (c, i) => (c === TRANSPARENT ? -1 : i)).filter((i) => i >= 0);

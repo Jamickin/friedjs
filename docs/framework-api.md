@@ -1048,7 +1048,9 @@ This is one setting for it, the same in every game.
   thing's colour lies behind it where fried works it out. `ramp` (`FILL`):
   glyphs from nothing to dense. `least` (80): on a dark ground, how bright, of
   255, the ink is at least that stands for a colour; lower (58) keeps a night
-  dark and lets one lit window shine. `on` may be set at any time; `set({ ... })`
+  dark and lets one lit window shine, higher (130) keeps a black piano to be
+  seen at night. A game with both keeps two settings: one for hills and ground
+  at 80, one for its things at 130, and turns them together. `on` may be set at any time; `set({ ... })`
   changes any of them.
 - `backing.apply(grid, { keep, at, as, over, to, own, flat })` turns a finished picture into the
   look that is on, and returns the grid that holds it. **In the look the art is
@@ -1091,7 +1093,8 @@ This is one setting for it, the same in every game.
       comes in from above or below turns when there is enough of it to be one.
       Not for a ground in many mixed shades: colours near the limit come and go.
     - `"thing"`: a hero, a sprite with a colour behind each character, on a
-      sheet of its own: full, in the denser row `DENSE`. Of what was drawn on a
+      sheet of its own: full, in the denser row `DENSE`, its hues half as strong
+      again on a dark ground too, and no rim between two of its own colours. Of what was drawn on a
       colour only lines (ink far from its ground in light) and capitals stay.
     - `"area"`: ground and walls on a sheet of their own: woven.
     - `"far"`: hills and clouds on a sheet of their own: thinner, and mixed into
