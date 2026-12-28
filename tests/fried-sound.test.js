@@ -332,6 +332,32 @@ test("sound: a shell is heard through or not, without a click, and off it's as i
   assert.throws(() => player().sound.voice({ parts: { a: { wave: "sine" } }, shell: { filters: [{ filter: "peek", cut: 100 }] } }), /a shell's filter is low, high, band, peak, shelf/);
 });
 
+test("sound: a loop of several turns hops between them, in step, and doesn't come round again as it was", () => {
+  // Eleven turns of one tone at one pitch, each with a hum of its own over it that says which turn it is.
+  const size = 22000, turnsIn = 11, any = Array.from({ length: turnsIn }, (_, k) => ((k * 7) % turnsIn) / turnsIn), samples = Float32Array.from({ length: size }, (_, i) => 0.3 * Math.sin((TAU * turnsIn * i) / size) + 0.1 * any[Math.floor((i / size) * turnsIn)] * Math.sin((TAU * turnsIn * 40 * i) / size));
+  const play = (turns) => {
+    const dev = offline(), v = createSound({ context: () => dev, rest: 0 }).wake().voice({ freq: 11, parts: { a: { wave: { samples, rate: 22000, freq: 11, turns } } } }), out = new Float32Array(9 * 48000);
+    for (let i = 0, f = 0; i < out.length; i = dev.render(out, i)) for (; f * 800 <= i; f++) v.set({ volume: 1 });
+    return { out, live: (dev.log.live * 128) / out.length, starts: dev.log.starts };
+  };
+  const once = play(1), hops = play(turnsIn), same = (a, hz) => { const w = 48000 / 11, list = []; for (let k = 5; k < 95; k++) { let c = 0, s = 0; for (let i = Math.round(k * w); i < (k + 1) * w; i++) { c += a[i] * Math.cos((TAU * hz * i) / 48000); s += a[i] * Math.sin((TAU * hz * i) / 48000); } list.push(Math.hypot(c, s) / w * 2); } return list; };
+  const apart = (l, far) => l.slice(far).reduce((sum, v, i) => sum + Math.abs(v - l[i]), 0) / (l.length - far);
+  assert.equal(once.starts, 1); assert.ok(hops.starts > 8 && hops.starts < 28, `${hops.starts} starts in nine seconds`); assert.ok(hops.live < 1.35, `${hops.live} running`);
+  assert.ok(apart(same(once.out, 440), 11) < 1e-3, "one that doesn't hop is back after a second"); assert.ok(apart(same(hops.out, 440), 11) > 0.01, `${apart(same(hops.out, 440), 11)}`);
+  const low = same(hops.out, 11), was = same(once.out, 11); low.forEach((v, k) => assert.ok(Math.abs(v / was[k] - 1) < 0.03, `turn ${k}: ${v} for ${was[k]}: the tone goes on through it`));
+  assert.throws(() => player().sound.voice({ parts: { a: { wave: { samples, turns: 0 } } } }), /turns of "a"/);
+});
+
+test("sound: a part that waits is heard at a hit, through all the voice goes through, as loud as it says", () => {
+  const bang = { samples: Float32Array.from({ length: 2205 }, (_, i) => 0.8 * Math.sin((TAU * 300 * i) / 22050) * (1 - i / 2205)), rate: 22050 }, dev = offline(), sound = createSound({ context: () => dev, rest: 0 }).wake();
+  const v = sound.voice({ freq: 10, parts: { hush: { wave: { samples: new Float32Array(2205), rate: 22050, freq: 10 } }, bang: { once: true, wave: bang, vol: 0.5 } } }), out = new Float32Array(48000);
+  assert.equal(v.hit("bang"), false, "nobody hears the voice yet");
+  v.set({ volume: 1 }); let i = 0; const to = (t) => { while (i < t * 48000) i = dev.render(out, i); }, most = (a, b) => out.subarray(a * 48000, b * 48000).reduce((m, x) => Math.max(m, Math.abs(x)), 0);
+  to(0.2); assert.equal(most(0, 0.2), 0, "it waits"); assert.equal(v.hit("bang", { vol: 0.5 }), true); to(0.5); v.hit("bang", { vol: 1, pitch: 2, wait: 0.1 }); to(1);
+  assert.ok(most(0.2, 0.35) > 0.1 && most(0.2, 0.35) < 0.25); assert.equal(most(0.35, 0.59), 0); assert.ok(Math.abs(most(0.6, 0.7) / most(0.2, 0.35) - 2) < 0.2 && most(0.68, 1) === 0, "twice as loud, twice as short");
+  assert.throws(() => v.hit("hush"), /no part "hush" that is heard once: bang/); assert.throws(() => sound.voice({ parts: { a: { once: true, wave: "sine" } } }), /needs \{ samples \}/);
+});
+
 test("sound: noise nobody hears isn't started, a tone is, to keep its beat", () => {
   const { sound, dev } = player(), v = sound.voice({ freq: 90, parts: { tone: { wave: "saw" }, high: { wave: "sine", ratio: 2, vol: 0 }, air: { wave: "noise", cut: 800, vol: 0 } } }, { volume: 1 });
   assert.deepEqual(dev.log.starts.map((q) => q.kind), ["tone", "tone"]);

@@ -96,7 +96,7 @@ bangs twice a turn, so 75 Hz is 2,250 revs. In one car with a four it lay at 3,5
 **A helmet** does a little of the same: below 250 Hz it holds back nothing, and up to 400 it even makes things louder. Above
 500 Hz it takes off 8 or 9 dB more with each octave, 30 at 8,000 Hz [20].
 
-What `body` holds, and where the numbers of the four come from:
+What `body` holds, and where its numbers come from (`hatch` has 2.1 by 1.35 m, guessed as well):
 
 | | minibus | pickup | muscle | thumper | From |
 | --- | --- | --- | --- | --- | --- |
@@ -110,11 +110,73 @@ The minibus's engine is in with the people: in the model with this engine it's u
 went behind them, as it didn't fit under them [22]. The next model has it further forward, ahead of them [23].) That is one reason to take off less than was
 measured. The other is that with all of it an engine on a telephone's loudspeaker would be gone.
 
-How it's done: four filters at most, one after another, on the whole engine, and not a second set of loops. A boom stays at its pitch while the revs climb through it,
+How it's done: four filters at most, one after another, on the whole engine. A boom stays at its pitch while the revs climb through it,
 so it can't be part of a loop, whose pitches climb along. The rattle is one more loop, heard only near the revs where the bangs meet a boom. It's
 as loud on as off, on average over the revs: single speeds are up to 5 dB louder or quieter, as that is what a boom is.
 
 Which to use is the game's to say: off for a camera outside, on for one in the seat, or as the player likes.
+
+**Where you sit in it** makes the rest: the exhaust ends metres behind you, so it comes a hundredth of a second later and with less left of
+it, and the engine is close by. `exhaust`, `behind` and `engine` in `body` say how much, how far and how loud. They're left alone in `ENGINES` and used in `LIVELIER`
+(0.5, 3.5 m and 1.8 for the minibus): choices, no measurements. The exhaust and the rest are made apart anyway, so a loop for inside comes from the same work. It takes twice the memory, a third more
+time to make, and nothing more while it plays, as one hears either the loops for outside or those for inside.
+
+## Why the first ones sounded made, and what is different in `LIVELIER`
+
+To people who listened, the cars sounded fake, most of all the pops of the V8, and they had no punch. So
+`muscle` was held beside five-second recordings of real V8s (the 1964 one, a 1951 one and a small-block at rest). Four things stood out.
+
+| | Recorded V8s at rest | `muscle` | with `LIVELIER` |
+| --- | --- | --- | --- |
+| How much one round of two turns is like the next, 500 to 1,500 Hz (1 is the same again) | 0.15 to 0.28 | 0.66 | 0.36 |
+| How much a bang differs from the last, 150 to 500 Hz | 0.12 to 0.38 | 0.06 | 0.28 |
+| The octave round 1,000 Hz, beside all of it | 21 to 29 dB down | 11 down | 14 down |
+| The same second again, 500 to 1,500 Hz | never | 0.90 alike, every 1.2 s | 0.30 |
+
+1. **The pops were clicks.** Nearly all of one lay over 2,000 Hz and it was gone in a few thousandths of a second. They were part of the loop as well, so the same ones came round every second.
+   A bang in a real pipe is a push the whole exhaust answers. Now each is worked out by itself, through the pipes, with a thump under the crack and a tail of a tenth of a second (`crackle`). They come at
+   moments of their own: most in the first second after the foot comes off, one often followed at once by more, many small and few big.
+2. **Every bang was the same bang.** Real fires burn quicker or slower each time. `lively` lets each differ in strength, moment, softness and swirl, and the loops no longer play in order: now and then
+   one hops to another of its rounds, in step, so no second comes back.
+3. **Hiss where there should be weight.** Pulling, more than half of what the exhaust gave was rough noise at 1,000 to 2,000 Hz, and the intake honked up there too. `weight` takes three quarters of that noise out, lets
+   the intake growl low, makes the front of each bang stand out over what rings after it, and gives it an edge at 400 to 1,500 Hz: a telephone plays nothing much lower, and an ear makes up the low note from what lies above it.
+4. **No room round it.** `air` adds the ground, the underside of the car and what comes back from around, gone in a tenth of a second.
+
+And two for the foot: with `rollLoud` lower at low revs, pressing the petrol is heard, and for a third of a second it's up to 3 dB louder than it will stay (`kick` in `ENGINE_RULES`). From rest to pulling
+`muscle` went up 9 dB on a small loudspeaker (what lies over 450 Hz), and now goes up 13.
+
+`ENGINES` is as it was, to the last sample. `{ ...ENGINES.muscle, ...LIVELIER.muscle }` is the new one.
+
+**What this doesn't show.** All of it is held against engines at rest: no V8 that pulls, and no backfire, was at hand under a licence that allows it. The best set found, real recordings of 350 cars with their revs going up
+and down (zenodo.org, 10.5281/zenodo.18777405, CC BY 4.0), couldn't be fetched where this was made. So the pops and the pull rest on how it works, and on taste.
+
+## How the revs rise and fall
+
+`createRevs(numbers)` says what the revs do when nothing but the engine decides them: in neutral, with the clutch in, as it starts and as it dies. With the clutch out the wheels
+decide, and that stays the game's.
+
+**Why it isn't a straight line.** What slows an engine with the foot off is its own rubbing and the pumping of air past a shut plate. Rubbing grows with speed: in a common rule of thumb for petrol engines it's
+0.97 + 0.15 n + 0.05 n² bar, spread over the stroke, with n in thousands of revs. So the revs fall fast from high up and slower lower down, dip a little under where they
+rest, and settle. How fast altogether goes by `inertia`: how heavy the crank, the flywheel and the clutch are to turn. A light one drops quickly, and climbs quickly too.
+
+**Why they don't rise at once.** The plate opens, the space behind it fills, and a cylinder has to draw that air in and burn it. At rest that takes a fifth of a second, at high revs almost nothing.
+
+**Rev hang** is what some cars do on purpose. You lift your foot, and the revs stay up for a moment and then come down slowly, "as if there were some form of restriction" [24]. The plate in the intake isn't
+tied to the pedal any more: a computer closes it, and does so gently, because a plate that snaps shut spoils the mixture for a moment and dirties the exhaust [24, 25]. It isn't new: an American patent of the 1980s lets in extra air
+as long as the revs are high and less and less as they fall, so that fuel left on the walls still burns [26]. The petrol itself is cut later still: a maker of engine computers advises 0.2 to 0.5 seconds
+at low revs and 2.5 to 3 at high ones, which leaves time to change gear [27]. For a quick change up it's a nuisance, as the next gear wants fewer revs. For a slow one it means that they aren't far off when the clutch comes up.
+
+`hang: { much, hold, close }`: how much of what it takes to keep these revs it still gets (0.85), for how long (0.25 s), and how long it takes to let go (0.6 s). `null` is none.
+
+| | `inertia` (kg m²) | `hang` | From near its limit to rest |
+| --- | --- | --- | --- |
+| minibus | 0.3 | 0.85, 0.2 s, 0.5 s | 3.1 s, without the hang 2.7 |
+| hatch | 0.1 | none | 2.0 s |
+| pickup | 0.42 | none: a diesel's fuel just stops | 3.3 s |
+| muscle | 0.45 | none: a wire from the pedal to the plate | 2.2 s |
+| thumper | 0.02 | none | 2.1 s |
+
+These are guesses by size, with no maker's figure behind them. No source gave seconds for a hang; one says only that it's a small moment [24].
 
 ## The minibus: which engine it is
 
@@ -149,6 +211,7 @@ as a whole is CC BY-NC), made from recordings on freesound.org, each under its o
 | The same at its engine, 106014 | tim.kahn (Corsica_S) | CC BY |
 | A 1.4 petrol four under its bonnet, 141240 | lovretta | CC0 |
 | A 1964 V8 at its exhaust, 240671 | lonemonk | CC BY |
+| A small-block V8 from the 1970s, 61261 | Hybrid34 | CC Sampling+ |
 | A diesel car driving, 243773 | fastson | CC0 |
 | A diesel truck at rest, 128160 | ibirdfilm | CC0 |
 
@@ -206,8 +269,8 @@ const engine = createEngine(van);
 1. **Look up** the cylinders, firing order, bore, stroke, compression, idle and redline. These are nearly always published.
 2. **Check it** with `enginePull` against the maker's torque. Within a tenth is good. Far off, look at `bore`, `stroke` and `boost`.
 3. **Guess the exhaust**: the length of the car behind the engine, 40 to 60 mm wide for a car, one or two wide pieces.
-4. **Say how it lives**: `wear`, `pops`, `fan`, how much of the exhaust, intake and block is heard, and how loud it is off the petrol (`rollLoud`).
-5. **Say what it sits in**, if it's to be heard from inside: `body: { long, wide, boom, muffle, from, rattle }`.
+4. **Say how it lives**: `wear`, `lively`, `weight`, `air`, `crackle`, `fan`, how much of the exhaust, intake and block is heard, and how loud it is off the petrol (`rollLoud`).
+5. **Say what it sits in**, if it's to be heard from inside: `body: { long, wide, boom, muffle, from, rattle }`, and where you sit in it: `exhaust`, `behind`, `engine`.
 6. **Listen**, on the page in `examples/engines/`: add it to `CARS`.
 
 What to turn when it sounds wrong:
@@ -220,7 +283,10 @@ What to turn when it sounds wrong:
 | like a sewing machine | more `wear`, unequal `runners` |
 | like a broken one | less `wear` |
 | like a diesel, and it isn't | less `blockLoud` |
-| too tame off the petrol | `pops` 0.2 to 0.6 |
+| too tame off the petrol | `crackle` 0.3 to 1 (`pops` are the old ones, inside the loops) |
+| like the same second over and over | `lively` 0.5 to 1 |
+| thin, or all hiss, when it pulls | `weight` 0.5 to 1 |
+| as if it hung in empty space | `air` 0.2 to 0.6 |
 | too quiet changing down, or too loud | `rollLoud`: its second number; the first is for low revs |
 | like a fan | less `fan.loud` |
 | in its body, like a blanket over it | `body`: less `muffle`, or a higher `from` |
@@ -240,9 +306,9 @@ Kinds of engine, in numbers:
 
 - The pipes don't act back on the cylinders, so an exhaust that is tuned for power changes the sound here and not the pull.
 - One speed per loop: it doesn't know how quickly the revs change.
-- `pops` repeat with their loop, about once a second at a steady speed off the petrol.
-- A body is one way through for all of it. In a real one the exhaust comes in from behind and is held back more than the engine under your seat.
-  That would need a second set of loops, twice the memory and twice the time to make them.
+- `pops` repeat with their loop, about once a second at a steady speed off the petrol. `crackle` doesn't.
+- A body is one way through for all of it: the exhaust is quieter and later inside, not duller than the engine. It all comes from one point: nothing is left, right or behind you.
+- `createRevs` knows no heat: a cold engine rubs more and rests higher.
 - Where the listener stands, the road and the walls are the game's to add (`dull`, `pan`, `x`, `y`).
 
 ## Sources
@@ -271,9 +337,19 @@ Kinds of engine, in numbers:
 22. "Toyota HiAce gets a V12 engine swap", motor1.com, 2022
 23. "Toyota's new-generation HiAce hits the road", fullyloaded.com.au, 2019
 
+24. "What is 'rev hang' and why do petrolheads hate it?", carthrottle.com
+25. "Modern manual transmissions have a problem", motorauthority.com, on Jason Fenske of Engineering Explained
+26. "Engine speed adaptive air bypass valve (dashpot) control", United States patent 4,453,514
+27. "Decel (Elite)", Haltech's help pages, support.haltech.com
+
+The rule for rubbing is the one printed for petrol engines in many places, after J. B. Heywood's *Internal Combustion Engine Fundamentals*. The book itself wasn't opened for this. Here n is
+taken at the speed of the pistons of an 86 mm stroke, so that a short engine that turns fast isn't charged too much; that step is this guide's own.
+
 On making engine sounds in code: Baldan, Lachambre, Delle Monache and Boussard, "Physically informed car engine
 sound synthesis for virtual and augmented environments", 2015 (core.ac.uk/download/53578982.pdf), whose pipes
 that echo are the idea behind step 2; and Doerfler and Wyse, pulse trains through resonators, 2026 (arXiv 2603.09391).
+
+That bangs should differ and the gas should hiss with them, not beside them, is also how Ange Yaghi's engine simulator (github.com/ange-yaghi/engine-sim, MIT) comes by its sound; it was read, and nothing was taken from it.
 
 What stands here without a number (how a starter's teeth count, how a stall goes, that a fuel cut comes in off
 the petrol) is common workshop knowledge, not looked up for this guide.

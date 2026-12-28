@@ -14,18 +14,22 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
   follows one cylinder through its two turns and its gas down the pipes, and makes loops for a lasting voice of
   `fried-sound`, a few milliseconds a frame. `soundEngine(sound, engine)` drives it by revs, load, whether it
   burns and the starter: starting, at rest, pulling, off the petrol, at the limit, stalling, stopped.
-- Four to start from (`ENGINES`): a 2.7 petrol four in a van, a 3.0 turbo diesel, a V8 and a single cylinder.
+- Five to start from (`ENGINES`): a 2.7 petrol four in a van, a 1.4 in a small car, a 3.0 turbo diesel, a V8 and a single cylinder.
   `enginePull` says what an engine would pull, to check numbers against the maker's.
 - `rollLoud` in an engine's numbers: how loud it is off the petrol, at low revs and at high, so a change down is heard.
 - `docs/engine-sounds.md`: why engines sound as they do, with sources, and how to describe one of your own.
 - `body` in an engine's numbers: what it sits in, a van's cabin, a cab or a helmet, which takes off the top, booms at some revs and rattles.
   `body: 1` in `update` puts it on, 0 (as it is unless you say) takes it off, while it plays.
-- `fried-sound`: `shell` for a voice, a few filters it can be heard through or not.
-- `examples/engines/`: a page to hear them, with sliders for the revs and the petrol.
+- `LIVELIER`: the same engines closer to real ones, laid over `ENGINES`. `lively`, `weight`, `air` and `crackle` in an engine's numbers: bangs that differ, weight behind them, something round it, and pops
+  that come one by one. `exhaust`, `behind` and `engine` in `body`: where you sit in it. All are off unless told.
+- `createRevs(numbers)`: how the revs rise and fall in neutral, with the clutch in, at the start and at a stall, by `inertia` and the engine's own rubbing, and `hang`, which holds them up for a moment.
+- `fried-sound`: `shell` for a voice, a few filters it can be heard through or not. `turns` for a loop that hops between its turns, and `once` with `voice.hit()` for a part that is played now and then.
+- `examples/engines/`: a page to hear them, with a petrol pedal, a drive through three gears, and the old sound beside the new.
 
 ### Changed
 - `fried-sound`: a voice's loops and noise that are at `vol: 0` no longer run. A loop comes back in step, as if it had never
   stopped. An engine plays 2 to 4 loops at a time where it played 22. `ready: true` keeps all of a voice's parts running.
+- `fried-sound`: a hearing whose listener moves is worked out again in 1.1 ms where it took 1.5 (126 x 126), and in 1.2 where it took 4.1 (646 x 186). The answers are the same.
 - `fried-sound`: a loop's speed goes to a new value in a straight line of 18 ms, not along a curve, so where it is can be worked out. A
   stand-in for an AudioContext in a test needs `setValueAtTime`, `linearRampToValueAtTime` and `cancelScheduledValues` on its parameters.
 - `fried-sound`: `createSound({ latency })`, how much the device keeps in reserve. What a voice changes is set at least that far ahead.

@@ -23,7 +23,7 @@ export function offline({ rate = 48000, burst = 1, base } = {}) {
   };
   const node = (work, more = {}) => { const o = { ins: [], outs: [], at: -1, buf: new Float32Array(Q), connect(q) { o.outs.push(q); (q.ins ?? (q.mod ??= [])).push(o); return q; }, disconnect(one) { for (const q of one ? [one] : o.outs) { const l = q.ins ?? q.mod; l.splice(l.indexOf(o), 1); } o.outs = one ? o.outs.filter((q) => q !== one) : []; }, ...more };
     o.pull = (f) => { if (o.at !== f) { o.at = f; work(o, f, o.buf); } return o.buf; }; return o; };
-  const sum = (o, f, a) => { a.fill(0); for (const q of o.ins) { const b = q.pull(f); for (let i = 0; i < Q; i++) a[i] += b[i]; } };
+  const sum = (o, f, a) => { a.fill(0); for (const q of [...o.ins]) { const b = q.pull(f); for (let i = 0; i < Q; i++) a[i] += b[i]; } };
   const ctx = { state: "running", sampleRate: rate, baseLatency: base ?? (burst * Q) / rate, get currentTime() { return frame / rate; }, log, resume: async () => {}, suspend: async () => {},
     createGain() { const gain = param(1); return node((o, f, a) => { sum(o, f, a); const g = gain.run(f); for (let i = 0; i < Q; i++) a[i] *= g[i]; }, { gain }); },
     createWaveShaper() { return node((o, f, a) => { sum(o, f, a); const c = o.curve, n = c.length - 1; for (let i = 0; i < Q; i++) { const x = ((Math.max(-1, Math.min(1, a[i])) + 1) / 2) * n, j = Math.min(n - 1, x | 0); a[i] = c[j] + (c[j + 1] - c[j]) * (x - j); } }); },
@@ -46,7 +46,7 @@ export function offline({ rate = 48000, burst = 1, base } = {}) {
     createOscillator() { const frequency = param(440); let ph = 0, start = null, stop = Infinity; return node((o, f, a) => { a.fill(0); if (start === null || f < start || f >= stop) return; const w = frequency.run(f); log.live++; for (let i = 0; i < Q; i++) { a[i] = Math.sin(2 * Math.PI * ph); ph = (ph + w[i] / rate) % 1; } }, { frequency, start(t) { log.starts++; start = Math.max(frame, Math.ceil(t * rate / Q - 1e-6) * Q); }, stop(t) { stop = t * rate; } }); },
     createBufferSource() { const playbackRate = param(1, true); let start = null, stop = Infinity, idx = 0, on = false;
       const o = node((o, f, a) => { a.fill(0); if (start === null || f + Q <= start || f >= stop) { if (f >= stop && on) { on = false; o.onended?.(); } return; }
-        const d = o.buffer.getChannelData(), n = d.length, r = (playbackRate.one(f) * o.buffer.sampleRate) / rate; log.reads += r * Q; log.live++; for (let i = Math.max(0, start - f); i < Q && f + i < stop; i++) { const j = idx | 0, k = idx - j; a[i] = d[j] * (1 - k) + d[j + 1 === n ? 0 : j + 1] * k; idx += r; if (idx >= n) idx -= n; } }, { playbackRate, loop: false,
+        const d = o.buffer.getChannelData(), n = d.length, r = (playbackRate.one(f) * o.buffer.sampleRate) / rate; log.reads += r * Q; log.live++; for (let i = Math.max(0, start - f); i < Q && f + i < stop; i++) { const j = idx | 0, k = idx - j; a[i] = d[j] * (1 - k) + d[j + 1 === n ? 0 : j + 1] * k; idx += r; if (idx >= n) { if (o.loop) idx -= n; else { stop = f + i + 1; idx = 0; } } } }, { playbackRate, loop: false,
         start(t, off = 0) { log.starts++; on = true; start = Math.max(frame, Math.ceil(t * rate - 1e-6)); idx = off * o.buffer.sampleRate; }, stop(t) { stop = Math.max(frame, Math.ceil(t * rate - 1e-6)); } }); return o; } };
   ctx.destination = node((o, f, a) => sum(o, f, a));
   /** One burst on: its samples go into `out` from `at`. Answers where the next begins. */

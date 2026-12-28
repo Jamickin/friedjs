@@ -185,9 +185,12 @@ export function createHearing(cols, rows, opts = {}) {
   function work() {
     stale = false;
     walk();
-    for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) {
-      const ax = Math.abs(x - ex), ay = Math.abs(y - ey), far = Math.hypot(ax / 2, ay);
-      if (far >= rules.far) { gain[i] = dull[i] = 0; continue; }
+    // (Only what lies near enough is worked out; the rest is silent.)
+    gain.fill(0); dull.fill(0);
+    const reach = rules.far, y1 = Math.min(rows - 1, Math.floor(ey + reach));
+    for (let y = Math.max(0, Math.ceil(ey - reach)); y <= y1; y++) for (let ay = Math.abs(y - ey), wide = 2 * Math.sqrt(reach * reach - ay * ay), x = Math.max(0, Math.floor(ex - wide)), x1 = Math.min(cols - 1, Math.ceil(ex + wide)), i = y * cols + x; x <= x1; x++, i++) {
+      const ax = Math.abs(x - ex), far = Math.sqrt(ax * ax / 4 + ay * ay);
+      if (far >= reach) continue;
       let w = way[i];
       // (A thing that stands in a wall sounds on every side of it: it's as near as the nearest of them.)
       if (w < 0 && solid[i]) {
@@ -529,6 +532,9 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
      * - a loop of your own, `wave: { samples, rate, freq }`: `freq` is the pitch it has as it is, and it
      *   follows the voice from there; leave it out for one with no pitch, like rain;
      * - `wave: "noise"`; or `sound`, the name of one with `loop`.
+     * A loop of your own that holds so many turns, each a little different (`wave: { ..., turns: 23 }`), is not heard over and over in the same
+     * order: now and then it hops to another of its turns. `once: true` beside `wave: { samples, rate }` is a part that waits for `hit`.
+     *
      * Any part takes `vol` (its share, counted by power: 0.71 and 0.71 are 1; past 1 all are turned down), `cut` (Hz) with
      * `filter` ("low", "high" or "band") and `q`, and `pulse`: it beats, at the voice's `freq`
      * times `pulse.ratio` or at `pulse.rate` a second, `depth` deep (0..1), `shape` one beat of it.
@@ -541,7 +547,8 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
      * pushes it until it grates.
      *
      * `set({ volume, freq, pitch, cut, drive, x, y, dull, pan, ease, shell, parts: { name: { vol, freq, ratio, cut, q, rate, depth } } })`
-     * changes any of it while it sounds, every frame if you like, without a click. `stop()` ends it. What
+     * changes any of it while it sounds, every frame if you like, without a click. `hit(name, { vol, pitch, wait })` plays a part
+     * that is `once`, through all the voice goes through; it answers false when the voice isn't heard. `stop()` ends it. What
      * can't be heard costs nothing: it's put away, and comes back by itself. So does each loop or noise in it whose `vol` is 0:
      * a loop of your own comes back in step with the others, as if it had never stopped. `ready: true` keeps them all running.
      * @param {any} what
@@ -554,6 +561,8 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
       const parts = new Map();
       for (const [name, p] of list) {
         if (p.sound !== undefined ? !recipe(p.sound).loop : p.wave !== "noise" && !TURNS[p.wave] && !Array.isArray(p.wave) && typeof p.wave !== "function" && !p.wave?.samples?.length) throw new Error(`fried-sound: the part "${name}" needs a wave (noise, ${Object.keys(TURNS).join(", ")}, a list, a function or { samples }) or a sound that has loop`);
+        if (p.once && !p.wave?.samples) throw new Error(`fried-sound: the part "${name}" is heard once: it needs { samples }`);
+        if (p.wave?.turns !== undefined) number(`the turns of "${name}"`, p.wave.turns, 1);
         if (p.wave?.samples) { number(`the rate of "${name}"`, p.wave.rate ?? 22050, 8000, 96000); if (p.wave.freq !== undefined) number(`the freq of "${name}"`, p.wave.freq, 0.001); }
         if (p.filter && !FILTERS[p.filter]) throw new Error(`fried-sound: a filter is ${Object.keys(FILTERS).join(", ")} (got ${p.filter})`);
         parts.set(name, { ...p, pulse: p.pulse ? { ...p.pulse } : null });
@@ -579,11 +588,12 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
         if (dry) { out.connect(dry); dry.connect(bus); } else out.connect(bus);
         let into = dim, drive = null;
         if (spec.drive !== undefined) { const bend = ctx.createWaveShaper(), push = ctx.createGain(); bend.curve = SOFT; push.connect(bend); bend.connect(dim); into = push; drive = slot(push.gain); }
-        const all = [...parts.values()].map((p) => { if (p.wave?.samples) laid(p.wave); return { p, on: null, clock: null, quiet: 0 }; });
+        const all = [...parts.values()].filter((p) => !p.once).map((p) => { if (p.wave?.samples) laid(p.wave); return { p, on: null, clock: null, quiet: 0, skip: 0, hop: 0, old: null }; });
         return { fresh: true, clock: null, sided, out: slot(out.gain), cut: coarse(dim.frequency), drive, pan: side && slot(side.pan), all, into, node: out, dry: dry && slot(dry.gain), wet: null };
       }
       /** Starts one part, silent: a loop of samples where it would be by beat `k` had it never stopped. */
-      function begin({ p, clock }, now, k) {
+      function begin(it, now, k) {
+        const { p, clock } = it;
         const on = { src: null, gain: null, turn: null, cut: null, q: null, beat: null, deep: null, floor: null, pulse: null, node: ctx.createGain() };
         /** @type {any} */ let src;
         if (p.wave?.samples) {
@@ -593,7 +603,10 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
           // (The same points as the others have, where they can still change: then it changes as they do.)
           const past = clock.line.filter((q) => q[0] <= t), last = past[past.length - 1];
           if (past.length < clock.line.length) { if (last?.[0] >= now + lead) src.playbackRate.setValueAtTime(last[1] / own, last[0]); else src.playbackRate.setValueAtTime(v, t); tell(src.playbackRate, clock.line.slice(past.length), own); }
-          src.start(t, (clock.far(k) / own) % src.buffer.duration);
+          // (On another of its turns than last time, and for a while of no fixed length.)
+          const turns = Math.floor(p.wave.turns ?? 1), long = src.buffer.duration;
+          if (turns > 1) { it.skip = (it.skip + 1 + Math.floor(rng() * (turns - 1))) % turns; it.hop = now + (0.35 + 0.5 * rng()) * long / Math.max(0.1, v); }
+          src.start(t, (clock.far(k) / own + it.skip / turns * long) % long);
         } else if (p.sound !== undefined || p.wave === "noise") {
           src = ctx.createBufferSource(); src.buffer = p.sound !== undefined ? take(p.sound, 0).buffer : hiss(); src.loop = true;
           if (p.sound !== undefined) on.turn = slot(src.playbackRate);
@@ -636,7 +649,7 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
       function put(now) {                                    // everything where it is wanted
         const over = want.ease, most = ctx.sampleRate / 2, hz = (v) => clamp(v, 0, most), s = heard(want), k = ahead(now);
         let sum = 0;
-        for (const p of parts.values()) sum += (p.vol ?? 1) ** 2;
+        for (const p of parts.values()) if (!p.once) sum += (p.vol ?? 1) ** 2;
         // One count for all loops that follow the voice, and one for each that goes its own way.
         const notes = new Map(), steer = (clock, hz) => { hz = Math.max(0, hz); if (Math.abs(hz - clock.goal) > clock.goal * 1e-4) notes.set(clock, clock.steer(hz, now + lead, over)); };
         const shared = (run.clock ??= clockOf(beat(), k, [[k * beat(), Math.max(0, want.freq * want.pitch)]])), alone = (p) => !p.wave.freq || p.freq !== undefined || p.ratio !== undefined;
@@ -650,17 +663,20 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
             const pitch = p.wave.freq ? f : want.pitch;
             if (!alone(p)) it.clock = shared; else if (it.clock) steer(it.clock, pitch); else it.clock = clockOf(beat(), k, [[k * beat(), pitch]]);
             // (Where it is goes on being counted while it's silent; only one that runs has to be told.)
-            const news = notes.get(it.clock), param = it.on?.src.playbackRate, own = p.wave.freq ?? 1;
-            if (news && param) { if (news.forget !== null) param.cancelScheduledValues(news.forget); if (news.held) param.setValueAtTime(news.more[0][1] / own, news.more[0][0]); tell(param, news.held ? news.more.slice(1) : news.more, own); }
+            const news = notes.get(it.clock), own = p.wave.freq ?? 1;
+            if (news) for (const param of [it.on?.src.playbackRate, it.old?.src.playbackRate]) if (param) { if (news.forget !== null) param.cancelScheduledValues(news.forget); if (news.held) param.setValueAtTime(news.more[0][1] / own, news.more[0][0]); tell(param, news.held ? news.more.slice(1) : news.more, own); }
           }
+          if (it.old && now > it.old.quiet) { it.old.src.stop(now); it.old.node.disconnect(); it.old = null; }
           if (silent && rests(p)) {
             if (!it.on) continue;
             if (it.on.gain.is) it.quiet = now + Math.max(GONE, 10 * over);
             else if (now > it.quiet) { it.on.src.stop(now); it.on.node.disconnect(); it.on = null; continue; }
           }
+          // Time to hop: another of the same comes in as this one goes, both in step
+          if (it.on && it.hop && now > it.hop && !it.old && !silent) { it.old = it.on; it.old.quiet = now + lead + 7 * EASE; ease(it.old.gain.p, 0, now); it.on = null; }
           const fresh = !it.on, on = (it.on ??= begin(it, now, k)), { gain, turn, cut, q, beat: pulse, deep, floor } = on;
           if (fresh && !run.fresh) gain.p.value = gain.is = 0;          // (it rises as the others fall)
-          to(gain, silent && rests(p) ? 0 : share, now, over);
+          to(gain, silent && rests(p) ? 0 : share, now, it.old ? EASE : over);
           if (turn) to(turn, p.sound !== undefined ? clamp(want.pitch, 0.01, 16) : hz(f), now, over);
           if (cut) { to(cut, hz(p.cut ?? most), now, over); to(q, p.q ?? (p.filter === "band" ? 1 : -3), now, over); }
           if (pulse) {
@@ -697,7 +713,7 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
           if (!g) { putAway(now); linger(); }
         },
       };
-      function putAway(now) { const old = run; run = null; b.gain = 0; ease(old.out.p, 0, now); const srcs = old.all.flatMap(({ on }) => (on ? [on.src, on.pulse] : [])).filter(Boolean); for (const q of srcs) q.stop(now + GONE); if (srcs[0]) srcs[0].onended = () => old.node.disconnect(); else old.node.disconnect(); }
+      function putAway(now) { const old = run; run = null; b.gain = 0; ease(old.out.p, 0, now); const srcs = old.all.flatMap(({ on, old: gone }) => [on?.src, on?.pulse, gone?.src]).filter(Boolean); for (const q of srcs) q.stop(now + GONE); if (srcs[0]) srcs[0].onended = () => old.node.disconnect(); else old.node.disconnect(); }
       lasting.add(b);
       const handle = {
         set(next = {}) {
@@ -711,6 +727,16 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
           }
           b.apply();
           return handle;
+        },
+        /** Plays a part that is `once`: `vol` beside its own, `pitch` (1 is as made), `wait` seconds. False when the voice isn't heard now. */
+        hit(name, { vol: much = 1, pitch = 1, wait = 0 } = {}) {
+          const p = parts.get(name);
+          if (!p?.once) throw new Error(`fried-sound: this voice has no part "${name}" that is heard once: ${[...parts].filter(([, q]) => q.once).map(([n]) => n).join(", ")}`);
+          if (!run || !ctx) return false;
+          const { buffer, peak } = laid(p.wave), src = ctx.createBufferSource(), g = ctx.createGain();
+          src.buffer = buffer; src.playbackRate.value = clamp(pitch, 0.1, 8); g.gain.value = (p.vol ?? 1) * much / peak;
+          src.connect(g); g.connect(run.into); src.onended = () => g.disconnect(); src.start(ctx.currentTime + lead + Math.max(0, wait));
+          return true;
         },
         /** Whether it sounds now. */
         get sounding() { return !!run; },

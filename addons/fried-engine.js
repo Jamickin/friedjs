@@ -61,10 +61,17 @@ export const ENGINE = Object.freeze({
   turbo: null,               // { high: Hz of its whistle flat out, loud: 0..1, spool: seconds to get there }
   // wear and what hangs on it
   wear: 0.2,                 // 0..1: cylinders that differ, a leaking pipe, loose valves
-  pops: 0,                   // 0..1: petrol that burns in the pipe off the petrol
+  pops: 0,                   // 0..1: petrol that burns in the pipe off the petrol, as part of the loops, so it comes again with them
+  crackle: 0,                // 0..1: the same, but each one by itself, at a moment of its own: see `pops()` of an engine
+  lively: 0,                 // 0..1: how much each bang differs from the last, in strength, moment and sharpness; above 0 its loops are shuffled, too
+  weight: 0,                 // 0..1: more of each bang and less of the hiss between them, and an intake that growls low
+  air: 0,                    // 0..1: what stands round it: the ground, the car's underside, a wall further off
   fan: { blades: 7, ratio: 1.1, loud: 0.2 },
   whine: [],                 // gears, chains, belts: [{ order: teeth that pass in a turn, loud: 0..1 }]
   teeth: 120,                // on the wheel the starter turns
+  // how its revs rise and fall by themselves: see `createRevs`
+  inertia: null,             // kg m²: how heavy the crank, the flywheel and the clutch are to turn; null goes by the size of the engine
+  hang: null,                // what keeps the revs up for a moment once the foot is off: { much: 0..1, hold: seconds, close: seconds }; null for none
   // where the ear is: how much of each it hears
   exhaustLoud: 1, intakeLoud: 0.5, blockLoud: 0.4,
   // with the foot off, how loud it is beside pulling at the same revs: where it rests, and at the limit. 1 is as loud; null leaves it as worked out
@@ -82,7 +89,21 @@ export const BODY = Object.freeze({
   muffle: 12, from: 500,     // dB its floor and panels take off the top, and round which pitch (Hz)
   rattle: 0,                 // 0..1: loose panels, where the bangs come as often as the cabin booms
   rings: [],                 // more of the same by hand: [{ hz, loud: dB, q }]
+  // where you sit in it: the pipe ends somewhere behind, the engine lies close by. With these as they are, both are as loud as outside
+  exhaust: 1,                // how loud the exhaust still is, beside outside
+  behind: 0,                 // metres it comes from further off than the engine: so much later it's heard
+  engine: 1,                 // how loud the engine itself is: 2 with it under your seat
 });
+
+/** What `hang` starts from: the plate in the intake lets go slowly, as a clean exhaust asks for. */
+export const HANG = Object.freeze({
+  much: 0.85,                // how much of what it takes to keep these revs it still gets: 1 holds them, above 1 lets them creep up
+  hold: 0.25,                // seconds it stays so
+  close: 0.6,                // seconds it then takes to let go
+});
+
+/** Whether what is heard inside differs from outside in more than a few filters: then there are loops for inside, too. */
+const seated = (/** @type {any} */ b) => !!b && (b.exhaust !== 1 || b.behind > 0 || b.engine !== 1);
 
 /** Engines to start from. Spread one and change what differs: `{ ...ENGINES.minibus, limit: 5700 }`. */
 export const ENGINES = Object.freeze({
@@ -92,14 +113,23 @@ export const ENGINES = Object.freeze({
     runners: [0.34, 0.47, 0.42, 0.3], runner: 40,
     exhaust: [{ long: 0.9, wide: 50 }, { long: 0.15, wide: 110, wool: 0.3 }, { long: 1.1, wide: 50 }, { long: 0.55, wide: 170, wool: 0.35 }, { long: 1.3, wide: 48 }],
     wear: 0.45, fan: { blades: 7, ratio: 1.15, loud: 0.25 }, whine: [{ order: 18, loud: 0.05 }], rollLoud: [0.75, 1],
+    inertia: 0.3, hang: Object.freeze({ much: 0.85, hold: 0.2, close: 0.5 }),
     body: { long: 4.6, wide: 1.7, boom: 6, muffle: 12, from: 500, rattle: 0.35 },           // in with the people, under the front seats
+  }),
+  // A 1.4 litre petrol four in a small car: light inside, so its revs come and go quickly.
+  hatch: Object.freeze({
+    cylinders: 4, order: [1, 3, 4, 2], bore: 73.4, stroke: 82.6, squeeze: 10.5, valves: 4, idle: 780, limit: 6300, cut: 1600,
+    runners: [0.36, 0.42, 0.4, 0.33], runner: 32, exhaust: [{ long: 1.3, wide: 42 }, { long: 0.35, wide: 120, wool: 0.4 }, { long: 1.2, wide: 40 }, { long: 0.45, wide: 160, wool: 0.5 }, { long: 0.35, wide: 40 }],
+    intake: [{ long: 0.34, wide: 36 }, { long: 0.25, wide: 90 }, { long: 0.35, wide: 55 }, { long: 0.22, wide: 180, wool: 0.5 }, { long: 0.3, wide: 50 }],
+    wear: 0.2, fan: null, whine: [{ order: 21, loud: 0.03 }], rollLoud: [0.75, 1], inertia: 0.1,
+    body: { long: 2.1, wide: 1.35, boom: 5, muffle: 12, from: 500, rattle: 0.15 },
   }),
   // A 3.0 litre turbo diesel four: it knocks, and the turbine swallows the exhaust.
   pickup: Object.freeze({
     cylinders: 4, order: [1, 3, 4, 2], bore: 96, stroke: 103, squeeze: 17.9, valves: 4, fuel: "diesel", boost: 1.1, idle: 750, limit: 4400, cut: 1300,
     runners: [0.2, 0.16, 0.16, 0.2], runner: 38, exhaust: [{ long: 1.4, wide: 60 }, { long: 0.25, wide: 130, wool: 0.4 }, { long: 1.2, wide: 60 }, { long: 0.5, wide: 180, wool: 0.4 }, { long: 0.8, wide: 60 }],
     turbo: { high: 9000, loud: 0.06, spool: 0.7 }, wear: 0.35, fan: { blades: 8, ratio: 1.2, loud: 0.3 }, whine: [{ order: 24, loud: 0.05 }],
-    exhaustLoud: 0.8, intakeLoud: 0.35, blockLoud: 1,
+    exhaustLoud: 0.8, intakeLoud: 0.35, blockLoud: 1, inertia: 0.42,
     body: { long: 1.9, wide: 1.5, boom: 5, muffle: 16, from: 400, rattle: 0.15 },           // a small cab, the engine beyond a wall
   }),
   // A 5.7 litre V8 whose crank is a cross: each side fires unevenly, and has a pipe of its own.
@@ -107,7 +137,7 @@ export const ENGINES = Object.freeze({
     cylinders: 8, order: [1, 8, 4, 3, 6, 5, 7, 2], bore: 102, stroke: 88, squeeze: 9.5, valves: 2, opens: 62, shuts: 62, idle: 650, limit: 5600, cut: Infinity,
     banks: [[1, 3, 5, 7], [2, 4, 6, 8]], runners: [0.5, 0.42, 0.34, 0.26], runner: 41,
     exhaust: [{ long: 1.5, wide: 60 }, { long: 0.45, wide: 160, wool: 0.25 }, { long: 1.2, wide: 57 }],
-    wear: 0.3, pops: 0.25, fan: { blades: 6, ratio: 1.1, loud: 0.12 }, intakeLoud: 1.2, blockLoud: 0.6,
+    wear: 0.3, pops: 0.25, fan: { blades: 6, ratio: 1.1, loud: 0.12 }, intakeLoud: 1.2, blockLoud: 0.6, inertia: 0.45,
     body: { long: 2.4, wide: 1.4, boom: 6, muffle: 12, from: 500, rattle: 0.1 },
   }),
   // A single of 400 cc: one bang every two turns, a short pipe, and it turns fast.
@@ -115,9 +145,21 @@ export const ENGINES = Object.freeze({
     cylinders: 1, bore: 90, stroke: 63, squeeze: 11, valves: 4, idle: 1500, limit: 9500, cut: Infinity,
     runners: [0.5], runner: 40, exhaust: [{ long: 0.5, wide: 42 }, { long: 0.42, wide: 110, wool: 0.25 }, { long: 0.08, wide: 34 }],
     intake: [{ long: 0.12, wide: 40 }, { long: 0.05, wide: 44 }, { long: 0.06, wide: 44 }, { long: 0.2, wide: 180, wool: 0.4 }, { long: 0.12, wide: 45 }],
-    wear: 0.2, pops: 0.2, fan: null, whine: [{ order: 21, loud: 0.04 }], teeth: 90, exhaustLoud: 0.12, intakeLoud: 1.5, blockLoud: 0.8,
+    wear: 0.2, pops: 0.2, fan: null, whine: [{ order: 21, loud: 0.04 }], teeth: 90, exhaustLoud: 0.12, intakeLoud: 1.5, blockLoud: 0.8, inertia: 0.02,
     body: { long: 0, wide: 0, muffle: 14, from: 1500, rings: [{ hz: 250, loud: 4, q: 1 }] },           // the rider's helmet
   }),
+});
+
+/**
+ * The same ones, closer to real ones: `{ ...ENGINES.muscle, ...LIVELIER.muscle }`. Every bang differs from the last, the loops don't come round again
+ * in the same order, the pops come one by one and with a body to them, and there is weight behind the bangs. Beside the first ones until they're liked better.
+ */
+export const LIVELIER = Object.freeze({
+  minibus: Object.freeze({ lively: 0.8, weight: 1, air: 0.3, rollLoud: [0.6, 1], body: { long: 4.6, wide: 1.7, boom: 6, muffle: 9, from: 700, rattle: 0.35, exhaust: 0.5, behind: 3.5, engine: 1.8 } }),
+  hatch: Object.freeze({ lively: 0.7, weight: 0.9, air: 0.3, rollLoud: [0.6, 1], body: { ...ENGINES.hatch.body, muffle: 9, from: 700, exhaust: 0.6, behind: 3, engine: 1.3 } }),
+  pickup: Object.freeze({ lively: 0.7, weight: 0.6, air: 0.3, rollLoud: [0.7, 1], body: { ...ENGINES.pickup.body, exhaust: 0.5, behind: 3.5, engine: 1 } }),
+  muscle: Object.freeze({ lively: 1, weight: 1, air: 0.4, pops: 0, crackle: 0.7, rollLoud: [0.6, 0.95], body: { ...ENGINES.muscle.body, muffle: 9, from: 700, exhaust: 0.7, behind: 2.5, engine: 1.3 } }),
+  thumper: Object.freeze({ lively: 0.7, weight: 0.5, air: 0.3, pops: 0, crackle: 0.5, rollLoud: [0.6, 0.95] }),
 });
 
 const number = (what, v, least, most = Infinity) => { if (!(typeof v === "number" && v >= least && v <= most)) throw new Error(`fried-engine: ${what} is a number from ${least}${most < Infinity ? ` to ${most}` : " up"} (got ${v})`); return v; };
@@ -134,7 +176,7 @@ function whole(numbers) {
   e.banks = e.banks ?? [e.order.slice().sort((a, b) => a - b)];
   if (e.banks.flat().length !== n || new Set(e.banks.flat()).size !== n) throw new Error("fried-engine: banks hold each cylinder once");
   if (e.fuel !== "petrol" && e.fuel !== "diesel") throw new Error(`fried-engine: fuel is petrol or diesel (got ${e.fuel})`);
-  for (const [k, lo, hi] of /** @type {[string, number, number][]} */ ([["bore", 20, 400], ["stroke", 20, 500], ["squeeze", 5, 25], ["valves", 2, 5], ["opens", 10, 100], ["shuts", 10, 100], ["boost", 0, 4], ["idle", 100, 5000], ["limit", 500, 22000], ["cut", 0, Infinity], ["runner", 10, 200], ["wear", 0, 1], ["pops", 0, 1], ["teeth", 20, 400], ["exhaustLoud", 0, 10], ["intakeLoud", 0, 10], ["blockLoud", 0, 10], ["second", 0, 1]])) number(k, e[k], lo, hi);
+  for (const [k, lo, hi] of /** @type {[string, number, number][]} */ ([["bore", 20, 400], ["stroke", 20, 500], ["squeeze", 5, 25], ["valves", 2, 5], ["opens", 10, 100], ["shuts", 10, 100], ["boost", 0, 4], ["idle", 100, 5000], ["limit", 500, 22000], ["cut", 0, Infinity], ["runner", 10, 200], ["wear", 0, 1], ["pops", 0, 1], ["crackle", 0, 1], ["lively", 0, 1], ["weight", 0, 1], ["air", 0, 1], ["teeth", 20, 400], ["exhaustLoud", 0, 10], ["intakeLoud", 0, 10], ["blockLoud", 0, 10], ["second", 0, 1]])) number(k, e[k], lo, hi);
   if (e.limit <= e.idle * 1.2) throw new Error("fried-engine: limit lies well above idle");
   for (const what of ["exhaust", "intake"]) {
     if (!Array.isArray(e[what]) || !e[what].length) throw new Error(`fried-engine: ${what} is a list of pieces of pipe, at least one`);
@@ -144,10 +186,12 @@ function whole(numbers) {
   if (e.body) {
     const b = e.body = { ...BODY, ...e.body };
     for (const k of Object.keys(b)) if (!Object.hasOwn(BODY, k)) throw new Error(`fried-engine: a body has no number called ${k}: ${Object.keys(BODY).join(", ")}`);
-    for (const [k, lo, hi] of /** @type {[string, number, number][]} */ ([["long", 0, 30], ["wide", 0, 10], ["boom", 0, 24], ["muffle", 0, 40], ["from", 50, 10000], ["rattle", 0, 1]])) number(`the ${k} of a body`, b[k], lo, hi);
+    for (const [k, lo, hi] of /** @type {[string, number, number][]} */ ([["long", 0, 30], ["wide", 0, 10], ["boom", 0, 24], ["muffle", 0, 40], ["from", 50, 10000], ["rattle", 0, 1], ["exhaust", 0, 4], ["behind", 0, 30], ["engine", 0, 4]])) number(`the ${k} of a body`, b[k], lo, hi);
     for (const r of b.rings) { number("the hz of a ring", r.hz, 20, 10000); number("the loud of a ring", r.loud, -40, 24); }
   }
   for (const r of e.runners) number("a runner", r, 0.02, 3);
+  if (e.inertia !== null) number("inertia", e.inertia, 0.001, 100);
+  if (e.hang) { e.hang = { ...HANG, ...e.hang }; number("the much of hang", e.hang.much, 0, 1.2); number("the hold of hang", e.hang.hold, 0, 10); number("the close of hang", e.hang.close, 0, 10); }
   return e;
 }
 
@@ -287,6 +331,36 @@ function pipework(ends, endWide, pieces, speeds, { push = 0, back = 0.8, gate = 
   };
 }
 
+/**
+ * The edge of each bang, so that it is still a bang on a small loudspeaker: that plays nothing under some 400 Hz, and an ear makes up the low
+ * note from what stands above it. A loop, once round to fill the filters. Its loudness goes to 1 by `g`.
+ */
+function grit(a, g, much) {
+  const size = a.length, out = new Float32Array(size), k = 1 - Math.exp(-TAU * 420 / RATE), top = 1 - Math.exp(-TAU * 1500 / RATE); let p = 0, q = 0, y = 0;
+  for (let i = -Math.min(size, 3000); i < size; i++) { const v = a[(i + size) % size] * g, x = Math.tanh(1.6 * (v + 0.35 * Math.abs(v))); p += (x - p) * k; const z = x - p; q += (z - q) * k; y += (z - q - y) * top; if (i >= 0) out[i] = v + much * y; }
+  a.set(out);
+}
+/** A push let go slowly: the same gas, spread over some 20 degrees. */
+function blunt(a) { const out = new Float32Array(STEPS), w = 40; let sum = 0; for (let i = -w; i < w; i++) sum += a[(i + STEPS) % STEPS]; for (let i = 0; i < STEPS; i++) { out[i] = sum / (2 * w); sum += a[(i + w) % STEPS] - a[(i - w + STEPS) % STEPS]; } return out; }
+
+/**
+ * What stands round it, laid over a loop that runs on into itself: the ground at once, the underside of the car, then what comes
+ * back from everywhere, duller each time, gone in a tenth of a second. `once`: over a sound that only comes once.
+ */
+function around(a, much, once = false) {
+  const size = a.length, out = new Float32Array(size), first = [[29, 0.5], [67, -0.22], [113, 0.2], [191, 0.16], [307, -0.13], [461, 0.1]], ways = [251, 389, 547, 709], keep = ways.map((w) => 10 ** (-w / RATE / 0.075)), B = ways.map((w) => new Float32Array(w)), y = [0, 0, 0, 0];
+  let l = 0;
+  for (let i = once ? 0 : -Math.min(size, 4400); i < size; i++) {
+    const at = (i + size) % size; let v = a[at], near = 0;
+    for (const [d, g] of first) near += once && i < d ? 0 : a[(at - d + size) % size] * g;
+    l += (v + near - l) * 0.45;
+    const s = B.map((b, k) => { const x = b[((i % ways[k]) + ways[k]) % ways[k]]; return (y[k] += (x - y[k]) * 0.5) * keep[k]; }), half = (s[0] + s[1] + s[2] + s[3]) / 2;
+    for (let k = 0; k < 4; k++) B[k][((i % ways[k]) + ways[k]) % ways[k]] = l * 0.5 + s[k] - half;
+    if (i >= 0) out[at] = v + much * (near + 0.6 * (s[0] - s[1] + s[2] - s[3]));
+  }
+  return out;
+}
+
 /** How far the turning of the crank runs ahead of and behind itself between two firings: a slow engine slows as it squeezes. */
 const swing = (e, revs) => Math.min(0.3, (0.22 * e.idle / revs) ** 2 * 8 / e.cylinders ** 0.7);
 
@@ -311,6 +385,12 @@ function* loopWork(e, revs, load, burns, seed) {
     pop[k] = e.pops && load < 0.5 && (burns || revs >= e.cut) && revs > e.idle * 1.5 && rnd() < e.pops * 0.16 * Math.sin(Math.PI * Math.min(1, revs / e.limit * 1.15)) ? 0.12 + 0.35 * rnd() : 0;
   }
   const noise = new Float32Array(size); for (let i = 0; i < size; i++) noise[i] = rnd() * 2 - 1;
+  // Livelier: no fire goes like the one before. Some burn slow and let go softly, some early and sharp, and the gas swirls each time in its own way.
+  const odd = e.lively, heavy = e.weight, spread = odd * (diesel ? 0.12 : 0.3 - 0.17 * load - 0.08 * speed), soft = new Float32Array(rounds * n), swirl = new Float32Array(rounds * n).fill(1), dull = odd ? blunt(live.out) : live.out;
+  if (odd) for (let k = 0; k < force.length; k++) {
+    const g = rnd() + rnd() + rnd() - 1.5;
+    if (force[k]) force[k] = Math.max(0.05, force[k] * (1 + 2 * spread * g)); late[k] += odd * 0.006 * (rnd() + rnd() - 1) * (1 - 0.4 * load); soft[k] = odd * rnd() * (1 - 0.3 * load); swirl[k] = 1 + odd * 2.5 * rnd() ** 2;
+  }
   // How hot, and so how fast sound is: at the valve, and cooler with every metre; a trickle at idle cools more
   const hot = burns ? live.hot : 420, stream = clamp((0.25 + 0.75 * load) * (0.35 + 0.65 * speed) * 1.4, 0, 1), fast = [speedOf(hot * (0.72 + 0.23 * stream))];
   let far = 0, way = Math.max(...e.runners.slice(0, n)) / fast[0];
@@ -320,11 +400,11 @@ function* loopWork(e, revs, load, burns, seed) {
   const gate = diesel ? 0.9 : Math.min(1, 0.04 + 0.96 * load), draw = pipework([0.06], e.intake[0].wide * Math.sqrt(n), e.intake.map((p, k) => (k ? p : { ...p, wide: p.wide * Math.sqrt(n) })), Array(e.intake.length + 1).fill(345), { back: 0.75, gate, gateAt: Math.min(1, e.intake.length - 2) });
   // How long the bang takes to the open end: the loop begins that much later, so loops of all speeds keep step
   const shift = Math.round(way * RATE) % size, small = (0.6 / (Math.PI / 4 * e.bore * e.bore * e.stroke / 1e6)) ** (1 / 3);
-  const turbine = e.turbo ? [low(1100), low(1100)] : [], box = low(3000), dim = low(4200), breezeLow = low(1600), gusts = low(700), rush = low(900), fanTop = low(900), fanLow = low(220);
+  const turbine = e.turbo ? [low(1100), low(1100)] : [], box = low(3000 - 2650 * heavy), hood = heavy ? low(500 / heavy) : null, growl = 0.22 * (1 + 2.2 * heavy), deep = heavy ? e.banks.map(() => low((520 + 350 * speed + 500 * load) / heavy)) : [], dim = low(4200), breezeLow = low(1600), gusts = low(700), rush = low(900), fanTop = low(900), fanLow = low(220);
   const walls = [ring(820 * small, 4, 0.02), ring(1450 * small, 5, 0.02), ring(2250 * small, 5, 0.012), ring(3300 * small, 4, 0.006), ring(180, 1, 0.003)], tapped = (0.003 + 0.007 * speed) * (0.35 + 1.3 * e.wear), ticks = [ring(2600, 3, tapped), ring(4100, 4, tapped)];
   const whole = (order) => Math.max(1, Math.round(order * 2 * rounds)) / rounds, blades = e.fan ? whole(e.fan.blades * e.fan.ratio) : 0, blow = e.fan ? e.fan.loud * 0.16 * speed ** 1.6 : 0, teeth = e.whine.map((w) => [whole(w.order), w.loud * 0.05 * (0.4 + 0.6 * load) * speed ** 0.5]);
-  const bend = swing(e, revs) * (sick ? 1.3 : 1) / (TAU * n), shuts = [(180 + 16 + 180) / 720, (540 + e.shuts) / 720 % 1], short = 0.02 * (0.3 + speed), rough = 0.04 + 0.08 * e.wear + 0.12 * load, gas = 0.015 + 0.12 * speed ** 2, stir = 0.04 * gate;
-  const out = new Float32Array(size), lead = Math.min(size * 3, 6656), zero = () => new Float32Array(BLOCK), pushes = Array.from({ length: n }, zero);
+  const bend = swing(e, revs) * (sick ? 1.3 : 1) / (TAU * n), shuts = [(180 + 16 + 180) / 720, (540 + e.shuts) / 720 % 1], short = 0.02 * (0.3 + speed), rough = (0.04 + 0.08 * e.wear + 0.12 * load) * (1 - 0.75 * heavy), gas = 0.015 + 0.12 * speed ** 2, stir = 0.04 * gate;
+  const out = new Float32Array(size), sits = seated(e.body), bangs = heavy || sits ? new Float32Array(size) : null, lead = Math.min(size * 3, 6656), zero = () => new Float32Array(BLOCK), pushes = Array.from({ length: n }, zero);
   // (Its own last part first, to fill the pipes, so the end runs on into the beginning without a seam.)
   for (let j = -lead; j < size; j += BLOCK) {
     const turn = new Float64Array(BLOCK), grain = zero(), rushes = zero(), hits = zero(), suck = zero(), taps = zero(), block = zero(), sound = zero();
@@ -336,7 +416,8 @@ function* loopWork(e, revs, load, burns, seed) {
         const u = turn[i] + from, k = ((u | 0) % rounds) * n + c;
         let p = u + late[k]; p -= p | 0;
         const x = p * STEPS, a = x | 0, f = x - a, z = a + 1 === STEPS ? 0 : a + 1, g = force[k], b = 1 - g, hiss = grain[i];
-        push[i] = ((dead.out[a] * b + live.out[a] * g) * (1 - f) + (dead.out[z] * b + live.out[z] * g) * f) * (1 + rushes[i] * rough);
+        push[i] = ((dead.out[a] * b + live.out[a] * g) * (1 - f) + (dead.out[z] * b + live.out[z] * g) * f) * (1 + rushes[i] * rough * swirl[k]);
+        if (soft[k]) push[i] += (dull[a] - live.out[a]) * g * soft[k];
         if (pop[k] && p > 0.3 && p < 0.33) push[i] += pop[k] * (1 + hiss) * Math.sin((p - 0.3) / 0.03 * Math.PI);
         suck[i] += live.into[a] * (1 - f) + live.into[z] * f;
         hits[i] += (dead.hit[a] * b + live.hit[a] * g) * (1 - f) + (dead.hit[z] * b + live.hit[z] * g) * f;
@@ -349,6 +430,7 @@ function* loopWork(e, revs, load, burns, seed) {
       for (const c of w.bank) { const q = pushes[c]; for (let i = 0; i < BLOCK; i++) much[i] += Math.abs(q[i]); }
       w.run(w.bank.map((c) => pushes[c]), one);
       for (const f of turbine) f(one);
+      if (heavy) deep[ways.indexOf(w)](one);
       // the gas rushes past the end of the pipe, in gusts
       if (w === ways[0]) gusts(much);
       for (let i = 0; i < BLOCK; i++) sound[i] += (one[i] + breeze[i] * much[i] * gas) * w.side;
@@ -356,18 +438,56 @@ function* loopWork(e, revs, load, burns, seed) {
     const drawn = zero();
     for (let i = 0; i < BLOCK; i++) suck[i] *= 1 + breeze[i] * 0.35;
     draw([suck], drawn);
-    for (let i = 0; i < BLOCK; i++) drawn[i] = drawn[i] * 0.22 + breeze[i] * Math.abs(suck[i]) * stir;
-    box(drawn);
+    for (let i = 0; i < BLOCK; i++) drawn[i] = drawn[i] * growl + breeze[i] * Math.abs(suck[i]) * stir;
+    box(drawn); hood?.(drawn);
     for (const r of walls) r(hits, block);
     for (const r of ticks) r(taps, block);
     if (blow) { const a = fanTop(Float32Array.from(grain)), b = fanLow(Float32Array.from(grain)); for (let i = 0; i < BLOCK; i++) { const s = Math.sin(TAU * ((j + i + shift + size * 4) % size) / size * rounds * blades); block[i] += blow * ((a[i] - b[i]) * 3 * (1 + 0.5 * s) + 0.12 * s); } }
     for (const [order, loud] of teeth) for (let i = 0; i < BLOCK; i++) block[i] += loud * Math.sin(TAU * order * ((j + i + shift + size * 4) % size) / size * rounds);
+    if (bangs) { for (let i = Math.max(0, -j); i < BLOCK && j + i < size; i++) bangs[j + i] = sound[i] * e.exhaustLoud; sound.fill(0); }
     for (let i = 0; i < BLOCK; i++) sound[i] = sound[i] * e.exhaustLoud + drawn[i] * e.intakeLoud + block[i] * e.blockLoud;
     dim(sound);
     for (let i = Math.max(0, -j); i < BLOCK && j + i < size; i++) out[j + i] = sound[i];
     yield;
   }
-  return finish(out, revs, rounds);
+  // The peak of a bang stands out over what rings after it, as loud gas steepens on its way
+  if (heavy) { let p = 0, q = 0; for (const v of bangs) p += v * v; const k = Math.sqrt(p / size) || 1; for (let i = 0; i < size; i++) { const v = bangs[i] / k; bangs[i] = v * Math.abs(v) ** (0.35 * heavy); q += bangs[i] ** 2; } const g = k / (Math.sqrt(q / size) || 1); grit(bangs, g / k, 2.6 * heavy * (1 - 0.55 * speed)); for (let i = 0; i < size; i++) bangs[i] *= k; }
+  // For whoever sits in it: the engine from close by, the exhaust from behind, later and less of it
+  let inner = null;
+  if (sits) { const { exhaust, behind, engine } = e.body, late = Math.round(behind / 343 * RATE) % size; inner = new Float32Array(size); for (let i = 0; i < size; i++) inner[i] = out[i] * engine + bangs[(i - late + size) % size] * exhaust; }
+  if (bangs) for (let i = 0; i < size; i++) out[i] += bangs[i];
+  const done = finish(e.air ? around(out, e.air) : out, revs, rounds);
+  return inner ? { ...done, inner: finish(inner, revs, rounds) } : done;
+}
+
+/**
+ * One bang of petrol that burns in the pipe, by itself: a push of a few thousandths of a second in the hot pipe, and what the rest of the
+ * pipes and the ground make of it. Hard ones steepen on the way, and crack. As work in small pieces.
+ */
+function* popWork(e, seed) {
+  const rnd = dice(seed), size = Math.round(RATE * 0.42), out = new Float32Array(size), hard = 0.4 + 0.6 * rnd(), fast = [speedOf(760), ...e.exhaust.map((_, k) => speedOf(k ? 520 : 680))];
+  const run = pipework([0.12, 0.3], e.runner, e.exhaust.map((p) => ({ ...p, wool: (p.wool ?? 0) * 0.6 })), fast, { push: 0.5, back: 0.55, leak: 0.03, rub: 4 }), long = Math.round(RATE * (0.0016 + 0.0022 * rnd())), again = Math.round(RATE * (0.004 + 0.012 * rnd())), top = low(900 + 1500 * hard), over = low(1800 + 2400 * hard), bottom = ring(85 + 60 * rnd(), 1.6, 1), chest = ring(210 + 120 * rnd(), 2, 1), tail = low(700);
+  const nothing = new Float32Array(BLOCK);
+  for (let j = 0; j < size; j += BLOCK) {
+    const push = new Float32Array(BLOCK), one = new Float32Array(BLOCK);
+    for (let i = 0; i < BLOCK; i++) {
+      const t = j + i, u = t - again, bang = (/** @type {number} */ x, /** @type {number} */ l) => (x < 0 || x > 6 * l ? 0 : (x < l * 0.15 ? x / (l * 0.15) : Math.exp(-(x - l * 0.15) / l) * 1.25 - 0.25 * Math.exp(-(x - l * 0.15) / (3 * l))));
+      push[i] = (0.5 + 0.7 * hard) * (bang(t, long) + 0.45 * hard * bang(u, long * 1.5)) * (1 + 0.5 * (rnd() - 0.5));
+    }
+    run([push, nothing], one); top(one); over(one);
+    // (The push itself is felt as much as heard: a thump under the crack)
+    const thump = new Float32Array(BLOCK), wash = tail(Float32Array.from(push, () => rnd() * 2 - 1));
+    bottom(push, thump); chest(push, thump);
+    for (let i = 0; i < BLOCK && j + i < size; i++) out[j + i] = one[i] + 4 * thump[i] + 0.25 * hard * wash[i] * Math.exp(-(j + i) / (RATE * 0.035));
+    yield;
+  }
+  const wide = e.air ? around(out, e.air, true) : out;
+  let sum = 0, mean = 0; for (const v of wide) mean += v / size;
+  for (let i = 0; i < size; i++) { wide[i] = (wide[i] - mean) * Math.min(1, i / 20) * Math.min(1, (size - i) / (0.25 * size)); }
+  for (let i = 0; i < 2205; i++) sum += wide[i] ** 2;
+  const g = 0.3 / (Math.sqrt(sum / 2205) || 1); let peak = 0;
+  for (let i = 0; i < size; i++) { const v = wide[i] * g, a = Math.abs(v); wide[i] = a < 0.7 ? v : Math.sign(v) * (0.7 + 0.3 * Math.tanh((a - 0.7) / 0.3)); peak = Math.max(peak, Math.abs(wide[i])); }
+  return { samples: wide, rate: RATE, freq: 0, loud: 0, power: 0, turn: new Float32Array(128), revs: 0 };
 }
 
 /** The starter: a small quick motor whose cog drags the big wheel round, slower as a cylinder is squeezed. */
@@ -401,7 +521,7 @@ function finish(out, revs, rounds) {
   let power = 0;
   for (let i = 0; i < size; i++) { const v = out[i] * g, a = Math.abs(v); out[i] = a < 0.5 ? v : Math.sign(v) * (0.5 + 0.45 * Math.tanh((a - 0.5) / 0.45)); power += out[i] ** 2; }
   for (let q = 0; q < 128; q++) { let s = 0, c = 0; for (let r = 0; r < rounds; r++) for (let i = Math.floor((r + q / 128) / rounds * size), z = Math.floor((r + (q + 1) / 128) / rounds * size); i < z; i++) { s += out[i]; c++; } turn[q] = s / Math.max(1, c); }
-  return { samples: out, rate: RATE, freq: rounds * RATE / size, loud, power: power / size, turn, revs };
+  return { samples: out, rate: RATE, rounds, freq: rounds * RATE / size, loud, power: power / size, turn, revs };
 }
 
 // ---- what it sits in
@@ -443,7 +563,7 @@ const all = (work) => { let s = work.next(); while (!s.done) s = work.next(); re
 /** One loop of an engine, all at once: `{ samples, rate, freq, loud }`. `load` 0..1; `burning` false: it only turns. For a test, a drawing or a worker of your own. */
 export function renderEngine(numbers, { revs, load = 1, burning = true, seed = 7 }) {
   const e = whole(numbers); number("revs", revs, 50, 30000); number("load", load, 0, 1);
-  const { turn: _, revs: __, ...loop } = all(loopWork(e, revs, load, burning && !(load === 0 && revs >= e.cut), seed));
+  const { turn: _, revs: __, rounds: ___, inner: ____, ...loop } = all(loopWork(e, revs, load, burning && !(load === 0 && revs >= e.cut), seed));
   return loop;
 }
 
@@ -470,7 +590,7 @@ export function createEngine(numbers = {}, { seed = 7, steps = 1.36 } = {}) {
   const top = limit * 1.02, many = Math.max(2, Math.round(Math.log(top / idle) / Math.log(steps))), speeds = [0.42 * idle, 0.7 * idle];
   for (let i = 0; i <= many; i++) speeds.push(idle * (top / idle) ** (i / many));
   /** @type {any[]} */ const plan = [];
-  const add = (kind, revs, work) => { const l = { name: kind + Math.round(revs), revs, work, done: null, beside: null, at: plan.length }; plan.push(l); return l; };
+  const add = (kind, revs, work) => { const l = { name: kind + Math.round(revs), revs, work, done: null, beside: null, twin: null, at: plan.length }; plan.push(l); return l; };
   let count = seed;
   const loop = (kind, revs, load, burns) => add(kind, revs, loopWork(e, revs, load, burns, ++count * 31));
   const pull = speeds.slice(1).map((r) => loop("pull", r, 1, true)), roll = speeds.map((r) => loop("roll", r, 0, r < cut));
@@ -479,17 +599,22 @@ export function createEngine(numbers = {}, { seed = 7, steps = 1.36 } = {}) {
   const spare = roll.filter((l) => l.revs >= cut), dead = [0.3 * idle, idle].concat(spare.length ? [] : [2.7 * idle, top]).filter((r) => !spare.length || r < spare[0].revs).map((r) => loop("dead", r, 0, false)).concat(spare);
   const starter = add("starter", 0.3 * idle, starterWork(e, 0.3 * idle, seed));
   const body = e.body, spots = body ? booms(body).map((hz) => hz * 120 / e.cylinders).filter((r) => r > idle && r < top) : [];      // (the revs at which its bangs meet a boom)
-  const rattle = body && body.rattle > 0 && spots.length ? add("rattle", spots[spots.length >> 1], rattleWork(e, spots[spots.length >> 1], seed)) : null, n = plan.length;
+  // Inside, each of them has another, made in the same go
+  const inner = seated(body) ? [...new Set([...pull, ...roll, ...dead])].map((l) => { const t = add("in" + l.name.replace(/\d+$/, ""), l.revs, null); l.twin = t; t.beside = l.beside; return t; }) : [];
+  if (inner.length) for (const t of inner) t.beside = t.beside?.twin ?? null;
+  const rattle = body && body.rattle > 0 && spots.length ? add("rattle", spots[spots.length >> 1], rattleWork(e, spots[spots.length >> 1], seed)) : null;
+  const bangs = Array.from({ length: e.crackle ? 5 : 0 }, (_, k) => add("pop", k + 1, popWork(e, seed * 7 + k))), n = plan.length;
   /** @type {any} */ let shell = null;
-  let next = 0, most = 0;
+  let next = 0, most = 0, foot = 0, wet = 0, busy = 0;
+  const luck = dice(seed + 5), few = /** @type {{ name: string, vol: number, pitch: number, wait: number }[]} */ ([]);
   const alike = new Float32Array(n * n), w = new Float32Array(n);
 
   // How much two loops go along with each other: what's alike adds up, what isn't only by power.
   function compare() {
-    for (const l of plan) if (l !== starter && l !== rattle) most = Math.max(most, l.done.loud);
+    for (const l of plan) if (l !== starter && l !== rattle && !bangs.includes(l) && !inner.includes(l)) most = Math.max(most, l.done.loud);
     if (body) {
       // (As loud through it as without, all in all: on a small loudspeaker, that has no lows, and on a big one.)
-      const filters = shellOf(body), some = [pull[1], pull[pull.length >> 1], pull[pull.length - 2], roll[roll.length >> 1]].map((l) => l.done.samples.subarray(0, 14000));
+      const filters = shellOf(body), some = [pull[1], pull[pull.length >> 1], pull[pull.length - 2], roll[roll.length >> 1]].map((l) => (l.twin ?? l).done.samples.subarray(0, 14000));
       let sum = 0;
       for (const a of some) { const b = through(filters, a); for (const hz of [90, 300]) sum += Math.log(heardOf(a, hz) / heardOf(b, hz)); }
       shell = { vol: Math.exp(sum / (2 * some.length)), filters };
@@ -506,7 +631,8 @@ export function createEngine(numbers = {}, { seed = 7, steps = 1.36 } = {}) {
   function weigh({ revs, load = 0, burning = true, starter: turning = false, body: inside = 0 }) {
     if (next < n) throw new Error("fried-engine: it isn't ready yet: call work() until it answers 1");
     w.fill(0);
-    const on = burning ? clamp(load, 0, 1) : 0, put = (list, much) => { if (much <= 0) return; const { a, b, k } = between(list, revs); w[a.at] += Math.cos(k * Math.PI / 2) * much; if (a !== b) w[b.at] += Math.sin(k * Math.PI / 2) * much; };
+    const on = burning ? clamp(load, 0, 1) : 0, in1 = inner.length ? Math.sqrt(clamp(inside, 0, 1)) : 0, out1 = inner.length ? Math.sqrt(1 - clamp(inside, 0, 1)) : 1;
+    const lay = (l, v) => { if (out1) w[l.at] += v * out1; if (in1) w[l.twin.at] += v * in1; }, put = (list, much) => { if (much <= 0) return; const { a, b, k } = between(list, revs); lay(a, Math.cos(k * Math.PI / 2) * much); if (a !== b) lay(b, Math.sin(k * Math.PI / 2) * much); };
     if (burning) { put(pull, Math.sqrt(on)); put(roll, Math.sqrt(1 - on)); } else put(dead, 1);
     if (turning) w[starter.at] = 0.9;
     // Always equally loud, however much they are alike
@@ -531,8 +657,9 @@ export function createEngine(numbers = {}, { seed = 7, steps = 1.36 } = {}) {
     work(ms = 4) {
       const from = performance.now();
       while (next < n) {
-        const l = plan[next], s = l.work.next();
-        if (s.done) { l.done = s.value; l.work = null; if (++next === n) compare(); }
+        const l = plan[next]; if (l.done) { if (++next === n) compare(); continue; }
+        const s = l.work.next();
+        if (s.done) { l.done = s.value; l.work = null; if (l.twin) l.twin.done = s.value.inner; if (++next === n) compare(); }
         if (performance.now() - from >= ms) break;
       }
       return next / n;
@@ -542,11 +669,34 @@ export function createEngine(numbers = {}, { seed = 7, steps = 1.36 } = {}) {
       if (next < n) throw new Error("fried-engine: it isn't ready yet: call work() until it answers 1");
       /** @type {Record<string, any>} */ const parts = {};
       for (const l of plan) parts[l.name] = { wave: { samples: l.done.samples, rate: l.done.rate, freq: l.done.freq }, vol: 0 };
+      for (const l of bangs) parts[l.name] = { wave: { samples: l.done.samples, rate: RATE }, once: true };
+      if (e.lively) for (const l of plan) if (l !== starter && !bangs.includes(l)) parts[l.name].wave.turns = l.done.rounds;
       if (e.turbo) parts.whistle = { wave: "sine", freq: 1000, vol: 0 };
       return { freq: idle / 120, parts, ...(shell ? { shell } : {}) };
     },
     /** How loud each loop is at this moment, by name: `{ pull1000: 0.7, ... }`, for `voice.set({ parts })` as `vol`. Give the same `into` each time and nothing is made anew. */
-    mix(state, into = /** @type {Record<string, number>} */ ({})) { const v = weigh(state); for (const l of plan) into[l.name] = v[l.at]; return into; },
+    mix(state, into = /** @type {Record<string, number>} */ ({})) { const v = weigh(state); for (const l of plan) if (l.revs > 0 && !bangs.includes(l)) into[l.name] = v[l.at]; return into; },
+    /**
+     * Petrol that burns in the pipe once the foot is off, each bang by itself: call it every frame with the same as `mix`. Answers a list, most
+     * often empty, of `{ name, vol, pitch, wait }` for the voice's `hit`. `crackle` in its numbers says how many.
+     */
+    pops(state, dt = 1 / 60) {
+      few.length = 0;
+      if (!bangs.length) return few;
+      const { revs, load = 0, burning = true, body: inside = 0 } = state, seat = body ? clamp(inside, 0, 1) : 0, high = clamp((revs - 1.5 * idle) / (0.75 * limit - 1.5 * idle), 0, 1), was = foot;
+      foot = load;
+      // What was drawn in and not burnt: much of it as the foot comes off, and less with every second
+      if (load > 0.3) wet = Math.min(1, wet + dt * 2.5 * load * high); else wet *= Math.exp(-dt / 1.1);
+      busy *= Math.exp(-dt / 0.09);
+      if (!burning || load > 0.12 || !high) return few;
+      const much = e.crackle * high * (0.08 + 0.92 * wet), chance = 1 - Math.exp(-dt * much * (5 + 40 * busy) - (was > 0.12 ? 0.35 * much : 0));
+      if (luck() < chance) {
+        // (Many small ones, now and then a big one; and where one goes, more follow at once)
+        const big = luck() ** 2.6; busy = Math.min(1, busy + 0.55 + 0.45 * luck());
+        few.push({ name: bangs[Math.floor(luck() * bangs.length)].name, vol: (0.16 + 0.84 * big) * (0.6 + 0.4 * high) * (1 - seat * (1 - (body?.exhaust ?? 1))), pitch: (1.25 - 0.4 * big) * (0.9 + 0.2 * luck()), wait: dt * luck() + seat * (body?.behind ?? 0) / 343 });
+      }
+      return few;
+    },
     /** How loud it is as a whole, 0..1, its loudest being 1. A real one is a hundred times as loud flat out as at rest; `even` 0.3 brings that nearer together, 1 leaves it. Off the petrol it goes by the engine's `rollLoud`. */
     loudness(state, even = 0.3) {
       const v = weigh({ ...state, starter: false, body: 0 }); let s = 0, sum = 0;
@@ -555,6 +705,80 @@ export function createEngine(numbers = {}, { seed = 7, steps = 1.36 } = {}) {
     },
   };
   return engine;
+}
+
+// ---- the revs, when nothing but the engine decides them
+
+/**
+ * How the revs rise and fall: in neutral, with the clutch in, while it's started and when it stalls. Worked
+ * out from the engine's own numbers: what its fire gives, what its own rubbing takes (more the faster it
+ * turns, so it falls quickly from high up and slower lower down), the air that is still in the intake when
+ * the foot has gone, and how heavy its flywheel is.
+ *
+ *   const turning = createRevs(ENGINES.minibus);
+ *   heard.update(turning.update({ foot }, dt), dt);                    // the car stands in neutral
+ *   heard.update(turning.update({ foot, revs: car.revs }, dt), dt);    // the wheels decide the revs
+ */
+export function createRevs(numbers = {}) {
+  const e = whole(numbers), { idle, limit, cut } = e, litres = Math.PI / 4 * e.bore ** 2 * e.stroke * e.cylinders / 1e6, diesel = e.fuel === "diesel";
+  const inertia = e.inertia ?? (diesel ? 0.12 : 0.08) * litres + 0.03, spots = [0.15, 0.3, 0.55, 0.8, 1.05].map((k) => k * limit);
+  // What the fire gives with the plate wide open, and what turning it without costs, Nm
+  const curve = (/** @type {boolean} */ fire) => spots.map((r) => cylinder(e, r, fire ? 1 : 0, fire).torque * e.cylinders), full = curve(true), empty = curve(false);
+  const at = (/** @type {number[]} */ list, /** @type {number} */ r) => { let i = 0; while (i < 3 && r > spots[i + 1]) i++; return list[i] + (list[i + 1] - list[i]) * clamp((r - spots[i]) / (spots[i + 1] - spots[i]), 0, 1); };
+  // Rubbing: a mean pressure in bar that grows with how fast the pistons go
+  const rub = (/** @type {number} */ r) => { const n = r / 1000 * e.stroke / 86; return (0.97 + (diesel ? 0.3 : 0) + 0.15 * n + 0.05 * n * n) * 100 * litres / (4 * Math.PI); };
+  const costs = (/** @type {number} */ r) => rub(r) - at(empty, r), balance = (/** @type {number} */ r) => costs(r) / (at(full, r) - at(empty, r));
+  // Air passes the plate at so much a second, so a fast engine gets less of it at each stroke
+  const rest = balance(idle) * idle, open = 2.2 * limit, dies = 0.35 * idle;
+  let hang = e.hang, revs = 0, air = 0, burns = false, off = 9, armed = false, over = false;
+  const now = { revs: 0, load: 0, burning: false, starter: false, torque: 0, hanging: 0 };
+  const it = {
+    /** kg m² */
+    get inertia() { return inertia; },
+    get revs() { return revs; },
+    set revs(v) { revs = number("revs", v, 0); },
+    /** What keeps the revs up once the foot is off: `{ much, hold, close }`, or null for none. A piece of it changes that piece. */
+    get hang() { return hang && { ...hang }; },
+    set hang(v) { hang = v && whole({ ...numbers, hang: { ...(hang ?? {}), ...v } }).hang; },
+    /** Nm the engine has left over at these revs with the foot so far down, once it runs evenly. */
+    pull(/** @type {number} */ r, foot = 1) { const x = (rest + open * clamp(foot, 0, 1) ** 1.6) / Math.max(r, 1), a = x / (1 + x ** 4) ** 0.25; return at(empty, r) + (at(full, r) - at(empty, r)) * (foot > 0.02 || r < cut ? a : 0) - rub(r); },
+    /**
+     * `foot` 0..1. `revs`: what the wheels make of it while the clutch is out; leave it out and the engine is by itself.
+     * `burning`: false switches it off. `starter`: turns it. `drag`: Nm a slipping clutch asks of it. Answers what `soundEngine` listens to,
+     * and `torque`: Nm it gives at this moment. The same object each time.
+     */
+    update({ foot = 0, revs: held = undefined, burning = true, starter = false, drag = 0 }, dt = 1 / 60) {
+      foot = clamp(foot, 0, 1);
+      const steps = Math.max(1, Math.ceil(Math.min(dt, 0.5) * 240)), h = Math.min(dt, 0.5) / steps;
+      let torque = 0, hanging = 0;
+      if (held !== undefined) revs = Math.max(0, held);
+      for (let i = 0; i < steps; i++) {
+        if (!burning || (revs < dies && !starter && held === undefined)) burns = false;
+        else if (!burns && (revs > 0.2 * idle && starter || revs > 0.8 * idle)) burns = true;
+        // The foot comes off: from here on it counts
+        if (foot > 0.05) { off = 0; armed ||= revs > 1.4 * idle; } else off += h;
+        // The plate lets through what the foot asks, and at rest what keeps it turning
+        const slow = Math.max(revs, 0.3 * idle), q = rest * clamp(1 + 3 * (idle - revs) / idle, 0.7, 3) + open * foot ** 1.6, x = q / slow;
+        let want = x / (1 + x ** 4) ** 0.25;
+        hanging = 0;
+        if (hang && armed && foot <= 0.05) {
+          const t = off - hang.hold, k = t <= 0 ? 1 : t < hang.close ? 0.5 + 0.5 * Math.cos(Math.PI * t / hang.close) : 0;
+          if (k <= 0 || revs < 1.2 * idle) armed = false; else { hanging = k; want = Math.max(want, hang.much * k * balance(slow)); }
+        }
+        // It takes the engine a stroke or two to use up what the intake still holds
+        air += (want - air) * (1 - Math.exp(-h * slow / 160));
+        over = burns && revs > (over ? limit * 0.985 : limit);
+        const lit = burns && !over && !(foot <= 0.05 && !hanging && revs > cut && off > 0.25);
+        torque = (lit ? at(empty, revs) + (at(full, revs) - at(empty, revs)) * air : at(empty, revs)) - rub(revs);
+        if (starter && !burns) torque += Math.max(0, (0.32 * idle - revs) / (0.32 * idle)) * 4 * costs(idle);
+        if (held === undefined) revs = Math.max(0, revs + (torque - drag) / inertia * h * 60 / TAU);
+        now.load = lit ? clamp((air - rest / slow) / (1 - Math.min(0.9, rest / slow)), 0, 1) : 0;
+      }
+      now.revs = revs; now.burning = burns; now.starter = starter; now.torque = torque; now.hanging = hanging;
+      return now;
+    },
+  };
+  return it;
 }
 
 /** Sounds that are heard once, for `createSound({ sounds: { ...ENGINE_SOUNDS } })`: `soundEngine` plays them where they belong. */
@@ -573,6 +797,7 @@ export const ENGINE_RULES = Object.freeze({
   foot: 0.04,          // seconds until the sound follows the foot
   body: 0,             // 0..1: heard through its body (1) or not, unless `update` says
   hunt: 1,             // how much it wanders at rest
+  kick: null,          // dB louder for a moment as the foot goes down; null is 3 for an engine with all its `weight`, and none for one without
   stutter: 13,         // times a second the limiter cuts the petrol; 0 if the game's own limiter does
 });
 
@@ -589,18 +814,18 @@ export const ENGINE_RULES = Object.freeze({
 export function soundEngine(sound, engine, opts = {}) {
   const rules = { ...ENGINE_RULES, ...opts }, { idle, limit, turbo } = engine.numbers, vols = {}, parts = {};
   /** @type {any} */ let voice = null;
-  let load = 0, time = 0, spin = 0, phase = 0, was = { burning: false, starter: false, revs: 0 }, stopped = false;
+  let load = 0, time = 0, spin = 0, phase = 0, lean = 0, was = { burning: false, starter: false, revs: 0 }, stopped = false;
   const once = (name, volume) => { if (sound.names?.includes(name)) sound.play(name, { volume: Math.min(1, volume * rules.volume) }); };
   const it = {
     get ready() { return engine.ready; },
     get progress() { return engine.progress; },
     get rules() { return { ...rules }; },
-    set(next = {}) { for (const k of Object.keys(ENGINE_RULES)) if (next[k] !== undefined) rules[k] = number(k, next[k], 0); return it; },
+    set(next = {}) { for (const k of Object.keys(ENGINE_RULES)) if (next[k] !== undefined) rules[k] = next[k] === null && ENGINE_RULES[k] === null ? null : number(k, next[k], 0); return it; },
     /** `dt`: the seconds since the last one. */
     update({ revs, load: foot = 0, burning = true, starter = false, volume = 1, pitch = 1, body = rules.body, ...place }, dt = 1 / 60) {
       if (stopped) return it;
       if (!engine.ready && engine.work(rules.work) < 1) return it;
-      if (!voice) { const v = engine.voice(); for (const k in v.parts) parts[k] = { vol: 0 }; voice = sound.voice(v); }
+      if (!voice) { const v = engine.voice(); for (const k in v.parts) if (!v.parts[k].once) parts[k] = { vol: 0 }; voice = sound.voice(v); }
       time += dt;
       load += (clamp(foot, 0, 1) - load) * (1 - Math.exp(-dt / Math.max(rules.foot, 1e-3)));
       if (starter && !was.starter) once("engineClick", 0.6);
@@ -613,10 +838,13 @@ export function soundEngine(sound, engine, opts = {}) {
       phase = over ? (phase + dt * rules.stutter) % 1 : 0;
       const state = { revs, load: over && phase >= 0.5 ? 0 : load, burning, starter, body: +body }, loose = burning ? rules.hunt * clamp((idle * 1.7 - revs) / idle, 0, 1) : 0;
       const turn = Math.max(0, revs) * (1 + loose * (0.012 * Math.sin(time * 5.1) + 0.008 * Math.sin(time * 13.7))), alive = clamp((revs - 25) / (0.25 * idle), 0, 1);
+      // The foot goes down: the first gulp of air is the loudest
+      lean = Math.max(lean * Math.exp(-dt / 0.35), clamp((foot - load) * 2, 0, 1)); const push = 1 + (10 ** ((rules.kick ?? 3 * engine.numbers.weight) / 20) - 1) * lean * (burning ? 1 : 0);
       engine.mix(state, vols);
       for (const k in vols) parts[k].vol = vols[k];
       if (turbo) { const want = burning ? clamp((revs - idle) / (0.5 * (limit - idle)), 0, 1) * (0.25 + 0.75 * load) : 0; spin += (want - spin) * (1 - Math.exp(-dt / (turbo.spool ?? 0.7))); parts.whistle.vol = turbo.loud * spin * spin; parts.whistle.freq = turbo.high * (0.3 + 0.7 * spin); }
-      voice.set({ ...place, shell: +body, freq: turn / 120, pitch, volume: clamp(alive * volume * rules.volume * Math.max(starter ? 0.35 : 0, engine.loudness(state, rules.even)), 0, 1), parts });
+      voice.set({ ...place, shell: +body, freq: turn / 120, pitch, volume: clamp(alive * volume * rules.volume * Math.max(starter ? 0.35 : 0, engine.loudness(state, rules.even) * push), 0, 1), parts });
+      for (const p of engine.pops(state, dt)) voice.hit(p.name, p);
       return it;
     },
     stop() { stopped = true; voice?.stop(); },
