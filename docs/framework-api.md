@@ -1295,7 +1295,11 @@ renderer.sprites(sparks.sprites());                                          // 
   `cols`, `rows`, `ticks`, `sources`. `setBed(cells)` is fuel anywhere, for a
   ground that burns: one number a cell (0 none, 1 a full flame) in an array
   read again at every step, null for none; unlike a source's row it lets the
-  heat of what burns below it pass, and `resize` lets go of it. Mistakes (no size, a source with no
+  heat of what burns below it pass, and `resize` lets go of it. `setWind(cells)` is
+  a wind that differs from place to place: one number a cell, columns the flames lean a
+  row there, added to `wind` (together -2..2) and read and let go of as a bed is, so two
+  fires can lean two ways. A flame is blown by the cells it is in: lay the wind
+  over all it will lean across, not over its fuel alone. Mistakes (no size, a source with no
   width, no colours) throw and say which.
 - `createFlame(cols, rows, { x?, y?, radius?, wide?, up?, aspect?, height?, sway?, power?, rate?, turbulence?, flicker?, seed?, warm? })`
   -> one flame off a round core, like a ball of fire, that burns any way up.
@@ -1424,6 +1428,9 @@ renderer.draw(grid);
   radius, power, jets, turn, wide, deep })` drops a blob that spreads, and
   heaves the water up `deep` high over `wide` rows: that runs out as a ring,
   a real wave that bounces off what it meets and is carried by the current.
+  `wipe(x0, y0, x1, y1, { radius, amount, ink })` is a rag: it takes the share
+  `amount` (0..1, all of it unless you say) of the ink along a stroke, of one `ink` or of
+  every one (-1, the default), and moves no water; for a rag that drags it too, `stir` with `ink: -1`.
   `calm` is true once it has settled, when it needn't be stepped; with a
   `current` it never is, and `idle` says that nothing else is stirring it, so
   a page can step it less often (4 times a second is plenty).
@@ -1492,12 +1499,13 @@ import { createElements, ELEMENT_RULES, ELEMENT_FIELDS } from "./addons/fried-el
 `fried-fire`, `fried-fluid` and `fried-light` each draw one thing and know nothing of the
 others. This is the ground they share, seen from above. For every character it remembers
 how `wet` it is, how much `fuel` there is, how hard it is burning (`burn`), whether it has burnt
-(`ash`) and how high a `wall` stands there, and it runs the three engines on that:
+(`ash`), how near it is to catching (`hot`) and how high a `wall` stands there, and it runs the three engines on that:
 
 - fire spreads along what burns, burns it up and throws light;
 - water wets the ground it lies on; wet ground goes out, and won't catch until it's dry;
 - a fire beside it dries it sooner;
-- a wall stops the fire and the water, and throws a shadow.
+- a wall stops the fire and the water, and throws a shadow;
+- a `firebreak` stops the fire alone and a `dam` the water alone; they lie flat, like a line of chalk.
 
 ```js
 import { createGrid } from "./addons/fried-grid.js";
@@ -1537,15 +1545,22 @@ frame(0); frame(0.1);
   (the most squares the ground is cut into, each one lamp when something in it burns; 0 for no
   light from fires), `shadows` (how many of those throw one), `glow`, `flicker`, `hold` (steps a
   flame's light keeps one strength before it jumps to the next) and `color`.
-- `ELEMENT_FIELDS` -> the names of its fields: `wet`, `fuel`, `burn`, `ash` and `wall`.
+- `ELEMENT_FIELDS` -> the names of its fields: `wet`, `fuel`, `burn`, `ash`, `wall`, `hot`, `firebreak` and `dam`.
 
 The fields are arrays, one number a character: read them to draw the ground, write into them
-to change it. The rest of what a ground has:
+to change it; a page that rests on `calm` hears of it. `hot` cools a quarter a second by itself, and
+what can burn lights at 1. The rest of what a ground has:
 
 - Changing it: `paint(field, x0, y0, x1, y1, { radius, to })` lays a field along a line (`to: 0`
   takes it away; a wall is 2 rows high unless you say), `pour(x0, y0, x1, y1, { dt, radius,
-  amount })` pours water along a stroke (in one place, it splashes), `ignite(x, y, radius)` says how
+  amount })` pours water along a stroke (in one place, it splashes), `wipe(x0, y0, x1, y1, { radius,
+  amount })` takes it away again, and the wet it left, and `ignite(x, y, radius)` says how
   many characters and wicks it lit: 0 where all is bare, wet or wall.
+- Something hot: `warm(x, y, { radius, power, size, dt })` at every step while it stands there. What
+  burns within `radius` rows of it (2) warms, the nearest most, dries first if it is wet, and catches
+  by itself. `size` is how far the hot thing itself reaches, in rows (0): the warmth is counted from
+  its rim. At `power` 1 the nearest takes as long as beside a flame; what warms slower than it cools
+  never catches. Nothing is warmed from the other side of a wall or a firebreak.
 - Wicks (a candle, a torch, a pilot light): `addWick({ x, y, tall, power, reach, color, lit })`
   returns an id for `setWick(id, { ... })` and `removeWick(id)`. A wick lights what is beside it,
   goes out when water reaches its foot, and is lit again by fire once it's dry.
@@ -1562,7 +1577,7 @@ to change it. The rest of what a ground has:
 - Drawing: `draw(grid, { water, fire, least })` puts the lit water and then the flames over
   what the grid holds. Each is a ramp of colours or that engine's own `draw` options.
 - The engines themselves are on it, as `water`, `fire` and `lighting`, for whatever isn't here: rain is
-  `water.splash` here and there, a wind is `fire.set({ wind })`, a slope `water.set({ gravityY })`.
+  `water.splash` here and there, a wind is `fire.set({ wind })` or `fire.setWind(cells)`, a slope `water.set({ gravityY })`.
 
 At a phone's size (45 x 46) a step and its light take about a millisecond in Node, with one fire or thirty. A ground that
 is only on fire can do without water (`water: false`), and saves that. `examples/elements/` is a

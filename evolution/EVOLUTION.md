@@ -995,3 +995,20 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-backing.test.js` (40, all new).
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 90. Heat, chalk, a rag and two winds (0.63.0)
+- id: 90 (86 to 89 are left to the drafts before it)
+- date: 2026-12-28
+- friction evidence: James, in his magic game: "make sure magic is using fried most updated and its fire and fluid physics, most of them really". Moving Spellcraft onto `fried-elements` left five things the game had to do beside it. Each was made small first, on 0.58.0, and all five were so; the second was worse than told: `paint("burn")` and `paint("wet")` went unheard by `calm` too.
+- 1, heat: `hot` was private, so the warmth round a stone was a table of the game's own. The field is handed out, and `warm` puts heat into it: from the rim of the hot thing outward, dying off with distance, stopped by what stops fire. It goes the way a flame's own warmth goes, so what is wet dries first and each character takes its own time.
+- 2, `calm`: it counts from the last step, and what a page writes comes after it. It now looks at the fields once everything else says rest: 13 microseconds at 45 x 46 where it took 5, and only while nothing happens.
+- 3, chalk: one `wall` for flames, water and light. Two more fields, not flags inside `wall`: `wall` is a height, which a game writes and draws. They lie flat, so the light knows nothing of them. A wick's flame reaches three columns to each side; it doesn't reach over a firebreak. (It still does over a wall one or two characters thick, as it always has: left alone here, since it would change games that have one.)
+- 4, a rag: `wipe`. Each character loses by how near the stroke came to it, once: worked out splat by splat, as `stir` pours, a slow stroke would take more than a quick one.
+- 5, wind: `setWind(cells)`, an array like the bed. A wind to each source was the other way: a ground has no sources, and a flame that has left its fuel should bend with the air it is in.
+- not changed: with none of it used, old and new were compared over 4.1 million values (60 worlds: burn, wet, fuel, light, characters, colours, `calm`; fires with rows and wind) and none differ.
+- cost, old and new turn about (Node 22, a cloud machine, medians): a step at 45 x 46 0.55 and 0.57 ms, at 136 x 36 1.32 and 1.32; a fire's step 0.16 and 0.17 at 136 x 36, 0.14 with `setWind`.
+- checked: drawn on a real canvas (Skia) and looked at: a ring of each kind round a fire and round poured water, a place warmed until it catches, a wiped streak, two fires leaning apart and together.
+- not checked: a real browser or phone, and Spellcraft itself with it.
+- tests: 4 more in `tests/fried-elements.test.js`, one in `tests/fried-fire.test.js` and in `tests/fried-fluid.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.

@@ -998,6 +998,31 @@ export function createFluid(cols, rows, opts = {}) {
       return fluid;
     },
     /**
+     * A rag, a sponge, a drain: takes ink away along a stroke, `radius` rows wide (default 3),
+     * a little less at its rim. `amount` is the share of it that goes, 0..1 (default 1: all),
+     * `ink` which one (default -1: every ink). The water itself isn't moved: `stir` with
+     * `ink: -1` does that. Nothing is wiped from the other side of a wall.
+     */
+    wipe(x0, y0, x1 = x0, y1 = y0, { radius = 3, amount = 1, ink = -1 } = {}) {
+      if (!(Number.isInteger(ink) && ink >= -1 && ink < count)) throw new Error(`fried-fluid: wipe's ink is which ink to take, 0 to ${count - 1}, or -1 for all (got ${ink})`);
+      const dx = (x1 - x0) / 2, dy = y1 - y0, far = Math.sqrt(dx * dx + dy * dy), r = Math.max(0.75, radius), wrap = o.borders === "wrap";
+      if (!Number.isFinite(far + r)) throw new Error(`fried-fluid: wipe needs numbers for where it went (got ${x0}, ${y0}, ${x1}, ${y1})`);
+      const gone = clamp(amount, 0, 1);
+      if (!(gone > 0) || most.every((m) => !(m > 0))) return fluid;
+      // (Each character once, by how near the stroke came to it: gone over twice it would lose twice.)
+      const long = dx * dx + dy * dy;
+      for (let yy = Math.floor(Math.min(y0, y1) - r); yy <= Math.ceil(Math.max(y0, y1) + r); yy++) for (let xx = Math.floor(Math.min(x0, x1) - r * 2); xx <= Math.ceil(Math.max(x0, x1) + r * 2); xx++) {
+        let gx = xx, gy = yy;
+        if (wrap) { gx = mod(xx, cols); gy = mod(yy, rows); } else if (gx < 0 || gy < 0 || gx >= cols || gy >= rows) continue;
+        const px = (xx + 0.5 - x0) / 2, py = yy + 0.5 - y0, t = long > 0 ? clamp((px * dx + py * dy) / long, 0, 1) : 0;
+        const w = 1 - ((px - dx * t) * (px - dx * t) + (py - dy * t) * (py - dy * t)) / (r * r);
+        if (w <= 0 || (walls && clearTo(x0 + (x1 - x0) * t, y0 + dy * t, xx + 0.5, yy + 0.5) < 1)) continue;
+        const keep = 1 - gone * Math.min(1, w * 3), at = gy * cols + gx;
+        for (let k = 0; k < count; k++) if ((ink < 0 || k === ink) && most[k] > 0) inks[k][at] *= keep;
+      }
+      return fluid;
+    },
+    /**
      * Something dropped in at (x, y): a disc of ink and `jets` pushes out from it (default
      * 5), `power` rows a second, the first heading `turn` (0..1 of a full turn). The water it
      * brings stands `deep` high (0..1.6, default by its power) over `wide` rows (default 1.6

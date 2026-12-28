@@ -103,6 +103,7 @@ export const FIRE_GLYPHS_THIN = Object.freeze([
  * - `wind`: columns the flames lean a row, -2..2 (default 0). With characters about
  *   twice as tall as wide, 1 leans a flame about 27 degrees and 2 about 45. A change
  *   reaches the fuel row first and climbs the flame a row a step, so a flame bends.
+ *   `setWind` gives each place one of its own.
  * - `flicker`: 0..1, how much the whole fire breathes up and down (default 0.35).
  * - `seed`: the same seed, the same fire.
  * - `warm`: steps run at once, so the first picture is already burning (default 48).
@@ -125,6 +126,7 @@ export function createFire(cols, rows, opts = {}) {
   let cool = new Float32Array(cols * coolRows);
   let scroll = 0, ticks = 0, last = null;
   /** @type {Float32Array | null} */ let bed = null;   // how hard each cell burns by itself, when the fuel is a whole ground and not rows
+  /** @type {ArrayLike<number> | null} */ let winds = null;   // how far the flames lean at each cell, on top of `wind`
 
   function makeCooling() {
     const r = seeded(seed * 7919 + 13);
@@ -167,7 +169,7 @@ export function createFire(cols, rows, opts = {}) {
     // Each row costs a flame about this much heat at even cooling.
     const k = 0.78 / Math.max(1, height);
     const breathe = 1 - flicker * 0.45 * noise1(t * 1.3, seed + 3);
-    const lean = wind;
+    const lean = wind, blown = winds;
     for (let y = 0; y < rows; y++) {
       if (fuel[y]) continue;
       // (Every cell of the fire, every step: no functions and nothing made in here.)
@@ -177,6 +179,7 @@ export function createFire(cols, rows, opts = {}) {
       const near = b2 < 0 || fuel[y + 1] === 1;
       for (let x = 0; x < cols; x++) {
         let sx = x - lean;
+        if (blown && blown[row + x]) sx = x - clamp(lean + blown[row + x], -2, 2);
         // Lean by whole columns, the remainder by chance, so a light wind still shows.
         const base = Math.floor(sx), f = sx - base;
         sx = f > 0 && rand() < f ? base + 1 : base;
@@ -217,7 +220,7 @@ export function createFire(cols, rows, opts = {}) {
     if (!(c >= 1 && r >= 2)) return fire;       // (a page not laid out yet is no size at all: it keeps the one it has)
     if (c === cols && r === rows) return fire;
     cols = c; rows = r;
-    bed = null;
+    bed = winds = null;
     heat = new Float32Array(cols * rows);
     next = new Float32Array(cols * rows);
     // (Kept in step with the grid: a fire made taller and then shortened read
@@ -245,6 +248,17 @@ export function createFire(cols, rows, opts = {}) {
     setBed(cells) {
       if (cells && cells.length !== cols * rows) throw new Error(`fried-fire: a bed is one number for each cell, ${cols * rows} of them for ${cols} x ${rows} (got ${cells.length})`);
       bed = cells || null;
+      return fire;
+    },
+    /**
+     * A wind that isn't the same everywhere: one number a cell, columns the flames lean a row
+     * there, added to `wind` (together -2..2). A flame is blown by the cells it is in, so give it
+     * the ones it will lean over and not its fuel alone. Read at every step, as a bed is, so
+     * change it in place; null for none. `resize` lets go of it.
+     */
+    setWind(cells) {
+      if (cells && cells.length !== cols * rows) throw new Error(`fried-fire: a wind is one number for each cell, ${cols * rows} of them for ${cols} x ${rows} (got ${cells.length})`);
+      winds = cells || null;
       return fire;
     },
     /** Changes how the fire burns from the next step: { height, rate, turbulence, wind, flicker }. */
