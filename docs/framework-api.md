@@ -45,7 +45,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | **Those who decide for themselves** | |
 | `fried-minds.js` | anything with a mind: traits from a seed, whose turn it is to think |
 | `fried-drivers.js` | cars in a game that follow, stop, give way, change lane, get fed up and hear a hoot |
-| `fried-body.js` | things with weight: they fall, bounce, roll, slide, stick, squash and are hit |
+| `fried-body.js` | things with weight: they fall, bounce, roll, slide, stick, squash, are hit and knock into each other |
 | **Text, sites and records** | |
 | `fried-epub.js` | reading an EPUB book as plain paragraphs |
 | `fried-lexicon.js` | names in a text that can be tapped, a note for each |
@@ -2111,7 +2111,7 @@ stands in the only lane (they wait and hoot), rivals. Types are in
 ## fried-body.js — optional weight, bounce, grip and air for things that move
 
 Reach for it when something in a game has to fall, bounce, roll, slide, stick,
-be hit, or be pushed along a road: a ball, a slime, a crate, a cart. Each of
+be hit, knock into others, or be pushed along a road: a ball, a slime, stones on a desk, a cart. Each of
 those is one plain number of the body that can be changed at any time, so an
 upgrade is `body.bounce += 0.05`. Rules only: the game keeps the world and
 draws. For cars with drivers in them there is `fried-drivers`; for sparks,
@@ -2200,7 +2200,14 @@ it scrapes along), `wide`, `tall`, `slant` for the art (`wide` x `tall` is 1),
   `mass`, `length`, `sweet` (metres from the hands to the sweet spot), and
   `bounce`, `grip` as a surface. `swing`: `speed` at the sweet spot, `at`
   (metres from the hands where it caught), `dirX`, `dirY`, and `faceX`,
-  `faceY` where the face looks another way: that gives spin.
+  `faceY` where the face looks another way: that gives spin. A `speed` in `bat` counts
+  where `swing` has none. A fourth argument, `out`, is filled with what became of the bat: `speed` along
+  the swing, below 0 when it springs back, `vx`, `vy`, `hard` (m/s they met at) and `kick` (N·s).
+- `bodies.dent(body, hard, nx, ny)`: the squash that a landing at `hard` m/s on something
+  that looks (`nx`, `ny`) its way gives, for a blow the game deals itself; up if left out. Its speed stays.
+- `bodies.weigh(body, mass, moving)`: another weight, and the radius with it, by the
+  square root. Its speed stays, as if what came or went flew along. With `moving`, `{ vx, vy }`, that is the speed of what came on
+  or went off, and momentum is kept: `{ vx: 0, vy: 0 }` for goo that lay still, which slows it; goo squirted out backwards drives it on.
 - `bodies.crosses(body, box, out)`: whether it touched the box (`x`, `y` its
   middle, `w`, `h`) anywhere on its way in the last step, however fast.
   `bodies.strike(body, out, surface)` -> how hard: bounces it off there. `out`
@@ -2208,10 +2215,30 @@ it scrapes along), `wide`, `tall`, `slant` for the art (`wide` x `tall` is 1),
 - `bodies.split(body, { share, apart, dirX, dirY })` -> the new one, with
   `share` of the weight. `bodies.join(body, other)`: `other` goes into `body`.
   The radius goes with the square root of the weight; `size: false` leaves it.
+- `bodies.meet(a, b, out)` -> how hard, 0 if they don't: two of them that touched on their way in the last step
+  each get their share of the blow by weight, bounce (between the two of theirs), grip, spin and
+  squash, and neither is left inside the other. `out`: `x`, `y`, `nx`, `ny` (off `a`), `hard`, `kick`. Called after every step, it lets one
+  go on pushing. One that is `held` is as heavy as can be, and hits with the speed it is carried at.
+- `bodies.meetAll(each)` -> how many met: the same for all of them, once after
+  `step()`. `each(a, b, out)` hears of every two, `a` the one further left; in a heap also of those that lie on
+  each other, with a small `hard`. A game that doesn't call it pays nothing.
 - While it is `held` the game may move it by `x` and `y` before each step; `at` draws it
   smoothly, and it leaves with the `vx`, `vy` it has when `held` goes false.
 - `bodies.energy(body)`: joules. `slowed(v, by)`: `v` with `by` taken off,
   never past 0: what a brake or a tyre does.
+
+**What to hit it with.** `HITTERS` has a few in real weights and speeds, to copy and
+change: `{ ...HITTERS.bat, mass: 1.4 }`. A bat and a hammer are swung; the others are bodies, and a foot is one that goes on pushing.
+
+| name | what | as |
+|---|---|---|
+| `bat` | 1 kg, 0.85 m, 33 m/s | `hit(ball, HITTERS.bat, { dirX: 1, dirY: 0.7 }, out)` |
+| `hammer` | 5 kg, 0.9 m, 16 m/s | the same |
+| `boot` | 3.5 kg, 20 m/s, and 1200 N of leg behind it | `add({ ...HITTERS.boot, x, y })`, `meet` at every step; take it away when the leg is stretched |
+| `cannonball` | 5.4 kg, 11 cm, 300 m/s | `add({ ...HITTERS.cannonball, x, y })`, `meetAll` |
+| `car` | 1200 kg, 14 m/s, its nose as round as 1.4 m | the same; `grip: 0.6` brakes it |
+
+On 65 kg the bat gives 0.8 m/s and springs back at 19; the car gives 18 and drives on at 13.
 
 **A car or cart** (`view: "top"`, `wheels: true`): set `push`, `brake` and
 `spin`, and it slides out when a turn asks more than its tyres have. Tyres,
@@ -2221,10 +2248,14 @@ The same start and calls give the same path at any frame rate and in any
 browser: only plus, minus, times, divide and the square root are used. A body
 is a plain object: `JSON` puts it away, `add` takes it back and it goes on as
 it would have (`surface` and `rim: Infinity` aside). A step takes 0.0003 ms for
-one body and 0.011 for 36 (Node 22, a cloud machine, no phone).
+one body and 0.011 for 36 (Node 22, a cloud machine, no phone); `meetAll` adds 0.001 for 40
+that lie touching and 0.004 for 40 that fly about.
 
-**Not in it**: bodies that hit each other (tell `strike` the other's `vx`,
-`vy`, `mass`), boxes that tumble on their corners, stacks, joints, ropes. Every
+**Drawing it**: from its foot, `seen.y - radius` up, and not round its middle: it is
+flattest a few pictures after it touched, when it is on its way up again.
+
+**Not in it**: boxes that tumble on their corners, towers that bear weight, joints, ropes. A dozen round things in a heap lie
+still; forty sink into each other by up to a tenth and still stir a little. A blow goes down a tight row by one or more of them a step. Every
 body is round, and touches the ground straight below its middle: so make walls
 boxes, and not steps in `height`, or it goes in up to its middle. A ridge
 narrower than its radius can be jumped at more than 32 radii a step, but it

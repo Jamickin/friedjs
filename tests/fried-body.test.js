@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { BODY, createBodies, slowed } from "../addons/fried-body.js";
+import { BODY, HITTERS, createBodies, slowed } from "../addons/fried-body.js";
 import { createLoop } from "../addons/fried-loop.js";
 
 const near = (a, b, by, what = "") => assert.ok(Math.abs(a - b) <= by, `${what} ${a}, wanted ${b} within ${by}`);
@@ -119,6 +119,65 @@ test("a bat: its weight and speed count, the sweet spot is the best place for th
   assert.ok(go({ mass: 1e6 }, {}, { bounce: 1 }).b.vx <= 60 + 1e-9, "never more than twice as fast as the bat");
 });
 
+test("what hits is a thing too: a bat loses what it gives, springs back off a heavy thing, and its own speed counts when none is said", () => {
+  const rnd = dice(21), out = {}; for (let k = 0; k < 400; k++) {
+    const w = createBodies({ gravity: 0, air: 0, ground: false }), b = w.add({ mass: 0.2 + rnd() * 80, bounce: rnd(), grip: rnd(), vx: rnd() * 5, spin: rnd() * 9 }), bat = { mass: 0.5 + rnd() * 20, length: 0.9, sweet: 0.6, bounce: rnd(), speed: 10 + rnd() * 30 }, a = rnd(), vx = b.vx, vy = b.vy, E = w.energy(b) + (bat.mass * bat.speed ** 2) / 2;
+    const gave = w.hit(b, bat, { dirX: 1, dirY: a, faceX: 1, faceY: a + rnd() }, out), l = Math.hypot(1, a); assert.ok(gave > 0 && out.hard > 0);
+    near(b.mass * (b.vx - vx) + bat.mass * out.vx, (bat.mass * bat.speed) / l, 1e-9, "momentum"); near(b.mass * (b.vy - vy) + bat.mass * out.vy, (bat.mass * bat.speed * a) / l, 1e-9); near(out.kick, b.mass * gave, 1e-9); assert.ok(w.energy(b) + (bat.mass * (out.vx ** 2 + out.vy ** 2)) / 2 <= E * (1 + 1e-12), "energy"); near(out.speed, (out.vx + out.vy * a) / l, 1e-9);
+  }
+  const go = (o, kg, said = {}) => { const w = createBodies(), b = w.add({ y: 5, mass: kg, bounce: 0.6 }); w.hit(b, o, { dirX: 1, dirY: 0, ...said }, out); return b.vx; };
+  near(go(HITTERS.bat, 65), (33 * 1.6) / 66, 1e-9, "a bat hardly moves 65 kg"); assert.ok(out.speed < -15, "it springs back"); assert.ok(go(HITTERS.hammer, 1) > 15 && out.speed > 10, "a hammer goes on through a light thing"); near(go(HITTERS.bat, 1, { speed: 10 }), 8, 1e-9); go(HITTERS.bat, 1, { speed: -3 }); assert.deepEqual([out.speed, out.vx, out.hard, out.kick], [-3, -3, 0, 0], "a miss: as it was");
+});
+
+test("two that meet: weight, momentum and turning are kept, nothing is gained, from the side and from above, at any speed", () => {
+  const rnd = dice(31); let met = 0; for (let k = 0; k < 800; k++) {
+    const view = rnd() < 0.7 ? "side" : "top", w = createBodies({ view, air: 0, ground: view === "side" && rnd() < 0.5 ? { height: (x) => Math.sin(x / 3) * 1.5 } : undefined }), high = view === "side" ? 3 : 0, fast = rnd() < 0.3 ? 400 : 15; let first = 0;
+    const make = (x, v) => w.add({ x, y: 1 + high + rnd() * 4, vx: v, vy: (rnd() - 0.5) * 20, mass: 10 ** (rnd() * 4 - 1), radius: 0.05 + rnd(), bounce: rnd(), grip: rnd() * 2, stick: rnd() < 0.3 ? rnd() * 4 : 0, rim: rnd() < 0.3 ? Infinity : 0.4, spin: (rnd() - 0.5) * 60 }), a = make(0, rnd() * fast), b = make(1.5 + rnd() * 2, -rnd() * fast), all = () => w.energy(a) + w.energy(b) - a.owed * a.mass - b.owed * b.mass;
+    for (let i = 0; i < 200; i++) { const E = all(), start = i ? 0 : E; w.step(); if (!i) first = start; assert.ok(all() <= first + 1e-9 * Math.abs(first) || view === "top", "never more than at the start"); const px = a.mass * a.vx + b.mass * b.vx, py = a.mass * a.vy + b.mass * b.vy, free = !a.touch && !b.touch && !a.landed && !b.landed; if (!w.meet(a, b)) continue; met++; assert.ok(all() - E <= 1e-9 * Math.max(1, Math.abs(E)) + (view === "side" ? 0.007 * (a.mass + b.mass) : 0), `${view} ${k}, step ${i}: from ${E} to ${all()}`); if (free) { near(a.mass * a.vx + b.mass * b.vx, px, 1e-9 * (1 + Math.abs(px))); near(a.mass * a.vy + b.mass * b.vy, py, 1e-9 * (1 + Math.abs(py))); } }
+  }
+  assert.ok(met > 400, `${met}`);
+  const w = createBodies({ view: "top", gravity: 0, air: 0 }); for (let i = 0; i < 5; i++) w.add({ x: i * 1.0001, bounce: 1, grip: 0 }); const c = w.add({ x: -3, vx: 4, bounce: 1, grip: 0 }), at = {}; let told = 0; for (let i = 0; i < 240; i++) { w.step(); told += w.meetAll((a, b, o) => Object.assign(at, o)); }
+  assert.equal(told, 5); assert.deepEqual(w.list.map((b) => +b.vx.toFixed(9)), [0, 0, 0, 0, 4, 0], "a row of five: the last one goes"); near(at.hard, 4, 1e-9); near(at.kick, 4, 1e-9); assert.deepEqual([at.nx, at.ny], [1, 0]); assert.equal(c.x, w.list[5].x);
+  const f = createBodies({ gravity: 0, air: 0, ground: false }), p = f.add({ x: -500, radius: 0.05, vx: 20000, mass: 0.1 }), q = f.add({ radius: 0.05, mass: 0.1 }); let hits = 0; for (let i = 0; i < 40; i++) { f.step(); hits += f.meetAll(); } assert.equal(hits, 1, "20 km/s, 10 cm wide: it isn't missed"); near(p.vx, 5000, 1e-6); near(q.vx, 15000, 1e-6);
+  p.spin = 40; p.x = -0.2; p.vx = 1; q.x = 0; q.vx = 0; q.y = p.y = 0; const L = () => 0.4 * 0.1 * 0.0025 * (p.spin + q.spin) + 0.1 * (p.x * p.vy - p.y * p.vx + q.x * q.vy - q.y * q.vx), was = L(); while (!f.meet(p, q)) f.step(); assert.ok(q.spin < -1 && q.vy !== 0, "its spin rubs off, the other way round, as with wheels"); near(L(), was, 1e-9, "turning");
+});
+
+test("a game with one body, or one that never asks who meets whom, gets what it got before", () => {
+  const go = (more) => { const w = createBodies({ ground: { height: HILLS.hills } }), b = w.add({ y: 6, vx: 12, soft: 1 }); if (more) w.add({ x: 400, y: 9 }); for (let i = 0; i < 900; i++) { w.step(); if (more) w.meetAll(); } return JSON.stringify(b); }; assert.equal(go(true), go(false));
+});
+
+test("things that lie touching stay quiet, a pushed row comes to rest, and a heap from the side neither shakes nor sinks into itself", () => {
+  const w = createBodies({ view: "top", air: 0 }); for (let i = 0; i < 40; i++) w.add({ x: (i % 8) * 0.05, y: Math.floor(i / 8) * 0.05, radius: 0.025, mass: 0.05, grip: 0.4, bounce: 0.6 }); const before = JSON.stringify(w.list.map((b) => [b.x, b.y])); let met = 0; for (let i = 0; i < 600; i++) { w.step(); met += w.meetAll(); } assert.equal(met, 0); assert.equal(JSON.stringify(w.list.map((b) => [b.x, b.y])), before);
+  const worst = (q) => { let deep = 0; for (const a of q.list) for (const b of q.list) if (a !== b) deep = Math.max(deep, 1 - Math.hypot(a.x - b.x, a.y - b.y) / (a.radius + b.radius)); return deep; };
+  w.add({ x: -0.4, y: 0.1, vx: 6, radius: 0.03, mass: 0.1, grip: 0.4, bounce: 0.6 }); for (let i = 0; i < 500; i++) { w.step(); met += w.meetAll(); } assert.ok(met > 40, "one stone sets the others going"); assert.ok(w.list.every((b) => b.vx === 0 && b.vy === 0), "and all of it stops"); assert.ok(worst(w) < 0.002);
+  for (const height of [undefined, (x) => (x * x) / 8, (x) => (Math.abs(x) > 3 ? 6 : 0)]) { const q = createBodies({ ground: { height } }); for (let i = 0; i < 36; i++) q.add({ x: ((i * 7) % 5) - 2 + i * 0.01, y: 2 + i * 0.9, radius: 0.4 + (i % 3) * 0.07, mass: 1 + (i % 3), bounce: 0.4 }); for (let i = 0; i < 120 * 20; i++) { q.step(); q.meetAll(); } assert.ok(worst(q) < 0.12, `${worst(q)}`); assert.ok(q.list.every((b) => Math.hypot(b.vx, b.vy) < 1.5)); }
+  const few = createBodies(), pit = few.add({ y: 0.5 }), top = few.add({ x: 0.02, y: 1.6, bounce: 0.3 }), E = few.energy(pit) + few.energy(top); let most = 0; for (let i = 0; i < 1200; i++) { few.step(); few.meetAll(); most = Math.max(most, few.energy(pit) + few.energy(top)); } assert.ok(most <= E); assert.ok(few.list.every((b) => b.vx === 0 && b.vy === 0 && b.on), "one falls on another, rolls off, and both lie still");
+  few.shove(pit, 0, 5); few.step(); assert.ok(pit.vy > 4.5, "and it can be got going again");
+});
+
+test("a push that lasts, one that is carried, and one that is stuck", () => {
+  const push = (forceX) => { const w = createBodies(), b = w.add({ y: 0.5, mass: 65, bounce: 0.6 }), boot = w.add({ ...HITTERS.boot, forceX, x: -0.7, y: 0.5 }); let first = 0; for (let i = 0; i < 60 && boot.x < 0; i++) { w.step(); if (w.meet(boot, b) && !first) first = b.vx; } return [first, b.vx]; }; const [blow, after] = push(1200); near(blow, (3.5 * 20) / 68.5, 0.2, "the blow alone"); assert.ok(after > blow * 2, "the leg behind it does the rest"); assert.ok(push(0)[1] <= push(0)[0]);
+  const w = createBodies({ gravity: 0, air: 0, ground: false }), paddle = w.add({ held: true, x: -1, bounce: 1 }), ball = w.add({ bounce: 1, grip: 0 }), at = {}; for (let i = 0; i < 60 && !ball.vx; i++) { paddle.x += 3 / 120; w.step(); w.meet(paddle, ball, at); } near(ball.vx, 6, 1e-9, "off a paddle that is carried at 3 m/s"); assert.equal(paddle.vx, 0); paddle.x = -3; assert.equal(w.meet(paddle, w.add({ held: true, x: -3 })), 0);
+  const g = createBodies({ air: 0, ground: { height: (x) => (x > 5 ? 6 : 0) } }), b = g.add({ y: 2, vx: 9, vy: 3, stick: 9, grip: 1.5 }); run(g, 1); assert.ok(b.on); const c = g.add({ x: 2, y: b.y, vx: 1, mass: 0.01, pull: 0 }); for (let i = 0; i < 400; i++) { g.step(); g.meet(c, b); } assert.ok(b.on, "a tap leaves it there"); g.add({ x: b.x, y: b.y + 3, vy: -20, mass: 9 }); for (let i = 0; i < 60; i++) { g.step(); g.meetAll(); } assert.ok(b.y < 2, "a heavy one takes it off");
+});
+
+test("dent is the squash of a landing and nothing else; weigh changes weight and size, and says whose speed the rest had", () => {
+  const w = createBodies({ air: 0 }), a = w.add({ y: 3, soft: 1, bounce: 0 }); while (!a.landed) w.step(); const g = createBodies({ air: 0 }), b = g.add({ y: 0.5, soft: 1 }); g.step(); b.flat = b.flatV = 0; const v = b.vy; g.dent(b, a.landed); assert.equal(b.vy, v); near(b.flatV, (2 * a.landed) / 0.5, 1e-9); g.dent(b, 3, 1, 0); near(b.flatV, (2 * a.landed) / 0.5 - 12, 1e-9, "from the side it gets tall"); g.dent(b, 2, 1, 1); assert.ok(b.skewV !== 0);
+  const c = w.add({ y: 5, mass: 4, vx: 6, vy: 2 }); w.weigh(c, 9); near(c.radius, 0.75, 1e-12); assert.deepEqual([c.mass, c.vx, c.vy, c.y], [9, 6, 2, 5], "its speed stays"); w.weigh(c, 18, { vx: 0, vy: 0 }); near(c.vx, 3, 1e-12, "goo that lay still"); w.weigh(c, 17, { vx: -20 }); near(c.vx, (18 * 3 + 20) / 17, 1e-12, "squirted out behind"); w.weigh(c, NaN); assert.equal(c.mass, 17);
+  const d = w.add({ y: 0.5 }); w.step(); w.weigh(d, 4); near(d.y, d.radius, 1e-12, "it grows from where it stands"); w.step(); assert.equal(d.landed, 0); w.weigh(d, 1); near(d.y, 0.5, 1e-12); w.step(); assert.ok(d.on);
+});
+
+test("the new calls with anything written into them: always numbers, never in the ground", () => {
+  const rnd = dice(91), wild = () => [NaN, Infinity, -Infinity, 0, -1, 1e300, -1e300, 1e-300, undefined, null, "x", 1, 0.5, 1e4, 1e6, rnd(), rnd() * 100][Math.floor(rnd() * 17)], any = (l) => l[Math.floor(rnd() * l.length)], names = Object.keys(BODY), sound = (o) => { for (const k in o) assert.ok(Number.isFinite(o[k]), `${k} is ${o[k]}`); };
+  for (let k = 0; k < 400; k++) {
+    const view = rnd() < 0.7 ? "side" : "top", height = any([undefined, (x) => Math.sin(x) * 2, HILLS.steps, (x) => (x > 50 ? -Infinity : x * 0.3)]), w = createBodies({ view, ground: view === "side" ? { height } : undefined }); for (let i = 0; i < 4; i++) w.add({ x: rnd() * 4, y: 1 + rnd() * 4, vx: (rnd() - 0.5) * 50, mass: 10 ** (rnd() * 9 - 3) });
+    for (let i = 0; i < 150; i++) {
+      const b = any(w.list), o = {}; if (rnd() < 0.1) b[any(names)] = wild(); if (rnd() < 0.05) b[any(["x", "y", "vx", "vy", "spin"])] = wild(); if (rnd() < 0.03) b.held = !b.held; if (rnd() < 0.03) w.dent(b, wild(), wild(), wild()); if (rnd() < 0.03) w.weigh(b, wild(), rnd() < 0.5 ? null : { vx: wild(), vy: wild() }); if (rnd() < 0.03) { w.hit(b, { mass: wild(), speed: wild() }, { speed: wild(), dirX: wild(), at: wild() }, o); sound(o); }
+      w.step(); w.meetAll((p, q, at) => sound(at)); for (const c of w.list) { for (const key of ["x", "y", "vx", "vy", "angle", "spin", "landed", "flatV", "skewV", "owed", "wide", "slant"]) assert.ok(Number.isFinite(c[key]), `${view} ${k}, step ${i}: ${key} is ${c[key]}`); if (view === "side" && !c.held && typeof c.radius === "number" && c.radius === c.radius && Math.abs(c.x) < 1e11) assert.ok(c.y - Math.min(1e4, Math.max(0.001, c.radius)) - (height ? height(c.x) : 0) >= -1e-6 * Math.max(1, Math.abs(c.y)), "in the ground"); }
+    }
+  }
+});
+
 test("split and join: weight, momentum and spin stay the same, the radius follows the weight", () => {
   const w = createBodies({ ground: false, gravity: 0, air: 0 }), b = w.add({ y: 3, vx: 4, vy: 1, mass: 5, spin: 2, bounce: 0.8, forceX: 10 }), c = w.split(b, { share: 0.3, apart: 3, dirX: 1, dirY: 2 });
   near(b.mass + c.mass, 5, 1e-12); near(c.mass, 1.5, 1e-12); near(b.mass * b.vx + c.mass * c.vx, 20, 1e-12); near(b.mass * b.vy + c.mass * c.vy, 5, 1e-12); near(Math.hypot(c.vx - b.vx, c.vy - b.vy), 3, 1e-12); near(b.radius ** 2 + c.radius ** 2, 0.25, 1e-12); assert.equal(c.bounce, 0.8); near(b.forceX + c.forceX, 10, 1e-12); assert.equal(w.list.length, 2);
@@ -164,7 +223,7 @@ test("mistakes are told: a name it doesn't know, what isn't a number, a view the
 });
 
 test("a step throws next to nothing away, with one body or with 36", () => {
-  for (const [count, view] of [[1, "side"], [36, "side"], [36, "top"]]) {
+  for (const [count, view] of [[1, "side"], [36, "side"], [36, "top"], [36, "meet"]]) {
     const r = spawnSync(process.execPath, ["--expose-gc", "--min-semi-space-size=64", "--max-semi-space-size=64", fileURLToPath(new URL("helpers/body-cost.mjs", import.meta.url)), String(count), view], { encoding: "utf8" });
     assert.equal(r.status, 0, r.stderr); const { bytes, us } = JSON.parse(r.stdout); assert.ok(bytes < 400 * count, `${bytes} bytes a step for ${count}`); assert.ok(us < 100 * Math.max(1, count / 4), `${us} µs a step for ${count}`);
   }
@@ -176,7 +235,7 @@ test("its types: a consumer written in TypeScript compiles, and what is wrong in
 });
 
 // ---- the page
-const { createApp, SLIDERS } = await import("../examples/body/app.js");
+const { createApp, PICKS, SLIDERS } = await import("../examples/body/app.js");
 const { createMouse } = await import("../addons/fried-probe.js");
 function page(w, h) {
   const none = () => {}, ctx = new Proxy({ createImageData: (width, height) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }), getImageData: (x, y, cw, ch) => ({ data: new Uint8ClampedArray(cw * ch * 4).fill(255) }) }, { get: (o, k) => o[k] ?? none, set: () => true });
@@ -184,22 +243,24 @@ function page(w, h) {
   const over = canvas(); let ms = 0; const app = createApp({ canvas: canvas(), over, size: () => ({ w, h, dpr: 1 }), clock: () => ms, loopOptions: { raf: () => 0, caf: none }, rendererOptions: { fonts: null, makeCanvas: canvas } });
   const run = (s) => { for (let i = 0; i < Math.round(s * 20); i++) app.loop.tick((ms += 50)); }, line = (y) => String.fromCodePoint(...Array.from(app.hud.ch.subarray(y * app.hud.cols, (y + 1) * app.hud.cols), (c) => c || 32)), mouse = createMouse(app.ptr.props, { target: over, type: "touch" });
   const spot = (x, y) => { const r = over.getBoundingClientRect(); return [r.left + ((x + 0.5) * r.width) / app.hud.cols, r.top + ((y + 0.5) * r.height) / app.hud.rows]; };
-  const find = (name) => { for (let y = app.hud.rows - app.foot; y < app.hud.rows; y++) { const x = line(y).indexOf(name); if (x >= 0) return [x, y]; } assert.fail(`no ${name}`); };
-  return { app, run, line, spot, find, mouse, over, press(name) { const [x, y] = find(name); mouse.click(spot(x + 1, y)); run(0.1); } };
+  const find = (name) => { for (let y = name.startsWith("sound") ? 0 : app.hud.rows - app.foot; y < app.hud.rows; y++) { const x = line(y).indexOf(name); if (x >= 0) return [x, y]; } assert.fail(`no ${name}`); };
+  const sliders = () => { for (let y = app.hud.rows - app.foot; y < app.hud.rows; y++) if (/kg/.test(line(y))) return y; return -1; };
+  return { app, run, line, spot, find, mouse, over, sliders, press(name) { const [x, y] = find(name); mouse.click(spot(x + 1, y)); run(0.1); } };
 }
 for (const [w, h] of [[280, 653], [360, 740], [390, 844], [1280, 800]]) test(`fried-body's page at ${w} x ${h}: every slider and button whole, big enough for a finger, and each does its work`, () => {
   const p = page(w, h), { app } = p; p.run(0.5); const r = p.over.getBoundingClientRect(); assert.ok(r.left >= 0 && r.left + r.width <= w); assert.ok((3 * r.height) / app.hud.rows >= 40); assert.ok(app.grid.n <= 27000, `${app.grid.n} characters`);
   for (const s of SLIDERS) {
-    const [x, y] = p.find(s.id); p.mouse.drag([p.spot(x, y), p.spot(x + 5, y + 1), p.spot(x + 99, y + 5)]); p.run(0.1); assert.equal(app.set[s.id], s.to, `${s.id} all the way up, though the finger strays`); assert.ok(p.line(y).includes(s.id) && p.line(y).includes(s.say(s.to)));
+    while (!app.shown.includes(s)) p.press("more"); const name = s.id === "heft" || s.id === "fast" ? "bat" : s.id, y0 = s.id === "fast" && w < 700 ? 3 : 0, [x, y] = s.id === "fast" && w >= 700 ? [p.line(p.sliders()).indexOf("bat", 9), p.sliders()] : s.id === "heft" || s.id === "fast" ? [1, p.sliders() + y0] : p.find(s.id); p.mouse.drag([p.spot(x, y), p.spot(x + 5, y + 1), p.spot(x + 99, y + 5)]); p.run(0.1); assert.equal(app.set[s.id], s.to, `${s.id} all the way up, though the finger strays`); assert.ok(p.line(y).includes(name) && p.line(y).includes(s.say(s.to)));
     p.mouse.click(p.spot(x, y + 1)); p.run(0.1); assert.equal(app.set[s.id], s.from, "and a tap at its left end puts it down"); app.set[s.id] = s.at;
   }
-  app.start(); p.run(0.5); p.press("HIT IT"); p.run(2); assert.ok(app.mine[0].x > 10, "hit, it flies"); assert.match(p.line(0), /^ GRASS .* m, best \d+ $/);
-  p.press("split"); p.press("split"); assert.equal(app.bodies.list.length, 4); p.press("join"); assert.equal(app.bodies.list.length, 1); near(app.mine[0].mass, 12, 1e-9); near(app.mine[0].radius, 1, 1e-9);
+  app.start(); p.run(0.5); p.press("HIT IT"); p.run(2); assert.ok(app.mine[0].x > 8, "hit, it flies"); assert.match(p.line(0), /^ GRASS .* m, best \d+ $/);
+  p.press("split"); p.press("split"); assert.equal(app.bodies.list.length, 4); p.press("join"); assert.equal(app.bodies.list.length, 1); near(app.mine[0].mass, 4, 1e-9); near(app.mine[0].radius, 0.5, 1e-9);
   p.press("+35"); assert.equal(app.bodies.list.length, 36); assert.match(p.line(2), /^ 36 bodies: /); p.run(3); p.press("-35"); assert.equal(app.bodies.list.length, 1); p.press("start"); near(app.mine[0].x, 4, 1e-6);
-  p.mouse.click(p.spot(app.hud.cols >> 1, 9)); p.run(1); assert.ok(app.mine[0].x > 5, "a tap on the picture hits it too"); for (let y = 0; y < app.hud.rows; y++) assert.equal(p.line(y).length, app.hud.cols);
+  p.mouse.click(p.spot(app.hud.cols >> 1, 9)); p.run(1); assert.ok(app.mine[0].x > 5, "a tap on the picture hits it too"); p.press("sound on"); assert.equal(app.sound.on, false); p.press("sound off"); assert.equal(app.sound.on, true);
+  const line2 = () => p.line(2).trim(); for (const [id, light, heavy] of [["bat", /back 9\.0, it 11 m/, /back 19, it 0\.8/], ["hammer", /hammer 5\.6, it 13 m/, /back 5\.9, it 1\.7/], ["boot", /boot 1\d, it 1\d/, /boot [345]\.\d, it [34]\.\d/], ["cannon", /cannon 1\d\d, it 2\d\d/, /back \d+, it 2\d m/], ["car", /car 14, it 18/, /car 13, it 1\d m/]]) for (const [kg, says] of [[4, light], [65, heavy]]) { app.start(); app.set.weight = kg; const y = Array.from({ length: app.hud.rows }, (_, i) => i).find((i) => /bat.*hammer.*boot/.test(p.line(i))); p.mouse.click(p.spot(p.line(y).indexOf(id) + 1, y)); p.run(0.1); app.start(); p.press("HIT IT"); p.run(1.2); assert.match(line2(), says, `${id} on ${kg} kg`); assert.ok(line2().length < app.hud.cols); } app.set.weight = 4; app.start(); for (let y = 0; y < app.hud.rows; y++) assert.equal(p.line(y).length, app.hud.cols);
 });
 
 test("fried-body's page: over every kind of ground, with anything on the sliders, it stays in the picture", () => {
-  const p = page(360, 740), { app } = p, rnd = dice(3), names = new Set(); p.run(0.1); for (let k = 0; k < 60; k++) { for (const s of SLIDERS) app.set[s.id] = s.from + (s.to - s.from) * rnd(); app.start(); app.mine[0].x = 340 * rnd(); app.mine[0].y = 12; p.press("HIT IT"); p.run(1.5); names.add(p.line(0).trim().split("  ")[0]); const b = app.mine[0]; assert.ok(Number.isFinite(b.x + b.y)); assert.ok([...app.grid.bg].some((c) => c === 0xfff8ea || c === 0x2a1208) || b.radius < 0.7 || app.zoom > 1, "its face can be seen"); }
+  const p = page(360, 740), { app } = p, rnd = dice(3), names = new Set(); p.run(0.1); for (let k = 0; k < 60; k++) { app.choose(PICKS[k % 5]); for (const s of SLIDERS) app.set[s.id] = s.from + (s.to - s.from) * rnd(); app.start(); app.mine[0].x = 340 * rnd(); app.mine[0].y = 12; p.press("HIT IT"); p.run(1.5); names.add(p.line(0).trim().split("  ")[0]); const b = app.mine[0]; assert.ok(Number.isFinite(b.x + b.y)); assert.ok([...app.grid.bg].some((c) => c === 0xfff8ea || c === 0x2a1208) || b.radius < 0.45 || app.zoom > 1, "its face can be seen"); }
   assert.equal(names.size, 7, [...names].join());
 });

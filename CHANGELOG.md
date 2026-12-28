@@ -14,6 +14,9 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
   what they land on, roll or slide, stick, squash, are slowed, lifted and bent by the air, by gravity and air that change by place;
   `hit` by a bat with a weight and a sweet spot, `split` and `join`, `crosses` and `strike` for things in the way. Seen from above
   (`view: "top"`) they are pushed, braked and held by their tyres. Every property is a plain number that can change at any step.
+- `fried-body`, what hits: `HITTERS`, a bat, a hammer, a boot, a cannonball and a car in real weights and speeds, to copy and change;
+  `hit(..., out)` says what became of the bat; `meet(a, b)` and `meetAll(each)` for bodies that knock into each other, from the side and from above.
+  `dent` squashes one by hand, `weigh` changes weight and size together.
 
 Nothing else changed.
 

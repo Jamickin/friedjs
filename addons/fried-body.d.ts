@@ -16,8 +16,15 @@ export type Body = Record<BodyProperty, number> & {
   readonly wide: number; readonly tall: number; readonly slant: number;
 };
 export interface Seen { x: number; y: number; angle: number; wide: number; tall: number; slant: number }
-export interface Bat { mass?: number; length?: number; sweet?: number; bounce?: number; grip?: number }
-export interface Swing { speed: number; at?: number; dirX?: number; dirY?: number; faceX?: number; faceY?: number }
+export interface Bat { mass?: number; length?: number; sweet?: number; bounce?: number; grip?: number; speed?: number }
+/** `speed`: the bat's own where it isn't said. */
+export interface Swing { speed?: number; at?: number; dirX?: number; dirY?: number; faceX?: number; faceY?: number }
+/** What became of the bat: its speed along the swing, below 0 when it springs back; how hard they met (m/s) and the kick (N·s). */
+export interface Blow { speed: number; vx: number; vy: number; hard: number; kick: number }
+/** Where two of them met, which way is off the first, how hard (m/s) and the kick (N·s). */
+export interface Meeting { x: number; y: number; nx: number; ny: number; hard: number; kick: number }
+/** Real weights and speeds. `bat` and `hammer` are for `hit`, the others for `add` and `meet`. */
+export const HITTERS: Readonly<Record<"bat" | "hammer", Readonly<Required<Bat>>> & Record<"boot" | "cannonball" | "car", Readonly<Partial<Body> & { mass: number; radius: number; vx: number }>>>;
 /** Where it met something, and which way is off it. `left`: what was left of the step; `vx`, `vy`, `mass`: the thing's own, if it moves. */
 export interface Contact { x?: number; y?: number; nx: number; ny: number; left?: number; vx?: number; vy?: number; mass?: number }
 export interface SideGround { height?(x: number): number; slope?(x: number): number; surface?(x: number, body: Body): Surface | null | undefined }
@@ -30,7 +37,11 @@ export interface Bodies {
   step(): void;
   at(body: Body, alpha?: number, out?: Partial<Seen>): Seen;
   shove(body: Body, jx: number, jy: number): Body;
-  hit(body: Body, bat?: Bat, swing?: Swing): number;
+  hit(body: Body, bat?: Bat, swing?: Swing, out?: Partial<Blow> | null): number;
+  meet(a: Body, b: Body, out?: Partial<Meeting> | null): number;
+  meetAll(each?: ((a: Body, b: Body, at: Meeting) => void) | null): number;
+  dent(body: Body, hard: number, nx?: number, ny?: number): Body;
+  weigh(body: Body, mass: number, moving?: { vx?: number; vy?: number } | null): Body;
   crosses(body: Body, box: { x: number; y: number; w: number; h: number }, out?: Partial<Contact>): boolean;
   strike(body: Body, at: Contact, surface?: Surface | null): number;
   split(body: Body, options?: { share?: number; apart?: number; dirX?: number; dirY?: number; size?: boolean }): Body;
