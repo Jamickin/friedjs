@@ -10,7 +10,9 @@ export interface Look {
   shine(emit: number): number;
   css(): Record<string, string>;
 }
-export interface Cells { cols: number; rows: number; ch: Uint32Array; fg: Uint32Array; filled: Uint8Array }
+export interface Cells { cols: number; rows: number; ch: Uint32Array; fg: Uint32Array; filled: Uint8Array; bg?: Uint32Array }
+/** What of a fried-backing setting is needed here: createBacking gives it. */
+export interface BackingLike { readonly on: boolean; behind(albedo: number, tone?: number, light?: readonly number[] | null): number }
 export interface Pixels { width: number; height: number; pixels: ArrayLike<number> }
 export const FONTS: readonly { id: string; name: string; css: string }[];
 export const RAMPS: Readonly<Record<'plain' | 'wood' | 'wall' | 'floor' | 'cloth' | 'stone' | 'skin' | 'fur' | 'wax' | 'page' | 'leather' | 'metal' | 'dense', readonly string[]>>;
@@ -23,7 +25,7 @@ export interface OwnLook { from?: string; ground?: number; ink?: number; ui?: Pa
 export function createLook(id?: string | OwnLook): Look;
 export interface Box { x: number; y: number; w: number; h: number }
 export function shadePixels(pixels: Pixels, opts?: { box?: Box | null }): { width: number; height: number; pixels: Int32Array };
-export function pixelsToCells(pixels: Pixels, opts?: { look?: Look | string; ramp?: readonly (string | number)[] | null; light?: number; down?: number; outline?: boolean; fine?: boolean; shade?: boolean | null; box?: Box | null }): Cells;
+export function pixelsToCells(pixels: Pixels, opts?: { look?: Look | string; ramp?: readonly (string | number)[] | null; light?: number; down?: number; outline?: boolean; fine?: boolean; shade?: boolean | null; box?: Box | null; backing?: BackingLike | null }): Cells;
 export function fineGlyph(mask: number): string;
 export function paletteRows(rows: readonly string[], palette: Readonly<Record<string, string | number>>): { width: number; height: number; pixels: Int32Array };
 export function paintCells(
