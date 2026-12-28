@@ -858,6 +858,7 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - what an app sees: with neither given, presses over 450 ms that came to nothing now arrive as taps and drags. In fried's own examples `elements`, `far-road` and `shutter` a slow press on a button now works too; `epub-reader` has an `onHold` and is as it was.
 - change 2: `many`. Each finger has a press by its own id, a mouse and a pen keep theirs by button. A palm beside a pen is still no finger. A finger the browser takes away takes no other with it.
 - not checked: a real phone, and what each browser says when the third or fourth finger comes down.
-- tests: `tests/fried-pointer.test.js` (2 more; both fail without the change).
+- found by the game when it tried the draft: with `many`, a move whose event says `button: 0` was taken for a new press, since a finger's press is not kept by its button. Browsers say -1; only a test or a script that makes its own events met it. A finger's moves are no longer asked for buttons.
+- tests: `tests/fried-pointer.test.js` (3 more; two fail without the change, the third without that last mend).
 - gates run: see the pull request.
 - consumers migrated: none.

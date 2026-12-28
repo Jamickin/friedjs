@@ -193,8 +193,8 @@ export function createPointer(opts = {}) {
     // No button is down, yet a press is open: its release went elsewhere (a
     // dialog the press opened), and the thing dragged would stick to the mouse.
     if (e.buttons === 0 && e.button === -1 && presses.size && e.pointerType !== "touch") { const p0 = local(e); for (const press of own(e)) end(press, p0, e); }
-    // Another button went down or came up while one was held.
-    if (e.button >= 0 && e.buttons !== undefined && BIT[e.button]) {
+    // Another button went down or came up while one was held. (A finger of many has one button only, and its press isn't kept by it.)
+    if (!finger(e) && e.button >= 0 && e.buttons !== undefined && BIT[e.button]) {
       const isDown = (e.buttons & BIT[e.button]) !== 0;
       if (isDown && !presses.has(e.button)) return down(e);
       if (!isDown && presses.has(e.button)) return up(e);

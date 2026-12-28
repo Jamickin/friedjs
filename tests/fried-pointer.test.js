@@ -233,3 +233,13 @@ test("fried-pointer: with many, every finger is a press of its own: one steers w
   // A palm beside a pen is no finger.
   log.length = 0; const pen = { pointerType: "pen", isPrimary: true }; send("pointerdown", 20, 1, pen); send("pointerdown", 21, 90, { isPrimary: true }); assert.equal(heard(), "down 20@1"); ptr.cancel(); assert.equal(ptr.presses.size, 0);
 });
+
+test("fried-pointer: many: a move that names a button (a script's own, a browser says -1) is no new press of that finger", () => {
+  const el = { setPointerCapture() {}, releasePointerCapture() {} };
+  for (const button of [-1, 0]) {
+    const heard = [], ptr = createPointer({ many: true, onDown: (p, q) => heard.push("down " + q.id), onUp: (p, q) => heard.push("up " + q.id), onTap: (p, q) => heard.push("tap " + q.id), onDragStart: (p, q) => heard.push("drag " + q.id), setTimer: () => 0, clearTimer() {} });
+    const ev = (type, id, x, b, buttons) => ptr.props["on" + type]({ type, pointerId: id, pointerType: "touch", isPrimary: id === 1, button: b, buttons, clientX: x, clientY: 10, currentTarget: el, target: el });
+    ev("pointerdown", 1, 10, 0, 1); ev("pointerdown", 2, 200, 0, 1); ev("pointermove", 2, 203, button, 1); ev("pointermove", 1, 40, button, 1); ev("pointerup", 2, 203, 0, 0); ev("pointerup", 1, 40, 0, 0);
+    assert.deepEqual(heard, ["down 1", "down 2", "drag 1", "tap 2", "up 2", "up 1"], `moves with button ${button}`);
+  }
+});
