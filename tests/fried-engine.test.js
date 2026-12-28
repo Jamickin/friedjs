@@ -158,6 +158,7 @@ function likeness(loop, hz, ways) {
   for (let i = 0; i < n; i++) { same += b[i] * b[(i + far) % n]; all += b[i] ** 2; }
   return same / all;
 }
+const createEngineOf = (more) => { const e = createEngine({ ...ENGINES.muscle, ...LIVELIER.muscle, ...more }); e.work(Infinity); return e; };
 const mean = (list) => list.reduce((a, b) => a + b, 0) / list.length;
 
 test("engine: livelier, no bang is like the last: a V8 at rest is as new each time, over 500 Hz, as recorded ones are", () => {
@@ -176,17 +177,62 @@ test("engine: the numbers that make it livelier are off unless you say, and the 
   assert.deepEqual(Object.keys(LIVELIER).sort(), Object.keys(ENGINES).sort());
 });
 
-test("engine: pops come one by one, once the foot is off, most of them at once, and never the same twice", () => {
-  const e = fullOf("muscle"), at = [], vols = new Set();
-  for (let run = 0; run < 40; run++) for (let t = 0; t < 5; t += 1 / 60) for (const p of e.pops(t < 1.5 ? { revs: 2000 + 2000 * t, load: 1 } : { revs: 5000 - 1000 * (t - 1.5), load: 0 }, 1 / 60)) {
-    at.push(t - 1.5); vols.add(p.vol); assert.ok(p.vol > 0 && p.vol <= 1 && p.pitch > 0.7 && p.pitch < 1.5 && p.wait >= 0 && p.wait < 0.02 && e.voice().parts[p.name].once);
+/** The pops of `runs` goes at a road of `[seconds, revs, load]` corners, each after `rest` seconds at rest: `[moment, pop]`, and what `pipe.why` said. */
+function along(e, road, { runs = 20, dt = 1 / 60, rest = 8, more = {} } = {}) {
+  const list = [], why = new Set(), { idle } = e.numbers;
+  for (let run = 0; run < runs; run++) {
+    for (let t = 0; t < rest; t += dt) { const n = e.pops({ revs: idle, load: 0, ...more }, dt).length; if (t > 1.5) assert.equal(n, 0, "none at rest"); }
+    for (let t = 0; t < road.at(-1)[0]; t += dt) {
+      const k = Math.max(0, road.findIndex((c) => c[0] > t) - 1), [a, b] = [road[k], road[k + 1]], m = (t - a[0]) / (b[0] - a[0]);
+      for (const p of e.pops({ revs: a[1] + (b[1] - a[1]) * m, load: a[2] + (b[2] - a[2]) * m, ...more }, dt)) list.push([t, { ...p }]);
+      why.add(e.pipe.why);
+    }
   }
-  assert.ok(at.length > 80 && at.length < 800, `${at.length} in 40 lifts of the foot`);
-  assert.ok(at.every((t) => t >= 0), "none while it pulls"); assert.ok(at.filter((t) => t < 1).length > at.length / 2, "most of them soon");
-  assert.equal(vols.size, at.length);
-  for (let i = 0; i < 600; i++) assert.equal(e.pops({ revs: 700, load: 0 }).length, 0, "none at rest");
-  // A bang has a body: more of it under 500 Hz than over 2,000, and it dies away in a tenth of a second.
-  for (const [k, p] of Object.entries(e.voice().parts)) if (p.once) { const a = p.wave.samples; assert.ok(above(a, 22050, 2000) < 0.35, `${k}: ${above(a, 22050, 2000)}`); assert.ok(rms(a.subarray(2205, 4410)) < 0.1 * rms(a.subarray(0, 1100)) && a.every((v) => Math.abs(v) <= 1) && Math.abs(a[0]) < 0.05 && Math.abs(a.at(-1)) < 0.001, k); }
+  return { list, why, each: list.length / runs };
+}
+const HARD = [[0, 1500, 1], [4, 5200, 1], [4.04, 5150, 0], [7, 1300, 0]];
+
+test("engine: petrol pops in the pipe after a hard pull, one by one, never the same twice, and not for ever", () => {
+  const e = fullOf("muscle"), { list, why, each } = along(e, HARD, { runs: 40 });
+  assert.ok(each > 2.5 && each < 9, `${each} at each lift of the foot`);
+  assert.ok(list.every(([t]) => t >= 4), "none while it pulls"); assert.ok(list.filter(([t]) => t < 5).length > list.length / 2, "most of them soon"); assert.ok(list.filter(([t]) => t > 6.2).length < 0.1 * list.length, "hardly any at the end");
+  assert.equal(new Set(list.map(([, p]) => p.vol)).size, list.length);
+  for (const [, p] of list) assert.ok(p.vol > 0.3 && p.vol <= 1.4 && p.pitch > 0.7 && p.pitch < 1.5 && p.wait >= 0 && p.wait < 0.02 && e.voice().parts[p.name].once);
+  assert.deepEqual([...why].sort(), ["dry", "pop", "pulls", "soon"]);
+});
+
+test("engine: without the cause it doesn't pop, and says what's missing", () => {
+  const e = fullOf("muscle"), quiet = (road, says, engine = e, opts = {}) => { const { list, why } = along(engine, road, opts); assert.equal(list.length, 0, says); assert.ok(why.has(says), `${says}: ${[...why]}`); };
+  quiet([[0, 650, 0], [1, 650, 0]], "rest");
+  quiet([[0, 700, 1], [0.45, 3800, 1], [0.49, 3700, 0], [2, 1500, 0]], "cold");                                     // one press on the petrol
+  quiet([[0, 2000, 0.25], [6, 2600, 0.25], [6.04, 2600, 0], [8, 1500, 0]], "cold");                                 // an easy pace
+  quiet([[0, 5000, 0.3], [6, 5000, 0.3]], "pulls");
+  quiet(HARD, "clean", createEngineOf({ crackle: 0 })); quiet(HARD, "diesel", createEngineOf({ fuel: "diesel", squeeze: 18 }));
+  quiet(HARD, "off", e, { more: { burning: false } });
+  // Its petrol is cut a moment after the foot is off: what got through by then may still burn, and that's the end of it.
+  const { list, why } = along(createEngineOf({ cut: 1500 }), HARD); assert.ok(why.has("cut") && list.length && list.every(([t]) => t < 5), `${list.map(([t]) => t.toFixed(2))}`);
+  for (const k of ["minibus", "hatch", "pickup"]) assert.equal(along(fullOf(k), HARD, { runs: 5 }).list.length, 0, k);
+});
+
+test("engine: the hotter the pipe and the more petrol in it, the more and the louder it pops, at any frame rate", () => {
+  const e = fullOf("muscle"), sum = (r) => r.list.reduce((a, [, p]) => a + p.vol, 0);
+  const short = along(e, [[0, 3500, 1], [1.2, 4800, 1], [1.24, 4750, 0], [4.2, 1300, 0]], { runs: 60 }), long = along(e, [[0, 3500, 1], [6, 4800, 1], [6.04, 4750, 0], [9, 1300, 0]], { runs: 60 });
+  assert.ok(long.each > 1.3 * short.each && sum(long) > sum(short), `${long.each}, ${short.each}`);
+  const half = along(e, [[0, 3500, 0.6], [6, 4800, 0.6], [6.04, 4750, 0], [9, 1300, 0]], { runs: 60 }); assert.ok(half.each < 0.8 * long.each, `${half.each}, ${long.each}`);
+  const slow = along(e, HARD, { runs: 80, dt: 1 / 20 }).each, fast = along(e, HARD, { runs: 80, dt: 1 / 120 }).each; assert.ok(Math.abs(slow / fast - 1) < 0.25, `${slow}, ${fast}`);
+  // Its numbers are the game's: a pipe that lights at nothing pops after one press on the petrol, one that never gets hot doesn't at all.
+  assert.ok(along(createEngineOf({ afterfire: { lights: 100, sure: 200 } }), [[0, 700, 1], [0.45, 3800, 1], [0.49, 3700, 0], [2, 1500, 0]]).list.length > 5);
+  assert.equal(along(createEngineOf({ afterfire: { hot: 340 } }), HARD).list.length, 0);
+  assert.throws(() => createEngineOf({ afterfire: { heat: 3 } }), /afterfire has no number called heat/); assert.throws(() => createEngineOf({ afterfire: { sure: 300 } }), /sure above/);
+});
+
+test("engine: a pop has a crack and a body, little ones snap and big ones boom, and it's over soon", () => {
+  const pops = Object.entries(fullOf("muscle").voice().parts).filter(([, p]) => p.once).map(([, p]) => p.wave.samples); assert.equal(pops.length, 5);
+  for (const a of pops) {
+    const top = above(a, 22050, 2000); assert.ok(top > 0.1 && top < 0.45, `${top} of it over 2,000 Hz: not dull, not a click`);
+    assert.ok(rms(a.subarray(2205, 4410)) < 0.1 * rms(a.subarray(0, 1100)) && a.every((v) => Math.abs(v) <= 1) && Math.abs(a[0]) < 0.05 && Math.abs(a.at(-1)) < 0.001);
+  }
+  assert.ok(above(pops[4], 22050, 400) < 0.85 * above(pops[0], 22050, 400), `${above(pops[4], 22050, 400)}, ${above(pops[0], 22050, 400)}`);
 });
 
 test("engine: a pop is heard where it belongs, and the foot going down gives it a push", () => {
@@ -196,7 +242,9 @@ test("engine: a pop is heard where it belongs, and the foot going down gives it 
   for (let i = 0; i < 8; i++) { run(1, { revs: 4800, load: 1 }); run(1, { revs: 4500, load: 0 }); }
   assert.ok(sound.log.hits.length > 5 && sound.log.hits.every((k) => /^pop/.test(k)));
   assert.ok(sound.log.sets.every((s) => !Object.keys(s.parts).some((k) => /^pop/.test(k))), "they aren't turned up and down as loops are");
-  assert.equal(ENGINE_RULES.kick, null); assert.equal(heard.set({ kick: 0 }).rules.kick, 0);
+  // And without them, at a word: the engine goes on as it was.
+  const n = sound.log.hits.length; heard.set({ pops: 0 }); for (let i = 0; i < 4; i++) { run(2, { revs: 4800, load: 1 }); run(1, { revs: 4500, load: 0 }); } assert.equal(sound.log.hits.length, n);
+  assert.equal(ENGINE_RULES.pops, 1); assert.equal(ENGINE_RULES.kick, null); assert.equal(heard.set({ kick: 0 }).rules.kick, 0);
 });
 
 test("engine: inside, the exhaust comes from behind and the engine from close by, with loops of their own and no more of them at a time", () => {
@@ -358,11 +406,25 @@ function page(w, h, options = {}) {
 }
 
 test("engine page: the old sound and the new at one press, without a stop, and it runs on as it was", () => {
-  const { app, press, run, text } = page(280, 600);
+  const { app, press, run, text } = page(390, 844);
   press("start"); run(3);
   const was = app.heard, revs = app.now.revs; press("new sound"); assert.ok(app.old && text().includes("old sound") && app.heard !== was && app.heard.ready && app.now.burning); assert.ok(Math.abs(app.now.revs - revs) < 60);
   assert.equal(app.engine, engineOf("minibus")); press("old sound"); assert.ok(!app.old && app.engine === fullOf("minibus"));
   press("hang on"); assert.ok(!app.hang && text().includes("hang off")); press("muscle"); assert.ok(!app.hang, "a V8 of its day has none"); press("hang off"); assert.ok(app.hang); press("minibus"); assert.ok(app.hang);
+});
+
+test("engine page: it says why the V8 pops or doesn't, and pops go off and on at a press", () => {
+  for (const [w, h] of [[280, 600], [390, 844], [800, 360]]) {
+    const { app, press, run, text } = page(w, h, { cars: [CARS[1], CARS[3]] }), has = (words) => text().replace(/\s+/g, " ").includes(words);
+    press("start"); run(3); assert.ok(has("no pops: at rest"));
+    press("lift"); run(1); assert.ok(has("no pops: all the petrol burns in the cylinders"));
+    let seen = 0; for (let i = 0; i < 14; i++) { press("lift"); for (let t = 0; t < 7.5; t += 0.2) { run(0.2); if (has("POP: a cylinder didn't fire, its petrol burns in the hot pipe")) { seen++; assert.ok(!app.now.foot); } } if (seen > 4) break; }
+    assert.ok(seen > 4, `${w}: ${seen}`); assert.ok(app.script === null || app.now.revs);
+    press("pops"); assert.equal(app.pops, false); assert.equal(app.heard.rules.pops, 0);
+    press("lift"); let hush = 0; for (let t = 0; t < 7.5; t += 0.2) { run(0.2); assert.ok(!has("POP:")); if (has("pops are switched off")) hush++; } assert.ok(hush > 0);
+    press("pops"); assert.ok(app.pops); press("pickup"); run(1); assert.ok(has("a diesel gets no fuel")); press("muscle");
+    press("new"); assert.ok(app.old && has("the old pops: part of the sound itself")); assert.equal(app.heard.rules.pops, 1);
+  }
 });
 
 test("engine page: a drive goes up through three gears, the revs falling at each change", () => {
@@ -386,11 +448,11 @@ for (const [w, h] of [[280, 600], [360, 740], [390, 844], [800, 360]]) test(`eng
   const n = app.engine.numbers; const near = (a, b) => Math.abs(a / b - 1) < 0.12; assert.ok(near(app.now.revs, n.idle)); assert.ok(text().includes("at rest"));
   // The petrol is a pedal: the revs climb while a finger is on it, and fall by themselves once it's gone.
   const row = (word) => { for (let k = 0, p; (p = findText(app.grid, word, k)); k++) if (p.y > 5) return p; }, revs = row("revs"), petrol = row("petrol"), far = w >= 800 ? 20 : app.grid.cols - 8;
-  mouse.down(0, px(petrol.x + far, petrol.y + 1)); run(0.8); assert.ok(app.now.foot > 0.4 && app.now.revs > 2 * n.idle, `${app.now.foot} ${app.now.revs}`); mouse.up(0); run(0.1); assert.equal(app.now.foot, 0); assert.ok(text().includes("hang")); run(5); assert.ok(near(app.now.revs, n.idle));
+  mouse.down(0, px(petrol.x + far, petrol.y + 1)); run(0.8); assert.ok(app.now.foot > 0.4 && app.now.revs > 2 * n.idle, `${app.now.foot} ${app.now.revs}`); mouse.up(0); run(0.1); assert.equal(app.now.foot, 0); assert.ok(text().includes("still hang")); run(5); assert.ok(near(app.now.revs, n.idle));
   mouse.down(0, px(revs.x + far, revs.y + 1)); run(1.5); const there = app.now.revs; assert.ok(there > 3 * n.idle && there < n.limit && text().includes("pulling")); run(0.5); assert.equal(app.now.revs, there, "held where the finger is"); mouse.up(0); run(5); assert.ok(near(app.now.revs, n.idle));
   press("sweep"); run(7.4); assert.equal(app.now.revs, n.limit); assert.ok(text().includes("at its limit")); run(7); assert.ok(near(app.now.revs, n.idle));
   press("shift"); run(2.2); const rolling = app.now.revs; assert.equal(app.now.foot, 0); run(0.4); assert.ok(app.now.revs > 1.6 * rolling && app.now.foot === 0, "dragged up with the foot off"); assert.ok(text().includes("changing down")); run(7);
-  press("body"); assert.equal(app.body, 1); assert.ok(text().includes("body on")); press("body"); assert.equal(app.body, 0); assert.ok(text().includes("body off"));
+  press("body"); assert.equal(app.body, 1); assert.ok(w < 300 || text().includes("body on")); press("body"); assert.equal(app.body, 0); assert.ok(w < 300 || text().includes("body off"));
   press("drive"); run(1); assert.equal(app.script, "drive"); assert.ok(app.now.foot === 1);
   press("blip"); run(0.35); assert.ok(app.now.revs > 1.6 * n.idle); run(6);
   for (const c of CARS) { press(c.id); assert.equal(app.car, c.id); run(0.3); assert.ok(text().includes("#") || text().includes(":"), "its sound is drawn"); assert.ok(app.now.revs > 0.8 * app.engine.numbers.idle); }

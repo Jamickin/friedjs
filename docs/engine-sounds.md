@@ -56,8 +56,7 @@ an open intake. At low revs load makes a lot of difference to the loudness, at h
 
 **Off the petrol.** Most engines with injection cut the fuel when you lift your foot at speed, and let it in
 again near rest. Then nothing burns: the cylinders suck against a shut throttle, stand half empty when the
-exhaust valve opens, and gas falls *back* into them. It sounds hollow. An old or a tuned one goes on
-burning a little, late, some of it in the pipe: pops.
+exhaust valve opens, and gas falls *back* into them. It sounds hollow. One that goes on getting petrol can pop: see "Why an engine pops".
 
 **Changing down.** With the foot off, a lower gear makes the wheels drag the engine up by a thousand or two
 thousand revs in a moment. Nothing burns, and still it gets louder: all its strokes come that much faster, and at
@@ -133,9 +132,8 @@ To people who listened, the cars sounded fake, most of all the pops of the V8, a
 | The octave round 1,000 Hz, beside all of it | 21 to 29 dB down | 11 down | 14 down |
 | The same second again, 500 to 1,500 Hz | never | 0.90 alike, every 1.2 s | 0.30 |
 
-1. **The pops were clicks.** Nearly all of one lay over 2,000 Hz and it was gone in a few thousandths of a second. They were part of the loop as well, so the same ones came round every second.
-   A bang in a real pipe is a push the whole exhaust answers. Now each is worked out by itself, through the pipes, with a thump under the crack and a tail of a tenth of a second (`crackle`). They come at
-   moments of their own: most in the first second after the foot comes off, one often followed at once by more, many small and few big.
+1. **The pops were clicks.** Nearly all of one lay over 2,000 Hz and it was gone in a few thousandths of a second. They were part of the loop as well, so the same ones came round every second, with the foot off for ever or
+   only a little on, for no reason. A bang in a real pipe is a push the whole exhaust answers, and it has a cause: see "Why an engine pops".
 2. **Every bang was the same bang.** Real fires burn quicker or slower each time. `lively` lets each differ in strength, moment, softness and swirl, and the loops no longer play in order: now and then
    one hops to another of its rounds, in step, so no second comes back.
 3. **Hiss where there should be weight.** Pulling, more than half of what the exhaust gave was rough noise at 1,000 to 2,000 Hz, and the intake honked up there too. `weight` takes three quarters of that noise out, lets
@@ -149,6 +147,43 @@ And two for the foot: with `rollLoud` lower at low revs, pressing the petrol is 
 
 **What this doesn't show.** All of it is held against engines at rest: no V8 that pulls, and no backfire, was at hand under a licence that allows it. The best set found, real recordings of 350 cars with their revs going up
 and down (zenodo.org, 10.5281/zenodo.18777405, CC BY 4.0), couldn't be fetched where this was made. So the pops and the pull rest on how it works, and on taste.
+
+## Why an engine pops
+
+There are two kinds of pop, and they have nothing to do with each other.
+
+**The beat: every firing.** The exhaust valve opens while the gas behind it is still under pressure, and it goes down the pipe as a push. Eight of those in two turns are the V8's own sound. Where each side has its own pipe,
+a classic V8 sends its pushes down one side after 180, 90, 180 and 270 degrees [28], so they bunch and gap: the burble. That's in the loops, at rest too, and it needs nothing else.
+
+**After the foot comes off: petrol that burns in the pipe.** It takes a chain of things, and every link has to be there.
+
+1. **A cylinder doesn't fire.** With the plate shut there's little fresh air among much burnt gas, and the pull behind the plate sucks off the petrol that clung to the walls of the intake [29, 30]. For a second or so the mixture is too rich
+   to light [30, 31]. Or the carburettor's little jet gives too little petrol for it to light [32]. Either way what should have burnt goes out of the exhaust valve as it came in.
+2. **There's air with it.** The charge that didn't fire brings its own; leaks and air that is let in on purpose add some. Many motorcycles shut that air off with the foot off, just so that they don't pop [32].
+3. **The pipe lights it.** Hot gas from the next firing or the hot metal does [30, 32]. Gas in the pipe is at some 450 to 710 °C in one petrol engine, by revs and load [33]. A cold pipe lights nothing.
+4. **How much has gathered says how loud.** A little is a snap, a pipe full is a bang.
+
+So it needs a hard pull before it (heat, and wet walls), a shut plate, and revs. And it doesn't happen where the computer cuts the petrol as the foot comes off [34], which most engines with injection do: those that pop on purpose
+are told to go on injecting. Nor in a diesel, which has no plate and gets no fuel then.
+
+`pops(state, seconds)` follows that chain every frame, for an engine with `crackle`:
+
+| | What it goes by | Numbers |
+| --- | --- | --- |
+| Heat of the pipe | revs and load, slower to cool than to warm | `cool`, `hot`, `warms`, `cools` |
+| Petrol on the walls | how hard and how long it pulled; used up in a second or so once the foot is off | `wet`, `dries` |
+| Firings that don't light | a shut plate, times that petrol, times how high the revs are, times `crackle` | `crackle` |
+| Petrol gathered in the pipe | what those leave; the gas that follows sweeps it out, sooner at high revs | |
+| Whether it lights | nothing below `lights`, sure above `sure`, sooner the more there is | `lights`, `sure` |
+
+The numbers in the last column are in `AFTERFIRE`; an engine can have its own: `afterfire: { lights: 300 }`. `cut` ends it a quarter of a second after the foot is off, and a diesel never does it. What burns decides the sound: five bangs from a snap to a boom, louder, lower
+and longer with more in it, each through this engine's own pipes. `engine.pipe` says how hot the pipe is and why it pops just now or doesn't.
+
+After four seconds flat out the V8 pops four to nine times, nearly all in the first second and a half; after one press on the petrol in neutral it doesn't, as its pipe is still cold; do that five times and it does. The single cylinder pops up to three times.
+The van, the small car and the diesel have none.
+
+**What is choice here.** The chain is from the sources. The rates aren't: no source at hand counts how many firings fail, or how loud a pop is beside the engine. A pipe of steel takes minutes to warm and cool; this one takes seconds, as a game has no
+more. No recording of a pop was at hand under a licence that allows it, so their sound is worked out and judged by figures: in its first hundredth of a second one stands 8 to 13 dB over the V8 above 2,000 Hz and 3 to 8 at 450 to 2,000, where the clicks before stood up to 26 over it.
 
 ## How the revs rise and fall
 
@@ -283,7 +318,8 @@ What to turn when it sounds wrong:
 | like a sewing machine | more `wear`, unequal `runners` |
 | like a broken one | less `wear` |
 | like a diesel, and it isn't | less `blockLoud` |
-| too tame off the petrol | `crackle` 0.3 to 1 (`pops` are the old ones, inside the loops) |
+| too tame off the petrol | `crackle` 0.3 to 1, `cut: Infinity`; `afterfire: { lights: 250, sure: 400 }` if it pops too late (`pops` are the old ones, inside the loops) |
+| as if it popped all the time | less `crackle`, or a higher `lights` in `afterfire` |
 | like the same second over and over | `lively` 0.5 to 1 |
 | thin, or all hiss, when it pulls | `weight` 0.5 to 1 |
 | as if it hung in empty space | `air` 0.2 to 0.6 |
@@ -306,7 +342,8 @@ Kinds of engine, in numbers:
 
 - The pipes don't act back on the cylinders, so an exhaust that is tuned for power changes the sound here and not the pull.
 - One speed per loop: it doesn't know how quickly the revs change.
-- `pops` repeat with their loop, about once a second at a steady speed off the petrol. `crackle` doesn't.
+- `pops` repeat with their loop, about once a second at a steady speed off the petrol, whatever the cause. `crackle` doesn't.
+- The whole exhaust has one heat and holds its petrol in one place, both sides of a V8 together. Pops from a limiter that cuts the spark, or from a tune that lights late, aren't made.
 - A body is one way through for all of it: the exhaust is quieter and later inside, not duller than the engine. It all comes from one point: nothing is left, right or behind you.
 - `createRevs` knows no heat: a cold engine rubs more and rests higher.
 - Where the listener stands, the road and the walls are the game's to add (`dull`, `pan`, `x`, `y`).
@@ -341,6 +378,13 @@ Kinds of engine, in numbers:
 25. "Modern manual transmissions have a problem", motorauthority.com, on Jason Fenske of Engineering Explained
 26. "Engine speed adaptive air bypass valve (dashpot) control", United States patent 4,453,514
 27. "Decel (Elite)", Haltech's help pages, support.haltech.com
+28. "Crossplane", Wikipedia
+29. On what a plate that shuts at once does to the air and the petrol: United States patents 4,196,709 and 4,052,848
+30. On the bang after the foot comes off, and what makes the mixture too rich to light: United States patent 4,098,241
+31. On petrol that gathers on the walls of the intake: United States patent 3,795,230
+32. "The air cut valve", on the Honda NTV650, rigacci.org
+33. "Hydrocarbon oxidation in the exhaust port and runner of a spark ignition engine", thesis, Massachusetts Institute of Technology, dspace.mit.edu/handle/1721.1/35958
+34. "Why do cars pop and bang? The science explained", engineerfix.com
 
 The rule for rubbing is the one printed for petrol engines in many places, after J. B. Heywood's *Internal Combustion Engine Fundamentals*. The book itself wasn't opened for this. Here n is
 taken at the speed of the pistons of an 86 mm stroke, so that a short engine that turns fast isn't charged too much; that step is this guide's own.

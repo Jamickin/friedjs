@@ -21,10 +21,11 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - `body` in an engine's numbers: what it sits in, a van's cabin, a cab or a helmet, which takes off the top, booms at some revs and rattles.
   `body: 1` in `update` puts it on, 0 (as it is unless you say) takes it off, while it plays.
 - `LIVELIER`: the same engines closer to real ones, laid over `ENGINES`. `lively`, `weight`, `air` and `crackle` in an engine's numbers: bangs that differ, weight behind them, something round it, and pops
-  that come one by one. `exhaust`, `behind` and `engine` in `body`: where you sit in it. All are off unless told.
+  with a cause: petrol that a shut throttle leaves unburnt, lit by a pipe that is hot from pulling. None at rest, with a cold pipe, once the petrol is cut, or in a diesel. `AFTERFIRE` has the numbers,
+  `engine.pipe` says why it pops now or doesn't, and `pops: 0` in `soundEngine` turns them off. `exhaust`, `behind` and `engine` in `body`: where you sit in it. All are off unless told.
 - `createRevs(numbers)`: how the revs rise and fall in neutral, with the clutch in, at the start and at a stall, by `inertia` and the engine's own rubbing, and `hang`, which holds them up for a moment.
 - `fried-sound`: `shell` for a voice, a few filters it can be heard through or not. `turns` for a loop that hops between its turns, and `once` with `voice.hit()` for a part that is played now and then.
-- `examples/engines/`: a page to hear them, with a petrol pedal, a drive through three gears, and the old sound beside the new.
+- `examples/engines/`: a page to hear them, with a petrol pedal, a drive through three gears, pops on and off with a line that says why, and the old sound beside the new.
 
 ### Changed
 - `fried-sound`: a voice's loops and noise that are at `vol: 0` no longer run. A loop comes back in step, as if it had never

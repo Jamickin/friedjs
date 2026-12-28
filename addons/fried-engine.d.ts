@@ -6,6 +6,9 @@ export interface PipePiece { long: number; wide: number; wool?: number }
 /** What an engine sits in: metres, dB, Hz. `rings` are booms of your own. */
 export interface EngineBody { long: number; wide: number; boom: number; muffle: number; from: number; rattle: number; rings: readonly { hz: number; loud: number; q?: number }[]; exhaust: number; behind: number; engine: number }
 export const BODY: Readonly<EngineBody>;
+/** Petrol that burns in the exhaust: how hot the pipe must be, how it warms and cools, how long the intake stays wet. */
+export interface EngineAfterfire { lights: number; sure: number; cool: number; hot: number; warms: number; cools: number; wet: number; dries: number }
+export const AFTERFIRE: Readonly<EngineAfterfire>;
 /** What keeps the revs up once the foot is off: how much of it, and for how many seconds it stays and lets go. */
 export interface EngineHang { much: number; hold: number; close: number }
 export const HANG: Readonly<EngineHang>;
@@ -17,7 +20,7 @@ export interface EngineNumbers {
   idle: number; limit: number; cut: number;
   runners: readonly number[]; runner: number; banks: readonly (readonly number[])[] | null; second: number; exhaust: readonly PipePiece[]; intake: readonly PipePiece[];
   turbo: { high: number; loud: number; spool?: number } | null;
-  wear: number; pops: number; crackle: number; lively: number; weight: number; air: number; inertia: number | null; hang: Partial<EngineHang> | null; fan: { blades: number; ratio: number; loud: number } | null; whine: readonly { order: number; loud: number }[]; teeth: number;
+  wear: number; pops: number; crackle: number; afterfire: Partial<EngineAfterfire> | null; lively: number; weight: number; air: number; inertia: number | null; hang: Partial<EngineHang> | null; fan: { blades: number; ratio: number; loud: number } | null; whine: readonly { order: number; loud: number }[]; teeth: number;
   exhaustLoud: number; intakeLoud: number; blockLoud: number; rollLoud: readonly [number, number] | null; body: Partial<EngineBody> | null;
 }
 export const ENGINE: Readonly<EngineNumbers>;
@@ -31,6 +34,7 @@ export function renderEngine(numbers: Partial<EngineNumbers>, at: { revs: number
 
 /** What the engine does at this moment. */
 export interface EngineState { revs: number; load?: number; burning?: boolean; starter?: boolean; /** 0..1: heard through its body. */ body?: number }
+export type EnginePipeWhy = "pop" | "soon" | "pulls" | "cold" | "dry" | "cut" | "clean" | "rest" | "off" | "diesel";
 export interface Engine {
   readonly numbers: EngineNumbers;
   readonly ready: boolean;
@@ -40,6 +44,8 @@ export interface Engine {
   voice(): VoiceSpec;
   mix(state: EngineState, into?: Record<string, number>): Record<string, number>;
   pops(state: EngineState, dt?: number): readonly { name: string; vol: number; pitch: number; wait: number }[];
+  /** The exhaust as `pops` last left it: °C, petrol in it unburnt 0..1, and why it pops now or doesn't. */
+  readonly pipe: { readonly heat: number; readonly fuel: number; readonly why: EnginePipeWhy };
   loudness(state: EngineState, even?: number): number;
 }
 export function createEngine(numbers?: Partial<EngineNumbers>, opts?: { seed?: number; steps?: number }): Engine;
@@ -57,7 +63,7 @@ export interface Turning {
 export function createRevs(numbers?: Partial<EngineNumbers>): Turning;
 
 export const ENGINE_SOUNDS: Readonly<Record<"engineClick" | "engineCatch" | "engineCough" | "engineShudder", SoundRecipe>>;
-export interface EngineRules { volume: number; even: number; work: number; foot: number; body: number; hunt: number; kick: number | null; stutter: number }
+export interface EngineRules { volume: number; even: number; work: number; foot: number; body: number; hunt: number; kick: number | null; pops: number; stutter: number }
 export const ENGINE_RULES: Readonly<EngineRules>;
 export interface EngineSound {
   readonly ready: boolean;

@@ -19,7 +19,19 @@ export const CARS = [
   { id: "thumper", says: "one big cylinder on two wheels", wasLoud: 0.9 },
 ].map((c) => ({ ...c, is: { ...ENGINES[c.id], ...LIVELIER[c.id] }, was: ENGINES[c.id] }));
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
-const HEAD = 4;
+/** Why it pops just now, or why not: `engine.pipe.why` in plain words. */
+export const WHY = {
+  pop: () => "POP: a cylinder didn't fire, its petrol burns in the hot pipe",
+  soon: (c) => `the pipe is ${c} C: petrol that gets there can light`,
+  pulls: (c) => `no pops: all the petrol burns in the cylinders. Pipe ${c} C`,
+  cold: (c) => `no pops: the pipe is ${c} C, too cold to light petrol`,
+  dry: () => "no pops: the petrol left in the intake is used up",
+  cut: () => "no pops: foot off, so it gets no petrol",
+  clean: () => "no pops: it burns all of its petrol",
+  rest: () => "no pops: at rest too little gets through",
+  diesel: () => "no pops: a diesel gets no fuel with the foot off",
+  off: () => "",
+};
 
 /**
  * What happens after a button, `t` seconds on: the foot and the key, or null once it's over. With `revs` the wheels hold it there; without,
@@ -41,6 +53,13 @@ export const SCRIPTS = {
     if (t < 4.6) return { revs: go(at(0.9), at(0.55), 2.65, 4.6), foot: 0 };
     if (t < 4.85) return { revs: go(at(0.55), at(0.95), 4.6, 4.85), foot: 0 };
     return t < 7 ? { revs: go(at(0.95), at(0.3), 4.85, 7), foot: 0 } : null;
+  },
+  // Flat out in one gear until the pipe is hot, and then the foot off, all the way down.
+  lift(t, n, from) {
+    const at = (share) => n.idle + share * (n.limit - n.idle), low = Math.max(from, at(0.15));
+    if (t < 0.3) return { revs: from + (low - from) * (t / 0.3), foot: 1 };
+    if (t < 3.6) return { revs: low + (at(0.95) - low) * ((t - 0.3) / 3.3) ** 0.8, foot: 1 };
+    return t < 7.2 ? { revs: at(0.95) + (at(0.12) - at(0.95)) * ((t - 3.6) / 3.6), foot: 0 } : null;
   },
   sweep(t, n) {
     if (t < 7) return { revs: n.idle + (n.limit - n.idle) * (t / 7), foot: 1 };
@@ -71,11 +90,11 @@ export function createDrive(turning, n) {
 export function createApp({ canvas, size, cars = CARS, make = createEngine, loopOptions = {}, pointerOptions = {}, rendererOptions = {}, soundOptions = {} }) {
   const renderer = createGridRenderer({ canvas, pixels: true, ...rendererOptions }), gui = createGridUi(look.ui), sound = createSound({ ...soundOptions, sounds: { ...ENGINE_SOUNDS } });
   const engines = cars.map(() => [null, null]), now = { revs: 0, load: 0, foot: 0, burning: false, starter: false };
-  let grid = null, car = 0, heard = null, turning = null, drive = null, script = null, began = 0, from = 0, held = null, want = 0, drawn = -1, dirty = true, rested = false, foot = 0, trace = null, old = 0, body = 0, hang = 1;
+  let grid = null, car = 0, heard = null, turning = null, drive = null, script = null, began = 0, from = 0, held = null, want = 0, drawn = -1, dirty = true, rested = false, foot = 0, trace = null, old = 0, body = 0, hang = 1, pops = 1, popped = -9;
 
   const engine = (which = old) => engines[car][which] ?? (engines[car][which] = make(which ? cars[car].was : cars[car].is));
   const hasOld = () => !!cars[car].was;
-  function hear() { heard?.stop(); heard = soundEngine(sound, engine(), { volume: (old && cars[car].wasLoud) || 1 }); trace = null; dirty = true; }
+  function hear() { heard?.stop(); heard = soundEngine(sound, engine(), { volume: (old && cars[car].wasLoud) || 1, pops }); trace = null; dirty = true; }
   function setHang() { turning.hang = hang ? engine().numbers.hang ?? HANG : null; }
   function choose(k) {
     const last = turning && engine().numbers;
@@ -140,29 +159,45 @@ export function createApp({ canvas, size, cars = CARS, make = createEngine, loop
     if (now.revs >= n.limit && now.foot > 0.15) return "at its limit: the petrol comes and goes";
     if (script === "shift" && !now.foot) return "changing down, foot off";
     if (script === "stall") return "it's dying";
+    if (script === "lift" && !now.foot) return "foot off, rolling down in gear";
     if (now.revs < n.idle * 1.2 && now.foot < 0.1) return "at rest";
     if (now.hanging) return "foot off, the revs still hang";
     return now.foot > 0.66 ? "pulling hard" : now.foot > 0.1 ? "pulling" : now.revs >= n.cut ? "rolling, nothing burnt" : "rolling, foot off";
   };
 
+  const popping = () => loop.time - popped < 0.6 && now.foot < 0.1;
+  const why = () => {
+    if (!heard.ready || !now.burning || now.starter) return "";
+    if (old) return "the old pops: part of the sound itself, nothing makes them";
+    const { why: w, heat } = engine().pipe;
+    if (!pops && ["pop", "soon"].includes(w)) return "pops are switched off";
+    return WHY[popping() ? "pop" : w](Math.round(heat / 10) * 10);
+  };
+
   function widgets() {
     const { cols, rows } = grid, theme = gui.theme, n = engine().numbers, wide = cols >= 60;
-    const acts = ["start", "stall", "blip", "drive", "shift", "sweep"].map((id) => ({ id, on: script === id, off: id === "start" ? now.burning : !now.burning, go: () => run(id) }));
+    const acts = ["start", "stall", "lift", "blip", "drive", "shift", "sweep"].map((id) => ({ id, on: script === id, off: id === "start" ? now.burning : !now.burning, go: () => run(id) }));
     const picks = cars.map((c, k) => ({ id: c.id, on: k === car, off: false, go: () => choose(k) }));
     const split = (list, least) => (cols >= least * list.length + 1 ? [list] : [list.slice(0, Math.ceil(list.length / 2)), list.slice(Math.ceil(list.length / 2))]);
     const named = (b) => b.says ?? b.id, room = (list) => list.reduce((sum, b) => sum + named(b).length + 3, 0);             // (a name, its frame and a gap)
     const lines = cols >= room([...acts, ...picks]) + 1 ? [[...acts, ...picks]] : [...split(acts, 8), ...split(picks, 11)];
     // The sound as it was before at one press, through what it sits in or not, and whether the revs hang
-    lines.push([
-      { id: "version", says: !hasOld() ? "one sound" : old ? "old sound" : "new sound", on: !old, off: !hasOld(), go: () => { old = old ? 0 : 1; hear(); } },
+    const flips = [
+      { id: "version", says: !hasOld() ? "one sound" : old ? "old sound" : "new sound", short: old ? "old" : "new", on: !old, off: !hasOld(), go: () => { old = old ? 0 : 1; hear(); } },
       { id: "body", says: body ? "body on" : "body off", on: !!body, off: !n.body, go: () => { body = body ? 0 : 1; } },
+      { id: "pops", says: pops ? "pops on" : "pops off", on: !!pops && !old && !!engine().numbers.crackle, off: !!old || !engine().numbers.crackle, go: () => { pops = pops ? 0 : 1; heard.set({ pops }); } },
       { id: "hang", says: hang ? "hang on" : "hang off", on: !!hang, off: false, go: () => { hang = hang ? 0 : 1; setHang(); } },
-    ]);
+    ];
+    // (On a narrow screen their names alone: the frame and the colour say which are on.)
+    const longest = (/** @type {any[]} */ list) => room(list) + list.filter((b) => / on$/.test(b.says)).length;
+    if (longest(flips) + 1 > cols) flips[0].says = flips[0].short;
+    if (longest(flips) + 1 > cols) for (const b of flips.slice(1)) b.says = b.id;
+    lines.push(flips);
     foot = (wide ? 3 : 6) + 3 * lines.length;
     grid.fill(0, 0, cols, rows, " ", 0, look.ground);
 
     // The picture: one push after another
-    const top = HEAD, high = rows - foot - HEAD - 1, mid = top + (high >> 1), wave = shape(cols - 2);
+    const top = cols >= 64 ? 4 : 5, high = rows - foot - top - 1, mid = top + (high >> 1), wave = shape(cols - 2);
     if (high >= 3) {
       for (let x = 1; x < cols - 1; x++) grid.put(x, mid, "-", theme.faint);
       const loud = wave && now.revs > 20 ? clamp(0.35 + 0.65 * engine().loudness({ revs: now.revs, load: now.load, burning: now.burning }), 0, 1) : 0;
@@ -179,6 +214,8 @@ export function createApp({ canvas, size, cars = CARS, make = createEngine, loop
     if (noise.clicked) { sound.set({ on: !sound.on }); dirty = true; }
     wrapText(`${cars[car].id}: ${cars[car].says}`, cols - 9).slice(0, 2).forEach((l, k) => gui.text(1, k, l, theme.ink));
     gui.text(1, 2, saying().slice(0, cols - 2), theme.accent);
+
+    wrapText(why(), cols - 2).slice(0, 2).forEach((l, k) => gui.text(1, 3 + k, l, pops && !old && popping() ? theme.accent : theme.ink));
 
     const values = { revs: clamp((now.revs - n.idle) / (n.limit - n.idle), 0, 1), petrol: now.foot }, says = { revs: `revs ${Math.round(now.revs / 10) * 10}`, petrol: now.foot || !now.burning ? `petrol ${Math.round(now.foot * 100)}%` : "petrol: press, then let go" };
     for (const s of sliders()) {
@@ -213,6 +250,7 @@ export function createApp({ canvas, size, cars = CARS, make = createEngine, loop
       s ??= { foot: held?.id === "petrol" ? want : 0 };
       Object.assign(now, turning.update({ burning: now.burning || (script === "start"), starter: false, ...s }, dt), { foot: now.burning || now.starter ? s.foot : 0 });
       heard.update({ revs: now.revs, load: now.load, burning: now.burning, starter: now.starter, body: engine().numbers.body ? body : 0 }, dt);
+      if (pops && !old && engine().pipe.why === "pop") popped = time;
       // The other sound of it gets made meanwhile, so that it's there at a press
       if (heard.ready && hasOld()) engine(old ? 0 : 1).work(2);
     },
@@ -231,7 +269,7 @@ export function createApp({ canvas, size, cars = CARS, make = createEngine, loop
   choose(0);
   widgets();
   const detach = canvas.ownerDocument ? gui.attach(canvas, () => { dirty = true; }) : () => {};
-  return { fit, loop, ptr, gui, sound, detach, run, choose, slide, now, get heard() { return heard; }, get engine() { return engine(); }, get body() { return body; }, get car() { return cars[car].id; }, get script() { return script; }, get old() { return !!old; }, get hang() { return !!hang; }, get grid() { return grid; } };
+  return { fit, loop, ptr, gui, sound, detach, run, choose, slide, now, get heard() { return heard; }, get engine() { return engine(); }, get body() { return body; }, get car() { return cars[car].id; }, get script() { return script; }, get old() { return !!old; }, get hang() { return !!hang; }, get pops() { return !!pops; }, get grid() { return grid; } };
 }
 
 /** Puts the page on its canvas in a browser. */

@@ -62,7 +62,8 @@ export const ENGINE = Object.freeze({
   // wear and what hangs on it
   wear: 0.2,                 // 0..1: cylinders that differ, a leaking pipe, loose valves
   pops: 0,                   // 0..1: petrol that burns in the pipe off the petrol, as part of the loops, so it comes again with them
-  crackle: 0,                // 0..1: the same, but each one by itself, at a moment of its own: see `pops()` of an engine
+  crackle: 0,                // 0..1: how much petrol gets past it unburnt once the foot is off: a carburettor and an open exhaust 0.7, an engine that cuts its petrol 0. What becomes of it: `afterfire`
+  afterfire: null,           // when that petrol burns in the pipe: any of AFTERFIRE's numbers; null is as they are
   lively: 0,                 // 0..1: how much each bang differs from the last, in strength, moment and sharpness; above 0 its loops are shuffled, too
   weight: 0,                 // 0..1: more of each bang and less of the hiss between them, and an intake that growls low
   air: 0,                    // 0..1: what stands round it: the ground, the car's underside, a wall further off
@@ -104,6 +105,17 @@ export const HANG = Object.freeze({
 
 /** Whether what is heard inside differs from outside in more than a few filters: then there are loops for inside, too. */
 const seated = (/** @type {any} */ b) => !!b && (b.exhaust !== 1 || b.behind > 0 || b.engine !== 1);
+
+/**
+ * Petrol that burns in the exhaust. It takes three things at once: petrol that got past the cylinders, a pipe that is hot enough to light it, and
+ * enough of it in one place. So nothing pops while it pulls, at rest, with a cold pipe, or where the petrol is cut.
+ */
+export const AFTERFIRE = Object.freeze({
+  lights: 350, sure: 550,    // °C: from here on the pipe can light it, and here it does
+  cool: 120, hot: 600,       // °C the pipe comes to at an easy pace, and flat out at the limit
+  warms: 1.6, cools: 14,     // seconds it takes to get most of the way. Steel takes ten times as long to warm; a game has less time
+  wet: 0.6, dries: 0.7,      // seconds the walls of the intake take to get wet with petrol under a heavy foot, and to give it up once the foot is off
+});
 
 /** Engines to start from. Spread one and change what differs: `{ ...ENGINES.minibus, limit: 5700 }`. */
 export const ENGINES = Object.freeze({
@@ -159,7 +171,7 @@ export const LIVELIER = Object.freeze({
   hatch: Object.freeze({ lively: 0.7, weight: 0.9, air: 0.3, rollLoud: [0.6, 1], body: { ...ENGINES.hatch.body, muffle: 9, from: 700, exhaust: 0.6, behind: 3, engine: 1.3 } }),
   pickup: Object.freeze({ lively: 0.7, weight: 0.6, air: 0.3, rollLoud: [0.7, 1], body: { ...ENGINES.pickup.body, exhaust: 0.5, behind: 3.5, engine: 1 } }),
   muscle: Object.freeze({ lively: 1, weight: 1, air: 0.4, pops: 0, crackle: 0.7, rollLoud: [0.6, 0.95], body: { ...ENGINES.muscle.body, muffle: 9, from: 700, exhaust: 0.7, behind: 2.5, engine: 1.3 } }),
-  thumper: Object.freeze({ lively: 0.7, weight: 0.5, air: 0.3, pops: 0, crackle: 0.5, rollLoud: [0.6, 0.95] }),
+  thumper: Object.freeze({ lively: 0.7, weight: 0.5, air: 0.3, pops: 0, crackle: 1, rollLoud: [0.6, 0.95] }),
 });
 
 const number = (what, v, least, most = Infinity) => { if (!(typeof v === "number" && v >= least && v <= most)) throw new Error(`fried-engine: ${what} is a number from ${least}${most < Infinity ? ` to ${most}` : " up"} (got ${v})`); return v; };
@@ -183,6 +195,7 @@ function whole(numbers) {
     for (const p of e[what]) { number(`the long of a piece of ${what}`, p.long, 0.02, 10); number(`the wide of a piece of ${what}`, p.wide, 5, 1000); }
   }
   if (e.rollLoud !== null) { if (!Array.isArray(e.rollLoud) || e.rollLoud.length !== 2) throw new Error("fried-engine: rollLoud is two numbers, where it rests and at the limit, or null"); for (const v of e.rollLoud) number("rollLoud", v, 0, 2); }
+  if (e.afterfire) { const a = e.afterfire = { ...AFTERFIRE, ...e.afterfire }; for (const k of Object.keys(a)) { if (!Object.hasOwn(AFTERFIRE, k)) throw new Error(`fried-engine: afterfire has no number called ${k}: ${Object.keys(AFTERFIRE).join(", ")}`); number(`the ${k} of afterfire`, a[k], k === "cool" ? -50 : 0.01, 3000); } if (a.sure <= a.lights) throw new Error("fried-engine: afterfire is sure above where it lights"); }
   if (e.body) {
     const b = e.body = { ...BODY, ...e.body };
     for (const k of Object.keys(b)) if (!Object.hasOwn(BODY, k)) throw new Error(`fried-engine: a body has no number called ${k}: ${Object.keys(BODY).join(", ")}`);
@@ -461,32 +474,29 @@ function* loopWork(e, revs, load, burns, seed) {
 }
 
 /**
- * One bang of petrol that burns in the pipe, by itself: a push of a few thousandths of a second in the hot pipe, and what the rest of the
- * pipes and the ground make of it. Hard ones steepen on the way, and crack. As work in small pieces.
+ * One bang of petrol that burns in the pipe, by itself. It goes off in a few thousandths of a second, somewhere in the hot part, and the push steepens
+ * on its way out: that is the crack. The rest of the pipes answer it, and the gas it drives out hisses after it. `much` 0..1: how much burns. A little is a snap,
+ * a lot is a boom with a crack on top. As work in small pieces.
  */
-function* popWork(e, seed) {
-  const rnd = dice(seed), size = Math.round(RATE * 0.42), out = new Float32Array(size), hard = 0.4 + 0.6 * rnd(), fast = [speedOf(760), ...e.exhaust.map((_, k) => speedOf(k ? 520 : 680))];
-  const run = pipework([0.12, 0.3], e.runner, e.exhaust.map((p) => ({ ...p, wool: (p.wool ?? 0) * 0.6 })), fast, { push: 0.5, back: 0.55, leak: 0.03, rub: 4 }), long = Math.round(RATE * (0.0016 + 0.0022 * rnd())), again = Math.round(RATE * (0.004 + 0.012 * rnd())), top = low(900 + 1500 * hard), over = low(1800 + 2400 * hard), bottom = ring(85 + 60 * rnd(), 1.6, 1), chest = ring(210 + 120 * rnd(), 2, 1), tail = low(700);
-  const nothing = new Float32Array(BLOCK);
+function* popWork(e, seed, much) {
+  const rnd = dice(seed), size = Math.round(RATE * 0.42), out = new Float32Array(size), fast = [speedOf(760), ...e.exhaust.map((_, k) => speedOf(k ? 520 : 680))];
+  const run = pipework([0.12, 0.3], e.runner, e.exhaust.map((p) => ({ ...p, wool: (p.wool ?? 0) * 0.5 })), fast, { push: 0.6, back: 0.55, leak: 0.03, rub: 4 }), long = RATE * (0.0007 + 0.0016 * much + 0.0006 * rnd()), again = Math.round(RATE * (0.004 + 0.012 * rnd()));
+  const top = low(5200 - 2200 * much), under = ring(95 + 50 * rnd(), 1.4, 1), chest = ring(420 + 260 * rnd(), 1.1, 1), snap = ring(1000 + 700 * rnd(), 0.7, 1.6), jet = low(1500 + 1500 * rnd()), jetLow = low(350), nothing = new Float32Array(BLOCK);
+  const bang = (/** @type {number} */ x, /** @type {number} */ l) => (x < 0 || x > 8 * l ? 0 : x < 2 ? x / 2 : 1.35 * Math.exp(-(x - 2) / l) - 0.35 * Math.exp(-(x - 2) / (3 * l)));
   for (let j = 0; j < size; j += BLOCK) {
-    const push = new Float32Array(BLOCK), one = new Float32Array(BLOCK);
-    for (let i = 0; i < BLOCK; i++) {
-      const t = j + i, u = t - again, bang = (/** @type {number} */ x, /** @type {number} */ l) => (x < 0 || x > 6 * l ? 0 : (x < l * 0.15 ? x / (l * 0.15) : Math.exp(-(x - l * 0.15) / l) * 1.25 - 0.25 * Math.exp(-(x - l * 0.15) / (3 * l))));
-      push[i] = (0.5 + 0.7 * hard) * (bang(t, long) + 0.45 * hard * bang(u, long * 1.5)) * (1 + 0.5 * (rnd() - 0.5));
-    }
-    run([push, nothing], one); top(one); over(one);
-    // (The push itself is felt as much as heard: a thump under the crack)
-    const thump = new Float32Array(BLOCK), wash = tail(Float32Array.from(push, () => rnd() * 2 - 1));
-    bottom(push, thump); chest(push, thump);
-    for (let i = 0; i < BLOCK && j + i < size; i++) out[j + i] = one[i] + 4 * thump[i] + 0.25 * hard * wash[i] * Math.exp(-(j + i) / (RATE * 0.035));
+    const push = new Float32Array(BLOCK), one = new Float32Array(BLOCK), thump = new Float32Array(BLOCK), hiss = new Float32Array(BLOCK);
+    for (let i = 0; i < BLOCK; i++) { const t = j + i; push[i] = bang(t, long) + 0.4 * much * bang(t - again, long * 1.4); hiss[i] = rnd() * 2 - 1; }
+    run([push, nothing], one); top(one); under(push, thump); for (let i = 0; i < BLOCK; i++) thump[i] *= 0.2 + 0.8 * much; chest(push, thump); snap(push, thump);
+    const wash = jet(hiss), deep = jetLow(Float32Array.from(wash));
+    for (let i = 0; i < BLOCK && j + i < size; i++) { const t = (j + i) / RATE; out[j + i] = one[i] + 2.4 * thump[i] + 0.5 * (wash[i] - deep[i]) * Math.min(1, t / 0.002) * Math.exp(-t / (0.008 + 0.022 * much)); }
     yield;
   }
   const wide = e.air ? around(out, e.air, true) : out;
   let sum = 0, mean = 0; for (const v of wide) mean += v / size;
-  for (let i = 0; i < size; i++) { wide[i] = (wide[i] - mean) * Math.min(1, i / 20) * Math.min(1, (size - i) / (0.25 * size)); }
-  for (let i = 0; i < 2205; i++) sum += wide[i] ** 2;
-  const g = 0.3 / (Math.sqrt(sum / 2205) || 1); let peak = 0;
-  for (let i = 0; i < size; i++) { const v = wide[i] * g, a = Math.abs(v); wide[i] = a < 0.7 ? v : Math.sign(v) * (0.7 + 0.3 * Math.tanh((a - 0.7) / 0.3)); peak = Math.max(peak, Math.abs(wide[i])); }
+  for (let i = 0; i < size; i++) wide[i] = (wide[i] - mean) * Math.min(1, i / 8) * Math.min(1, (size - i) / (0.25 * size));
+  for (let i = 0; i < 1100; i++) sum += wide[i] ** 2;
+  const g = 0.34 / (Math.sqrt(sum / 1100) || 1);
+  for (let i = 0; i < size; i++) { const v = wide[i] * g, a = Math.abs(v); wide[i] = a < 0.7 ? v : Math.sign(v) * (0.7 + 0.3 * Math.tanh((a - 0.7) / 0.3)); }
   return { samples: wide, rate: RATE, freq: 0, loud: 0, power: 0, turn: new Float32Array(128), revs: 0 };
 }
 
@@ -603,9 +613,10 @@ export function createEngine(numbers = {}, { seed = 7, steps = 1.36 } = {}) {
   const inner = seated(body) ? [...new Set([...pull, ...roll, ...dead])].map((l) => { const t = add("in" + l.name.replace(/\d+$/, ""), l.revs, null); l.twin = t; t.beside = l.beside; return t; }) : [];
   if (inner.length) for (const t of inner) t.beside = t.beside?.twin ?? null;
   const rattle = body && body.rattle > 0 && spots.length ? add("rattle", spots[spots.length >> 1], rattleWork(e, spots[spots.length >> 1], seed)) : null;
-  const bangs = Array.from({ length: e.crackle ? 5 : 0 }, (_, k) => add("pop", k + 1, popWork(e, seed * 7 + k))), n = plan.length;
+  const bangs = Array.from({ length: e.crackle && e.fuel === "petrol" ? 5 : 0 }, (_, k) => add("pop", k + 1, popWork(e, seed * 7 + k, [0, 0.15, 0.3, 0.75, 1][k]))), n = plan.length;
   /** @type {any} */ let shell = null;
-  let next = 0, most = 0, foot = 0, wet = 0, busy = 0;
+  let next = 0, most = 0, wet = 0, there = 0, off = 9, last = 9;
+  const after = { ...AFTERFIRE, ...e.afterfire }, pipe = { heat: after.cool, fuel: 0, why: /** @type {string} */ ("rest") };
   const luck = dice(seed + 5), few = /** @type {{ name: string, vol: number, pitch: number, wait: number }[]} */ ([]);
   const alike = new Float32Array(n * n), w = new Float32Array(n);
 
@@ -677,26 +688,36 @@ export function createEngine(numbers = {}, { seed = 7, steps = 1.36 } = {}) {
     /** How loud each loop is at this moment, by name: `{ pull1000: 0.7, ... }`, for `voice.set({ parts })` as `vol`. Give the same `into` each time and nothing is made anew. */
     mix(state, into = /** @type {Record<string, number>} */ ({})) { const v = weigh(state); for (const l of plan) if (l.revs > 0 && !bangs.includes(l)) into[l.name] = v[l.at]; return into; },
     /**
-     * Petrol that burns in the pipe once the foot is off, each bang by itself: call it every frame with the same as `mix`. Answers a list, most
-     * often empty, of `{ name, vol, pitch, wait }` for the voice's `hit`. `crackle` in its numbers says how many.
+     * Petrol that burns in the pipe, each bang by itself: call it every frame with the same as `mix`. Answers a list, most often empty, of `{ name, vol, pitch, wait }` for the voice's
+     * `hit`. Nothing is laid over the sound by the clock: with the foot off a shut plate leaves the cylinders too little air among too much old gas, and the petrol that clung to the
+     * intake's walls comes off at once. Some of them don't light. What they push out unburnt gathers in the pipe, and is blown out of it again, unless the pipe is hot enough to light it first.
      */
     pops(state, dt = 1 / 60) {
       few.length = 0;
-      if (!bangs.length) return few;
-      const { revs, load = 0, burning = true, body: inside = 0 } = state, seat = body ? clamp(inside, 0, 1) : 0, high = clamp((revs - 1.5 * idle) / (0.75 * limit - 1.5 * idle), 0, 1), was = foot;
-      foot = load;
-      // What was drawn in and not burnt: much of it as the foot comes off, and less with every second
-      if (load > 0.3) wet = Math.min(1, wet + dt * 2.5 * load * high); else wet *= Math.exp(-dt / 1.1);
-      busy *= Math.exp(-dt / 0.09);
-      if (!burning || load > 0.12 || !high) return few;
-      const much = e.crackle * high * (0.08 + 0.92 * wet), chance = 1 - Math.exp(-dt * much * (5 + 40 * busy) - (was > 0.12 ? 0.35 * much : 0));
-      if (luck() < chance) {
-        // (Many small ones, now and then a big one; and where one goes, more follow at once)
-        const big = luck() ** 2.6; busy = Math.min(1, busy + 0.55 + 0.45 * luck());
-        few.push({ name: bangs[Math.floor(luck() * bangs.length)].name, vol: (0.16 + 0.84 * big) * (0.6 + 0.4 * high) * (1 - seat * (1 - (body?.exhaust ?? 1))), pitch: (1.25 - 0.4 * big) * (0.9 + 0.2 * luck()), wait: dt * luck() + seat * (body?.behind ?? 0) / 343 });
+      const { revs, load = 0, burning = true, body: inside = 0 } = state, seat = body ? clamp(inside, 0, 1) : 0, speed = clamp(revs / limit, 0, 1.1), high = clamp((revs - 1.4 * idle) / (0.6 * limit - 1.4 * idle), 0, 1);
+      // The pipe: how hot by what goes through it, and slower to cool than to warm
+      const goal = burning && revs > 0.5 * idle ? after.cool + (after.hot - after.cool) * Math.min(1, speed ** 0.7 * (0.12 + 0.88 * load)) : 20;
+      pipe.heat += (goal - pipe.heat) * (1 - Math.exp(-dt / (goal > pipe.heat ? after.warms : after.cools)));
+      off = load > 0.12 ? 0 : off + dt; last += dt;
+      if (load > 0.12) wet += (load - wet) * (1 - Math.exp(-dt * Math.max(0.1, speed) / after.wet)); else wet *= Math.exp(-dt / after.dries);
+      // How many of its firings don't light, and what they leave in the pipe. The gas that comes after sweeps it out: the faster it turns, the sooner
+      const cuts = revs > cut && off > 0.25, misses = bangs.length && burning && off > 0 && !cuts ? e.crackle * (0.01 + 0.32 * wet) * high : 0;
+      there += revs / 120 * e.cylinders * dt * misses; there *= Math.exp(-dt * revs / 330);
+      pipe.fuel = 1 - Math.exp(-there / 3);
+      const lit = clamp((pipe.heat - after.lights) / (after.sure - after.lights), 0, 1);
+      if (there > 0 && luck() < 1 - Math.exp(-dt * 5 * lit * there)) {
+        const big = Math.min(1, pipe.fuel * (0.35 + 0.9 * luck())), k = big > 0.55 ? 3 + Math.floor(luck() * 2) : Math.floor(luck() * 3);
+        there = 0; last = 0;
+        few.push({ name: bangs[k].name, vol: (0.5 + 0.85 * big) * (1 - seat * (1 - (body?.exhaust ?? 1))), pitch: (1.15 - 0.25 * big) * (0.9 + 0.2 * luck()), wait: dt * luck() + seat * (body?.behind ?? 0) / 343 });
       }
+      pipe.why = last < 0.5 ? "pop" : e.fuel === "diesel" ? "diesel" : !burning || revs < 0.5 * idle ? "off" : off <= 0 ? "pulls" : revs > cut ? "cut" : high <= 0.05 ? "rest" : !bangs.length ? "clean" : wet < 0.08 ? "dry" : lit <= 0 ? "cold" : "soon";
       return few;
     },
+    /**
+     * Its exhaust at this moment, as `pops` last left it: `heat` of the pipe (°C), `fuel` in it unburnt (0..1), and `why` it pops or doesn't: "pop" (it just did), "soon" (all is there for it),
+     * "pulls" (all of it burns where it should), "cold" (nothing hot enough to light it), "dry" (what clung to the intake is gone), "cut" (no petrol comes in with the foot off), "clean" (it lets none past unburnt), "rest", "off", "diesel".
+     */
+    get pipe() { return /** @type {any} */ (pipe); },
     /** How loud it is as a whole, 0..1, its loudest being 1. A real one is a hundred times as loud flat out as at rest; `even` 0.3 brings that nearer together, 1 leaves it. Off the petrol it goes by the engine's `rollLoud`. */
     loudness(state, even = 0.3) {
       const v = weigh({ ...state, starter: false, body: 0 }); let s = 0, sum = 0;
@@ -798,6 +819,7 @@ export const ENGINE_RULES = Object.freeze({
   body: 0,             // 0..1: heard through its body (1) or not, unless `update` says
   hunt: 1,             // how much it wanders at rest
   kick: null,          // dB louder for a moment as the foot goes down; null is 3 for an engine with all its `weight`, and none for one without
+  pops: 1,             // how loud petrol is that burns in the pipe, 0 for never: see `crackle`
   stutter: 13,         // times a second the limiter cuts the petrol; 0 if the game's own limiter does
 });
 
@@ -844,7 +866,7 @@ export function soundEngine(sound, engine, opts = {}) {
       for (const k in vols) parts[k].vol = vols[k];
       if (turbo) { const want = burning ? clamp((revs - idle) / (0.5 * (limit - idle)), 0, 1) * (0.25 + 0.75 * load) : 0; spin += (want - spin) * (1 - Math.exp(-dt / (turbo.spool ?? 0.7))); parts.whistle.vol = turbo.loud * spin * spin; parts.whistle.freq = turbo.high * (0.3 + 0.7 * spin); }
       voice.set({ ...place, shell: +body, freq: turn / 120, pitch, volume: clamp(alive * volume * rules.volume * Math.max(starter ? 0.35 : 0, engine.loudness(state, rules.even) * push), 0, 1), parts });
-      for (const p of engine.pops(state, dt)) voice.hit(p.name, p);
+      for (const p of engine.pops(state, dt)) if (rules.pops) voice.hit(p.name, { ...p, vol: p.vol * rules.pops });
       return it;
     },
     stop() { stopped = true; voice?.stop(); },

@@ -1619,7 +1619,8 @@ goes: foot down in a high gear is 1 at any speed, rolling with the foot off is 0
     (pieces one after another; a silencer is a wide one, `wool` 0..1 in it), `banks` (which cylinders share an exhaust), `second`
     (how loud the other bank's is), `turbo`.
   - How alive it is, each 0..1 and 0 unless you say: `lively` (bangs that differ, loops that don't come round the same), `weight` (more of each bang, less hiss), `air`
-    (what stands round it), `crackle` (petrol that burns in the pipe once the foot is off, each bang by itself).
+    (what stands round it), `crackle` (how much petrol gets past it unburnt once the foot is off, for `pops()` below), and `afterfire` (when
+    that petrol burns in the pipe: any of `AFTERFIRE`'s numbers, or `null`).
   - How its revs go, for `createRevs`: `inertia` (kg m², `null` by its size) and `hang` (`{ much, hold, close }`, any of `HANG`'s, or `null`).
   - Wear and noise: `wear`, `pops` (as `crackle`, but inside the loops, so they repeat), `fan`, `whine`, `teeth`; and what is heard: `exhaustLoud`, `intakeLoud`, `blockLoud`, and
     `rollLoud` (off the petrol, how loud beside pulling at the same revs: `[at rest, at the limit]`, so a change down is heard; `null`: as worked out).
@@ -1630,11 +1631,13 @@ goes: foot down in a high gear is 1 at any speed, rolling with the foot off is 0
   - Making it: `work(ms)` works for about that long and answers how far it is, 0..1 (`work(Infinity)`: all of it). `ready`, `progress`, `speeds`, `numbers`.
   - `voice()` -> what `sound.voice()` takes. Its `freq` is revs / 120.
   - `mix({ revs, load, burning, starter, body }, into?)` -> how loud each part is now, by name. `loudness(state, even?)` -> the whole, 0..1, by `rollLoud` off the petrol.
-  - `pops(state, seconds)` -> the bangs in the pipe that begin in this frame, most often none: `{ name, vol, pitch, wait }` for `voice.hit(name, …)`.
+  - `pops(state, seconds)` -> the bangs in the pipe that begin in this frame, most often none: `{ name, vol, pitch, wait }` for `voice.hit(name, …)`. They come of what the engine does: it needs a pull before it to heat the pipe, then the foot off, revs, and petrol that isn't cut.
+  - `pipe` -> what `pops` goes by: `heat` (°C), `fuel` in the pipe unburnt (0..1) and `why`, one of `"pop"` (it just did), `"soon"`, `"pulls"`, `"cold"`, `"dry"`, `"cut"`, `"clean"`, `"rest"`, `"off"`, `"diesel"`. The same object each time.
+- `AFTERFIRE` -> when petrol burns in the exhaust: `lights` and `sure` (°C from which the pipe can light it, and does), `cool` and `hot` (°C it comes to at an easy pace, and flat out), `warms` and `cools` (seconds), `wet` and `dries` (seconds the intake's walls take to get wet with petrol and to lose it).
 - `soundEngine(sound, engine, opts?)` -> does all of that: `update(state, seconds)` every frame, `set(rules)`, `ready`, `progress`,
   `stop()`. Silent until the loops are ready. The state also takes `body` (0 to 1: heard through what it sits in; change it any time, it doesn't click), `volume`, `pitch`, `pan`, `dull`, `x` and `y`.
 - `ENGINE_RULES` -> its settings: `volume`, `even` (how near together quiet and loud are, 0.3; 1 is as real, too much for a game), `work` (ms a
-  frame, 4), `foot` (seconds until the sound follows it), `body` (0: what `update` takes if it isn't told), `hunt` (how it wanders at rest), `kick` (dB louder for a moment as the foot goes down; `null` is 3 for an engine with all its `weight`), `stutter` (times a second the limiter cuts; 0 if
+  frame, 4), `foot` (seconds until the sound follows it), `body` (0: what `update` takes if it isn't told), `hunt` (how it wanders at rest), `kick` (dB louder for a moment as the foot goes down; `null` is 3 for an engine with all its `weight`), `pops` (how loud petrol that burns in the pipe is, 1; 0 for never), `stutter` (times a second the limiter cuts; 0 if
   your car's own limiter does).
 - `createRevs(numbers?)` -> how the revs rise and fall by themselves. `update({ foot, revs, burning, starter, drag }, seconds)` answers `{ revs, load, burning, starter, torque, hanging }`, the same object each
   time, ready for `soundEngine`. Leave `revs` out in neutral or with the clutch in; give what the wheels make of it while it's out. `torque` is Nm at the crank now, `drag` Nm a slipping clutch asks.
@@ -1668,7 +1671,7 @@ for (const name in vols) parts[name].vol = vols[name];           // then: mine.s
 What it costs, on one core of a cloud machine: 0.4 to 1.7 seconds of work to make an engine, in pieces of a few
 milliseconds, 2.2 to 2.9 MB for its loops (up to 5.8 with a seat in its body), then under 0.001 ms a frame for the mix, and what `fried-sound` needs for some
 22 loops, of which the 2 to 4 that are heard run. `examples/engines/` is a page to hear them all, with a petrol pedal, a drive
-through three gears and the old sound beside the new; `node examples/engines/build.mjs` makes it one HTML file. Types are in `addons/fried-engine.d.ts`.
+through three gears, pops on or off with a line that says why, and the old sound beside the new; `node examples/engines/build.mjs` makes it one HTML file. Types are in `addons/fried-engine.d.ts`.
 
 ## fried-terrain.js — optional ground with height, in character cells
 
