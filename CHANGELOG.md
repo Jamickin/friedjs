@@ -7,6 +7,16 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.56.0] - 2026-12-28
+
+### Added
+- `fried-grid`: `sprites` take an `edge`, the colour of a line round the glyph (and `thick`), for big words over a busy picture.
+- `fried-grid-ui`: `scroll(..., { flick: true })`. A list let go of in full swing runs on and slows down; a finger stops it.
+  `ui.moving` says whether one still does.
+- `fried-grid-ui`: `button` takes `h`, how many rows high it is, and `box`, a border round it.
+
+Without them everything is drawn and answers as it did.
+
 ## [0.48.2] - 2026-12-28
 
 ### Changed

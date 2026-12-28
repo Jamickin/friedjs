@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createGrid, createGridRenderer, TRANSPARENT } from "../addons/fried-grid.js";
-import { createGridUi, wrapText } from "../addons/fried-grid-ui.js";
+import { BOX_PLAIN, createGridUi, wrapText } from "../addons/fried-grid-ui.js";
 
 const row = (g, y, x0 = 0, x1 = g.cols) => String.fromCodePoint(...g.ch.slice(y * g.cols + x0, y * g.cols + x1));
 
@@ -267,4 +267,36 @@ test("fried-grid-ui: a scroll window leaves taps to the rows drawn in it, and st
   ui.tap(4, 3);
   ui.begin(g, { x: -1, y: -1 }); const r = ui.region("own", 0, 0, 30, 10, { taps: false }); ui.end();
   assert.equal(r.clicked, false, "a region of your own can leave taps alone too");
+});
+
+test("fried-grid-ui: a flicked list runs on, slower and slower, and a finger stops it without pressing what is under it", () => {
+  const g = createGrid(40, 40), ui = createGridUi(); let t = 5, first = 0, pressed = 0, opts = { flick: true }, total = 400;
+  const frame = (p, dt = 1 / 60) => { t += dt; ui.begin(g, p, t); first = ui.scroll("l", 0, 0, 40, 40, total, opts); if (ui.button("row", 2, 9, "a row", { w: 30 })) pressed++; ui.end(); return first; };
+  const away = { x: -1, y: -1, down: false }, flick = (by = 3) => { frame({ x: 5, y: 35, down: false }); for (let y = 35; y >= 8; y -= by) frame({ x: 5, y, down: true }); };
+  flick(); const at = first; frame(away); assert.ok(ui.moving);
+  const steps = []; for (let i = 0; i < 200 && ui.moving; i++) { const was = first; frame(away); steps.push(first - was); }
+  assert.ok(first > at + 20, `from ${at} on to ${first}`); assert.ok(!ui.moving && steps.length < 190, "and it comes to rest"); assert.ok(steps.every((s) => s >= 0) && steps[0] > steps.at(-2), "slower and slower: " + steps);
+  // As far in half as many pictures.
+  const slow = first; ui.scrollTo("l", 0); flick(); frame(away); for (let i = 0; i < 200 && ui.moving; i++) frame(away, 1 / 30); assert.ok(Math.abs(first - slow) <= slow * 0.12, `${first}, ${slow} at 60 a second`);
+  // Stopped by a finger: at once, and the tap is not a tap on the row. The next one is.
+  ui.scrollTo("l", 0); flick(); frame(away); frame(away); const here = frame({ x: 5, y: 9, down: true }); assert.ok(!ui.moving); frame({ x: 5, y: 9, down: true }); ui.tap(5, 9); assert.equal(frame(away), here); assert.equal(pressed, 0);
+  frame({ x: 5, y: 9, down: true }); ui.tap(5, 9); frame(away); assert.equal(pressed, 1);
+  // Down and up again between two pictures stops it too.
+  flick(); frame(away); ui.tap(5, 9); assert.ok(!ui.moving); frame(away); assert.equal(pressed, 1);
+  // The wheel and scrollTo take over; the end ends it; a finger that stood still first throws nothing; a list that is gone takes its swing along.
+  flick(); frame(away); ui.wheel(5, 20, -1); frame(away); assert.ok(!ui.moving); flick(); frame(away); ui.scrollTo("l", 7); assert.equal(frame(away), 7);
+  ui.scrollTo("l", 340); flick(); for (let i = 0; i < 60; i++) frame(away); assert.equal(first, 360); assert.ok(!ui.moving);
+  ui.scrollTo("l", 0); flick(); for (let i = 0; i < 15; i++) frame({ x: 5, y: 8, down: true }); frame(away); assert.ok(!ui.moving, "it stood still first");
+  flick(); frame(away); for (let i = 0; i < 2; i++) { ui.begin(g, away, t += 0.02); ui.end(); } assert.ok(!ui.moving);
+  // Only where it's asked for.
+  opts = { drag: true }; ui.scrollTo("l", 0); flick(); const dead = first; for (let i = 0; i < 30; i++) frame(away); assert.equal(first, dead);
+});
+
+test("fried-grid-ui: a button as high as it's told, and one in a box, are pressed on every row of them", () => {
+  const g = createGrid(30, 12), ui = createGridUi({ ground: 0 }), row = (y) => Array.from({ length: 30 }, (_, x) => String.fromCodePoint(g.ch[y * 30 + x])).join("").trimEnd();
+  const frame = () => { g.clear(); ui.begin(g, { x: -1, y: -1, down: false }); const r = [ui.button("a", 1, 0, "BUY", { h: 3, w: 12 }), ui.button("b", 1, 4, "GO", { box: true }), ui.button("c", 10, 4, "THE MOON", { box: BOX_PLAIN, w: 14, h: 5 }), ui.button("d", 1, 10, "plain")]; ui.end(); return r; };
+  frame(); assert.deepEqual([0, 1, 2, 3].map((y) => ui.over(2, y)), [true, true, true, false]);
+  assert.deepEqual([0, 1, 2].map(row), ["", " BUY", ""], "in the middle row"); assert.equal(row(4), " ┌────┐   +------------+"); assert.equal(row(5), " │ GO │   |            |"); assert.equal(row(6), " └────┘   |  THE MOON  |"); assert.equal(row(8), "          +------------+");
+  for (const [x, y, k] of [[1, 0, 0], [12, 2, 0], [1, 4, 1], [6, 6, 1], [10, 8, 2], [23, 4, 2], [1, 10, 3]]) { ui.tap(x, y); assert.deepEqual(frame(), [0, 1, 2, 3].map((q) => q === k), `${x}, ${y}`); }
+  ui.tap(1, 11); assert.deepEqual(frame(), [false, false, false, false], "one row, as ever, when nothing is said");
 });

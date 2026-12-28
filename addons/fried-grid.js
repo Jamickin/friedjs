@@ -376,10 +376,15 @@ export function spriteView({ x = 0, y = 0, w, h, grow = 1, min = 0, max = Infini
 // r.resize(cols, rows, cssWidth, cssHeight, dpr)   fit the grid to a box (the
 //                    old picture stays, scaled, until the next draw)
 // r.draw(grid)       redraw the cells whose key changed; returns how many
-// r.sprites(list, view?)  [{ x, y, ch, color, alpha?, scale?, add?, glow? }], x/y in
+// r.sprites(list, view?)  [{ x, y, ch, color, alpha?, scale?, add?, glow?, edge?, thick? }], x/y in
 //                    cells; or, with a view, in the view's own units (see
 //                    spriteView below), placed and sized for the grid as it
-//                    is now. Returns how many were drawn.
+//                    is now. Returns how many were drawn. `edge` is the colour
+//                    of a line round the glyph, for big words over a busy
+//                    picture, `thick` how thick it is beside a character's
+//                    width (0.15 of the glyph's own). Sprites that follow
+//                    one another with the same edge are one word: no letter's
+//                    edge lies over the letter before it.
 // r.cellAt(clientX, clientY) -> { x, y } in (fractional) cells
 // r.invalidate()     force a full redraw next frame; invalidate({ atlas: true })
 //                    also draws every glyph afresh. (The renderer does that
@@ -767,20 +772,35 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     octx.textAlign = "center"; octx.textBaseline = "middle";
     const v = view ? spriteView(view, cols, rows) : null, at = { x: 0, y: 0, scale: 1 };
     let lastFont = "", drawn = 0;
-    for (const s of list) {
-      if ((s.alpha !== undefined && s.alpha <= 0) || s.scale <= 0) continue;
+    // (`line`: its edge, and not itself.)
+    const one = (s, line) => {
+      if ((s.alpha !== undefined && s.alpha <= 0) || s.scale <= 0) return 0;
       const p = v ? v.place(s, at) : s, scale = p.scale ?? 1;
       // (One that lies wholly off the grid, as far as its glyph reaches, is not drawn.)
       const reach = scale * 0.5 + 1;
-      if (v && (p.x + 0.5 < -reach || p.y + 0.5 < -reach || p.x + 0.5 > cols + reach || p.y + 0.5 > rows + reach)) continue;
+      if (v && (p.x + 0.5 < -reach || p.y + 0.5 < -reach || p.x + 0.5 > cols + reach || p.y + 0.5 > rows + reach)) return 0;
       const px = Math.max(1, Math.round(fontPx * scale)), f = `${weight} ${px}px ${font}`;
       if (f !== lastFont) { octx.font = f; lastFont = f; }
       octx.globalAlpha = s.alpha === undefined ? 1 : s.alpha;
+      if (line) {
+        octx.globalCompositeOperation = "source-over"; octx.shadowBlur = 0;
+        octx.strokeStyle = cssColor(s.edge); octx.lineJoin = "round"; octx.lineWidth = Math.max(2, 2 * (s.thick === undefined ? 0.15 * scale : s.thick) * cw);
+        octx.strokeText(s.ch, (p.x + 0.5) * cw, (p.y + 0.5) * chh + chh * 0.04);
+        return 0;
+      }
       octx.globalCompositeOperation = s.add ? "lighter" : "source-over";
       octx.fillStyle = cssColor(s.color);
       if (s.glow) { octx.shadowColor = cssColor(s.color); octx.shadowBlur = s.glow * dpr; } else if (octx.shadowBlur) octx.shadowBlur = 0;
       octx.fillText(s.ch, (p.x + 0.5) * cw, (p.y + 0.5) * chh + chh * 0.04);
-      drawn++;
+      return 1;
+    };
+    for (let i = 0; i < list.length; i++) {
+      const { edge } = list[i];
+      if (edge === undefined || edge === null) { drawn += one(list[i], false); continue; }
+      let end = i;
+      while (end < list.length && list[end].edge === edge) one(list[end++], true);
+      for (; i < end; i++) drawn += one(list[i], false);
+      i--;
     }
     octx.globalAlpha = 1; octx.shadowBlur = 0; octx.globalCompositeOperation = "source-over";
     return drawn;
