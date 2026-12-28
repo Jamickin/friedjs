@@ -763,3 +763,25 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: the twelve pictures of `tests/fried-mesh.test.js` stand for it.
 - gates run: see the pull request.
 - consumers migrated: none needed: no name, setting or picture changed.
+
+## 73. Far things (0.47.0)
+- id: 73
+- date: 2026-12-27
+- friction evidence: the owner (2026-12-27), about his taxi game, passed on by its session: "need to be able to draw a LOT further away, so fried needs a LOD feature of some sort. cant drive if i cant see". Its low camera does up to 220 km/h, 61 m a second, and saw 300 m.
+- change: `addons/fried-far.js` and its types, `examples/far-road/`. Nothing else in fried changed.
+- where it comes from: the taxi's own answer of the same evening (`far.js`: plainer copies at four distances, thin stripes widened, level fields made one piece, blocks of 16 tiles in one). Kept: small faces go, floors join, what must be seen is widened, made when first wanted.
+- not copies but one list: a piece's faces are sorted once by size, and a plainer piece is that list cut off sooner. So a step costs nothing to make, there can be many small ones, and there is one mesh a piece more in memory and not one a level. Only what is to be kept has a copy a step, of a few faces.
+- floors join along any straight run, sloped or turned, not only level squares on the axes, within 2 cm by default: a floor out by 4 cm shifted the grain on it, at 40 m, under a hundred characters at once.
+- no blocks: far tiles were cut to a face or two each, and leaving out a tile out of sight won more than drawing sixteen in one go.
+- against the taxi's version, on the example's kind of street, 4,000 m, 326 x 96: 30,000 triangles for 84,000, 9.8 ms for 12.0; the longest pause while driving off 3 to 11 ms for 230. (His test ground, all level squares, suits his version better than this street does.)
+- does it flash? One camera, drawn with the last picture's steps and with this one's, 240 pictures at 220 km/h, 1,000 m: 0.7 characters differ on average at 82 x 90, 18 at most; 0.6 and 13 at 326 x 96. The driving itself changes several thousand. Standing still, none. The taxi's hard distances did much the same (0.3 to 0.4, 25 at most) on a road driven one way; slack is for standing on the edge of one.
+- why `from` is 1: with 0.25 each step near the camera changed up to 117 characters and saved next to nothing.
+- why 0.3 of a character: a face smaller than that shows by chance, now and then. 0.15 left a fifth more triangles, 0.6 took a fifth away, and neither changed how many characters flicker.
+- measured, ms to work a picture out, whole and with this: see the docs. At 86 x 80, the grid the owner's phone draws, 1,000 m with this takes 2.6 ms where 0.46.0 took 2.7 for 300 m, and 4,000 m takes 3.4 where it took 9.8. At 326 x 96: 7.0 and 9.7, 8.1 and 16.9.
+- what it doesn't do: from 4 m up, all that lies past 100 m of this street is 1 character in 90. No drawing of far things changes that; a higher camera, a narrower lens or smaller characters do. That is why `keep` matters more than reach: a row of lamps shows where the road goes at 1,000 m, in characters that would else show a roof.
+- left out: far rows worked out less often (they are one or two rows: nothing to win), one wide picture kept for the distance (it would have to be picked anew at every turn), WebGL (not needed).
+- not checked: a real browser, phone or graphics chip; the look in motion.
+- cost: 5 KB gzipped, comments and all; nothing for an app that doesn't import it.
+- tests: `tests/fried-far.test.js` (17, five of them the example's page at 280, 360, 390, 800 and 1920 wide).
+- gates run: see the pull request.
+- consumers migrated: none. The taxi has its own.
