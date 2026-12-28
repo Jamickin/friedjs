@@ -7,6 +7,15 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.52.0] - 2026-12-28
+
+### Added
+- `fried-shutter`: `alpha: true`, for a picture that is see-through in places (a sheet over another one). Its smear came out as
+  solid bars: a post 4 pixels wide run over 60 kept all its strength and got 6.6 times its ink. Now it is spread, 7 in 100 a
+  pixel and as much ink as there was, up to the edges. For a sheet that is hidden while it smears; the docs say when not to use
+  it. Without `alpha` every smear is what it was.
+- `fried-shutter`: a see-through picture without `alpha` or `ground` is told of once on the console.
+
 ## [0.51.0] - 2026-12-28
 
 ### Added
