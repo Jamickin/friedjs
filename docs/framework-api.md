@@ -2303,11 +2303,13 @@ function drawn(car) {                                    // each frame, after th
   - `alpha` (false): the picture has nothing in it in places, because it is a
     sheet over another one (a renderer with `alpha: true`). Its smear is then as
     see-through as it should be; without this it comes out as solid bars, and says so once on the
-    console. The sharp sheet still lies under its smear and shows through where that is
-    thin: with a smear everywhere (`clear` and `full` 0) hide it meanwhile
-    (`sheet.style.visibility = shutter.shown ? "hidden" : "visible"`; a hidden canvas
-    can still be read). With a clear way ahead, draw the sheets together on one
-    full canvas and blur that. Not needed with a `ground`.
+    console. **Use it** where the sheet itself is hidden while it smears, so with a smear
+    everywhere (`clear` and `full` 0): `sheet.style.visibility = shutter.shown ? "hidden" :
+    "visible"` (a hidden canvas can still be read). What lies behind stays sharp, as it
+    should where only the sheet moves. **Don't use it** where the sharp sheet stays in view
+    under its smear, as with a clear way ahead, or where what is behind it rushes past too:
+    the sharp edge of a roof shows through the smear wherever that is thin. There, draw the
+    sheets together on one full canvas and blur that, without `alpha`. Not needed with a `ground`.
   - `bright` (1): how much of their strength strokes keep; 0 none of it.
   - `clear` (0), `full` (0): sharp within `clear` of the way ahead, more and
     more smear from there, all of it from `full` on. Both 0: smear everywhere.

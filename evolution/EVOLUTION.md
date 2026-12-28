@@ -856,9 +856,10 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - why: the moments lie over one another at 1, a half, a third. That is their average only where every pixel is full: what is empty takes nothing away from what lies under it.
 - change, `addons/fried-shutter.js`: with `alpha`, each moment is added at its part of the whole (`lighter`), the close ones first and the far ones last, and what a moment leaves bare along an edge comes from the middle one, so that a ground that runs to the edge smears to the edge.
 - the finding's own way (added, far ones first) had 2.8 of the 4 pixels of ink left and put it down to rounding. Most of it was the canvas it was measured on: `@napi-rs/canvas` takes `globalAlpha` twice with `copy` (0.2 comes out as 0.04). Cleared first and then added it is 4.6; with the close ones first 4.2.
+- found by the game when it tried the draft: a sheet of one colour came out up to 45 of 255 too bright near the two edges it came in by. A moment stood at part of a pixel, and the strip taken from the middle one was rounded up to whole ones, so one pixel of each moment was counted twice. The game's cure, whole steps, gives the right colour and flickers: a run of 12 or 60 pixels and one a fiftieth longer were up to 46 of 255 apart, where a full picture's smears are 5 apart. So a moment is still taken from part of a pixel but laid on whole ones, and the strip begins where it ends. No pixel is off, and the two runs are 4 to 11 apart (22 to 29 at 150 pixels, where a full picture has 6 to 9). It takes as long as it did.
 - why it is asked for and not found out: a plain canvas says it can be see-through even when all of it is painted, and today's way is the better one for such a picture. What is found out, once, by looking at 8 by 8 pixels of it, is whether to say something.
 - checked: 24 smears without `alpha` against 0.48.2, full and see-through pictures, with and without a ground, on a real canvas (Skia): the same bytes. A full picture with `alpha` keeps every pixel full, to the edges.
 - not checked: a real browser or phone.
-- tests: `tests/fried-shutter.test.js` (2 more; both fail without the change).
+- tests: `tests/fried-shutter.test.js` (3 more; they fail without the change, the third with whole steps too).
 - gates run: see the pull request.
 - consumers migrated: none.

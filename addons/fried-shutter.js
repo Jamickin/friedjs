@@ -49,11 +49,15 @@ export function createShutter({ canvas, from, ...settings }) {
   };
   return shutter.set(settings);
 
-  // What a moment that ran off by (x, y) left bare along the edges, from the one in the middle. (Whole pixels: browsers differ in what they make of part of one.)
-  function rest(o, what, x, y, w, h) {
-    const a = Math.min(w, Math.ceil(Math.abs(x))), b = Math.min(h, Math.ceil(Math.abs(y))), l = x > 0 ? 0 : w - a, t = y > 0 ? 0 : h - b;
-    if (a > 0) o.drawImage(what, l, 0, a, h, l, 0, a, h);
-    if (b > 0 && a < w) { const x0 = x > 0 ? a : 0; o.drawImage(what, x0, t, w - a, b, x0, t, w - a, b); }
+  // One moment of a see-through picture, (x, y) on from the middle one: added, with what it leaves bare along the edges taken
+  // from the middle one. Each pixel is given one time: the moment goes to whole pixels only, out of a part of one, since a
+  // pixel that it covered in part and the edge again in full came out too bright. (And browsers differ in what they make of one.)
+  function add(o, what, x, y, w, h) {
+    const a = Math.min(w, Math.ceil(Math.abs(x))), b = Math.min(h, Math.ceil(Math.abs(y))), wide = w - a, high = h - b;
+    const l = x > 0 ? a : 0, t = y > 0 ? b : 0;                    // (where it begins, and what is bare lies on the other side of that)
+    if (wide > 0 && high > 0) o.drawImage(what, l - x, t - y, wide, high, l, t, wide, high);
+    if (a > 0) { const x0 = x > 0 ? 0 : wide; o.drawImage(what, x0, 0, a, h, x0, 0, a, h); }
+    if (b > 0 && wide > 0) { const y0 = y > 0 ? 0 : high; o.drawImage(what, l, y0, wide, b, l, y0, wide, b); }
   }
 
   function show(on) { if (on !== shown) { shown = on; canvas.style.visibility = on ? "visible" : "hidden"; } return on; }
@@ -118,8 +122,7 @@ export function createShutter({ canvas, from, ...settings }) {
         const t = (i & 1 ? 1 : -1) * ((i + 1) >> 1) * by, x = dx * t, y = dy * t;
         o.globalAlpha = last ? gain / m : thin ? 1 / m : 1 / (i + 1);
         o.globalCompositeOperation = thin || (i && last) ? "lighter" : i ? "source-over" : "copy";
-        o.drawImage(what, x, y, w, h);
-        if (thin && i) rest(o, what, x, y, w, h);
+        if (thin) add(o, what, x, y, w, h); else o.drawImage(what, x, y, w, h);
       }
       [c, o] = [o, c];
     });
