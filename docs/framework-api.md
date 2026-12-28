@@ -614,7 +614,9 @@ integers.
   centre it with a rounded `left`, not `translateX(-50%)`; `draw(grid)` redraws changed cells and
   returns how many; `sprites(list, view?)` draws loose glyphs at fractional cell
   positions on the `overlay` canvas (`{ x, y, ch, color, alpha?, scale?,
-  add?, glow? }`), so smooth motion never dirties the cell layer, and
+  add?, glow?, edge?, thick? }`; `edge` is the colour of a line round the glyph, for big words over a
+  busy picture, `thick` how thick in characters' widths, 0.15 times `scale` unless you say; sprites that
+  follow one another with the same edge are one word, whose edges all lie under its letters), so smooth motion never dirties the cell layer, and
   returns how many it drew; with a `view` (see `spriteView`) the sprites
   are given in the view's own units and placed, grown and, when wholly
   off the grid, skipped for the grid as it is now;
@@ -1738,8 +1740,8 @@ Widgets are known by the id you pass.
 
 - `createGridUi(theme?)` -> `{ begin, end, tap, wheel, key, over, nearest, attach, mute, modal,
   region, text, wrap, fill, box, button, row, slider, steps, tip, scroll,
-  scrollTo, input, marks, theme, focus, hot }`. Per frame: `begin(grid, { x, y, down })`
-  (the pointer, in this grid's cells), the widgets, `end()`. From your
+  scrollTo, input, marks, theme, focus, hot, moving }`. Per frame: `begin(grid, { x, y, down }, now?)`
+  (the pointer, in this grid's cells; `now` a clock of your own in seconds, for a test), the widgets, `end()`. From your
   handlers: `tap(x, y, button)`, `wheel(x, y, dy)`, `key(event)` (true when a text
   field took it), and `over(x, y)` to ask whether the UI is under a press
   before the game behind it uses it. A button is one row tall and a
@@ -1752,9 +1754,11 @@ Widgets are known by the id you pass.
   `fried-pointer`). `button(id, x, y, label)` returns
   true when clicked; `row(id, x, y, w, label, value)` returns -1 / +1 for
   a click on the left / right of its value; `slider` returns the new
-  value; `scroll(id, x, y, w, h, total, { end, stick, drag })` returns the first
+  value; `scroll(id, x, y, w, h, total, { end, stick, drag, flick })` returns the first
   line to show (`drag: true` lets a finger pull the list, given a pointer
-  with `down` true in `begin` while one is on the screen); `input(id, x, y, w, value, { h, placeholder, max })`
+  with `down` true in `begin` while one is on the screen; with `flick: true` it also runs
+  on when it's let go of in full swing, slower and slower, and a finger put on it stops it and presses
+  nothing: go on drawing while `ui.moving` is true); `input(id, x, y, w, value, { h, placeholder, max })`
   returns the edited text. `mute(true)` makes the widgets that follow
   feel nothing (drawn, but no hover, click or wheel): mute what a modal
   covers, un-mute, then draw the modal, and the click reaches the modal.
@@ -1792,7 +1796,9 @@ Widgets are known by the id you pass.
   `wrap(x, y, w, text, { fg, bg, max, from })` (returns the rows used);
   `fill(x, y, w, h, bg?, ch?, fg?)`; `box(x, y, w, h, { title, titleFg, border,
   fg, bg, id })`, a filled panel (`border: BOX_PLAIN` for ASCII, `null` for
-  none); `button`'s last argument is `{ w, fg, bg, on }`; `row`'s `{ on, bg }`.
+  none); `button`'s last argument is `{ w, h, box, edge, fg, bg, on }`: `h` rows high (1; a thumb wants
+  about 44 CSS pixels, so 3 of 16), `box: true` a border round it (or `BOX`, `BOX_PLAIN`; 3 rows, and 4 columns more than
+  its words, unless you say), `edge` that border's ink; `row`'s `{ on, bg }`.
   `theme` holds the colours (`ink`, `dim`, `faint`, `accent`, `ground`,
   `select`; a look's `ui` is one); `ground` may be `fried-grid`'s `TRANSPARENT`.
 - On a phone, and for Tab and screen readers: `ui.attach(canvas, changed?)`

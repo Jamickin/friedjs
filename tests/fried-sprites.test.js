@@ -102,3 +102,11 @@ test("fried-grid: sprites through a view are drawn where their cells are, grown,
   lone.resize(4, 4, 40, 40, 1);
   assert.equal(lone.sprites([{ x: 0, y: 0, ch: "x", color: 0 }], view), 0);
 });
+
+test("sprites: an edge is drawn under the ink, and a word's edges all under its letters", () => {
+  const drawn = [], ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : k === "fillText" ? (ch) => drawn.push(`${ch} ${t.fillStyle}`) : k === "strokeText" ? (ch) => drawn.push(`(${ch}) ${t.strokeStyle} ${t.lineWidth} ${t.lineJoin}`) : () => {}), set: (t, k, v) => { t[k] = v; return true; } });
+  const over = { width: 0, height: 0, style: {}, getContext: () => ctx }, r = createGridRenderer({ canvas: recordingCanvas(), overlay: over, makeCanvas: recordingCanvas, fonts: null }); r.resize(40, 20, 400, 400, 1);
+  const n = r.sprites([{ x: 1, y: 1, ch: "a", color: 0xff0000, scale: 4, edge: 0xffffff }, { x: 5, y: 1, ch: "b", color: 0xff0000, scale: 4, edge: 0xffffff }, { x: 9, y: 1, ch: "c", color: 0x00ff00 }, { x: 10, y: 1, ch: "d", color: 0x0000ff, edge: 0x000000, thick: 0.5 }, { x: 10, y: 1, ch: "e", color: 0x0000ff, edge: 0x000000, alpha: 0 }]);
+  assert.deepEqual(drawn, ["(a) #ffffff 12 round", "(b) #ffffff 12 round", "a #ff0000", "b #ff0000", "c #00ff00", "(d) #000000 10 round", "d #0000ff"]);
+  assert.equal(n, 4, "an edge is no sprite of its own");
+});

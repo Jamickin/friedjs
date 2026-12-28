@@ -956,3 +956,18 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-look.test.js` (1 more), `tests/fried-fire.test.js` (2 more); all fail without the change.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 84. Edges, flicks, and buttons for a thumb (0.56.0)
+- id: 84 (77 to 83 are drafts of their own)
+- date: 2026-12-28
+- friction evidence: Bat That Rat, findings 11 and 12. A comic shout over a busy picture was 54 sprites for nine letters, six for each. A list flicked with a finger stood still the moment it lifted, and `button` with `h: 3` was one row, 16 pixels where a thumb wants 44, so the game drew its own.
+- checked first, on unmodified 0.48.2: all three hold.
+- change 1, `addons/fried-grid.js`: `edge` and `thick`. Sprites next to each other with the same edge are taken for one word: all their edges first, then all their letters, or each letter's edge would lie over the one before it.
+- change 2, `addons/fried-grid-ui.js`: `flick`. The speed is that of the last tenth of a second, so a finger that stood still before it lifted throws nothing. It goes by time and not by pictures, which `begin` takes from the page's clock unless told. A finger on a list that runs stops it, and the tap that comes of it presses nothing: nobody meant the row that happened to run by.
+- change 3: `h` and `box` for `button`. `box` draws its border with the same few lines as the panel's.
+- after: the shout is 9 sprites and 2.7 ms for 3.2 (on the processor, Node 22), so the gain is in the code, as the finding says.
+- checked: drawn at 280, 360 and 390 pixels wide on a real canvas (Skia) and looked at: words with a light and a dark edge, a list after a flick, three boxed buttons, one of them lit. Nothing runs out of the picture, and the bottom row of a button presses it.
+- not checked: a real browser or phone, and how the slowing down feels to a thumb.
+- tests: `tests/fried-sprites.test.js` (1 more), `tests/fried-grid-ui.test.js` (2 more); all fail without the change.
+- gates run: see the pull request.
+- consumers migrated: none.
