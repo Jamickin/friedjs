@@ -7,6 +7,18 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.51.0] - 2026-12-28
+
+### Added
+- `fried-grid`: `renderer.scroll(dx, dy)`. The whole picture has moved by whole characters: the next draw takes what only moved
+  from where it was, and draws what came in or changed. The same to the last pixel as drawing it anew, and no more of it goes up
+  to the canvas. What it saves hangs on how full the sheet is. One character of travel, 92 x 52 on a phone's 3 pixels to one:
+  5.1 ms, now 1.2, with ink in 60 of 100 characters; 2.8, now 0.9, with 15; 0.6, now 0.4, with 3; with 1 the same as before.
+- `fried-layer`: sheets that slide under a camera. `createLayer({ renderer, canvas, speed })`, and each picture `layer.at(x, y)`:
+  slides the canvas by less than a character, by whole pixels of the screen, and says when a new sheet is due.
+
+Without them every picture is what it was, and takes as long.
+
 ## [0.50.0] - 2026-12-28
 
 (0.49.0 is the engine sounds, in a pull request of their own.)
