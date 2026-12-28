@@ -365,8 +365,8 @@ function corner(k, j, E) {
 }
 
 // Lights each character by the face it shows and has `pick` choose its glyph and ink.
-function shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick, grain, only, offX, offY }) {
-  const { depth, ids, tri, mid, glyph, ink, alb, shine, nrm, cell, light } = B, inv = depth, px0 = E[0], py0 = E[1], pz0 = E[2], focal = E[12], aspect = E[15];
+function shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick, grain, only, offX, offY, backing }) {
+  const { depth, ids, tri, mid, glyph, ink, alb, shine, nrm, cell, light, paper } = B, inv = depth, px0 = E[0], py0 = E[1], pz0 = E[2], focal = E[12], aspect = E[15];
   alb.fill(0); shine.fill(0);
   // (An id may be a name, "lid": the lines and `ids` work on numbers, so a name is given one.)
   const names = [], idOf = (id, m) => { if (typeof id === "number") return id; if (id === undefined) return m + 1; let k = names.indexOf(id); if (k < 0) k = names.push(id) - 1; return (1 << 20) + k; };
@@ -401,7 +401,7 @@ function shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick,
     ids[i] = id;
     nrm[i * 3] = nx; nrm[i * 3 + 1] = ny; nrm[i * 3 + 2] = nz;
     if (only && !only[i]) continue;                         // (not asked for: it only stands in the way of others)
-    if (entry.emit) { glyph[i] = (typeof entry.emit === "object" && entry.emit.ch ? cp(entry.emit.ch) : 0x2a); ink[i] = look ? look.shine(albedo) : albedo; shine[i] = 1; continue; }
+    if (entry.emit) { glyph[i] = (typeof entry.emit === "object" && entry.emit.ch ? cp(entry.emit.ch) : 0x2a); ink[i] = look ? look.shine(albedo) : albedo; shine[i] = 1; if (backing) paper[i] = backing.behind(look && look.mono ? ink[i] : albedo, 0.6); continue; }
     let lr = r0, lg = g0, lb = b0;
     if (sees) {
       // (The way a ray goes through this character's middle, as the camera's `ray` has it.)
@@ -424,6 +424,8 @@ function shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick,
     cell.x = cx; cell.y = cy; cell.tone = tone; cell.light = light; light[0] = lr; light[1] = lg; light[2] = lb; cell.albedo = albedo; cell.ramp = entry.ramp || RAMPS.dense; cell.ch = 0; cell.emit = 0; cell.own = 0; cell.fade = fade; cell.grain = grain(cx, cy);
     const r = pick(cell);
     glyph[i] = cp(r.ch) || BLANK; ink[i] = r.fg; alb[i] = albedo;
+    // (By the tone and the light as `pick` left them: evening air and headlights lie on the ground colour too.)
+    if (backing) paper[i] = r.bg !== undefined ? r.bg : look && look.mono ? backing.behind(r.fg, cell.tone) : backing.behind(cell.albedo, cell.tone, cell.light);
   }
   return { hits, triangles: count };
 }
@@ -475,7 +477,8 @@ function rule(B, W, H, E, angle, ends, only) {
 }
 
 /**
- * @typedef {{ top?: number, rows?: number, aspect?: number, look?: any, pick?: (cell: any) => { ch: number|string, fg: number },
+ * @typedef {{ top?: number, rows?: number, aspect?: number, look?: any, pick?: (cell: any) => { ch: number|string, fg: number, bg?: number },
+ *   backing?: { on: boolean, behind: (albedo: number, tone?: number, light?: number[] | null) => number } | null,
  *   edgeInk?: (fg: number, albedo: number, fade: number) => number, ground?: number, grain?: (x: number, y: number) => number,
  *   cull?: boolean, fade?: number, part?: { x: number, y: number, cols: number, rows: number } | null, only?: ArrayLike<number> | null }} MeshOptions
  */
@@ -485,7 +488,7 @@ export function createMeshRenderer(defaults = {}) {
   // What a picture is worked out in, kept from one to the next: a phone stops now and then to clear away what was thrown out, and at sixty
   // pictures a second that adds up. (cell: what `pick` is handed, filled anew for each character. mine: what fried's own picks answer in.)
   const E = new Float64Array(17), mine = { ch: 0, fg: 0 };
-  const B = { depth: null, ids: null, tri: null, mid: null, glyph: null, ink: null, alb: null, shine: null, nrm: null, mark: null, shows: new Uint8Array(0), light: [0.5, 0.5, 0.5], cell: { x: 0, y: 0, tone: 0.5, light: [0.5, 0.5, 0.5], albedo: 0, ramp: null, ch: 0, emit: 0, own: 0, fade: 0.5, grain: 0.5 } };
+  const B = { depth: null, ids: null, tri: null, mid: null, glyph: null, ink: null, alb: null, shine: null, nrm: null, mark: null, paper: null, shows: new Uint8Array(0), light: [0.5, 0.5, 0.5], cell: { x: 0, y: 0, tone: 0.5, light: [0.5, 0.5, 0.5], albedo: 0, ramp: null, ch: 0, emit: 0, own: 0, fade: 0.5, grain: 0.5 } };
 
   /**
    * Draws `scene` into rows [top, top + rows) of `grid`. Returns `{ cells, hits, triangles }` (triangles: how many
@@ -501,11 +504,14 @@ export function createMeshRenderer(defaults = {}) {
     const pick = o.pick || (look ? (look.cell ? (c) => look.cell(c, mine) : (c) => look.bare(c.ramp, c.albedo, c.tone, c.grain - 0.5, c.light)) : (c) => pickLit(c, mine));
     const edgeInk = o.edgeInk || (look ? (fg, albedo) => look.drawn(albedo, 0.55) : edgeLit);
     const ground = o.ground !== undefined ? o.ground : look ? look.ground : 0, grain = o.grain || grainOf;
+    // (fried-backing: with it on, each character stands on some of its surface's own colour. Off, or not given, on `ground`.)
+    const backing = o.backing && o.backing.on ? o.backing : null;
     const n = W * H;
     if (!B.depth || B.depth.length !== n) {
       B.depth = new Float32Array(n); B.ids = new Int32Array(n); B.tri = new Int32Array(n); B.mid = new Int32Array(n);
       B.glyph = new Uint32Array(n); B.ink = new Uint32Array(n); B.alb = new Uint32Array(n); B.shine = new Uint8Array(n); B.nrm = new Float32Array(n * 3); B.mark = new Uint32Array(n);
     }
+    if (backing) { if (!B.paper || B.paper.length !== n) B.paper = new Uint32Array(n); }
     B.depth.fill(0); B.tri.fill(-1); B.mid.fill(-1); B.ids.fill(0);
     // (The grid may show a part of a picture that is larger: the camera is the whole picture's, and only its corner lies elsewhere.)
     const part = o.part || null, wideW = part ? part.cols : W, tallH = part ? part.rows : H, offX = part ? part.x : 0, offY = part ? part.y : 0, only = o.only || null;
@@ -521,7 +527,7 @@ export function createMeshRenderer(defaults = {}) {
     //    model built of flat faces). Both sides of a face are lit, so a model wound the wrong way still shows.
     const amb = scene.ambient || [0.14, 0.14, 0.15], lights = (scene.lights || []).map(lightOf);
     const sun = scene.sun ? { ...scene.sun, col: tint(scene.sun.col) } : { dir: norm([rt[0] * 0.55 - up[0] * 0.75 + fw[0] * 0.4, rt[1] * 0.55 - up[1] * 0.75 + fw[1] * 0.4, rt[2] * 0.55 - up[2] * 0.75 + fw[2] * 0.4]), col: [1, 0.97, 0.92], power: 1.05 };
-    const tally = shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick, grain, only, offX, offY });
+    const tally = shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick, grain, only, offX, offY, backing });
     // 3. Lines: where a model stands in front of something farther off (or of nothing), and along a fold sharper
     //    than `creases` degrees, which way the line runs picked as fried-raster picks an edge's glyph.
     if (scene.outline !== false) {
@@ -531,7 +537,7 @@ export function createMeshRenderer(defaults = {}) {
       const { mark, glyph, ink, alb } = B;
       for (let i = 0; i < n; i++) if (mark[i]) { glyph[i] = mark[i]; ink[i] = edgeInk(ink[i], alb[i], fade); }
     }
-    for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) { const i = cy * W + cx; if (!only || only[i]) grid.set(cx, top + cy, B.glyph[i], quantize(B.ink[i], 6), ground); }
+    for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) { const i = cy * W + cx; if (!only || only[i]) grid.set(cx, top + cy, B.glyph[i], quantize(B.ink[i], 6), backing && B.tri[i] >= 0 ? B.paper[i] : ground); }
     return { cells: n, hits: tally.hits, triangles: tally.triangles };
   }
 

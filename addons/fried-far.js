@@ -25,7 +25,7 @@
 // the width of one. Plain data: runs in Node.
 
 import { createMesh } from "./fried-mesh.js";
-import { mixColor, quantize } from "./fried-grid.js";
+import { mixColor, quantize, TRANSPARENT } from "./fried-grid.js";
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], long = (v) => Math.hypot(v[0], v[1], v[2]);
 
@@ -210,12 +210,16 @@ export function createFar(pieces, options = {}) {
 
 /**
  * Far things fade into `color` (the grid's own ground if none is given), from `from` to `to` along the line of sight, in
- * `steps`. depth: the renderer's, of the picture just drawn. What shows no model (the sky) is left alone.
+ * `steps`. depth: the renderer's, of the picture just drawn. What shows no model (the sky) is left alone. backing: the
+ * game's fried-backing setting: with it on, the colours behind the characters fade too (into its flat ground if no color is given).
  */
-export function veil(grid, depth, { from, to, color = null, steps = 6, top = 0 }) {
+export function veil(grid, depth, { from, to, color = null, steps = 6, top = 0, backing = null }) {
+  const both = !!backing && backing.on, end = both && color === null ? backing.flat : color;
   for (let i = 0, o = top * grid.cols; i < depth.length; i++, o++) {
     const z = depth[i];
     if (z <= from || z === Infinity) continue;
-    grid.fg[o] = quantize(mixColor(grid.fg[o], color === null ? grid.bg[o] : color, Math.ceil(Math.min(1, (z - from) / (to - from)) * steps) / steps), 6);
+    const t = Math.ceil(Math.min(1, (z - from) / (to - from)) * steps) / steps;
+    grid.fg[o] = quantize(mixColor(grid.fg[o], end === null ? grid.bg[o] : end, t), 6);
+    if (both && grid.bg[o] !== TRANSPARENT) grid.bg[o] = quantize(mixColor(grid.bg[o], end, t), 6);
   }
 }
