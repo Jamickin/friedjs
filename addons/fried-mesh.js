@@ -378,7 +378,7 @@ export function createMeshRenderer(defaults = {}) {
     const power = sun.power === undefined ? 1 : sun.power, sees = lights.length > 0;
     let hits = 0, count = 0;
     // The model and the triangle of the character before, and what holds for all of it: most of a row is a few triangles.
-    let wasM = -1, wasT = -1, entry = null, id = 0, albedo = 0, nx = 0, ny = 0, nz = 0, r0 = 0, g0 = 0, b0 = 0;
+    let wasM = -1, wasT = -1, entry = null, id = 0, albedo = 0, nx = 0, ny = 0, nz = 0, r0 = 0, g0 = 0, b0 = 0, tone = -1;
     for (let cy = 0, i = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++, i++) {
       const t = tri[i];
       glyph[i] = BLANK; ink[i] = ground;
@@ -393,7 +393,7 @@ export function createMeshRenderer(defaults = {}) {
         nx = N[t * 3]; ny = N[t * 3 + 1]; nz = N[t * 3 + 2];
         if (nx * (P[t * 9] - px0) + ny * (P[t * 9 + 1] - py0) + nz * (P[t * 9 + 2] - pz0) > 0) { nx = -nx; ny = -ny; nz = -nz; }
         const sk = Math.max(0, -(nx * sun.dir[0] + ny * sun.dir[1] + nz * sun.dir[2])) * power;
-        r0 = amb[0] + sun.col[0] * sk; g0 = amb[1] + sun.col[1] * sk; b0 = amb[2] + sun.col[2] * sk;
+        tone = -1; r0 = amb[0] + sun.col[0] * sk; g0 = amb[1] + sun.col[1] * sk; b0 = amb[2] + sun.col[2] * sk;
       }
       depth[i] = zz;
       ids[i] = id;
@@ -411,7 +411,8 @@ export function createMeshRenderer(defaults = {}) {
         }
       }
       lr *= fade; lg *= fade; lb *= fade;
-      const lum = lr * 0.3 + lg * 0.59 + lb * 0.11, tone = lum <= 0 ? 0 : 1 - Math.exp(-lum * 1.85);
+      // (Without lamps a face is as bright all over: its tone is worked out once.)
+      if (sees || tone < 0) { const lum = lr * 0.3 + lg * 0.59 + lb * 0.11; tone = lum <= 0 ? 0 : 1 - Math.exp(-lum * 1.85); }
       const r = pick({ x: cx, y: cy, tone, light: [lr, lg, lb], albedo, ramp: entry.ramp || RAMPS.dense, ch: 0, emit: 0, own: 0, fade, grain: grain(cx, cy) });
       glyph[i] = cp(r.ch) || BLANK; ink[i] = r.fg; alb[i] = albedo;
     }
@@ -436,8 +437,10 @@ export function createMeshRenderer(defaults = {}) {
       const creaseCos = Math.cos((scene.creases === undefined ? 40 : scene.creases) * Math.PI / 180), creases = scene.creases !== 0;
       mark.fill(0);
       for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) {
-        const i = cy * W + cx;
-        if (tri[i] < 0 || shine[i]) continue;
+        const i = cy * W + cx, t = tri[i], m = mid[i];
+        if (t < 0 || shine[i]) continue;
+        // (The same face on all four sides: no line and no fold can be here. In a fine picture that is most of it.)
+        if (cx > 0 && cy > 0 && cx < W - 1 && cy < H - 1 && tri[i - 1] === t && tri[i + 1] === t && tri[i - W] === t && tri[i + W] === t && mid[i - 1] === m && mid[i + 1] === m && mid[i - W] === m && mid[i + W] === m) continue;
         const fl = cx === 0 || farther(i, i - 1), fr = cx === W - 1 || farther(i, i + 1), fu = cy === 0 || farther(i, i - W), fd = cy === H - 1 || farther(i, i + W);
         if (fl || fr || fu || fd) {
           const ex = (fr ? 1 : 0) - (fl ? 1 : 0), ey = (fd ? 1 : 0) - (fu ? 1 : 0);

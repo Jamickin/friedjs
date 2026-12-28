@@ -748,3 +748,18 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: one in `tests/fried-grid-pixels.test.js` (every pixel of eight pictures against the sum, on dark, light and no paper), one in `tests/fried-mesh.test.js` (twelve pictures against what 0.46.0 drew).
 - gates run: see the pull request.
 - consumers migrated: none needed: no name, setting or picture changed.
+
+## 72. Inside a face there is nothing to look for (0.46.2)
+- id: 72
+- date: 2026-12-27
+- friction evidence: the owner wants his taxi game's picture twice as fine (its session, 2026-12-27). At 646 x 186 characters it took 30.7 ms to work out there, after entry 71; for sixty a second there are 16.7 for everything.
+- measured first (Node 22, one core of a cloud machine, a street of 28,800 triangles, 82,000 characters showing one, with a copy of the game's own `grain` and `pick`): triangles 5.3 ms, light and choosing the character 19 (about 8 of them the game's own), lines 5.4, handing it over 1.4.
+- cause: every character looked at its four neighbours for a line. In a fine picture most have the same face on all four sides, where no line or fold can be. And a face's brightness, the same all over where there are no lamps, went through an `exp` at every character.
+- change, `addons/fried-mesh.js`, nine lines: both are skipped or done once a face.
+- after, medians: 646 x 186 31.7 and now 26.7; with fried's own pick 23.2 and 19.1; 326 x 96 9.6 and 8.8; 86 x 80 no difference that can be told from noise (about 2.6).
+- the picture is the same: against 0.46.0, 50,000 pictures of random boxes, loose triangles and a street (names, lamps, looks, culling, fade), 179 million characters, no difference in glyph, ink, paper, depth, id or answer.
+- left out: one object handed to `pick` over and over and the grid's arrays written straight, about 2.5 ms more: a `pick` that keeps the object it was given would break.
+- not checked: a real browser or phone.
+- tests: the twelve pictures of `tests/fried-mesh.test.js` stand for it.
+- gates run: see the pull request.
+- consumers migrated: none needed: no name, setting or picture changed.
