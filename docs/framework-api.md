@@ -959,7 +959,12 @@ is already in this look.
   `paper`, `mono`, `ui` (and `lit: true` for `colour`).
 - `DEFAULT_LOOK` -- `"scratch"`.
 - `createLook(id?)` -> `{ id, name, ground, paper, mono, lit, ui, bare, drawn,
-  shine, css }` (an unknown id gives the default). `bare(ramp, albedo, t,
+  shine, css }` (an unknown id gives the default, and says so on the console). One of your
+  own begins as one of the four: `createLook({ from: "colour", ground: 0xfbe6b8, ink:
+  0x302010, ui: { accent: 0x2060a0 } })`, every part but `from` optional, and `id`, `name`,
+  `note` too. The words' quieter colours are worked out between `ground` and `ink` unless `ui` has them,
+  and on a paper darker than Colour on paper's things are inked darker, to be read as well. `ink` is also
+  what Woodcut inks with. `bare(ramp, albedo, t,
   grain?, light?)` -> `{ ch, fg }`: a bare surface at tone `t` (0..1),
   `grain` a stable -0.5..0.5 per cell that roughens where one glyph gives
   way to the next, `light` the light's colour. `cell(c, out?)`: the same for a
@@ -1182,10 +1187,14 @@ renderer.sprites(sparks.sprites());                                          // 
   `"ember"` (slow, drifting) or `"smoke"` (slow, thinning, not additive),
   and any of its settings can be given: `vx`, `vy` (cells a second, up is
   negative), `spread`, `life` (seconds, or `[least, most]`), `rise` (how
-  hard they are carried up), `drag`, `flutter` (sideways wobble),
-  `glyphs` and `colors` (by age, young first), `scale`, `add`. Then
-  `update(time)`, `sprites()` (`{ x, y, ch, color, alpha, scale, add }`
-  for fried-grid's `r.sprites`), `draw(grid, ground?)` (into the cells they are in, fading into
+  hard they are carried up, rows a second each second; under 0 they fall), `gravity` (how
+  hard they are pulled down, in place of the kind's own `rise`), `drag`, `flutter` (sideways wobble),
+  `glyphs` and `colors` (by age, young first), `scale`, `add`. A setting it doesn't know is said on the
+  console once. Then
+  `update(time)`, `sprites(out?, { x, y, w, h }?)` (`{ x, y, ch, color, alpha, scale, add }`
+  for fried-grid's `r.sprites`; with a list of yours they take the place of what is in it, the same
+  objects each time, and `x`, `y` is the picture's corner in the world, so that sparks stay where they were
+  thrown while a camera runs past; with `w` and `h` only those near the picture), `draw(grid, ground?)` (into the cells they are in, fading into
   `ground`, black unless you give the paper's colour),
   `clear()`, `count`. `set({ up, aspect? })` turns the way they rise and are
   thrown (radians, clockwise from the grid's top), for a `createFlame` that leans.

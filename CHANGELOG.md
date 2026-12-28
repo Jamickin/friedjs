@@ -7,6 +7,19 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.55.0] - 2026-12-28
+
+### Added
+- `fried-look`: a look of your own, begun from one of the four: `createLook({ from: "colour", ground, ink, ui })`.
+- `fried-fire`: sparks take `gravity`, and fall. `sprites(out, { x, y, w, h })` fills a list of yours, less the camera's place, and
+  leaves nothing to be cleared away (100 sparks: 15 KB a picture, now under 0.1).
+
+### Changed
+- `fried-look`: a look there isn't (`"color"` for `"colour"`) still gives Scratchboard, and says so on the console once.
+- `fried-fire`: so does a setting `emit` doesn't know, which still does nothing.
+
+Every look and every spark is what it was.
+
 ## [0.54.0] - 2026-12-28
 
 ### Added

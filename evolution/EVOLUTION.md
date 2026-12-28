@@ -942,3 +942,17 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-sound.test.js` (3 more; all fail without the change).
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 83. What does nothing says so, and sparks of a world (0.55.0)
+- id: 83 (77 to 82 are drafts of their own)
+- date: 2026-12-28
+- friction evidence: Bat That Rat, findings 2, 3 and 10. `createLook("color")` came out black on black paper and nobody said why; the game wanted a paper of its own for each of ten places and worked them out by hand. `emit(1, { gravity: 40 })` rose. Behind a moving camera each spark had to be shifted by hand, and every picture made an object for each.
+- checked first, on unmodified 0.48.2: all three hold. 100 sparks leave 15 KB a picture.
+- change 1, `addons/fried-look.js`: an unknown id still gives Scratchboard, as the docs have always said, and warns once. An object makes a look of your own. The words' `dim`, `faint` and `select` lie as far between ground and ink as they do in the four. In a lit look on a darker paper the most brightness a thing may have goes down with the paper's.
+- change 2, `addons/fried-fire.js`: `gravity`, which leaves the kind's own `rise` out; a warning for a setting there isn't; `sprites(out, from)`. The list's old contents are replaced and not added to, or a game that forgot to empty it would draw more each picture.
+- after: 0.07 KB a picture of 100 sparks into a list; without one, as before.
+- checked: 720,000 inks in the four looks, and 1,200 steps of sparks of all three kinds, against 0.48.2: the same.
+- not checked: how a look of one's own reads to an eye.
+- tests: `tests/fried-look.test.js` (1 more), `tests/fried-fire.test.js` (2 more); all fail without the change.
+- gates run: see the pull request.
+- consumers migrated: none.

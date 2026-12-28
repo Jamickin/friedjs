@@ -137,3 +137,16 @@ test("fried-look: shadePixels lights from the top left; a lit look does it in pi
   const scratch = pixelsToCells(pic, { look: "scratch", fine: true });
   assert.equal(scratch.ch[br], scratch.ch[tl], "the other looks are not lit unless asked");
 });
+
+test("fried-look: a look there isn't is said, once; one of your own begins as one of the four", (t) => {
+  const said = t.mock.method(console, "warn", () => {});
+  assert.equal(createLook("color").id, "scratch"); createLook("color"); assert.equal(said.mock.callCount(), 1); assert.match(String(said.mock.calls[0].arguments[0]), /"color".*scratch, phosphor, woodcut, colour/s);
+  createLook(); createLook("colour"); assert.equal(said.mock.callCount(), 1, "a look there is, or none asked for, says nothing");
+  const base = createLook("colour"), mine = createLook({ from: "colour", id: "comic", ground: 0xfbe6b8, ink: 0x302010, ui: { accent: 0x2060a0 } });
+  assert.deepEqual([mine.id, mine.ground, mine.lit, mine.paper], ["comic", 0xfbe6b8, true, true]); assert.deepEqual([mine.ui.ground, mine.ui.ink, mine.ui.accent], [0xfbe6b8, 0x302010, 0x2060a0]);
+  const l = [mine.ui.ink, mine.ui.dim, mine.ui.faint, mine.ui.select, mine.ui.ground].map(luma); for (let i = 1; i < 5; i++) assert.ok(l[i] > l[i - 1], "ink, dim, faint, select and ground, each nearer the paper: " + l);
+  assert.equal(mine.css()["--look-ground"], "#fbe6b8"); assert.deepEqual(createLook({ from: "colour" }).ui, base.ui);
+  assert.ok(luma(createLook({ from: "colour", ground: 0x9a8a5c }).drawn(0xffe040, 1)) < luma(base.drawn(0xffe040, 1)) * 0.75, "on a darker paper a bright thing is inked darker");
+  assert.equal(LOOKS.find((q) => q.id === "colour").ground, 0xf4f0e6, "the four stay as they are"); assert.equal(createLook("woodcut").bare(RAMPS.plain, 0x808080, 0.2).fg === createLook({ from: "woodcut", ink: 0x102060 }).bare(RAMPS.plain, 0x808080, 0.2).fg, false);
+  assert.throws(() => createLook({ ground: "#fff" }), /a colour is a number/); createLook({ from: "colour", paper: 0xffffff }); assert.match(String(said.mock.calls.at(-1).arguments[0]), /knows no paper/);
+});
