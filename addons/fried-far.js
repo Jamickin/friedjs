@@ -89,6 +89,7 @@ export function sorted(mesh, { flat = 0.02, even = 0.1 } = {}) {
   return { mesh: createMesh(Float32Array.from(out), { name: mesh.name }), faces, over(size) { let n = 0; for (const f of faces) { if (f.size < size) break; n += f.q.length - 2; } return n; } };
 }
 
+let stamps = 0;
 // The ball round a piece's meshes.
 function ball(meshes) {
   const a = [Infinity, Infinity, Infinity], b = [-Infinity, -Infinity, -Infinity];
@@ -120,14 +121,16 @@ export function createFar(pieces, options = {}) {
   // (The steps begin four times nearer than `from`: what is to be kept is small, and thinner than a character long before a house is.)
   const wide = (step) => set.from / 4 * set.times ** (step - 1);
   // What a piece is at a step: its biggest faces, and all of what is to be kept, grown to a character as it will be at the step's far end.
+  // (A mesh with a `stamp` says that it is told by that alone whether it changed, see fried-card. Its copies never change: each gets one of its own, or the card would look at every one of them in every picture.)
+  const stamped = (mesh, of) => { if (of.stamp !== undefined && of.stamp !== null) mesh.stamp = ++stamps; return mesh; };
   function copy(p, step, tiny) {
     const u = wide(step), least = (tiny ? set.tiny : set.small) * u * u * set.aspect, w = u * set.times;
     return ((tiny ? p.tinies : p.copies)[step] = p.meshes.map((e, i) => {
       const b = p.base[i];
-      if (e.keep) { const out = []; for (const f of b.faces) put(out, f.q[3] ? grown(f.q, w, w * set.aspect) : f.q); return { ...e, mesh: createMesh(Float32Array.from(out), { name: e.mesh.name }) }; }
+      if (e.keep) { const out = []; for (const f of b.faces) put(out, f.q[3] ? grown(f.q, w, w * set.aspect) : f.q); return { ...e, mesh: stamped(createMesh(Float32Array.from(out), { name: e.mesh.name }), e.mesh) }; }
       if (u < set.from) return e;
       const n = b.over(least);
-      return n ? { ...e, mesh: { ...b.mesh, triangles: n } } : null;
+      return n ? { ...e, mesh: stamped({ ...b.mesh, triangles: n }, e.mesh) } : null;
     }).filter(Boolean));
   }
   /** What a piece shows from `distance` away: for a thing that moves, made with `piece`, which the game then puts in its place. */

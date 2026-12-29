@@ -143,6 +143,7 @@ test("fried-look: a look there isn't is said, once; one of your own begins as on
   assert.equal(createLook("color").id, "scratch"); createLook("color"); assert.equal(said.mock.callCount(), 1); assert.match(String(said.mock.calls[0].arguments[0]), /"color".*scratch, phosphor, woodcut, colour/s);
   createLook(); createLook("colour"); assert.equal(said.mock.callCount(), 1, "a look there is, or none asked for, says nothing");
   const base = createLook("colour"), mine = createLook({ from: "colour", id: "comic", ground: 0xfbe6b8, ink: 0x302010, ui: { accent: 0x2060a0 } });
+  assert.deepEqual([mine.ink, base.ink], [0x302010, 0x241810], "the ink that darkens things on paper");
   assert.deepEqual([mine.id, mine.ground, mine.lit, mine.paper], ["comic", 0xfbe6b8, true, true]); assert.deepEqual([mine.ui.ground, mine.ui.ink, mine.ui.accent], [0xfbe6b8, 0x302010, 0x2060a0]);
   const l = [mine.ui.ink, mine.ui.dim, mine.ui.faint, mine.ui.select, mine.ui.ground].map(luma); for (let i = 1; i < 5; i++) assert.ok(l[i] > l[i - 1], "ink, dim, faint, select and ground, each nearer the paper: " + l);
   assert.equal(mine.css()["--look-ground"], "#fbe6b8"); assert.deepEqual(createLook({ from: "colour" }).ui, base.ui);
