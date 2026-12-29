@@ -542,6 +542,16 @@ test("sound: a hush takes all but what is over it, gives it back, and leaves tha
   const bare = createSound(); assert.equal(bare.hush(), bare); assert.throws(() => bare.hush({ deep: 2 }), /deep is a number from 0 to 1/);
 });
 
+test("sound: `from` leaves the beginning out softly, and a hush takes only the rest of what is partly `over`", async () => {
+  const rate = 24000, sounds = { up: { vol: 1, parts: [{ wave: "sine", freq: 300, dur: 0.3, attack: 0.2 }] }, low: { vol: 1, parts: [{ wave: "sine", freq: 300, dur: 0.6 }] } };
+  const run = async (does) => { const ctx = offline({ rate }), sound = createSound({ context: () => ctx, rest: 0, volume: 1, sounds }).wake(), out = new Float32Array(0.8 * rate); let i = 0; while (i < 0.1 * rate) i = ctx.render(out, i); const t = i / rate; does(sound); while (i < out.length) i = ctx.render(out, i); return { out, t, at: (s, long = 0.01) => loudOf(out, Math.round((t + s) * rate), Math.round((t + s + long) * rate)) }; };
+  const all = await run((s) => s.play("up")), late = await run((s) => s.play("up", { from: 0.12 })), fast = await run((s) => s.play("up", { from: 0.06, pitch: 2 }));
+  assert.ok(late.at(0, 0.008) < -80, "nothing before the device is ready for it"); for (const [a, b] of [[0.04, 0.16], [0.07, 0.19]]) assert.ok(Math.abs(late.at(a) - all.at(b)) < 1, `${a}: ${late.at(a)} ${all.at(b)}`); assert.ok(Math.abs(fast.at(0.03) - all.at(0.18)) < 1.2, `seconds as they are heard, at any pitch: ${fast.at(0.03)} ${all.at(0.18)}`);
+  let jump = 0, was = 0; for (let i = 1; i < all.out.length; i++) { jump = Math.max(jump, Math.abs(late.out[i] - late.out[i - 1])); was = Math.max(was, Math.abs(all.out[i] - all.out[i - 1])); } assert.ok(jump < 1.05 * was, "no click");
+  const hushed = async (over) => (await run((s) => { s.hush({ long: 0.3, deep: 1 }); s.play("low", { over }); })).at(0.15, 0.05), full = await hushed(true), half = await hushed(0.5), none = await hushed(false); assert.ok(Math.abs(full - half - 6) < 0.5 && none < -80, `${full} ${half} ${none}`);
+  const bare = createSound({ context: () => offline() }).wake(); assert.throws(() => bare.play("pop", { from: -1 }), /from is a number from 0 up/);
+});
+
 test("sound: `dull` takes the top off all of it at once, and all is as it was when it's taken back", async () => {
   const rate = 24000, run = async (steps) => { const ctx = offline({ rate }), sound = createSound({ context: () => ctx, rest: 0, volume: 1 }).wake(), low = sound.voice({ freq: 200, parts: { a: { wave: "sine" } } }, { volume: 0.4 }), high = sound.voice({ freq: 6000, parts: { a: { wave: "sine" } } }, { volume: 0.4 }), out = new Float32Array(1.5 * rate); let i = 0;
     for (const [until, dull] of steps) { if (dull !== null) sound.set({ dull }); while (i < until * rate) i = ctx.render(out, i); } low.set({}); high.set({}); return { out, sound }; };

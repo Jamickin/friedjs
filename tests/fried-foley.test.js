@@ -41,7 +41,22 @@ test("foley: a swing is loudest as it passes, and fits what is left of the time"
   for (const o of [{ weight: 0, speed: 1 }, { weight: 1, speed: 1 }, { weight: 0.5, speed: 0.6 }]) { const s = shape((await rendered(1.2, [[0.1, (f) => f.swing({ ...o, wait: 0.4 })]])).out); assert.ok(Math.abs(s.most - 0.5) < 0.05, `${JSON.stringify(o)}: ${s.most}`); }
   const light = shape((await rendered(1.2, [[0.1, (f) => f.swing({ weight: 0, wait: 0.4 })]])).out), heavy = shape((await rendered(1.2, [[0.1, (f) => f.swing({ weight: 1, wait: 0.4 })]])).out); assert.ok(heavy.mid < 0.5 * light.mid && heavy.long > light.long, `${light.mid} ${heavy.mid}`); assert.ok(light.mid < 2600, `not shrill: ${light.mid}`);
   const l = listener(), f = createFoley(l), lead = f.lead({ weight: 1, speed: 1 }); assert.ok(lead > 0.05 && lead < 0.25 && f.lead({ weight: 1, speed: 0.4 }) > lead && f.lead({ weight: 0 }) < lead);
-  f.swing({ weight: 1, speed: 1, wait: lead + 0.2 }); assert.ok(Math.abs(l.log[0].wait - 0.2) < 1e-9 && l.log[0].over === false); f.swing({ weight: 1, wait: 0.01 }); assert.equal(l.log[1].wait, 0, "too late said, it begins at once");
+  f.swing({ weight: 1, speed: 1, wait: lead + 0.2 }); assert.ok(Math.abs(l.log[0].wait - 0.2) < 1e-9 && l.log[0].over === FOLEY_RULES.through && l.log[0].from === 0); f.swing({ weight: 1, wait: 0.01 }); assert.ok(l.log[1].wait === 0 && Math.abs(l.log[1].from - (lead - 0.01)) < 1e-9, "too late said, it begins at once, and in its middle"); f.swing({ weight: 1 }); assert.ok(l.log[2].wait === 0 && l.log[2].from === 0, "all of it, if nobody says when");
+});
+
+test("foley: a swing said later than its lead is still loudest as it passes, and begins without a click", async () => {
+  // (The slime's: 0.092 seconds from letting go to the blow, whatever the bat weighs. The heavy one was loudest at 0.151.)
+  const run = async (o, rules = { hush: 0 }) => { const { out } = await rendered(1, [[0.1, (f) => f.swing(o)]], { rate: 48000, rules }); let jump = 0; for (let i = 1; i < out.length; i++) jump = Math.max(jump, Math.abs(out[i] - out[i - 1])); return { ...shape(out, 48000), jump, out }; };
+  for (const weight of [0, 0.2, 0.6, 1]) for (const wait of [0.05, 0.092]) { const s = await run({ weight, speed: 0.8, wait }), all = await run({ weight, speed: 0.8, wait: 0.4 }); assert.ok(Math.abs(s.most - 0.1 - wait) < 0.025, `weight ${weight}, ${wait}: loudest at ${s.most - 0.1}`); assert.ok(s.top > 0.85 * all.top && s.jump < 1.1 * all.jump, `${s.top} ${all.top}, ${s.jump} ${all.jump}`); }
+  const { out } = await run({ weight: 1, speed: 0.8, wait: 0.092 }), whole = await run({ weight: 1, speed: 0.8, wait: 0.4 }); let first = 0, most = 0; for (let i = 0; i < 0.112 * 48000; i++) first = Math.max(first, Math.abs(out[i])); for (const v of whole.out) most = Math.max(most, Math.abs(v)); assert.ok(first < 0.1 * most, `it comes up from nothing: ${first} of ${most}`);
+});
+
+test("foley: the hush before a blow leaves its swing to be heard, however short the swing is", async () => {
+  const loud = async (weight, wait, rules) => { const { at } = await rendered(1, [[0.1, (f) => { const o = { weight, speed: 0.8, wait }; f.swing(o); f.hush({ wait }); }]], { rate: 48000, rules }); return at(0.07 + wait, 0.03); };
+  for (const weight of [0.2, 1]) for (const wait of [0.092, 0.3]) { const without = await loud(weight, wait, { hush: 0, deep: 0 }), now = await loud(weight, wait, {}), none = await loud(weight, wait, { through: 0 }); assert.ok(now > without - 6, `weight ${weight}, ${wait}: ${now} and ${without} without a hush`); assert.ok(none < now - 1, `${none} ${now}`); }
+  const l = listener(), f = createFoley(l); for (const [wait, long] of [[0.092, 0.092 / 3], [0.15, 0.05], [0.3, 0.07]]) { l.log.length = 0; f.hit({ weight: 1, speed: 1, wait }); const h = l.log[0]; assert.ok(Math.abs(h.long - long) < 1e-9 && Math.abs(h.wait + h.long - wait) < 1e-9, `${wait}: ${h.long}`); }
+  l.log.length = 0; f.hush({ wait: 0.4, long: 0.25 }); assert.ok(Math.abs(l.log[0].long - 0.25) < 1e-9, "one that is asked for is as long as it was asked to be");
+  f.time = 0.5; l.log.length = 0; f.hit({ weight: 1, speed: 1, wait: 0.075 }); assert.ok(Math.abs(l.log[0].long - 0.05) < 1e-9, "a third of the real seconds");
 });
 
 test("foley: a hit is a hush, a thud, a slap and a ring, all of it when it lands", () => {

@@ -19,6 +19,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
   `splash({ size, speed })`, with drops after it; `roll()`, which lasts as long as a thing rolls or slides, by speed, weight and ground (`GROUNDS`); `combo({ step })`, one note up a scale for each
   step, in tune, and down again with `lost`.
 - `fried-sound`: `set({ dull })` takes the top off everything at once, as under water.
+- `fried-sound`: `play(name, { from })` leaves so many seconds of its beginning out, softly, and `over` takes a share too (0..1).
 - `fried-sound`: `hush({ wait, long, deep, back })`, all goes quiet for a moment but what is played with `over: true`, which gets the room the others left.
 - `examples/foley/`: a light, a heavy and a perfect hit at one press each, each layer alone, and what comes after: splash, roll, combo, under water.
 - `examples/wind/`: a page to hear it, with a slider for the speed, a whole flight, and a wind whose pitch climbs beside it.

@@ -5,7 +5,7 @@ import type { Sound, SoundRecipe } from "./fried-sound.js";
 export const FOLEY: Readonly<Record<string, SoundRecipe>>;
 /** Grounds by name, for `roll`: how hard (0..1) and how rough (0..1). */
 export const GROUNDS: Readonly<Record<"grass" | "sand" | "snow" | "earth" | "wood" | "tiles" | "stone" | "gravel" | "metal" | "ice", { hard: number; rough: number }>>;
-export interface FoleyRules { volume: number; heavy: number; fast: number; big: number; key: number; hush: number; deep: number; back: number; slow: number }
+export interface FoleyRules { volume: number; heavy: number; fast: number; big: number; key: number; hush: number; deep: number; through: number; back: number; slow: number }
 export const FOLEY_RULES: Readonly<FoleyRules>;
 /** What happens, in the game's own measure. `wait`: seconds of the game's time until then. */
 export interface FoleyBlow { weight?: number; speed?: number; wait?: number; volume?: number; x?: number; y?: number; pan?: number; dull?: number }

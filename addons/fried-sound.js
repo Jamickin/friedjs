@@ -331,7 +331,7 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
   function taken(now, then = now) {
     let sum = 0, over = 0;
     playing = playing.filter((v) => now < v.at + v.long);
-    for (const v of playing) if (v.over) over += left(v, now); else sum += left(v, now);
+    for (const v of playing) { const l = left(v, now); over += l * v.over; sum += l * (1 - v.over); }
     return (sum + Math.min(LASTING, wanted())) * open(then) + over;
   }
   // How much a hush lets through at a moment: 1 is all.
@@ -404,8 +404,11 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
     return { gain: v * h.gain, dull: Math.max(dull, h.dull), pan: h.pan };
   }
 
-  function start(name, s, wait, pitch, over) {
-    const now = ctx.currentTime, free = 1 - taken(now, now + wait);
+  function start(name, s, wait, pitch, over, from) {
+    const now = ctx.currentTime;
+    // (Begun in its middle it comes up from nothing within some milliseconds, and never so soon that the device is past the beginning of that.)
+    if (from > 0 && wait < lead) { from += lead - wait; wait = lead; }
+    const free = 1 - taken(now, now + wait);
     const gain = Math.min(s.gain, free * 0.7);            // (each gets less than what is free: together they never pass 1)
     if (gain < least) return false;
     if (playing.length >= voices) {
@@ -417,9 +420,11 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
     }
     const t = take(name, Math.floor(rng() * (table[name].takes ?? 1))), src = ctx.createBufferSource();
     src.buffer = t.buffer; src.playbackRate.value = pitch;
-    const nodes = wire(src, gain, s.dull > 0 ? s.dull : null, s.pan, over ? master : still), v = { src, over, g: nodes.g, gain, at: now + wait, long: t.long / pitch, after: t.after };
+    const nodes = wire(src, gain, s.dull > 0 ? s.dull : null, s.pan, over >= 1 ? master : still), v = { src, over, g: nodes.g, gain, at: now + wait - from, long: t.long / pitch, after: t.after };
     src.onended = () => { nodes.g.disconnect(); };
-    src.start(now + wait);
+    if (over > 0 && over < 1) { const past = ctx.createGain(), rest = ctx.createGain(); past.gain.value = over; rest.gain.value = 1 - over; nodes.g.disconnect(); nodes.g.connect(past); nodes.g.connect(rest); past.connect(master); rest.connect(still); src.onended = () => { nodes.g.disconnect(); past.disconnect(); rest.disconnect(); }; }
+    if (from > 0) { nodes.g.gain.value = 0; nodes.g.gain.setTargetAtTime(gain, now + wait, 0.004); src.start(now + wait, from * pitch); }
+    else src.start(now + wait);
     playing.push(v);
     linger();
     return true;
@@ -522,7 +527,8 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
     },
     /**
      * Plays a sound once. `x`, `y`: where, as the `hearing` hears it. `volume` (0..1), `pitch` (1 is as
-     * made), `wait` (seconds from now), and for a sound with no place `dull` and `pan`. `over`: a hush doesn't touch it.
+     * made), `wait` (seconds from now), and for a sound with no place `dull` and `pan`. `over`: a hush doesn't touch it, or with a number
+     * (0..1) only the rest of it. `from`: seconds of its beginning to leave out, softly, for one that is said too late.
      * True if it was started; false when off, asleep, too faint, too soon after the last, or not loud enough to push in.
      */
     play(name, o = {}) {
@@ -532,8 +538,8 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
       s.gain *= r.vol ?? 1;
       if (!(s.gain >= least)) return false;
       if (r.gap && now + wait - (last.get(name) ?? -1e9) < r.gap) return false;
-      const [lo, hi] = r.pitch ?? [1, 1], pitch = clamp((o.pitch ?? 1) * (lo + (hi - lo) * rng()), 0.1, 8);
-      return whenAwake(() => { const ok = start(name, s, wait, pitch, !!o.over); if (ok) last.set(name, ctx.currentTime + wait); return ok; });
+      const from = number("from", o.from ?? 0, 0), [lo, hi] = r.pitch ?? [1, 1], pitch = clamp((o.pitch ?? 1) * (lo + (hi - lo) * rng()), 0.1, 8);
+      return whenAwake(() => { const ok = start(name, s, wait, pitch, clamp(Number(o.over ?? 0), 0, 1), from); if (ok) last.set(name, ctx.currentTime + wait); return ok; });
     },
     /**
      * Everything goes quiet for a moment, but for what is played with `over: true`: the breath before a blow, or while a game holds still.

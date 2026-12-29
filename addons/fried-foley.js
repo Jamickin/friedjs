@@ -106,6 +106,7 @@ export const FOLEY_RULES = Object.freeze({
   key: 293.66,         // Hz, the first step of a combo: a D, as the ring of a perfect blow is one
   hush: 0.07,          // seconds of quiet before a hard blow, 0 for none. Half of it for a light one, half as much again for a perfect one
   deep: 0.85,          // 0..1, how quiet that is
+  through: 0.5,        // 0..1, how much of a swing is heard through it: at 0 its loudest part, just before the blow, is gone
   back: 0.25,          // seconds until all else is as loud as it was
   slow: 0.5,           // how far sounds go along with slow motion: 0 not at all, 1 as a tape would, which at a quarter of the speed is two octaves
 });
@@ -125,14 +126,14 @@ export function createFoley(sound, opts = {}) {
   const pace = () => (time < 0.05 ? 1 : time), pitch = () => Math.min(1, pace()) ** rules.slow, real = (wait) => share("wait", wait, 1e9) * 1e9 / pace();
   // The nearest of `n` weights, and how much higher or lower it has to be for the rest.
   const nearest = (n, w, octaves) => { const k = Math.round(w * (n - 1)); return { k: k + 1, bend: 2 ** ((at(n, k) - w) * octaves) }; };
-  const play = (/** @type {string} */ name, volume, bend, wait, /** @type {any} */ { volume: v = 1, weight, speed, wait: _, wet, perfect, still, ...place }, over = true) => sound.play(name, { ...place, over, wait, pitch: bend * pitch(), volume: clamp(volume * v * rules.volume, 0, 1) });
+  const play = (/** @type {string} */ name, volume, bend, wait, /** @type {any} */ { volume: v = 1, weight, speed, wait: _, wet, perfect, still, ...place }, /** @type {boolean | number} */ over = true) => sound.play(name, { ...place, over, wait, pitch: bend * pitch(), volume: clamp(volume * v * rules.volume, 0, 1) });
   const it = {
     get rules() { return { ...rules }; },
     /** How fast the game's time goes: 1 as ever, 0.25 slow, 0 it holds still (then a blow sounds as it is: it is what it holds still for). */
     get time() { return time; },
     set time(v) { share("time", v, 1); time = v; },
     set(next = {}) {
-      for (const k of Object.keys(FOLEY_RULES)) if (next[k] !== undefined) { const v = next[k], most = k === "deep" || k === "slow" ? 1 : Infinity; if (!(Number.isFinite(v) && v >= 0 && v <= most) || ((k === "heavy" || k === "fast" || k === "big" || k === "key" || k === "back") && v === 0)) throw new Error(`fried-foley: ${k} is a number ${most === 1 ? "from 0 to 1" : k !== "volume" && k !== "hush" ? "over 0" : "from 0 up"} (got ${v})`); rules[k] = v; }
+      for (const k of Object.keys(FOLEY_RULES)) if (next[k] !== undefined) { const v = next[k], most = k === "deep" || k === "slow" || k === "through" ? 1 : Infinity; if (!(Number.isFinite(v) && v >= 0 && v <= most) || ((k === "heavy" || k === "fast" || k === "big" || k === "key" || k === "back") && v === 0)) throw new Error(`fried-foley: ${k} is a number ${most === 1 ? "from 0 to 1" : k !== "volume" && k !== "hush" ? "over 0" : "from 0 up"} (got ${v})`); rules[k] = v; }
       return it;
     },
     /** Something lands on something: deeper and longer by `weight`, louder by `speed`. */
@@ -149,13 +150,16 @@ export function createFoley(sound, opts = {}) {
     ring(/** @type {any} */ o = {}) { return play("ring", 0.18, 1, real(o.wait ?? 0), o); },
     /** Seconds of the game's time from the start of a swing's sound until it passes: call `swing` so long before, with that `wait`, and nothing of it is lost. */
     lead(/** @type {any} */ o = {}) { const w = share("weight", o.weight ?? rules.heavy / 2, rules.heavy), s = share("speed", o.speed ?? rules.fast, rules.fast), { k, bend } = nearest(SWINGS, w, 1.45); return passes(at(SWINGS, k - 1)) / (bend * (0.75 + 0.5 * s) * pitch()) * pace(); },
-    /** Something is swung: `wait` until it passes. Faster is louder, shorter and a little higher; heavier is lower and longer. A swing has no part in a hush: it's what goes quiet. */
+    /** Something is swung: `wait` until it passes. Faster is louder, shorter and a little higher; heavier is lower and longer. A hush takes only a part of it: `through` is what is left.
+     * Said later than its `lead`, it begins in its middle, so that it still is loudest as it passes. Without `wait` all of it is heard, from now on. */
     swing(/** @type {any} */ o = {}) {
       const w = share("weight", o.weight ?? rules.heavy / 2, rules.heavy), s = share("speed", o.speed ?? rules.fast, rules.fast), { k, bend } = nearest(SWINGS, w, 1.45);
-      return play("swing" + k, 0.4 * (0.75 + 0.25 * w) * s ** 1.4, bend * (0.75 + 0.5 * s), Math.max(0, real(o.wait ?? 0) - it.lead(o) / pace()), o, false);
+      const begins = o.wait === undefined ? 0 : real(o.wait) - it.lead(o) / pace();
+      return play("swing" + k, 0.4 * (0.75 + 0.25 * w) * s ** 1.4, bend * (0.75 + 0.5 * s), Math.max(0, begins), { ...o, from: Math.max(0, -begins) }, rules.through);
     },
-    /** All else is quiet for a moment: `long` real seconds, ending in `wait` seconds of the game's time (or beginning now, if that is sooner), and `still` seconds more. */
-    hush({ wait = 0, long = rules.hush, deep = rules.deep, still = 0 } = {}) { const end = real(wait), from = Math.max(0, end - long); sound.hush({ wait: from, long: Math.max(end - from, 0.03) + still, deep, back: rules.back }); return it; },
+    /** All else is quiet for a moment that ends in `wait` seconds of the game's time, and `still` real seconds more. It's `long` real seconds, or if you don't say, as the rule `hush` has it and
+     * never more than the last third of `wait`. Without `wait` it begins now. */
+    hush({ wait = 0, long = NaN, deep = rules.deep, still = 0 } = {}) { const end = real(wait), from = Math.max(0, end - (long >= 0 ? long : Math.min(rules.hush, end / 3))); sound.hush({ wait: from, long: Math.max(end - from, 0.03) + still, deep, back: rules.back }); return it; },
     /**
      * A blow, all of it: a hush, a thud by `weight` and `speed`, a slap by `wet` (0..1), and with `perfect` a ring, more hush and more depth.
      * `still`: real seconds that the game holds still for it; so long all else stays quiet.
@@ -163,7 +167,7 @@ export function createFoley(sound, opts = {}) {
      */
     hit(/** @type {any} */ o = {}) {
       const weight = o.weight ?? rules.heavy / 2, speed = o.speed ?? rules.fast, hard = share("speed", speed, rules.fast) * (0.6 + 0.4 * share("weight", weight, rules.heavy)), best = !!o.perfect;
-      if (rules.hush > 0) it.hush({ wait: o.wait, long: rules.hush * (0.5 + 0.5 * hard) * (best ? 1.5 : 1), deep: rules.deep * (0.4 + 0.6 * hard), still: o.still ?? 0 });
+      if (rules.hush > 0) it.hush({ wait: o.wait, long: Math.min(rules.hush * (0.5 + 0.5 * hard) * (best ? 1.5 : 1), real(o.wait ?? 0) / 3), deep: rules.deep * (0.4 + 0.6 * hard), still: o.still ?? 0 });
       const all = { ...o, weight: Math.min(rules.heavy, weight * (best ? 1.25 : 1)), speed }, heard = it.thud(all);
       if (o.wet) it.slap(all);
       if (best) it.ring(o);
