@@ -1183,9 +1183,14 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - why square waves in a deep thud: a telephone's loudspeaker has nothing under some 300 Hz, and an ear makes up the low note from what lies above it. The heavy thud has 5 dB more over 450 Hz than the slime's own.
 - change 2: `sound.hush` and `over`. Measured first: over a full wind a heavy blow stood only 2 dB over the moment before it, since each sound gets a part of what is free and the wind had taken most. With the hush the wind drops 12 dB for 0.07 seconds, and the blow then stands 6 dB over it and 18 over the quiet before.
 - why said beforehand (`wait`): a hush before a blow that nobody told of could only make the blow late. A game that swings knows when it will hit. Without `wait` the blow comes at once.
+- change 3: what comes after a hit. `splash` by size, `roll` by speed and ground, `combo` by step, and `sound.set({ dull })` for all at once.
+- why a ground is two numbers: a list of grounds is never long enough. The names are examples of the two.
+- why knocks in a loop that is played faster: ground that goes by faster is just that, and one loop costs less than a sound for each bump, forty a second.
+- why five notes to an octave: no two of them rub, so a step may still ring under the next. x1 to x32 is then exactly an octave, ending on the D that a perfect blow rings with.
+- why one filter behind everything for under water, and not a `dull` for each sound: what already sounds goes under too. It isn't there until it's asked for, so nothing changes for a game that has no water.
 - fits the hit stop of draft 61: `still` keeps the quiet while the game stands, `foley.time` takes `loop.pace`. The page calls `loop.impact` where the loop has it.
 - not changed: without a hush every sound that was there is the same to the last sample.
-- not checked: how any of it sounds; a real browser or phone; the slime with it. All strengths, lengths and shares are choices.
+- not checked: how any of it sounds; a real browser or phone; the slime with it. Whether its ranks double (x1, x2, x4 ... x32) is taken from the words "x1 to x32". All strengths, lengths and shares are choices.
 - tests: `tests/fried-foley.test.js`, and one in `tests/fried-sound.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.

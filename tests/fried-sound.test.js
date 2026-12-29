@@ -542,6 +542,16 @@ test("sound: a hush takes all but what is over it, gives it back, and leaves tha
   const bare = createSound(); assert.equal(bare.hush(), bare); assert.throws(() => bare.hush({ deep: 2 }), /deep is a number from 0 to 1/);
 });
 
+test("sound: `dull` takes the top off all of it at once, and all is as it was when it's taken back", async () => {
+  const rate = 24000, run = async (steps) => { const ctx = offline({ rate }), sound = createSound({ context: () => ctx, rest: 0, volume: 1 }).wake(), low = sound.voice({ freq: 200, parts: { a: { wave: "sine" } } }, { volume: 0.4 }), high = sound.voice({ freq: 6000, parts: { a: { wave: "sine" } } }, { volume: 0.4 }), out = new Float32Array(1.5 * rate); let i = 0;
+    for (const [until, dull] of steps) { if (dull !== null) sound.set({ dull }); while (i < until * rate) i = ctx.render(out, i); } low.set({}); high.set({}); return { out, sound }; };
+  const strong = (a, hz, t) => { let c = 0, d = 0; const n = 0.1 * rate; for (let i = 0; i < n; i++) { const v = a[Math.round(t * rate) + i], w = (2 * Math.PI * hz * i) / rate; c += v * Math.cos(w); d += v * Math.sin(w); } return (2 * Math.hypot(c, d)) / n; };
+  const { out, sound } = await run([[0.5, null], [1, 0.8], [1.5, 0]]), bare = (await run([[1.5, null]])).out;
+  assert.ok(strong(out, 6000, 0.85) < 0.1 * strong(out, 6000, 0.3)); assert.ok(strong(out, 200, 0.85) > 0.7 * strong(out, 200, 0.3)); assert.ok(Math.abs(strong(out, 6000, 1.4) / strong(out, 6000, 0.3) - 1) < 0.02, `${strong(out, 6000, 1.4)} ${strong(out, 6000, 0.3)}`);
+  assert.deepEqual(out.slice(0, 0.5 * rate), bare.slice(0, 0.5 * rate)); let jump = 0; for (let i = 1; i < out.length; i++) jump = Math.max(jump, Math.abs(out[i] - out[i - 1])); let was = 0; for (let i = 1; i < bare.length; i++) was = Math.max(was, Math.abs(bare[i] - bare[i - 1])); assert.ok(jump < 1.05 * was, "no click on the way");
+  assert.equal(sound.dull, 0); assert.throws(() => sound.set({ dull: 2 }), /dull is a number from 0 to 1/); assert.equal(createSound().set({ dull: 0.5 }).dull, 0.5, "asked for before the first tap, it holds from then on");
+});
+
 test("wind: it takes the game's own measure of speed, its settings, a side and a wall, and says what is wrong", () => {
   const log = [], voice = { sounding: true, set(n) { log.push(structuredClone(n)); return voice; }, stop() { log.push("stop"); } }, wind = soundWind({ voice: () => voice }, { full: 460, swell: 0, fade: 0, gusts: 0 }), last = () => log.at(-1);
   wind.update({ speed: 460 }, 0.1); assert.equal(wind.speed, 1); assert.ok(last().volume > 0.99); const full = last();

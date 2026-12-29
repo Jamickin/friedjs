@@ -9,6 +9,10 @@
 //   foley.swing({ weight: 4, speed: 30, wait: 0.12 });         // the bat passes in 0.12 seconds: there the whoosh is loudest
 //   foley.hit({ weight: 9, speed: 34, wet: 1, wait: 0.12 });   // and there it hits: a hush, a thud, a wet slap on it
 //
+//   foley.splash({ size: 9, speed: 20 });                      // into water, with drops after; under it `sound.set({ dull: 0.8 })` dulls all there is
+//   const roll = foley.roll();  roll.update({ speed, weight, ground: "grass" }, dt);     // every frame while it's on the ground
+//   foley.combo({ step: 3 });                                  // a row of good things: one step up a scale for each
+//
 // Each layer can be had alone: `thud`, `slap`, `ring`, `swing`, `hush`. With slow motion say every frame how
 // fast the game's time goes, `foley.time = 0.3`: what begins then is deeper and longer.
 
@@ -17,8 +21,13 @@ const mix = (a, b, k) => a * (b / a) ** k;                 // (from a to b in ev
 const noise = (freq, to, dur, more) => ({ wave: "noise", freq, to, dur, ...more }), tone = (wave, freq, to, dur, more) => ({ wave, freq, to, dur, ...more });
 
 /** Weights a thud is made in, from a pebble to a boulder; what lies between is the nearest one, a little higher or lower. */
-const THUDS = 5, SLAPS = 3, SWINGS = 3;
+const THUDS = 5, SLAPS = 3, SWINGS = 3, SPLASHES = 4, DROPS = 3;
 const at = (n, k) => k / (n - 1);
+/** Numbers 0..1 that are the same each time for the same seed. */
+function dice(seed) {
+  let s = (Math.imul(seed | 0, 1597334677) ^ 0x5bd1e995) >>> 0;
+  return () => { s = (s + 0x6d2b79f5) >>> 0; let t = Math.imul(s ^ (s >>> 15), s | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+}
 
 /** A thud: it gives way at once (a tone that drops), goes on low, and grates a little, which is all that a telephone's loudspeaker has of a low tone. */
 function thud(w) {
@@ -41,6 +50,21 @@ function swing(w) {
   return { vol: 1, takes: 3, pitch: [0.95, 1.05], parts: [
     noise(hz * 0.35, hz, top, { attack: top * 0.96, low: true }), noise(hz, hz * 0.3, top * 1.7, { at: top, low: true }), noise(hz * 0.6, hz * 1.2, top, { attack: top * 0.96, vol: 0.3 }), noise(hz * 1.2, hz * 0.4, top, { at: top, vol: 0.3 })] };
 }
+/** Water that something falls into: the smack of it, what is thrown up, and a little later the hole it made as it closes, lower and later the bigger it was. */
+function splash(w) {
+  const long = mix(0.16, 0.95, w), shut = mix(0.03, 0.17, w), deep = mix(560, 85, w);
+  return { vol: 1, takes: 2, pitch: [0.94, 1.06], parts: [
+    noise(mix(2600, 1000, w), mix(900, 260, w), mix(0.04, 0.16, w), { low: true }), noise(mix(2900, 1200, w), mix(1300, 380, w), long, { attack: mix(0.012, 0.05, w), vol: 0.6 }), noise(mix(900, 500, w), mix(400, 160, w), long * 0.6, { at: shut, low: true, vol: 0.7 }),
+    tone("sine", deep, deep * 1.9, mix(0.07, 0.34, w), { at: shut, vol: 0.9 }), tone("triangle", deep * 2, deep * 0.9, mix(0.05, 0.22, w), { vol: 0.5 })] };
+}
+/** What falls back: each drop a small bubble, which goes up in pitch. More of them, for longer, and bigger ones, the bigger the splash. */
+function drops(w, seed) {
+  const any = dice(seed), long = mix(0.3, 1.2, w), n = Math.round(mix(4, 20, w));
+  return { vol: 1, takes: 1, pitch: [0.85, 1.2], parts: Array.from({ length: n }, (_, k) => {
+    const at = long * ((k + 0.8 * any()) / n) ** 1.4, hz = mix(mix(1100, 620, w), 2500, any());
+    return tone("sine", hz, hz * (1.5 + 0.4 * any()), mix(0.07, 0.035, any()), { at, vol: (0.35 + 0.65 * any()) * (1 - 0.6 * (at / long)) });
+  }) };
+}
 const several = (name, n, make) => Object.fromEntries(Array.from({ length: n }, (_, k) => [name + (k + 1), make(at(n, k))]));
 
 /** The sounds themselves, for `createSound({ sounds: { ...FOLEY } })`: `createFoley` picks among them. */
@@ -48,13 +72,38 @@ export const FOLEY = Object.freeze({
   ...several("thud", THUDS, thud), ...several("slap", SLAPS, slap), ...several("swing", SWINGS, swing),
   // Hit just right: a bat that sings.
   ring: { vol: 1, takes: 1, pitch: [0.99, 1.01], parts: [tone("triangle", 1180, 1175, 0.5), tone("sine", 2960, 2950, 0.3, { vol: 0.4 }), tone("square", 590, 587, 0.16, { vol: 0.25 }), noise(3400, 1800, 0.02, { vol: 0.6 })] },
+  ...several("splash", SPLASHES, splash), ...several("drops", DROPS, (w) => drops(w, 7)), ...several("fall", DROPS, (w) => drops(w, 8)),
+  // A step of a combo, at 440 Hz and bent from there: no pitch picked by chance, or it wouldn't be in tune. And the last of one that is lost: it sags.
+  note: { vol: 1, takes: 1, parts: [tone("square", 440, 440, 0.24, { vol: 0.45 }), tone("triangle", 440, 440, 0.32), tone("triangle", 880, 880, 0.12, { vol: 0.4 })] },
+  sag: { vol: 1, takes: 1, parts: [tone("square", 440, 330, 0.4, { vol: 0.35 }), tone("triangle", 440, 330, 0.5)] },
 });
+
+/** Grounds by name, for `roll`: `hard` 0..1 (how bright a knock on it is) and `rough` 0..1 (how big its bumps). A ground of your own is such a pair. */
+export const GROUNDS = Object.freeze({
+  grass: { hard: 0.15, rough: 0.45 }, sand: { hard: 0.05, rough: 0.2 }, snow: { hard: 0, rough: 0.3 }, earth: { hard: 0.3, rough: 0.6 }, wood: { hard: 0.55, rough: 0.35 },
+  tiles: { hard: 0.9, rough: 0.3 }, stone: { hard: 0.85, rough: 0.7 }, gravel: { hard: 0.9, rough: 1 }, metal: { hard: 1, rough: 0.1 }, ice: { hard: 0.8, rough: 0 },
+});
+
+// What a roll is made of, as loops: knocks of all strengths at uneven distances, for a ground that goes by under it (a loop that is played faster is a ground that goes by
+// faster), and a scrape. Both in few levels, as an old console had them.
+/** @type {{ knocks: Float32Array, scrape: Float32Array } | null} */ let grounds = null;
+function groundwork() {
+  const any = dice(41), knocks = new Float32Array(47981), scrape = new Float32Array(39989);
+  for (let i = 0; i < knocks.length - 200; i += Math.round(8000 * (0.025 + 0.09 * any() ** 2))) { const loud = 0.3 + 0.7 * any() ** 1.5, turn = 18 + Math.floor(24 * any()); for (let k = 0; k < 200; k++) { const click = any() < 0.5 ? -0.8 : 0.8; knocks[i + k] += Math.round(((k % turn < turn / 2 ? 1 : -1) * Math.exp(-k / 45) + click * Math.exp(-k / 22)) * loud * 8) / 8; } }
+  let low = 0; for (let i = 0; i < scrape.length; i++) { const v = any() < 0.5 ? -1 : 1; low += 0.3 * (v - low); scrape[i] = Math.round((v - low) * 3) / 4; }
+  return { knocks, scrape };
+}
+/** The steps of a combo: five of them to an octave, and none that rubs on another, whichever sound together. */
+const SCALE = [0, 2, 4, 7, 9];
+const semis = (step) => 12 * Math.floor(step / 5) + SCALE[step % 5];
 
 /** How `createFoley` goes about it: its defaults. */
 export const FOLEY_RULES = Object.freeze({
   volume: 1,
   heavy: 1,            // the weight, in the game's own measure, from which on nothing sounds heavier
   fast: 1,             // and the speed from which on nothing sounds faster
+  big: 1,              // the size from which on no splash is bigger
+  key: 293.66,         // Hz, the first step of a combo: a D, as the ring of a perfect blow is one
   hush: 0.07,          // seconds of quiet before a hard blow, 0 for none. Half of it for a light one, half as much again for a perfect one
   deep: 0.85,          // 0..1, how quiet that is
   back: 0.25,          // seconds until all else is as loud as it was
@@ -70,7 +119,7 @@ export const FOLEY_RULES = Object.freeze({
  */
 export function createFoley(sound, opts = {}) {
   const rules = /** @type {Record<keyof typeof FOLEY_RULES, number>} */ ({ ...FOLEY_RULES });
-  let time = 1;
+  let time = 1, turn = false;
   const share = (what, v, most) => { if (!(Number.isFinite(v) && v >= 0)) throw new Error(`fried-foley: ${what} is a number from 0 up (got ${v})`); return clamp(v / most, 0, 1); };
   // (While a game holds still for a blow, the blow itself is as it is: only slow motion makes it deeper.)
   const pace = () => (time < 0.05 ? 1 : time), pitch = () => Math.min(1, pace()) ** rules.slow, real = (wait) => share("wait", wait, 1e9) * 1e9 / pace();
@@ -83,7 +132,7 @@ export function createFoley(sound, opts = {}) {
     get time() { return time; },
     set time(v) { share("time", v, 1); time = v; },
     set(next = {}) {
-      for (const k of Object.keys(FOLEY_RULES)) if (next[k] !== undefined) { const v = next[k], most = k === "deep" || k === "slow" ? 1 : Infinity; if (!(Number.isFinite(v) && v >= 0 && v <= most) || ((k === "heavy" || k === "fast" || k === "back") && v === 0)) throw new Error(`fried-foley: ${k} is a number ${most === 1 ? "from 0 to 1" : k === "heavy" || k === "fast" || k === "back" ? "over 0" : "from 0 up"} (got ${v})`); rules[k] = v; }
+      for (const k of Object.keys(FOLEY_RULES)) if (next[k] !== undefined) { const v = next[k], most = k === "deep" || k === "slow" ? 1 : Infinity; if (!(Number.isFinite(v) && v >= 0 && v <= most) || ((k === "heavy" || k === "fast" || k === "big" || k === "key" || k === "back") && v === 0)) throw new Error(`fried-foley: ${k} is a number ${most === 1 ? "from 0 to 1" : k !== "volume" && k !== "hush" ? "over 0" : "from 0 up"} (got ${v})`); rules[k] = v; }
       return it;
     },
     /** Something lands on something: deeper and longer by `weight`, louder by `speed`. */
@@ -119,6 +168,63 @@ export function createFoley(sound, opts = {}) {
       if (o.wet) it.slap(all);
       if (best) it.ring(o);
       return heard;
+    },
+    /**
+     * Into water: a smack, spray, the hole closing, and drops that fall back after it. `size` as the rule `big` measures it; bigger is lower, longer and has more drops.
+     * True if it's heard.
+     */
+    splash(/** @type {any} */ o = {}) {
+      const { size, ...rest } = o, w = share("size", size ?? rules.big / 2, rules.big), s = share("speed", o.speed ?? rules.fast, rules.fast), { k, bend } = nearest(SPLASHES, w, 1.2), much = clamp(w * (0.6 + 0.4 * s), 0, 1), wait = real(o.wait ?? 0);
+      const heard = play("splash" + k, 0.6 * (0.55 + 0.45 * w) * s ** 0.6, bend * (0.94 + 0.12 * s), wait, rest);
+      if (heard) play((turn = !turn) ? "drops" + nearest(DROPS, much, 0).k : "fall" + nearest(DROPS, much, 0).k, 0.16 * s ** 0.5, 1, wait + mix(0.12, 0.42, w) / pitch(), rest);
+      return heard;
+    },
+    /**
+     * A row of good things without a miss: each `step` (0, 1, 2 ...) is one higher in the same key, five to an octave, so that any two of them go together.
+     * For a multiplier that doubles, that's `Math.log2(times)`: x1 is 0 and x32 is 5, the octave. With `lost` it falls from that step back to the first.
+     * Slow motion doesn't touch it, or it would be out of tune.
+     */
+    combo({ step = 0, lost = false, wait = 0.09, volume = 1 } = {}) {
+      share("step", step, 1);
+      const n = Math.min(15, Math.round(step)), hz = (k) => (rules.key * 2 ** (semis(k) / 12)) / 440, say = (name, k, loud, w) => sound.play(name, { over: true, pitch: hz(k), wait: w, volume: clamp(loud * volume * rules.volume, 0, 1) });
+      const from = share("wait", wait, 1e9) * 1e9;
+      if (!lost) { if (n) say("note", n - 1, 0.1, from); return say("note", n, 0.16 + 0.012 * Math.min(n, 5), from + (n ? 0.065 : 0)); }
+      // (Three notes at the most on its way, however high it was: it's over quickly.)
+      const way = [...new Set([n, Math.round((n * 2) / 3), Math.round(n / 3)])].filter((k) => k > 0);
+      way.forEach((k, i) => say("note", k, 0.13, from + i * 0.08));
+      return say("sag", 0, 0.16, from + way.length * 0.08);
+    },
+    /**
+     * Something that rolls or slides, for as long as it does: `update({ speed, weight, ground, slide }, dt)` every frame, with `speed: 0` when it lies still or
+     * is in the air, and `stop()` when it's no longer needed. `ground` is a name of `GROUNDS` or `{ hard, rough }`, `slide` 0..1 how much of it is sliding.
+     * Faster is louder with more knocks, heavier lower. With it go `volume`, `x`, `y`, `pan` and `dull`.
+     */
+    roll() {
+      const { knocks, scrape } = (grounds ??= groundwork()), voice = sound.voice({ cut: 5000, ease: 0.012, parts: { knocks: { wave: { samples: knocks, rate: 8000, freq: 100 }, freq: 100, cut: 1000, vol: 0.8 }, rumble: { wave: { samples: scrape, rate: 8000, freq: 100 }, freq: 30, cut: 160, vol: 0.5 }, scrape: { wave: { samples: scrape, rate: 16000 }, cut: 3000, vol: 0 } } });
+      const change = { knocks: {}, rumble: {}, scrape: {} };
+      let v = 0, round = 0;
+      const one = {
+        /** How fast it sounds now, 0..1. */
+        get speed() { return v; },
+        get sounding() { return voice.sounding; },
+        update({ speed = 0, weight = rules.heavy / 2, ground = "earth", slide = 0, volume = 1, ...place } = {}, dt = 1 / 60) {
+          const g = typeof ground === "string" ? GROUNDS[ground] : ground, w = share("weight", weight, rules.heavy), to = share("speed", Math.abs(speed), rules.fast), slip = share("slide", slide, 1);
+          if (!g) throw new Error(`fried-foley: a ground is ${Object.keys(GROUNDS).join(", ")} or { hard, rough } (got ${ground})`);
+          const hard = share("hard", g.hard, 1), rough = share("rough", g.rough, 1);
+          v += (to - v) * (1 - Math.exp(-dt / (to > v ? 0.02 : 0.05)));
+          if (to === 0 && v < 0.02) v = 0;
+          // (What is round comes round: a little louder once in each turn, and the heavier it is the bigger, so the slower.)
+          round = (round + dt * v * mix(14, 5, w)) % 1;
+          const turns = 1 + 0.35 * (1 - slip) * Math.sin(round * 2 * Math.PI), soft = 1 - hard;
+          change.knocks.freq = 100 * mix(0.4, 1.9, v ** 0.7) * mix(1.4, 0.85, rough) * mix(0.8, 1.25, hard) * mix(1.15, 0.8, w); change.knocks.cut = mix(320, 5000, hard) * mix(1.3, 0.75, w); change.knocks.vol = (0.35 + 0.65 * rough) * (1 - 0.7 * slip) * turns;
+          change.rumble.freq = 100 * mix(0.2, 0.6, v); change.rumble.cut = mix(330, 150, w); change.rumble.vol = (0.12 + 0.3 * w) * (1 - 0.7 * slip) * (0.5 + 0.5 * turns);
+          change.scrape.cut = mix(1900, 5000, hard) * mix(0.6, 1, v); change.scrape.vol = (0.28 * slip + 0.12 * soft * (1 - slip)) * (0.6 + 0.4 * turns);
+          voice.set({ ...place, pitch: pitch(), volume: clamp(0.8 * volume * rules.volume * (0.6 + 0.4 * w) * v ** 0.9, 0, 1), parts: change });
+          return one;
+        },
+        stop() { voice.stop(); },
+      };
+      return one;
     },
   };
   return it.set(opts);
