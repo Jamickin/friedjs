@@ -2898,6 +2898,8 @@ All of them may be changed at any time.
   Water that lies higher and a row of windows want one of their own. One that nothing in the picture lies in costs nothing.
 - **Lamps** lay a long streak on wet ground, broken into bars, from the lamp's foot toward the eye. That comes from the lamp alone, the scene's `lights` and `glows`, so it needs no mirror. `glows` are for what
   shines and lights nothing much: headlights, tail lights, a neon sign, a lit window. `way` is where it shines: a headlight's streak is seen by who comes toward it, and not from behind.
+  Only the first sixteen of the list count. A game with more hands over the nearest, and **fades them in and out itself**, or a streak is suddenly there or gone as a car drives by: lower `power`
+  to 0 as a lamp's distance nears that of the first one left out, and as it nears the end of your own reach. A streak is as bright as the square root of `power`, so to fade evenly multiply by the square: `power * part * part`, `part` from 1 to 0.
 - **8-bit to smooth.** With `soft: 0` water moves eight times a second, by whole characters, and a puddle ends where a character does. The tone of what is mirrored goes in the same steps as all else (`steps`).
 - **A layer of its own** (a car that stays sharp): on the card its models show in the puddles by themselves. In today's way it is a second `render`: hand the scene's the car in `also`, and the layer's the street.
 
@@ -3198,7 +3200,9 @@ const drawMist = (card, scene, look) => card.render(scene, { look, rules: { own:
 - A `Cell` to read and write: `tone`, `light` (r, g, b), `colour` (0 to 255), `grain` (0 to
   1), `ramp`, `ground` (takes its characters from its grain), `haze` (a colour, 0 to 255, and how much
   of it, over ink and ground, last of all), `glyph` (-1: as the ramp says). To read: `depth`,
-  `at` (in the world), `facing`, `id`, `small`, `shines`.
+  `at` (in the world), `facing`, `id`, `small`, `shines`, and `sunned`: how much of the sun
+  gets here past what `shadows` throws, 1 all of it, 0 none of it (never less than the shadows' `dark` leaves; 1 without shadows or a sun, and on
+  what faces away from it or shines itself). `light` has it in it already; it is for a game that draws its own shadows.
 - `card.glyph("=")` and `card.ramp(list)` give the numbers that glyphs and ramps have there.
 - The sky goes the same way: `void sky(inout Sky s)`, called where no model is. `way` (a direction in the
   world), `ground` and `ink` (0 to 255), `glyph`, `small`.

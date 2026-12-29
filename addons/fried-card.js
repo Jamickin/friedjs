@@ -144,7 +144,7 @@ ${glass ? "layout(location = 0) out vec4 shown; layout(location = 1) out vec4 re
 ${COLOURS}${LOOK}
 struct Spot { vec3 n; float z; uvec3 id; bool has, mine; };
 struct Sky { vec3 way; int glyph; vec3 ink, ground; bool small; };
-struct Cell { float tone; vec3 light, colour; float grain, depth; vec3 at, facing; int id, ramp; bool ground, small, shines; vec4 haze; int glyph; };
+struct Cell { float tone; vec3 light, colour; float grain, depth; vec3 at, facing; int id, ramp; bool ground, small, shines; vec4 haze; int glyph; float sunned; };
 ${own || "void pick(inout Cell c) {}"}
 ${sky || "void sky(inout Sky s) {}"}
 Spot spot(ivec2 p) {
@@ -212,11 +212,11 @@ void main() {
     ink = uvec4(uvec3(f), uint(code & 255)); paper = uvec4(uvec3(b), uint(code >> 8 | flag)); return;
   }`}
   uvec4 m = material(a.id.x, 0), m2 = material(a.id.x, 1); int g, last = int(m2.y) - 1; ivec3 fg, bg = ground;
-  Cell c = Cell(1., vec3(1.), vec3(rgb(m.x)), .5, a.z, world(p, a.z), a.n, int(m.z), int(m2.x), (m2.z & 1u) != 0u, small, m.w != 0u, vec4(0.), -1);
+  Cell c = Cell(1., vec3(1.), vec3(rgb(m.x)), .5, a.z, world(p, a.z), a.n, int(m.z), int(m2.x), (m2.z & 1u) != 0u, small, m.w != 0u, vec4(0.), -1, 1.);
   if (c.shines) { pick(c); g = int(m.w); fg = shining(ivec3(c.colour)); if (behind > 0.) bg = backed(kind == 1 ? fg : ivec3(c.colour), .6, vec3(1.)); }
   else {
-    ${shadows ? "marks(p);" : ""}
-    vec3 light = shade + sunlight * (max(0., -dot(a.n, sun)) * gets(0)); float z = a.z, id = float(m.z);
+    ${shadows ? "marks(p); c.sunned = gets(0);" : ""}
+    vec3 light = shade + sunlight * (max(0., -dot(a.n, sun)) * c.sunned); float z = a.z, id = float(m.z);
     for (int k = 0; k < lit_; k++) { vec3 v = lamps[k * 2].xyz - c.at; float d = max(1e-6, length(v)), n = dot(a.n, v) / d, r = d / lamps[k * 2 + 1].w; if (n > 0.) light += lamps[k * 2 + 1].rgb * (lamps[k * 2].w * n / (1. + r * r * 4.) * gets(k + 1)); }
     light *= fade; float lum = dot(light, vec3(.3, .59, .11)), tone = lum <= 0. ? 0. : 1. - exp(-lum * 1.85), lamp = 0.; shades = ${gleams ? "0." : "steps"}; if (shades > 0.) tone = floor(tone * shades + .5) / shades;
     ${maps ? "bool laid = m2.w > 0u; shades = " + (gleams ? "0." : "finely") + "; bent = a.n; if (laid) { tone = mapped(int(m2.w) - 1, a.id.z, a.n, a.z, c.at, p, c.colour, light); c.ground = false; }" : ""}
