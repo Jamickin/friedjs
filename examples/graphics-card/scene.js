@@ -94,7 +94,7 @@ export function createScene({ length } = {}) {
             l[0] *= 1 + over * 0.25 - under * 0.55; l[1] *= 1 + over * 0.05 - under * 0.2; l[2] *= 1 - over * 0.4 + under * 0.75;
           }
           const ramp = c.ramp, g = c.grain; OUT.bg = undefined;
-          if (!ramp.flat) return look.cell(c, OUT);
+          if (ramp.flat !== true) return look.cell(c, OUT);
           if (backing.on) OUT.bg = backing.behind(c.albedo, c.tone * rules.evenly, c.light);
           if (ramp === PAVED && (away > 26 || lamp > 0.2)) { const k = Math.min(1, Math.max((away - 26) / 60, lamp * 0.75)), q = (g * 7.13) % 1; if (q < k * 0.92) { c.ramp = FULL; c.tone = Math.min(1.5, c.tone * (1 + 0.9 * k)); c.grain = 0.5; look.cell(c, OUT); OUT.ch = away > 26 && q < k * 0.5 ? 0x2d : q < k * 0.7 ? 0x3a : 0x2e; return OUT; } }
           c.ramp = FULL; c.tone *= 0.62 + 0.5 * ((g * 7) % 1); c.grain = 0.5; look.cell(c, OUT); OUT.ch = ramp[Math.min(ramp.length - 1, (g * ramp.length) | 0)];

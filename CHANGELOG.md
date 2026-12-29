@@ -14,7 +14,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
   canvas })` gives null where there is none; `render(scene, { look, backing, rules, small, behind, layer, over, blur, ask })` draws
   what `fried-mesh` and `fried-grid` draw, in all four looks, with small characters far off, lamps, a sky, models on a layer of
   their own, characters hidden by depth and speed blur on one canvas. `rules` says in numbers what a `pick` would, and a game's own
-  `pick` and `sky` may be written in the card's language. `last` and `hides` tell what lies where, a picture or two later.
+  `pick` and `sky` may be written in the card's language, with pictures of its own as plain data. `last` and `hides` tell what lies where, a picture or two later.
 - `fried-mesh`: `before`, the `depth` of another picture: only what is nearer is drawn, the rest left empty, for models on a layer.
   `hideBehind(grid, at, depth)` empties the characters that something stands before.
 - `fried-grid`: `drawGlyph` and `inkBand`, how it draws a glyph and which of its eight brightnesses an ink takes.

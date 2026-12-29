@@ -50,7 +50,7 @@ import { drawGlyph, inkBand, luma, SMALL, TRANSPARENT } from "./fried-grid.js";
 import { createCamera, lightOf, tint } from "./fried-march.js";
 import { RAMPS } from "./fried-look.js";
 
-const cp = (c) => (typeof c === "number" ? c : c.codePointAt(0)), WIDE = 256, BANDS = 8, LONGEST = 32, FLOATS = 9, MOST = 32, ROW = 1024, GLYPHS = 2046, NOBODY = 0xffffffff;
+const cp = (c) => (typeof c === "number" ? c : c.codePointAt(0)), WIDE = 256, BANDS = 8, LONGEST = 32, LISTS = 256, FLOATS = 9, MOST = 32, ROW = 1024, GLYPHS = 2046, NOBODY = 0xffffffff;
 const LINES = ["|", "-", "/", "\\", "_", "\u203e"], LOOK_FONT = "'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace";
 const said = new Set();
 function warnOnce(text) { if (!said.has(text)) { said.add(text); console.warn("fried-card: " + text); } }
@@ -222,23 +222,24 @@ void main() {
       }
     }
     for (int k = 0; k < 4; k++) if (id >= lift[k].x && id < lift[k].y) { tone = lift[k].z + lift[k].w * tone; break; }
-    c.tone = tone * more; c.light = light; pick(c); ivec3 colour = ivec3(c.colour);
-    float solid = c.ground ? c.tone * evenly : c.tone; bool pale = false;
+    c.tone = tone; c.light = light; pick(c); ivec3 colour = ivec3(c.colour), under;
+    // (more: for the characters alone: the ground behind small ones is as bright as behind whole ones, or a seam shows between them.)
+    float base = c.tone, solid = c.ground ? base * evenly : base; bool pale = false; c.tone *= more;
     // Far off, or in the headlights, a road is drawn as one pale band, or nobody could see where it goes.
     if (stripe.x == c.ramp && (z > strip.x || lamp > .2)) {
       float k = min(1., max((z - strip.x) / strip.y, lamp * strip.z)), q = fract(c.grain * 7.13);
-      if (q < k * .92) { pale = true; float t = min(1.5, c.tone * (1. + strip.w * k)); fg = surface(colour, t, c.light); g = z > strip.x && q < k * .5 ? stripe.y : q < k * .7 ? stripe.z : stripe.w; }
+      if (q < k * .92) { pale = true; float t = min(1.5, c.tone * (1. + strip.w * k)); fg = surface(colour, t, c.light); under = surface(colour, min(1.5, base * (1. + strip.w * k)), c.light); g = z > strip.x && q < k * .5 ? stripe.y : q < k * .7 ? stripe.z : stripe.w; }
     }
     if (!pale) {
-      if (c.ground) { fg = surface(colour, c.tone * (.62 + .5 * fract(c.grain * 7.)), c.light); g = glyph(uint(c.ramp), min(last, int(c.grain * float(last + 1)))); }
-      else { fg = surface(colour, c.tone, c.light); g = glyph(uint(c.ramp), step_of(c.tone, c.grain - .5, last)); }
+      if (c.ground) { float u = .62 + .5 * fract(c.grain * 7.); fg = surface(colour, c.tone * u, c.light); under = surface(colour, base * u, c.light); g = glyph(uint(c.ramp), min(last, int(c.grain * float(last + 1)))); }
+      else { fg = surface(colour, c.tone, c.light); under = surface(colour, base, c.light); g = glyph(uint(c.ramp), step_of(c.tone, c.grain - .5, last)); }
     }
     if (c.glyph >= 0) g = c.glyph;
-    if (behind > 0.) bg = kind == 1 ? backed(fg, solid, vec3(1.)) : backed(colour, solid, c.light);
+    if (behind > 0.) bg = kind == 1 ? backed(under, solid, vec3(1.)) : backed(colour, solid, c.light);
     if (lines) { int k = ruled(a, p, size); if (k >= 0) { g = line[k]; fg = drawn(rgb(m.x)); } }
-    // A breath of its own colour behind it, so that a thing that moves reads as one solid thing.
-    for (int k = 0; k < 4; k++) if (id >= breath[k].x && id < breath[k].y && z < breath[k].z && g != 0) { int hi = max(fg.r, max(fg.g, fg.b)), lo = min(fg.r, min(fg.g, fg.b)); bg = ivec3(vec3(fg) * (hi - lo > 70 ? .42 : .2) + 4.); break; }
   }
+  // A breath of its own colour behind it, so that a thing that moves reads as one solid thing.
+  for (int k = 0; k < 4; k++) if (float(m.z) >= breath[k].x && float(m.z) < breath[k].y && a.z < breath[k].z && g != 0) { int hi = max(fg.r, max(fg.g, fg.b)), lo = min(fg.r, min(fg.g, fg.b)); bg = ivec3(vec3(fg) * (hi - lo > 70 ? .42 : .2) + 4.); break; }
   if (veil.y > veil.x && a.z > veil.x) { float t = ceil(min(1., (a.z - veil.x) / (veil.y - veil.x)) * 6.) / 6.; fg = mixed(fg, ground, t) & 0xfc; if (behind > 0.) bg = mixed(bg, ground, t) & 0xfc; }
   if (c.haze.a > 0.) { fg = mixed(fg, ivec3(c.haze.rgb), min(1., c.haze.a)) & 0xfc; if (behind > 0.) bg = mixed(bg, ivec3(c.haze.rgb), min(1., c.haze.a)) & 0xfc; }
   if (fg == bg) g = 0;
@@ -290,12 +291,12 @@ const SMEAR = [WHOLE, HEAD + `
 uniform sampler2D picture; uniform vec2 at, by, clear; uniform vec3 lies; uniform float grow, gain, much, middle; uniform int taps;
 out vec4 colour;
 void main() {
-  vec2 p = gl_FragCoord.xy, d = p - at, size = vec2(textureSize(picture, 0)); vec3 c = texelFetch(picture, ivec2(p), 0).rgb;
+  vec2 p = gl_FragCoord.xy, d = p - at, size = vec2(textureSize(picture, 0)); vec4 c = texelFetch(picture, ivec2(p), 0);
   bool straight = grow == 0.; float far = straight ? abs(d.x * by.y - d.y * by.x) / length(by) : length(d), k = clamp((far - clear.x) / (clear.y - clear.x), 0., 1.);
   if (straight) k = k < .45 ? mix(middle, .7, k / .45) : mix(.7, 1., (k - .45) / .55);
-  k *= much; if (k <= 0.) { colour = vec4(c, 1.); return; }
-  vec3 sum = vec3(0.); for (int i = 0; i < taps; i++) { float t = float(i) / float(taps - 1) - .5; sum += textureLod(picture, (at + d / (1. + t * grow) - by * t) / size, 0.).rgb; }
-  colour = vec4(mix(c, abs(min(vec3(1.), sum / float(taps) * gain) - lies), k), 1.);
+  k *= much; if (k <= 0.) { colour = c; return; }
+  vec4 sum = vec4(0.); for (int i = 0; i < taps; i++) { float t = float(i) / float(taps - 1) - .5; sum += textureLod(picture, (at + d / (1. + t * grow) - by * t) / size, 0.); }
+  sum /= float(taps); colour = mix(c, vec4(abs(min(vec3(1.), sum.rgb * gain) - lies), sum.a), k);
 }`];
 
 // What lies where, for `last`: how far off, whose, and if asked ink and ground of every character, one list after the other, four numbers to a point.
@@ -333,7 +334,7 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
   let cols = 0, rows = 0, cw = 0, ch = 0, dpr = 1, lost = false, on = null, shown = null, pictures = 0;
   const stats = { triangles: 0, calls: 0, moving: 0, held: 0 };
   // What has a number on the card: glyphs, ramps, what models are made of. The numbers stay when the card's memory is lost.
-  const slots = new Map([[32, 0], [0x2800, 0]]), listed = [], ramps = new Map(), rampData = new Uint32Array(LONGEST * 64), mats = new Map(), matData = new Uint32Array(WIDE * 128 * 4);
+  const slots = new Map([[32, 0], [0x2800, 0]]), listed = [], ramps = new Map(), rampData = new Uint32Array(LONGEST * LISTS), rampOnes = new WeakMap(), mats = new Map(), matData = new Uint32Array(WIDE * 128 * 4);
   let matCount = 0, matDirty = true, rampDirty = true;
 
   // -- the card's things
@@ -387,10 +388,10 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     const C = {
       faces: program(FACES), chars: program(characters(pick, sky, false)), paint: program(PAINT), apart: null, laid: null, smear: null, tell: null,
       none: gl.createVertexArray(), rampTex: texture(), matTex: texture(), empty: texture(), sheets: {}, atlases: {}, asked: [], proved: false,
-      still: { vao: null, buf: null, room: 0, used: 0, serial: 0 }, moving: { vao: null, buf: null, room: 0, data: new Float32Array(0), ints: new Uint32Array(0) }, held: new WeakMap(), met: new WeakSet(),
+      still: { vao: null, buf: null, room: 0, used: 0, serial: 0 }, moving: { vao: null, buf: null, room: 0, data: new Float32Array(0), ints: new Uint32Array(0) }, held: new WeakMap(), met: new WeakSet(), pictures: new WeakMap(),
     };
     matDirty = rampDirty = true;
-    gl.bindTexture(gl.TEXTURE_2D, C.rampTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R32UI, LONGEST, 64);
+    gl.bindTexture(gl.TEXTURE_2D, C.rampTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R32UI, LONGEST, LISTS);
     gl.bindTexture(gl.TEXTURE_2D, C.matTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, WIDE, 128);
     gl.bindTexture(gl.TEXTURE_2D, C.empty); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8UI, 1, 1);
     // (All three corners say the same, so any may speak for a triangle: on Windows the first one costs far less than the last.)
@@ -430,18 +431,25 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
   function little(per) { const w = Math.floor(cw / per), h = Math.floor(ch / per); return cw % per || ch % per ? atlas("tiny", w + 1, h + 1, [[w, h], [w + 1, h], [w, h + 1], [w + 1, h + 1]]) : atlas("tiny", w, h, [[w, h]]); }
 
   // -- what the models are made of
+  // (A list is known by what is in it: many games make theirs anew for every model.)
   function rampOf(r) {
-    let k = ramps.get(r); if (k !== undefined) return k;
-    k = ramps.size; if (k >= 64 || r.length > LONGEST) throw new Error(`fried-card: ${k >= 64 ? "more than 64 ramps (keep a ramp and use it again: a new list is a new one)" : "a ramp of more than " + LONGEST + " glyphs"}`);
-    ramps.set(r, k); r.forEach((c, i) => { rampData[k * LONGEST + i] = slotOf(cp(c)); }); rampDirty = true;
+    const one = typeof r === "object"; let k = one ? rampOnes.get(r) : undefined; if (k !== undefined) return k;
+    const list = Array.from({ length: r.length }, (_, i) => cp(r[i])), text = (r.flat === true ? "flat " : "") + list; k = ramps.get(text);
+    if (k === undefined) {
+      k = ramps.size; if (k >= LISTS || list.length > LONGEST) throw new Error(`fried-card: ${k >= LISTS ? `more than ${LISTS} different ramps` : `a ramp of more than ${LONGEST} glyphs`}`);
+      ramps.set(text, k); list.forEach((c, i) => { rampData[k * LONGEST + i] = slotOf(c); }); rampDirty = true;
+    }
+    if (one) rampOnes.set(r, k);
     return k;
   }
+  const lampOf = (e) => (e.emit ? cp((typeof e.emit === "object" && e.emit.ch) || "*") : 0), idOf = (e) => (typeof e.id === "number" ? e.id : -1), colourOf = (e) => (e.color === undefined ? 0xb8b0a0 : e.color);
   function materialOf(e) {
-    const ramp = e.ramp || RAMPS.dense, lamp = e.emit ? cp((typeof e.emit === "object" && e.emit.ch) || "*") : 0, colour = e.color === undefined ? 0xb8b0a0 : e.color, id = typeof e.id === "number" ? e.id : -1;
-    let same = mats.get(ramp); if (!same) mats.set(ramp, same = new Map());
-    const key = ((id + 1) * 0x200000 + lamp) * 0x1000000 + colour; let k = same.get(key); if (k !== undefined) return k;
+    const list = e.ramp || RAMPS.dense, ramp = rampOf(list), lamp = lampOf(e), colour = colourOf(e), id = idOf(e);
+    // (In two steps: ramp, id, character and colour don't fit in one exact number.)
+    const who = id * LISTS + ramp; let same = mats.get(who); if (!same) mats.set(who, same = new Map());
+    const key = lamp * 0x1000000 + colour; let k = same.get(key); if (k !== undefined) return k;
     k = matCount++; if (k >= WIDE * 64) throw new Error("fried-card: more than 16,384 different colours of model in one picture"); same.set(key, k);
-    const o = (Math.floor(k / WIDE) * 2 * WIDE + k % WIDE) * 4, o2 = o + WIDE * 4; matData.set([colour, 0, id, lamp ? slotOf(lamp) : 0], o); matData.set([rampOf(ramp), ramp.length, ramp.flat ? 1 : 0, 0], o2); matDirty = true;
+    const o = (Math.floor(k / WIDE) * 2 * WIDE + k % WIDE) * 4, o2 = o + WIDE * 4; matData.set([colour, 0, id, lamp ? slotOf(lamp) : 0], o); matData.set([ramp, list.length, list.flat === true ? 1 : 0, 0], o2); matDirty = true;
     return k;
   }
   // One model's triangles as the card reads them: for each corner its place, its facing, what it is made of, and which model and triangle it is of.
@@ -450,25 +458,39 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     for (let t = 0, o = at; t < n; t++) for (let k = 0, i = t * 9; k < 3; k++, i += 3, o += FLOATS) { F[o] = P[i]; F[o + 1] = P[i + 1]; F[o + 2] = P[i + 2]; F[o + 3] = N[t * 3]; F[o + 4] = N[t * 3 + 1]; F[o + 5] = N[t * 3 + 2]; U[o + 6] = m; U[o + 7] = serial; U[o + 8] = number + t; }
     return n * 3;
   }
-  // A model seen in two pictures stays in the card's memory. One that is new each time (a car, put where it is now) goes over again.
-  function keep(e) {
-    const S = on.still, count = e.mesh.triangles * 3, F = new Float32Array(count * FLOATS); pack(e, F, new Uint32Array(F.buffer), 0, S.used / 3);
-    const size = FLOATS * 4, need = (S.used + count) * size;
-    if (need > S.room) {
-      const old = S.buf, was = S.vao; Object.assign(S, buffer(Math.max(need, S.room * 2, 1 << 20)));
-      if (old) { gl.bindBuffer(gl.COPY_READ_BUFFER, old); gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.ARRAY_BUFFER, 0, 0, S.used * size); gl.deleteBuffer(old); gl.deleteVertexArray(was); }
+  // A model seen in two pictures stays in the card's memory. One that is new each time (a car, put where it is now) goes over again,
+  // and so does one that was changed where it stands: another colour, or its corners moved. Those are told by looking at a few of them,
+  // which every move and turn of the whole model changes; who moves a single corner says so with another `mesh.stamp`.
+  const LOOKS = 24;
+  function changed_(at, e) {
+    const { mesh } = e, P = mesh.positions, N = mesh.normals, ramp = rampOf(e.ramp || RAMPS.dense), lamp = lampOf(e), colour = colourOf(e), id = idOf(e), n = mesh.triangles; let other = false;
+    if (at.positions !== P || at.n !== n || at.colour !== colour || at.id !== id || at.ramp !== ramp || at.lamp !== lamp || at.stamp !== mesh.stamp) { other = true; at.positions = P; at.n = n; at.colour = colour; at.id = id; at.ramp = ramp; at.lamp = lamp; at.stamp = mesh.stamp; }
+    for (let k = 0; k < LOOKS; k++) { const t = Math.floor(k * n / LOOKS), i = t * 9 + k % 9, a = P[i], b = N[t * 3 + k % 3]; if (at.looks[k * 2] !== a || at.looks[k * 2 + 1] !== b) { other = true; at.looks[k * 2] = a; at.looks[k * 2 + 1] = b; } }
+    return other;
+  }
+  function keep(e, at) {
+    const S = on.still, count = e.mesh.triangles * 3, F = new Float32Array(count * FLOATS), size = FLOATS * 4;
+    // (Where it lay before, if it still fits there.)
+    if (at.first < 0 || at.room !== count) { at.first = S.used; at.room = count; S.used += count; }
+    pack(e, F, new Uint32Array(F.buffer), 0, at.first / 3);
+    if (S.used * size > S.room) {
+      const old = S.buf, was = S.vao, had = S.room; Object.assign(S, buffer(Math.max(S.used * size, S.room * 2, 1 << 20)));
+      if (old) { gl.bindBuffer(gl.COPY_READ_BUFFER, old); gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.ARRAY_BUFFER, 0, 0, Math.min(had, at.first * size)); gl.deleteBuffer(old); gl.deleteVertexArray(was); }
     }
-    gl.bindBuffer(gl.ARRAY_BUFFER, S.buf); gl.bufferSubData(gl.ARRAY_BUFFER, S.used * size, F);
-    const at = { first: S.used, positions: e.mesh.positions, color: e.color, id: e.id, ramp: e.ramp }; S.used += count; on.held.set(e, at); stats.held = S.used / 3;
-    return at;
+    gl.bindBuffer(gl.ARRAY_BUFFER, S.buf); gl.bufferSubData(gl.ARRAY_BUFFER, at.first * size, F);
+    at.kept = true; stats.held = S.used / 3;
   }
   // Which triangles of `meshes` there are to draw: those the card holds, in runs, and those that go over now.
   function gather(meshes, from) {
     const firsts = [], counts = [], fresh = []; let end = -1, tris = 0, total = 0;
     for (const e of meshes) {
       let at = on.held.get(e); const n = e.mesh.triangles * 3; if (!n) continue; tris += n / 3;
-      // (One that was changed where it stands, another colour say, goes over again.)
-      if (!at || at.positions !== e.mesh.positions || at.color !== e.color || at.id !== e.id || at.ramp !== e.ramp) { if (at || !on.met.has(e)) { on.held.delete(e); on.met.add(e); if (at) on.met.delete(e); fresh.push(e); total += n; continue; } at = keep(e); }
+      if (!at) {
+        if (!on.met.has(e)) { on.met.add(e); fresh.push(e); total += n; continue; }
+        on.held.set(e, at = { first: -1, room: 0, kept: false, calm: 0, wait: 1, positions: null, n: 0, colour: 0, id: 0, ramp: 0, lamp: 0, stamp: undefined, looks: new Float32Array(LOOKS * 2) }); changed_(at, e); keep(e, at);
+      } else if (changed_(at, e)) { at.kept = false; at.calm = 0; at.wait = Math.min(32, at.wait * 2); } else if (!at.kept && ++at.calm * 2 >= at.wait) keep(e, at);
+      // (The more often it changed, the longer it has to stand still before it is kept again.)
+      if (!at.kept) { fresh.push(e); total += n; continue; }
       if (at.first === end) counts[counts.length - 1] += n; else { firsts.push(at.first); counts.push(n); }
       end = at.first + n;
     }
@@ -493,6 +515,31 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
   }
 
   const bind = (u, all) => { let k = 0; for (const n in all) if (u[n]) { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, all[n] || on.empty); gl.uniform1i(u[n].at, k++); } };
+  // A picture of the game's own, { width, height, data }, as the card has it: sent when it is new, or has another `stamp`, and after `put` what was changed in it.
+  function pictureOf(v, name) {
+    const { width: w, height: h, data } = v, many = data.length / (w * h), whole_ = !(data instanceof Float32Array), k = [1, 2, 3, 4].indexOf(many);
+    if (k < 0 || !(w > 0 && h > 0) || (whole_ && data.BYTES_PER_ELEMENT !== 1)) throw new TypeError(`fried-card: rules.own.${name}: a picture is { width, height, data }, data a Uint8Array or a Float32Array with 1 to 4 numbers a point; got ${w} x ${h} and ${data.length} numbers`);
+    let it = on.pictures.get(v); const shape = w + " " + h + " " + many + whole_ + !!v.smooth + !!v.repeat, form = [gl.RED, gl.RG, gl.RGB, gl.RGBA][k], type = whole_ ? gl.UNSIGNED_BYTE : gl.FLOAT, marks = changes.get(v);
+    if (it && it.shape === shape && it.stamp === v.stamp && !marks) return it.tex;
+    if (!it || it.shape !== shape) {
+      if (it) gl.deleteTexture(it.tex);
+      let smooth = !!v.smooth; if (smooth && !whole_ && !gl.getExtension("OES_texture_float_linear")) { smooth = false; warnOnce(`rules.own.${name}: this card can't draw a picture of fractions smooth; it is drawn point by point.`); }
+      it = { tex: texture(smooth), shape, stamp: v.stamp }; on.pictures.set(v, it); if (v.repeat) for (const way of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, way, gl.REPEAT);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, (whole_ ? [gl.R8, gl.RG8, gl.RGB8, gl.RGBA8] : [gl.R32F, gl.RG32F, gl.RGB32F, gl.RGBA32F])[k], w, h); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, form, type, data);
+    } else {
+      gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, it.tex);
+      if (it.stamp !== v.stamp) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, w, h, form, type, data);
+      else { gl.pixelStorei(gl.UNPACK_ROW_LENGTH, w); for (const [x, y, a, b] of marks) { gl.pixelStorei(gl.UNPACK_SKIP_PIXELS, x); gl.pixelStorei(gl.UNPACK_SKIP_ROWS, y); gl.texSubImage2D(gl.TEXTURE_2D, 0, x, y, a, b, form, type, data); } for (const n of [gl.UNPACK_ROW_LENGTH, gl.UNPACK_SKIP_PIXELS, gl.UNPACK_SKIP_ROWS]) gl.pixelStorei(n, 0); }
+      it.stamp = v.stamp;
+    }
+    changes.delete(v); return it.tex;
+  }
+  const changes = new WeakMap();
+  /** Part of a picture of the game's own was written to: x, y, w, h of it go to the card with the next scene that uses it. */
+  function put(picture, x = 0, y = 0, w = picture.width - x, h = picture.height - y) {
+    const a = Math.max(0, x), b = Math.max(0, y), c = Math.min(picture.width, x + w) - a, d = Math.min(picture.height, y + h) - b; if (!(c > 0 && d > 0)) return;
+    const list = changes.get(picture) || changes.set(picture, []).get(picture); if (list.length > 63) list.splice(0, 64, [0, 0, picture.width, picture.height]); else list.push([a, b, c, d]);
+  }
   const three = (c) => [(c >> 16) & 255, (c >> 8) & 255, c & 255];
   function go({ p }, S, w, h) { gl.bindFramebuffer(gl.FRAMEBUFFER, S ? S.f : null); gl.viewport(0, 0, w, h); gl.useProgram(p); gl.bindVertexArray(on.none); }
   const fire = () => gl.drawArrays(gl.TRIANGLES, 0, 3);
@@ -508,7 +555,7 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
   }
 
   // 3 and on: the sheets of characters onto the screen, smeared if they are to be, and what goes over them.
-  function paint({ per, blur, layered, laid, hiding, wide }) {
+  function paint({ per, blur, along = null, layered, laid, hiding, wide }) {
     const W = cols * cw, H = rows * ch, big = whole(), S = on.sheets, smear = blur && smearOf(blur);
     {
       const { u } = on.paint, tiny = per > 1 ? little(per) : big, small = per > 1 ? S.small : S.big, off = tiny.many > 1 ? 1 : 0;
@@ -520,7 +567,12 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     if (layered || laid) {
       on.laid ||= program(LAID); const { u } = on.laid; go(on.laid, null, W, H); gl.enable(gl.BLEND);
       const lay = (sheet, from, to, at) => { bind(u, { sheetInks: sheet.a, sheetPapers: sheet.b, inks: S.big.a, coarse: at && wide.a, coarseIds: at && wide.b, layerFaces: at && layered && S.layer.a, layerIds: at && layered && S.layer.b, at: at || big.tex, glyphs: big.tex }); sets(u, { cell: [cw, ch, big.row, 0], laid: [from, to], down: H, wide_: wide ? wide.w / cols : 1, hiding: !!at, layered: !!(at && layered) }); fire(); };
-      if (layered) lay(S.layerCells, 0, rows, null);
+      // (A layer smeared by itself: first onto a picture of its own, clear where nothing of it is, and that laid over.)
+      const own = layered && along && smearOf({ ...along, ground: null });
+      if (own) {
+        const T = sheet("alone", W, H, gl.RGBA8, { one: true, smooth: true }); go(on.laid, T, W, H); gl.disable(gl.BLEND); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); lay(S.layerCells, 0, rows, null);
+        on.smear ||= program(SMEAR); go(on.smear, null, W, H); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); bind(on.smear.u, { picture: T.a }); sets(on.smear.u, own); fire(); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); if (laid) go(on.laid, null, W, H);
+      } else if (layered) lay(S.layerCells, 0, rows, null);
       if (laid) lay(S.over, laid[0], laid[1], hiding ? S.at.a : null);
       gl.disable(gl.BLEND);
     }
@@ -543,10 +595,11 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
    *   look, backing   a look of fried-look's, and the game's fried-backing setting
    *   ground          the colour behind everything (the look's)
    *   cull, fade      as fried-mesh's
-   *   small           { per: 3, from: 100, to, more: 1 }: per x per small characters where a thing is at least `from` off and at most
-   *                   `to`; more: their tone, times this
+   *   small           { per: 3, from: 100, to, more: 1, outline, creases }: per x per small characters where a thing is at least `from`
+   *                   off and at most `to`; more: the characters' tone, times this; outline, creases: as the scene's, for these alone
    *   behind          a fried-grid as wide as the picture, from its top row down: what shows where no model is (a sky)
-   *   layer           { meshes }: models on a layer of their own, hidden by the scene's where those are nearer, never smeared
+   *   layer           { meshes, blur }: models on a layer of their own, hidden by the scene's where those are nearer, sharp unless they
+   *                   have a blur of their own
    *   over            a fried-grid as large as the picture, laid over it all: a cell without a character on TRANSPARENT is nothing, a
    *                   character on TRANSPARENT stands on what is there, one whose ink is TRANSPARENT takes the ink of what is there. Or
    *                   { grid, at }: at, how far off each of its characters is, along the line of sight; hidden where something is nearer
@@ -565,7 +618,7 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
    *     lift          { from, to, least, times }, or up to four: the tone of these ids is least + times * tone
    *     band          { ramp, from: 26, over: 60, lit: 0.75, times: 0.9 }: ground of this ramp turns into one pale band far off and in the beam
    *     breath        { from, to, within }, or up to four: these ids stand on a little of their own ink, up to `within` metres off
-   *     own           { name: number or list }: the uniforms of the game's own `pick` and `sky`
+   *     own           { name: number, list or picture }: the uniforms of the game's own `pick` and `sky`; a picture is { width, height, data }
    * @param {any} scene
    * @param {any} options
    */
@@ -592,27 +645,31 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     const coloured = backing && backing.on, flat = coloured ? backing.flat : ground, common = {
       eye: cam.pos, ahead: cam.fw, right: cam.rt, up: cam.up, wide_: C.w / cols, sun: sun.dir, sunlight: sun.col.map((c) => c * power), shade: scene.ambient || [0.14, 0.14, 0.15], ground: three(ground), plain: three(flat), behind: coloured ? backing.strength : 0,
       kind: look.lit ? 3 : look.paper ? 2 : look.mono ? 1 : 0, pen: three(look.ink ?? 0x241810), sheet: look.lit ? Math.min(1, luma(look.ground) / luma(0xf4f0e6)) : 1, fade,
-      lines: scene.outline !== false, crease: scene.creases === 0 ? 1 : Math.cos((scene.creases === undefined ? 40 : scene.creases) * Math.PI / 180), far: small && per > 1 ? [small.from === undefined ? 100 : small.from, small.to === undefined ? 1e30 : small.to] : [1e30, 1e30], skies,
+      lines: scene.outline !== false, crease: foldAt(scene.creases), far: small && per > 1 ? [small.from === undefined ? 100 : small.from, small.to === undefined ? 1e30 : small.to] : [1e30, 1e30], skies,
       from: rules.from === undefined ? 1e9 : rules.from, evenly: rules.evenly === undefined ? 1 : rules.evenly, high: rules.high || 0, air: air ? [air.from || 0, air.over, air.keep === undefined ? 1 : 1 - air.keep, 0] : [0, 0, 0, 0], veil: veil ? [veil.from, veil.to, 0, 0] : [0, 0, 0, 0],
       beam: beam && beam.reach > 0 ? [...beam.at, ...beam.way, beam.wide, beam.spread, beam.under === undefined ? 1e9 : beam.under, 0, beam.reach, beam.times, 0, 0] : new Float32Array(12), height: height ? [height.at, height.over, 0, 0] : [0, 0, 0, 0],
       lift: four(rules.lift, (l) => [l.from, l.to, l.least, l.times]), breath: four(rules.breath, (l) => [l.from, l.to === undefined ? 1e9 : l.to, l.within === undefined ? 1e30 : l.within, 0]),
       strip: band ? [band.from === undefined ? 26 : band.from, band.over || 60, band.lit === undefined ? 0.75 : band.lit, band.times === undefined ? 0.9 : band.times] : [0, 1, 0, 0], stripe: band ? [rampOf(band.ramp), slotOf(45), slotOf(58), slotOf(46)] : [-1, 0, 0, 0],
-      line: on.lines, lamps: lampList, lit_: lamps.length, ...own,
+      line: on.lines, lamps: lampList, lit_: lamps.length,
     };
+    // What is the game's own: numbers as they are, pictures each on a unit of its own (from the last one down; one that a number names is left to whoever named it).
+    const mine = [], taken = new Set(); if (own) for (const n in own) { const v = own[n]; if (v && v.data && v.width) mine.push([n, pictureOf(v, n)]); else { common[n] = v; const u = on.chars.u[n]; if (u && u.type === gl.SAMPLER_2D) taken.add(v); } }
     if (matDirty) { matDirty = false; gl.bindTexture(gl.TEXTURE_2D, on.matTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDE, 128, gl.RGBA_INTEGER, gl.UNSIGNED_INT, matData); }
-    if (rampDirty) { rampDirty = false; gl.bindTexture(gl.TEXTURE_2D, on.rampTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, LONGEST, 64, gl.RED_INTEGER, gl.UNSIGNED_INT, rampData); }
+    if (rampDirty) { rampDirty = false; gl.bindTexture(gl.TEXTURE_2D, on.rampTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, LONGEST, LISTS, gl.RED_INTEGER, gl.UNSIGNED_INT, rampData); }
     if (own && !on.told) { on.told = true; for (const n in own) if (!on.chars.u[n]) warnOnce(`rules.own.${n}: neither pick nor sky has a uniform of that name that it uses.`); }
     // S: which faces, D: onto what. step: how many of S's points a character of D is wide.
     const work = (what, S, D, step, part) => {
       go(what, D, D.w, D.h); const m = S.w / cols;
       bind(what.u, { faces: S.a, ids: S.b, coarse: C.a, coarseIds: C.b, fineIds: F.b, materials: on.matTex, ramps: on.rampTex, skyInks: skies ? on.sheets.behind.a : null, skyPapers: skies ? on.sheets.behind.b : null });
-      sets(what.u, common); sets(what.u, { step_: step, view: [cam.focal * m, S.w / 2, S.h / 2, aspect], per: part ? 1 : per, small: D === on.sheets.small, more: D === on.sheets.small && small.more !== undefined ? small.more : 1 }); fire();
+      sets(what.u, common); let unit = 16; for (const [n, tex] of mine) if (what.u[n]) { do unit--; while (taken.has(unit)); if (unit < 9) throw new Error("fried-card: a scene takes up to seven pictures of the game's own"); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(what.u[n].at, unit); }
+      const tiny = D === on.sheets.small; sets(what.u, { step_: step, view: [cam.focal * m, S.w / 2, S.h / 2, aspect], per: part ? 1 : per, small: tiny, more: tiny && small.more !== undefined ? small.more : 1 });
+      if (tiny && small.outline !== undefined) set(what.u, "lines", small.outline); if (tiny && small.creases !== undefined) set(what.u, "crease", foldAt(small.creases)); fire();
     };
     work(on.chars, C, sheet("big", cols, rows, gl.RGBA8UI), C.w / cols, false);
     if (per > 1) work(on.chars, F, sheet("small", W, H, gl.RGBA8UI), 1, false);
     if (layer) work(on.apart ||= program(characters(pick, "", true)), on.sheets.layer, sheet("layerCells", cols, rows, gl.RGBA8UI), 1, true);
     if (ask) tell(C, !!layer, ask === "colours", cam);
-    shown = { per, blur, layered: !!layer, wide: C, ...cover(over) };
+    shown = { per, blur, along: layer && layer.blur, layered: !!layer, wide: C, ...cover(over) };
     paint(shown); prove();
     return true;
   }
@@ -702,7 +759,7 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
   if (fontSet && fontSet.addEventListener) fontSet.addEventListener("loadingdone", afresh);
 
   return {
-    resize, render, draw, again, hides, stats,
+    resize, render, draw, again, hides, put, stats,
     /** What lay where in a picture that was (render's `ask`), or null: { cols, rows, depth, ids, fg, bg, eye, picture }. depth and ids as fried-mesh's, row by row (Infinity and 0: nothing); eye: the camera it was seen by, with `project`. Filled in anew when the next one comes. */
     get last() { return last; },
     /** How many pictures `render` has drawn: less `last.picture`, how old `last` is. */
@@ -720,4 +777,5 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     get name() { const x = lost ? null : gl.getExtension("WEBGL_debug_renderer_info"); return lost ? "" : String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); },
   };
 }
+const foldAt = (c) => (c === 0 ? 1 : Math.cos((c === undefined ? 40 : c) * Math.PI / 180));
 function norm(v) { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }

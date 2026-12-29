@@ -3,7 +3,7 @@ type V3 = readonly number[];
 /** fried-grid's grid, as far as this needs it. */
 export interface CardGrid { cols: number; rows: number; n: number; ch: Uint32Array; fg: Uint32Array; bg: Uint32Array; [more: string]: any }
 /** fried-mesh's own. `id` has to be a number for `ids` to give it back. */
-export interface CardModel { mesh: { triangles: number; positions: Float32Array; normals: Float32Array; [more: string]: any }; color?: number; ramp?: readonly (string | number)[]; id?: any; emit?: any }
+export interface CardModel { mesh: { triangles: number; positions: Float32Array; normals: Float32Array; /** Another one: it was changed where it stands. */ stamp?: any; [more: string]: any }; color?: number; ramp?: string | readonly (string | number)[]; id?: any; emit?: any }
 export interface CardScene {
   camera: { pos: V3; look: V3; fov?: number };
   meshes: readonly CardModel[];
@@ -28,8 +28,10 @@ export interface CardRules {
   band?: { ramp: readonly (string | number)[]; from?: number; over?: number; lit?: number; times?: number };
   breath?: CardBreath | readonly CardBreath[];
   /** The uniforms of the game's own `pick` and `sky`, by name. */
-  own?: { [name: string]: number | boolean | ArrayLike<number> | readonly V3[] };
+  own?: { [name: string]: number | boolean | ArrayLike<number> | readonly V3[] | CardPicture };
 }
+/** A picture for a `sampler2D`: one to four numbers a point, its first row first. */
+export interface CardPicture { width: number; height: number; data: Uint8Array | Uint8ClampedArray | Float32Array; smooth?: boolean; repeat?: boolean; stamp?: any }
 /** CSS pixels. `grow`: out from `at`, by that part of the picture; `by`: along a way. */
 export interface CardBlur { at?: V3 | null; grow?: number; by?: V3; clear?: number; full?: number; much?: number; middle?: number; ground?: number | null; gain?: number | null; taps?: number }
 export interface CardOptions {
@@ -40,9 +42,9 @@ export interface CardOptions {
   ground?: number;
   cull?: boolean;
   fade?: number;
-  small?: { per: number; from?: number; to?: number; more?: number } | null;
+  small?: { per: number; from?: number; to?: number; more?: number; outline?: boolean; creases?: number } | null;
   behind?: CardGrid | null;
-  layer?: { meshes: readonly CardModel[] } | null;
+  layer?: { meshes: readonly CardModel[]; blur?: CardBlur | null } | null;
   over?: CardGrid | { grid: CardGrid; at: Float32Array } | null;
   blur?: CardBlur | null;
   ask?: boolean | "colours";
@@ -56,8 +58,10 @@ export interface CardRenderer {
   draw(grid: CardGrid, options?: { small?: any; blur?: CardBlur | null; over?: CardGrid | { grid: CardGrid } | null }): boolean;
   again(): boolean;
   hides(p: V3, slack?: number): boolean;
+  /** Part of a picture in `rules.own` was written to. */
+  put(picture: CardPicture, x?: number, y?: number, width?: number, height?: number): void;
   glyph(ch: string | number): number;
-  ramp(list: readonly (string | number)[]): number;
+  ramp(list: string | readonly (string | number)[]): number;
   finish(): Uint8Array;
   destroy(): void;
   readonly last: CardSeen | null;

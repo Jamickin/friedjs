@@ -60,7 +60,7 @@ export function createScene({ length, far: options, fine: size, backing = null }
         const pick = (c) => {
           const ramp = c.ramp, g = c.grain;
           OUT.bg = undefined;
-          if (!ramp.flat) return look.cell(c, OUT);
+          if (ramp.flat !== true) return look.cell(c, OUT);
           // (The ground's grain is for its characters. The colour behind them, where there is one, stays even.)
           if (backing && backing.on) OUT.bg = backing.behind(c.albedo, c.tone * 0.87, c.light);
           c.ramp = FULL; c.tone *= 0.62 + 0.5 * ((g * 7) % 1); c.grain = 0.5; look.cell(c, OUT); OUT.ch = ramp[Math.min(ramp.length - 1, (g * ramp.length) | 0)];

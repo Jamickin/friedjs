@@ -53,7 +53,40 @@ test("fried-card: a model seen twice stays on the card, one that changes goes ov
   assert.deepEqual(draw(a, wall()), [4, 2, 4], "a new one each time is sent each time");
   a.color = 0xff0000;
   assert.deepEqual(draw(a), [2, 2, 4], "another colour: sent anew");
-  draw(a); assert.deepEqual(draw(a), [2, 0, 6], "and kept again");
+  draw(a); assert.deepEqual(draw(a), [2, 0, 4], "and kept again, where it lay before");
+});
+
+test("fried-card: a model rewritten where it stands goes over again, and isn't kept while it moves", () => {
+  const { card } = make(), a = wall(); card.resize(40, 20, 320, 320, 1);
+  const draw = () => { card.render({ camera, meshes: [a] }, { look }); return card.stats.moving; };
+  draw(); assert.equal(draw(), 0, "kept");
+  for (let k = 0; k < 12; k++) { for (let i = 0; i < a.mesh.positions.length; i += 3) a.mesh.positions[i] += 0.01; assert.equal(draw(), 2, "moved: sent, picture " + k); }
+  assert.equal(card.stats.held, 2, "and not kept anew each time");
+  for (let k = 0; k < 40; k++) draw(); assert.equal(draw(), 0, "kept once it stands still");
+  a.mesh.stamp = 1; assert.equal(draw(), 2, "a stamp of its own says so too"); a.emit = { ch: "*" }; assert.equal(draw(), 2, "so does a light of its own");
+});
+
+test("fried-card: a list of characters is known by what is in it, however often it is made anew", () => {
+  const { card } = make(), a = wall(); card.resize(40, 20, 320, 320, 1);
+  for (let k = 0; k < 200; k++) { a.ramp = [" ", ".", "#"]; card.render({ camera, meshes: [a] }, { look }); }
+  assert.equal(card.stats.moving, 0, "the same list made anew is no change");
+  assert.equal(card.ramp([" ", ".", "#"]), card.ramp(a.ramp)); assert.notEqual(card.ramp([" ", ".", "#"]), card.ramp(Object.assign([" ", ".", "#"], { flat: true })), "ground that takes its characters from its grain is another");
+  assert.equal(card.ramp(" .#"), card.ramp(a.ramp), "a word is a list too");
+  for (let k = 0; k < 150; k++) card.ramp(["a", String.fromCodePoint(200 + k)]);
+});
+
+test("fried-card: a game's own pictures go to the card once, and what was changed in them after that", () => {
+  const { card, calls } = make(), scene = { camera, meshes: [wall()] }, spots = { width: 8, height: 4, data: new Uint8Array(32) }; card.resize(40, 20, 320, 320, 1); card.render(scene, { look });
+  const own = { spots, unit: 3 }, sent = () => { calls.texSubImage2D = 0; card.render(scene, { look, rules: { own } }); return calls.texSubImage2D; };
+  const none = (card.render(scene, { look }), calls.texSubImage2D = 0, card.render(scene, { look }), calls.texSubImage2D);
+  assert.equal(sent(), none + 1); assert.equal(sent(), none); card.put(spots, 2, 1, 3, 2); assert.equal(sent(), none + 1); assert.equal(sent(), none); spots.stamp = 1; assert.equal(sent(), none + 1);
+  assert.throws(() => card.render(scene, { look, rules: { own: { spots: { width: 8, height: 4, data: new Uint8Array(7) } } } }), /spots.*8 x 4/);
+});
+
+test("fried-card: a layer smeared by itself, for what is seen from a thing that moves along", () => {
+  const { card, calls } = make(), scene = { camera, meshes: [wall()] }; card.resize(40, 20, 320, 320, 1);
+  const draws = (layer) => { calls.drawArrays = 0; card.render(scene, { look, layer }); return calls.drawArrays; }, car = { meshes: [wall()] };
+  const sharp = draws(car); assert.equal(draws({ ...car, blur: { by: [30, 0] } }), sharp + 1); assert.equal(draws({ ...car, blur: { by: [0.5, 0] } }), sharp);
 });
 
 test("fried-card: what lies over the picture has to be as large as it, and an empty sheet costs nothing", () => {

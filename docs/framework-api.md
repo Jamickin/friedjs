@@ -2916,15 +2916,18 @@ function createView(cardCanvas, canvas) {
 - `card.render(scene, options)`: `scene` is `fried-mesh`'s (`camera`, `meshes`,
   `sun`, `lights`, up to 32, `ambient`, `outline`, `creases`). false when nothing was
   drawn: draw the other way then. A model object that is handed in again stays
-  in the card's memory; one made anew each picture is sent each picture.
+  in the card's memory; one made anew each picture is sent each picture, and so is
+  one whose `positions` are written over where they stand. That is seen by a few
+  of its corners: whoever moves only one of them gives the mesh another `stamp`.
 - options: `look` (always), `backing`, `ground`, `cull` and `fade` as `fried-mesh`'s, and
-  - `small: { per, from, to, more }`: `per` x `per` small characters where a thing
-    is at least `from` and at most `to` off; `more` is their tone, times that. It needs no
-    `fried-fine`. Any size of character will do, 13 pixels are split in 4, 4 and 5.
+  - `small: { per, from, to, more, outline, creases }`: `per` x `per` small characters where a thing
+    is at least `from` and at most `to` off; `more` is the tone of the characters, times that (the ground
+    behind them stays as bright as elsewhere); `outline: false` leaves out their lines and `creases` says
+    which folds get one (both as the scene's when left out). It needs no `fried-fine`. Any size of character will do, 13 pixels are split in 4, 4 and 5.
   - `behind`: a grid as wide as the picture, from its top row down, seen where no
     model is: a sky. A small character shows only its colour.
-  - `layer: { meshes }`: models by themselves, hidden by the scene where that is
-    nearer, never smeared.
+  - `layer: { meshes, blur }`: models by themselves, hidden by the scene where that is
+    nearer. The scene's `blur` leaves them sharp; a `blur` of their own, written the same way, smears them alone.
   - `over`: a grid as large as the picture, laid over it all; or `{ grid, at }`, where
     `at` (a Float32Array) says how far off each character is, along the line of
     sight, and the card hides those that something stands before, in the same picture. Clear it to
@@ -2976,6 +2979,11 @@ const drawMist = (card, scene, look) => card.render(scene, { look, rules: { own:
 - The sky goes the same way: `void sky(inout Sky s)`, called where no model is. `way` (a direction in the
   world), `ground` and `ink` (0 to 255), `glyph`, `small`.
 - `rules.own` sets the uniforms, whatever kind they are; a list for an array.
+- A `sampler2D` takes a picture as plain data: `{ width, height, data }`, `data` a `Uint8Array` (0 to 255, read as 0 to 1) or a
+  `Float32Array`, one to four numbers a point, its first row first; `smooth: true` for the mean of the points around,
+  `repeat: true` to run on beyond its edge. It is sent once. After writing to `data`, `card.put(picture, x, y, width, height)` sends
+  that part, another `picture.stamp` all of it, and when the card's memory was lost it is sent again by itself. Up to seven at a time;
+  the card finds each a place, and one that a number in `own` names is left alone.
 - A mistake in either throws at the first picture, with the card's own words.
 
 **What lies where** is on the card, and asking it then and there holds the page up
@@ -2988,10 +2996,10 @@ while nothing is known. `card.picture` counts pictures. Ids have to be numbers.
 - `card.lost`: the card's memory is gone for now; it mends itself. `card.name`: what
   the browser calls the card. `card.stats`: `{ triangles, calls, moving, held }`. `card.finish()` waits
   until the card is done, for timing only. `card.destroy()` gives its memory back.
-- At most 2,046 different glyphs, 64 ramps (keep a ramp and use it again) of 32 glyphs.
+- At most 2,046 different glyphs, and 256 different ramps of up to 32 glyphs. A ramp is known by what is in it.
 
 The same sums stand in two places, so a change to how `fried-mesh`, `fried-look` or
-`fried-backing` choose a character is made here too. `node tests/helpers/card-compare.mjs` draws some thirty
+`fried-backing` choose a character is made here too. `node tests/helpers/card-compare.mjs` draws some thirty-five
 scenes both ways and compares them to the pixel, on Mesa's software card (Linux
 with gcc, Xvfb and Mesa); `npm test` runs it where that is there.
 

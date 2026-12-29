@@ -78,14 +78,14 @@ const LAMPS = [{ p: [-6, 5, -16], col: 0xffb060, power: 2.2, r: 6 }, { p: [6, 4,
 const RULES = { from: 50, evenly: 0.87, high: 1.6, air: { from: 12, over: 150, keep: 0.55 }, beam: { at: [1.9, -7], way: [0, -1], reach: 130, wide: 1.6, spread: 0.2, under: 5, times: 1.3 }, height: { at: 0, over: 9 } };
 
 // -- the present way, with the rules as a game's own `pick` has them: what fried-card's numbers stand for
-function today({ cols, rows, cell, camera, meshes, lights, look, backing, ground, small, behind, layer, over, rules, haze, sun, ambient, cull, fade, outline, creases }) {
+function today({ cols, rows, cell, camera, meshes, lights, look, backing, ground, small, behind, layer, over, rules, haze, spots, sun, ambient, cull, fade, outline, creases }) {
   const aspect = 2, grid = createGrid(cols, rows).clear(" ", 0, ground), mesh = createMeshRenderer(), mesh2 = createMeshRenderer(), mesh3 = createMeshRenderer(), four = (v) => (Array.isArray(v) ? v : v ? [v] : []);
-  const paint = (mesh, out, list, part = null, only = null, more = 1, before = null) => {
+  const paint = (mesh, out, list, part = null, only = null, more = 1, before = null, drawn = outline) => {
     const w = part ? part.cols : cols, h = part ? part.rows : rows, eye = createCamera(camera, { cols: w, rows: h, aspect }), { fw, rt, up, pos } = eye, { from = 1e9, high = 0, air, beam, height, band, evenly = 1 } = rules, OUT = { ch: 0, fg: 0, bg: undefined };
-    let id = 0, away = 0, lamp = 0, level = 0;
+    let id = 0, away = 0, lamp = 0, level = 0, east = 0, south = 0;
     const grain = (cx, cy) => {
-      const i = cy * out.cols + cx; id = mesh.ids[i]; away = mesh.depth[i]; lamp = level = 0; if (id >= from) return 0.5;
-      const z = away, u = (cx + (part ? part.x : 0) + 0.5 - w / 2) / eye.focal * z, v = (h / 2 - cy - (part ? part.y : 0) - 0.5) * aspect / eye.focal * z, [x, y, q] = [0, 1, 2].map((k) => pos[k] + fw[k] * z + rt[k] * u + up[k] * v), k = z < 13 ? 2.3 : 1.15 / 2 ** Math.max(0, Math.floor(Math.log2(z / 26)));
+      const i = cy * out.cols + cx; id = mesh.ids[i]; away = mesh.depth[i]; lamp = level = 0;
+      const z = away, u = (cx + (part ? part.x : 0) + 0.5 - w / 2) / eye.focal * z, v = (h / 2 - cy - (part ? part.y : 0) - 0.5) * aspect / eye.focal * z, [x, y, q] = [0, 1, 2].map((k) => pos[k] + fw[k] * z + rt[k] * u + up[k] * v), k = z < 13 ? 2.3 : 1.15 / 2 ** Math.max(0, Math.floor(Math.log2(z / 26))); east = x; south = q; if (id >= from) return 0.5;
       if (beam) { const dx = x - beam.at[0], dy = q - beam.at[1], f = dx * beam.way[0] + dy * beam.way[1], l = Math.abs(dx * beam.way[1] - dy * beam.way[0]), open = beam.wide + f * beam.spread; if (f > 1 && f < beam.reach && l < open && y < beam.under) lamp = (1 - f / beam.reach) * Math.min(1, (open - l) / (1 + f * 0.06)); }
       if (height) level = Math.max(-1, Math.min(1, (y - height.at) / height.over));
       let g = (Math.floor(x * k) * 374761393 + Math.floor(q * k) * 668265263 + Math.floor(y * high) * 2147483) | 0; g = Math.imul(g ^ (g >>> 13), 1274126177); return ((g ^ (g >>> 16)) >>> 0) / 4294967296;
@@ -97,12 +97,15 @@ function today({ cols, rows, cell, camera, meshes, lights, look, backing, ground
         if (height) { const o = Math.max(0, level), n = Math.max(0, -level), l = c.light; c.tone *= 1 + o * 0.5 - n * 0.1; l[0] *= 1 + o * 0.25 - n * 0.55; l[1] *= 1 + o * 0.05 - n * 0.2; l[2] *= 1 - o * 0.4 + n * 0.75; }
       }
       const lift = four(rules.lift).find((l) => id >= l.from && id < l.to); if (lift) c.tone = lift.least + lift.times * c.tone;
-      c.tone *= more; const ramp = c.ramp, g = c.grain, t = c.tone; OUT.bg = backing.on && !look.mono ? backing.behind(c.albedo, ramp.flat ? t * evenly : t, c.light) : undefined;
+      if (spots) { const v = spots.data[(((Math.floor(south) % 8) + 8) % 8) * 8 + ((Math.floor(east) % 8) + 8) % 8] / 255; c.tone *= v; for (let k = 0; k < 3; k++) c.light[k] *= v; }
+      // (`more` is for the characters: the ground behind them is as bright as behind whole ones, or there is a seam. A list has a method called flat, so `true` is asked for.)
+      const ramp = c.ramp, g = c.grain, level_ = c.tone, t = c.tone *= more, flat = ramp.flat === true, plainly = flat ? level_ * evenly : level_; OUT.bg = backing.on && !look.mono ? backing.behind(c.albedo, plainly, c.light) : undefined;
       if (band && ramp === band.ramp && (away > 26 || lamp > 0.2)) { const k = Math.min(1, Math.max((away - 26) / 60, lamp * 0.75)), q = (g * 7.13) % 1; if (q < k * 0.92) { c.tone = Math.min(1.5, t * (1 + 0.9 * k)); c.ramp = ["#", "#"]; c.grain = 0.5; look.cell(c, OUT); OUT.ch = away > 26 && q < k * 0.5 ? "-" : q < k * 0.7 ? ":" : "."; return OUT; } }
-      if (!ramp.flat) { look.cell(c, OUT); return OUT; }
-      c.ramp = ["#", "#"]; c.tone = t * (0.62 + 0.5 * ((g * 7) % 1)); c.grain = 0.5; look.cell(c, OUT); OUT.ch = ramp[Math.min(ramp.length - 1, (g * ramp.length) | 0)]; if (backing.on && look.mono) OUT.bg = backing.behind(OUT.fg, t * evenly); return OUT;
+      const mono = backing.on && look.mono, ground_ = (k) => { const was = c.tone; c.ramp = ["#", "#"]; c.tone = level_ * k; look.cell(c, OUT); c.tone = was; c.ramp = ramp; return backing.behind(OUT.fg, plainly); };
+      if (!flat) { const bg = mono ? ground_(1) : OUT.bg; look.cell(c, OUT); OUT.bg = bg; return OUT; }
+      c.ramp = ["#", "#"]; c.tone = t * (0.62 + 0.5 * ((g * 7) % 1)); c.grain = 0.5; look.cell(c, OUT); OUT.ch = ramp[Math.min(ramp.length - 1, (g * ramp.length) | 0)]; if (mono) { const { ch, fg } = OUT; OUT.bg = ground_(0.62 + 0.5 * ((g * 7) % 1)); OUT.ch = ch; OUT.fg = fg; } return OUT;
     };
-    mesh.render(out, { camera, meshes: list, lights, sun, ambient, outline, creases }, { look, pick, grain, aspect, part, only, backing, ground, cull, fade, before });
+    mesh.render(out, { camera, meshes: list, lights, sun, ambient, outline: drawn, creases }, { look, pick, grain, aspect, part, only, backing, ground, cull, fade, before });
     const mine = (i) => (before ? out.bg[i] !== TRANSPARENT : mesh.ids[i] !== 0);
     for (let i = 0; i < out.n; i++) if (mine(i) && out.ch[i] !== 32 && four(rules.breath).some((b) => mesh.ids[i] >= b.from && mesh.ids[i] < b.to && mesh.depth[i] < (b.within ?? Infinity))) { const c = out.fg[i], r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255, k = Math.max(r, g, b) - Math.min(r, g, b) > 70 ? 0.42 : 0.2; out.bg[i] = (r * k + 4) << 16 | (g * k + 4) << 8 | (b * k + 4); }
     if (rules.veil) veil(out, mesh.depth, { ...rules.veil, backing, color: ground });
@@ -113,13 +116,18 @@ function today({ cols, rows, cell, camera, meshes, lights, look, backing, ground
   if (small) {
     fine = createFine({ per: small.per, from: small.from, least: 1 }); fine.fit(cell);
     const within = mesh.depth.map((z) => (z > (small.to ?? Infinity) ? Infinity : z));
-    fine.draw(grid, small.to ? within : mesh.depth, ({ grid: out, part, only }) => { paint(mesh2, out, meshes, part, only, small.more ?? 1); if (behind) for (let i = 0; i < out.n; i++) if (mesh2.depth[i] === Infinity) { const b = Math.floor((part.y + Math.floor(i / out.cols)) / small.per) * cols + Math.floor((part.x + i % out.cols) / small.per); if (b < behind.n && behind.bg[b] !== TRANSPARENT) out.bg[i] = behind.bg[b]; } });
+    fine.draw(grid, small.to ? within : mesh.depth, ({ grid: out, part, only }) => { paint(mesh2, out, meshes, part, only, small.more ?? 1, null, small.outline ?? outline); if (behind) for (let i = 0; i < out.n; i++) if (mesh2.depth[i] === Infinity) { const b = Math.floor((part.y + Math.floor(i / out.cols)) / small.per) * cols + Math.floor((part.x + i % out.cols) / small.per); if (b < behind.n && behind.bg[b] !== TRANSPARENT) out.bg[i] = behind.bg[b]; } });
   }
   if (behind) for (let i = 0; i < behind.n; i++) if (mesh.depth[i] === Infinity && grid.ch[i] !== SMALL) { grid.ch[i] = behind.ch[i]; grid.fg[i] = behind.fg[i]; if (behind.bg[i] !== TRANSPARENT) grid.bg[i] = behind.bg[i]; }
-  let depth = mesh.depth, ids = mesh.ids;
-  if (layer) { const top = createGrid(cols, rows); paint(mesh3, top, layer.meshes, null, null, 1, mesh.depth); depth = mesh3.depth; ids = Int32Array.from(ids, (v, i) => (top.bg[i] !== TRANSPARENT ? mesh3.ids[i] : v)); for (let i = 0; i < grid.n; i++) if (top.bg[i] !== TRANSPARENT) { grid.ch[i] = top.ch[i]; grid.fg[i] = top.fg[i]; grid.bg[i] = top.bg[i]; } }
+  let depth = mesh.depth, ids = mesh.ids, alone = null;
+  if (layer) { const top = createGrid(cols, rows); paint(mesh3, top, layer.meshes, null, null, 1, mesh.depth); depth = mesh3.depth; ids = Int32Array.from(ids, (v, i) => (top.bg[i] !== TRANSPARENT ? mesh3.ids[i] : v)); if (layer.blur) alone = top; else for (let i = 0; i < grid.n; i++) if (top.bg[i] !== TRANSPARENT) { grid.ch[i] = top.ch[i]; grid.fg[i] = top.fg[i]; grid.bg[i] = top.bg[i]; } }
   const pixels = (g, alpha, small) => { const canvas = inkCanvas(), r = createGridRenderer({ canvas, pixels: true, alpha, makeCanvas: inkCanvas, fonts: null }); r.resize(cols, rows, cols * cell, rows * cell * 2, 1); r.draw(g, small ? { small } : {}); return canvas.getContext().image.data; };
   const image = pixels(grid, false, fine && fine.per > 1 ? fine : null);
+  if (alone) {
+    // (The layer smeared by itself along a row: the mean of so many spots of it, each between the two points it lies between, and that laid over the scene.)
+    const top = pixels(alone, true), W = cols * cell, by = layer.blur.by[0], taps = Math.min(32, Math.ceil(by / 2) + 1);
+    for (let i = 0; i < W * rows * cell * 2; i++) { const x = i % W, sum = [0, 0, 0, 0]; for (let t = 0; t < taps; t++) { const u = Math.max(0, Math.min(W - 1, x - by * (t / (taps - 1) - 0.5))), a = Math.floor(u), f = u - a; for (const [q, w] of [[a, 1 - f], [Math.min(W - 1, a + 1), f]]) { const o = (i - x + q) * 4, m = top[o + 3] / 255 * w / taps; for (let k = 0; k < 3; k++) sum[k] += top[o + k] * m; sum[3] += m; } } for (let k = 0; k < 3; k++) image[i * 4 + k] = Math.round(image[i * 4 + k] * (1 - sum[3]) + sum[k]); }
+  }
   if (over) { const g = createGrid(cols, rows).copyFrom(over.grid); if (over.at) hideBehind(g, over.at, depth); for (let i = 0; i < g.n; i++) if (g.fg[i] === TRANSPARENT) g.fg[i] = grid.fg[i]; const top = pixels(g, true); for (let i = 0; i < image.length; i += 4) { const a = top[i + 3] / 255; for (let k = 0; k < 3; k++) image[i + k] = Math.round(image[i + k] * (1 - a) + top[i + k] * a); } }
   return { image, depth, ids, grid };
 }
@@ -131,6 +139,7 @@ function words(cols, rows) {
   put(4, 6, "[Main Road]", 0xffe37a, 0x101010, 12); put(2, 14, "a word behind a house, partly", 0xffffff, 0x203040, 26); put(30, 20, "smoke@o.", 0x9a938a, TRANSPARENT, 4); put(20, 10, "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~", 0x80c0ff, TRANSPARENT, 60); put(8, 24, "----------------------------------------", TRANSPARENT, TRANSPARENT, 0); put(30, 16, "==========", TRANSPARENT, 0x101820, 0); return { grid, at };
 }
 const PICK = "uniform float much; uniform vec3 hue;\nvoid pick(inout Cell c) { c.haze = vec4(hue, 1. - exp(-c.depth * much)); }", HAZE = { colour: 0x3a2230, much: 0.01 };
+const SPOTS = { width: 8, height: 8, data: Uint8Array.from({ length: 64 }, (_, i) => 90 + (i * 53) % 166) }, SPOTTED = "uniform sampler2D spots;\nvoid pick(inout Cell c) { float v = texelFetch(spots, ivec2(mod(floor(c.at.xz), 8.)), 0).r; c.tone *= v; c.light *= v; }";
 export const CASES = {
   "plain, colours behind": {},
   "plain, one flat ground": { on: false },
@@ -139,10 +148,13 @@ export const CASES = {
   "tint on some": { rules: { ...RULES, lift: [{ from: 50, to: 52, least: 0.56, times: 0.5 }, { from: 70, to: 80, least: 0.3, times: 0.8 }], breath: { from: 70, to: 80, within: 100 } } },
   sky: { behind: true }, "sky, small characters by 3": { behind: true, small: { per: 3, from: 60, more: 2 }, cell: 9 }, "small characters by 2": { small: { per: 2, from: 40, more: 1.6 }, behind: true }, "small ones that don't fit evenly": { cell: 11, small: { per: 3, from: 40 } }, "by 2 in odd characters": { cell: 7, small: { per: 2, from: 40 } }, "small ones only up to 150 m": { small: { per: 3, from: 40, to: 150 }, cell: 9 },
   "a layer of its own": { layer: { meshes: CAR }, near: true, rules: { ...RULES, breath: { from: 50, to: 52 } } }, "a layer, one flat ground": { layer: { meshes: CAR }, near: true, on: false },
+  "a layer smeared by itself": { layer: { meshes: CAR, blur: { by: [25, 0] } }, near: true },
   "words and smoke, some hidden": { over: true, layer: { meshes: CAR } },
   lamps: { lights: LAMPS }, "sides and brightness": { cull: true, fade: 0.7 }, "no lines": { outline: false }, "no folds": { creases: 0 }, "no sun given": { sun: undefined },
   phosphor: { look: "phosphor" }, "phosphor, colours behind": { look: "phosphor", on: true, lights: LAMPS }, woodcut: { look: "woodcut", on: false }, "woodcut, colours behind": { look: "woodcut" }, "colour on paper": { look: "colour", on: false, lights: LAMPS }, "colour on paper, colours behind": { look: "colour", rules: RULES }, "a look of one's own": { look: { from: "colour", ground: 0xd8c090, ink: 0x302010 } }, "woodcut in blue": { look: { from: "woodcut", ink: 0x102060 } },
-  "a game's own lines": { haze: HAZE, rules: RULES }, "its own lines, small ones": { haze: HAZE, rules: RULES, small: { per: 3, from: 60 }, cell: 9 },
+  "a game's own lines": { haze: HAZE, rules: RULES }, "a picture of the game's own": { spots: SPOTS }, "its own picture, small ones by 2": { spots: SPOTS, small: { per: 2, from: 40 } },
+  "a lamp with a breath": { rules: { evenly: 1, breath: { from: 60, to: 80, within: 100 } } }, "large ids, colours nearly the same": { large: true }, "small ones without lines": { small: { per: 3, from: 40, outline: false }, cell: 9 }, "brighter small ones, phosphor": { look: "phosphor", on: true, small: { per: 3, from: 40, more: 1.8 }, cell: 9 },
+  "its own lines, small ones": { haze: HAZE, rules: RULES, small: { per: 3, from: 60 }, cell: 9 },
 };
 
 async function main() {
@@ -150,12 +162,13 @@ async function main() {
   for (const [name, o] of Object.entries(CASES)) {
     if (only && !name.includes(only)) continue;
     const cols = 96, rows = 34, cell = o.cell || 8, look = createLook(o.look || "scratch"), backing = createBacking({ on: o.on ?? true, flat: look.ground }), ground = look.ground;
-    const all = { cols, rows, cell, camera: o.near ? { pos: [1, 3, 9], look: [0.4, 1.4, -10], fov: 50 } : { pos: [1, 4.2, 6], look: [0.6, 3, -10], fov: 55 }, meshes: street(), lights: o.lights || [], look, backing, ground, small: o.small, behind: o.behind ? sky(cols, 20) : null, layer: o.layer, over: o.over ? words(cols, rows) : null, rules: o.rules || { evenly: 1 }, haze: o.haze, sun: "sun" in o ? o.sun : { dir: [0.5, -0.75, 0.42], col: [1, 0.96, 0.88], power: 1.15 }, ambient: [0.2, 0.21, 0.25], cull: !!o.cull, fade: o.fade ?? 1, outline: o.outline, creases: o.creases };
-    const A = today(all), canvas = canvasOf(), card = createCardRenderer({ canvas, makeCanvas: inkCanvas, fonts: null, pick: o.haze ? PICK : "" });
-    card.resize(cols, rows, cols * cell, rows * cell * 2, 1); const { camera, meshes, lights, sun, ambient, outline, creases, haze, rules, ...rest } = all;
+    const all = { cols, rows, cell, camera: o.near ? { pos: [1, 3, 9], look: [0.4, 1.4, -10], fov: 50 } : { pos: [1, 4.2, 6], look: [0.6, 3, -10], fov: 55 }, meshes: o.large ? street().map((e, k) => ({ ...e, id: 1e5 + k, color: 0x40a000 + (k * 61) % 256 })) : street(), lights: o.lights || [], look, backing, ground, small: o.small, behind: o.behind ? sky(cols, 20) : null, layer: o.layer, over: o.over ? words(cols, rows) : null, rules: o.rules || { evenly: 1 }, haze: o.haze, spots: o.spots, right: o.spots && o.spots.data.slice(), sun: "sun" in o ? o.sun : { dir: [0.5, -0.75, 0.42], col: [1, 0.96, 0.88], power: 1.15 }, ambient: [0.2, 0.21, 0.25], cull: !!o.cull, fade: o.fade ?? 1, outline: o.outline, creases: o.creases };
+    const A = today(all), canvas = canvasOf(), card = createCardRenderer({ canvas, makeCanvas: inkCanvas, fonts: null, pick: o.haze ? PICK : o.spots ? SPOTTED : "" });
+    card.resize(cols, rows, cols * cell, rows * cell * 2, 1); const { camera, meshes, lights, sun, ambient, outline, creases, haze, spots, rules, right, ...rest } = all;
     // (Three pictures: the second is drawn from what the card kept of the first, the third brings back what was asked of them.)
-    const how = { ...rest, ask: "colours", rules: { ...rules, own: haze && { much: haze.much, hue: [haze.colour >> 16, haze.colour >> 8 & 255, haze.colour & 255] } } };
-    for (let k = 0; k < 3; k++) { if (!card.render({ camera, meshes, lights, sun, ambient, outline, creases }, how)) throw new Error("nothing drawn"); card.finish(); }
+    const how = { ...rest, ask: "colours", rules: { ...rules, own: spots ? { spots } : haze && { much: haze.much, hue: [haze.colour >> 16, haze.colour >> 8 & 255, haze.colour & 255] } } };
+    if (spots) spots.data.fill(255, 18, 22);
+    for (let k = 0; k < 3; k++) { if (k === 1 && spots) { spots.data.set(all.right.subarray(18, 22), 18); card.put(spots, 2, 2, 4, 1); } if (!card.render({ camera, meshes, lights, sun, ambient, outline, creases }, how)) throw new Error("nothing drawn"); card.finish(); }
     const B = gl.image(), L = card.last, W = cols * cell; let same = 0, near = 0, deep = 0, whose = 0;
     for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) {
       let d = 0; for (let v = 0; v < cell * 2; v++) for (let u = 0, p = ((y * cell * 2 + v) * W + x * cell) * 4; u < cell; u++, p += 4) d = Math.max(d, Math.abs(A.image[p] - B[p]), Math.abs(A.image[p + 1] - B[p + 1]), Math.abs(A.image[p + 2] - B[p + 2]));
