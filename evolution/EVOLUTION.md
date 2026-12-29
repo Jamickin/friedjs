@@ -1059,8 +1059,28 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: 2 more in `tests/fried-backing.test.js`.
 - gates run: see the pull request.
 
-## 95. Five wishes from two games on fried-body (unreleased)
-- id: 95 (93 is the panel's draft, 94 left for the depth draft, which has 91 now)
+## 93. One panel for testing any game (0.62.0)
+- id: 93
+- date: 2026-12-28
+- friction evidence: James, in his manager sim: "i suppose frieds testing sutie can be dev tools and settings, send that to fried channel so that it knows, many games would need the same tools". The taxi has a panel of its own with fineness, "Measure this phone" and parts on and off; the rat game keeps pictures a second and time a picture; the village has a speed of time and a number to start from.
+- checked first: `fried-grid-ui` has the widgets, `fried-loop` counts the milliseconds, `fried-backing` is the colours switch, the graphics card draft times pictures by waiting for them. No loop could be slowed or stepped without the game's help, and nothing was shared.
+- change 1, `addons/fried-panel.js`: a panel on a canvas of its own, in a `<dialog>`: `fried-grid-ui` puts its fields and its buttons for a screen reader in the dialog round a canvas, so what is typed there stops there and never steers the game.
+- change 2, `addons/fried-loop.js`: `speed` and `once`. The updates keep their `dt`; the first idea, a longer `dt`, would have made the rules do something else at x4.
+- why the game's own clock goes first: the village makes a spoken line last longer in steps at x3, so a speed put on from outside would test a game nobody plays.
+- a try: the village and the slime both save by themselves, and asked for the same thing first: testing must not write over the player's own. A page closed in the middle was the hard part, and it needs no code: while the game holds, what is stored stays the player's.
+- the state is a text from the moment it is copied: the village's world is one object that every step changes.
+- two questions, two buttons: what a picture costs (back to back, until it is on the canvas) and whether a drive is smooth (the gaps, in real time). The taxi found the judder on a phone with the second, and the first would never have shown it.
+- tried and changed: with the first try counted, whatever came first was the slowest (8.4 ms, then 6.5 with characters just as fine), because a browser was still learning the code: one run is thrown away now, and the first is timed again at the end. "put back" stood above the list and pushed every row down under the finger that had begun the try: it is beside copy and paste now, and no row is added. Taller while a number is typed, the panel had moved before the tap was read, and the tap opened another group.
+- checked: used in a real browser (Chromium 158, headless, no graphics card) with touch at 280, 360 and 390 and a mouse at 1280, and looked at; a saved state of 67,000 characters pasted in at 280; a text cut off, changed and wrapped.
+- the village tried it on a copy and found: shut with a try running, it left a game that saved nothing and said so nowhere (it asks now, and only an answer shuts it); three fingers that tremble by 1 to 3 px moved the map 4 to 26 px, because two of them are a pinch before the third lands (the first moves are held back, and the presses called off; when it is a pinch after all they are handed on one by one, since one large first step left the map 2 to 6 px to the side); on a wide screen it lay over the village's own panel (`side`); the hour of the light needed a switch beside its slider to say "its own" (`unset`); a sentence stood over three lines at 280 for six seconds.
+- not checked: a real phone, Safari, Firefox, a phone's own keyboard and its Paste, a screen reader.
+- left out: a recording of what was pressed; a strip of the last run over time, two laid over each other.
+- tests: `tests/fried-panel.test.js` (27, all new).
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 95. Five wishes from two games on fried-body (0.63.0)
+- id: 95 (94 is left for the depth draft)
 - date: 2026-12-28
 - friction evidence: Spellcraft and the slime, both on 0.61.0. Spellcraft: its page steps only while something moves, and a held stone moved in between flung everything near it; it got round that by writing `endX`, `endY`, which are inside numbers. Its kicks once a picture made a heap tremble, and a stone had to pass over a cloth. The slime holds its picture at the flattest moment and had to look for it itself.
 - shown first: a hand moved 1.35 m between two steps beside eight stones sends the nearest off at 250 m/s, one added at 0, 0 and moved after at 65. Nothing in the sums is wrong: a held body came from where it was after the last step, so that is the way it has flown.
@@ -1070,6 +1090,7 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - `foot(body, alpha)`, the slime's next one: it is flattest when it is 0.3 m up again, so the pancake hangs in the air, and the slime held its foot down by itself. First tried as `flattest` and three lines in a game's own drawing. That does for a soft one on level ground, but a stiff one, which never says `flattest`, lay on the ground for a whole bounce (0.7 s), one that sways at 0.5 a second for half a second. So it is a call: it knows whether there is a blow to wait for, waits 0.15 s at most, holds by as much as the body is `soft`, goes along a slope, and stands on a box too. It reads and changes nothing the rules read. Drawn both ways and looked at. The slime then took it in place of its own hold (48 landings, never under the ground), and asked that a `dent` end the wait too: sent off again by hand right after a landing, the foot trailed 0.8 m; now 0.4, about as after a `shove`.
 - the trembling heap: 20 round things pulled to one point, seen from above, move at 0.005 m/s with the pull in `forceX` and `forceY`, 0.028 with it given as one kick every second step, 0.063 every fourth. A kick is a blow, and a blow bounces. Nothing to mend; the docs say so.
 - results as before: 270,000 steps with 5,500 meetings and every earlier call, the same to the last bit as 0.61.0.
-- not checked: a real browser or phone, and the two games with it.
+- tried: Spellcraft and the slime each ran a copy with the draft and want it in; the last touch, `dent`, came after. Spellcraft found that a heap settles otherwise by `meetAll` than by its own loop, as the pairs are taken left to right; the docs say so.
+- not checked: a real phone, Safari, Firefox, and the two games with the last touch.
 - tests: 5 more in `tests/fried-body.test.js` (35).
 - gates run: see the pull request.
