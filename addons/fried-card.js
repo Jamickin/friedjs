@@ -389,7 +389,7 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
   function begin() {
     const C = {
       faces: program(FACES), chars: program(characters(pick, sky, false)), paint: program(PAINT), apart: null, charsLaid: null, apartLaid: null, // (list: every createMaps in use, and at: its place there. sets: which sheet of `tex` a set of pictures begins at. frames: kept ones first, then this picture's.)
-      maps: { list: [], at: new WeakMap(), numbers: new Float32Array(0), listTex: null, rows: 0, tex: null, side: 0, room: 0, used: 0, sets: new WeakMap(), frames: new Float32Array(0), frameTex: null, frameRows: 0, kept: 0, end: 0, from: 0 }, laid: null, smear: null, tell: null,
+      maps: { list: [], asked: [], seen: 0, at: new WeakMap(), numbers: new Float32Array(0), listTex: null, rows: 0, tex: null, side: 0, room: 0, used: 0, sets: new WeakMap(), frames: new Float32Array(0), frameTex: null, frameRows: 0, kept: 0, end: 0, from: 0 }, laid: null, smear: null, tell: null,
       none: gl.createVertexArray(), rampTex: texture(), matTex: texture(), empty: texture(), sheets: {}, atlases: {}, asked: [], proved: false,
       still: { vao: null, buf: null, room: 0, used: 0, serial: 0 }, moving: { vao: null, buf: null, room: 0, data: new Float32Array(0), ints: new Uint32Array(0) }, held: new WeakMap(), met: new WeakSet(), pictures: new WeakMap(),
     };
@@ -451,8 +451,8 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
   function mapsOf(e) {
     const it = e.maps; if (!it || !laying || e.emit) return 0;
     if (typeof it.ready !== "function" || !it.card) throw new TypeError("fried-card: a model's maps come from fried-maps: { mesh, maps: createMaps({ color, normal, rough, size: 2 }) }");
-    const M = on.maps; let k = M.at.get(it); if (k === undefined) { it.ready(); M.at.set(it, k = M.list.push(it) - 1); lines = it.card.lines; }
-    return it.card.set ? k + 1 : 0;
+    const M = on.maps; let k = M.at.get(it); if (k === undefined) { it.ready(); M.at.set(it, k = M.list.push(it) - 1); lines = it.card.lines; M.asked[k] = pictures; } else if (M.asked[k] !== pictures) { M.asked[k] = pictures; it.ready(); }
+    if (!it.card.set) return 0; M.seen = pictures; return k + 1;
   }
   function materialOf(e, maps = mapsOf(e)) {
     const list = e.ramp || RAMPS.dense, ramp = rampOf(list), lamp = lampOf(e), colour = colourOf(e), id = idOf(e);
@@ -501,10 +501,13 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
   // which every move and turn of the whole model changes; who moves a single corner gives the mesh a `stamp`.
   // A mesh that has a stamp is not looked at: its stamp alone says whether it was changed (with some 460 models the look takes a millisecond).
   const LOOKS = 24;
+  // What of a model isn't as it was: 0 nothing, 1 what it is made of, 2 its corners. (Asked of every model in every picture, so first by what is quickest told: whether it is the same list, the same number.)
   function changed_(at, e) {
-    const { mesh } = e, P = mesh.positions, N = mesh.normals, ramp = rampOf(e.ramp || RAMPS.dense), lamp = lampOf(e), colour = colourOf(e), id = idOf(e), n = mesh.triangles, maps = mapsOf(e), mean = maps ? e.maps.mean : 0; let other = false;
-    if (at.positions !== P || at.n !== n || at.colour !== colour || at.id !== id || at.ramp !== ramp || at.lamp !== lamp || at.stamp !== mesh.stamp || at.maps !== maps || at.mean !== mean) { other = true; at.maps = maps; at.mean = mean; at.positions = P; at.n = n; at.colour = colour; at.id = id; at.ramp = ramp; at.lamp = lamp; at.stamp = mesh.stamp; }
-    if (mesh.stamp === undefined || mesh.stamp === null) for (let k = 0; k < LOOKS; k++) { const t = Math.floor(k * n / LOOKS), i = t * 9 + k % 9, a = P[i], b = N[t * 3 + k % 3]; if (at.looks[k * 2] !== a || at.looks[k * 2 + 1] !== b) { other = true; at.looks[k * 2] = a; at.looks[k * 2 + 1] = b; } }
+    const { mesh } = e, P = mesh.positions, n = mesh.triangles, list = e.ramp || RAMPS.dense, lamp = e.emit ? lampOf(e) : 0, maps = e.maps ? mapsOf(e) : 0, mean = maps ? e.maps.mean : 0; let other = 0;
+    if (at.list !== list) { at.list = list; const ramp = rampOf(list); if (at.ramp !== ramp) { at.ramp = ramp; other = 1; } }
+    if (at.colour !== e.color || at.id !== e.id || at.lamp !== lamp || at.maps !== maps || at.mean !== mean) { other = 1; at.colour = e.color; at.id = e.id; at.lamp = lamp; at.maps = maps; at.mean = mean; }
+    if (at.positions !== P || at.n !== n || at.stamp !== mesh.stamp) { other = 2; at.positions = P; at.n = n; at.stamp = mesh.stamp; }
+    if (mesh.stamp === undefined || mesh.stamp === null) { const N = mesh.normals; for (let k = 0; k < LOOKS; k++) { const t = Math.floor(k * n / LOOKS), i = t * 9 + k % 9, a = P[i], b = N[t * 3 + k % 3]; if (at.looks[k * 2] !== a || at.looks[k * 2 + 1] !== b) { other = 2; at.looks[k * 2] = a; at.looks[k * 2 + 1] = b; } } }
     return other;
   }
   function keep(e, at) {
@@ -528,9 +531,17 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
       let at = on.held.get(e); const n = e.mesh.triangles * 3; if (!n) continue; tris += n / 3;
       if (!at) {
         if (!on.met.has(e)) { on.met.add(e); fresh.push(e); total += n; continue; }
-        on.held.set(e, at = { first: -1, room: 0, kept: false, calm: 0, wait: 1, positions: null, n: 0, colour: 0, id: 0, ramp: 0, lamp: 0, stamp: undefined, maps: 0, mean: 0, frames: -1, framed: 0, looks: new Float32Array(LOOKS * 2) }); changed_(at, e); keep(e, at);
-      } else if (changed_(at, e)) { at.kept = false; at.calm = 0; at.wait = Math.min(32, at.wait * 2); } else if (!at.kept && ++at.calm * 2 >= at.wait) keep(e, at);
-      // (The more often it changed, the longer it has to stand still before it is kept again.)
+        on.held.set(e, at = { first: -1, room: 0, kept: false, calm: 0, wait: 1, since: pictures, often: 0, positions: null, n: 0, list: null, colour: 0, id: 0, ramp: -1, lamp: 0, stamp: undefined, maps: 0, mean: 0, frames: -1, framed: 0, looks: new Float32Array(LOOKS * 2) }); changed_(at, e); keep(e, at);
+      } else {
+        const what = changed_(at, e);
+        // (The more often it changed of late, the longer it has to stand still before it is kept again. One that only got another colour or ramp is written anew where it lies,
+        // unless it does that all the time: what is kept is drawn before what goes over, and of two faces in one plane the first one shows.)
+        if (what) {
+          const since = pictures - at.since; at.since = pictures; at.often = since < 4 ? at.often + 1 : 0;
+          if (what === 1 && at.kept && at.often < 8) keep(e, at); else { at.kept = false; at.calm = 0; at.wait = since > 60 ? 2 : Math.min(32, at.wait * 2); }
+        }
+        else if (!at.kept && ++at.calm * 2 >= at.wait) keep(e, at);
+      }
       if (!at.kept) { fresh.push(e); total += n; continue; }
       if (at.first === end) counts[counts.length - 1] += n; else { firsts.push(at.first); counts.push(n); }
       end = at.first + n;
@@ -673,8 +684,8 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     if (lost || !cw) return false;
     if (!on) on = begin();
     // (A game that shows ever new places or colours: once most of what is kept is no longer drawn, it is let go of, and what is still there goes over anew.)
-    if (matCount > 12000) { mats.clear(); matCount = 0; letGo(); } else if (on.maps.list.length > 4000) { mats.clear(); matCount = 0; letGo(); on.maps.list = []; on.maps.at = new WeakMap(); } else if (on.still.used > 3e6 && on.still.used > stats.triangles * 24) letGo();
-    laying = maps !== false; if (laying) for (const m of on.maps.list) m.ready();
+    if (matCount > 12000) { mats.clear(); matCount = 0; letGo(); } else if (on.maps.list.length > 4000) { mats.clear(); matCount = 0; letGo(); on.maps.list = []; on.maps.asked = []; on.maps.at = new WeakMap(); } else if (on.still.used > 3e6 && on.still.used > stats.triangles * 24) letGo();
+    laying = maps !== false;
     collect(); pictures++; stats.triangles = stats.moving = stats.calls = 0;
     const per = small && small.per > 1 ? Math.max(1, Math.min(Math.floor(small.per), Math.floor(cw / 2))) : 1, W = cols * per, H = rows * per, aspect = ch / cw;
     const cam = createCamera(scene.camera, { cols, rows, aspect }), near = Math.max(1e-6, Math.hypot(...scene.camera.look.map((v, i) => v - cam.pos[i])) * 1e-3), odd = per % 2 === 1;
@@ -683,8 +694,8 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     const F = sheet("faces", W, H, gl.RGBA32UI, { deep: true }), C = odd ? F : sheet("coarse", cols, rows, gl.RGBA32UI, { deep: true }), them = gather(scene.meshes || []), top = layer && layer.meshes && layer.meshes.length ? gather(layer.meshes) : null; on.maps.end = on.maps.kept; send_(them, 0);
     faces(F, them, cam, near, cam.focal, aspect, cull); if (!odd) faces(C, them, cam, near, cam.focal, aspect, cull);
     if (top) { send_(top, 0x20000000); faces(sheet("layer", cols, rows, gl.RGBA32UI, { deep: true }), top, cam, near, cam.focal, aspect, cull); } else layer = null;
-    // (With maps on some model the characters are lit by a longer step, made when the first one comes.)
-    const laid = laying && on.maps.list.length > 0; if (laid) { layMaps(); on.charsLaid ||= program(characters(pick, sky, false, lines)); if (layer) on.apartLaid ||= program(characters(pick, "", true, lines)); }
+    // (With maps on some model of this picture the characters are lit by a longer step, made when the first one comes.)
+    const laid = on.maps.seen === pictures; if (laid) { layMaps(); on.charsLaid ||= program(characters(pick, sky, false, lines)); if (layer) on.apartLaid ||= program(characters(pick, "", true, lines)); }
     const chars = laid ? on.charsLaid : on.chars;
     // 2. Characters.
     const sun = scene.sun ? { ...scene.sun, col: tint(scene.sun.col) } : { dir: norm([0, 1, 2].map((k) => cam.rt[k] * 0.55 - cam.up[k] * 0.75 + cam.fw[k] * 0.4)), col: [1, 0.97, 0.92], power: 1.05 }, power = sun.power === undefined ? 1 : sun.power, lamps = (scene.lights || []).map(lightOf);
