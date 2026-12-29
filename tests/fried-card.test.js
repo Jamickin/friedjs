@@ -49,14 +49,17 @@ test("fried-card: nothing is drawn before it knows its size, and then every pict
 });
 
 test("fried-card: a model seen twice stays on the card, one that changes goes over again", () => {
-  const { card } = make(), a = wall(), b = wall(); card.resize(40, 20, 320, 320, 1);
+  const { card, calls } = make(), a = wall(), b = wall(); card.resize(40, 20, 320, 320, 1);
   const draw = (...meshes) => { card.render({ camera, meshes }, { look }); return [card.stats.triangles, card.stats.moving, card.stats.held]; };
   assert.deepEqual(draw(a, b), [4, 4, 0]);
   assert.deepEqual(draw(a, b), [4, 0, 4]);
   assert.deepEqual(draw(a, wall()), [4, 2, 4], "a new one each time is sent each time");
-  a.color = 0xff0000;
-  assert.deepEqual(draw(a), [2, 2, 4], "another colour: sent anew");
-  draw(a); assert.deepEqual(draw(a), [2, 0, 4], "and kept again, where it lay before");
+  // Written anew where it lies, and in the same picture: else it would be drawn after all that is kept, and of two faces in one plane another one would show for a while.
+  const none = calls.bufferSubData; for (const color of [0xff0000, 0x00ff00, 0xff0000]) { a.color = color; assert.deepEqual(draw(a), [2, 0, 4], "another colour: sent anew, and it stays"); assert.deepEqual(draw(a), [2, 0, 4]); }
+  a.ramp = ["#", "%"]; assert.deepEqual(draw(a), [2, 0, 4]); a.emit = { ch: "*" }; assert.deepEqual(draw(a), [2, 0, 4]); assert.equal(calls.bufferSubData, none + 5, "once for each change, and not once more");
+  a.ramp = ["#", "%"]; draw(a); assert.equal(calls.bufferSubData, none + 5, "a list made anew that says the same is no change");
+  let sent = 0; for (let k = 0; k < 40; k++) { a.color = k; sent += draw(a)[1]; } assert.ok(sent >= 60, "one that changes in every picture goes over with the picture");
+  for (let k = 0; k < 20; k++) draw(a); assert.deepEqual(draw(a), [2, 0, 4], "and is kept again, where it lay before");
 });
 
 test("fried-card: a model rewritten where it stands goes over again, and isn't kept while it moves", () => {
@@ -67,6 +70,13 @@ test("fried-card: a model rewritten where it stands goes over again, and isn't k
   assert.equal(card.stats.held, 2, "and not kept anew each time");
   for (let k = 0; k < 40; k++) draw(); assert.equal(draw(), 0, "kept once it stands still");
   a.mesh.stamp = 1; assert.equal(draw(), 2, "a stamp of its own says so too"); a.emit = { ch: "*" }; assert.equal(draw(), 2, "so does a light of its own");
+});
+
+test("fried-card: what goes over with a picture takes room for itself, not for the most there ever was", () => {
+  const it = noCard(), gl = it.canvas.getContext("webgl2"), rooms = [], canvas = { ...it.canvas, getContext: () => new Proxy({}, { get: (_, k) => (k === "bufferData" ? (at, room, kind) => { if (kind === "STREAM_DRAW") rooms.push(room); } : gl[k]) }) };
+  const card = createCardRenderer({ canvas, makeCanvas, fonts: null }), many = Array.from({ length: 200 }, wall); card.resize(40, 20, 320, 320, 1);
+  card.render({ camera, meshes: many }, { look }); card.render({ camera, meshes: [...many, wall()] }, { look });
+  assert.equal(rooms.length, 2); assert.ok(rooms[0] >= 200 * 2 * 3 * 36); assert.equal(rooms[1], 256, "one wall, two triangles");
 });
 
 test("fried-card: a stamped model goes by its stamp alone, one without is looked at", () => {
@@ -151,12 +161,21 @@ test("fried-card: maps go to the card once, a longer step is made for them only 
   assert.throws(() => card.render({ camera, meshes: [{ ...wall(), maps: /** @type {any} */ ({ color: 1 }) }] }, { look }), /a model's maps come from fried-maps/);
 });
 
+test("fried-card: maps that no model of a picture shows cost it nothing, also after they were shown", () => {
+  const { card, calls } = make(), a = wall(), maps = createMaps({ color: { width: 2, height: 2, data: new Uint8Array(16).fill(90) } }); card.resize(40, 20, 320, 320, 1);
+  const { ready } = maps; let asked = 0; maps.ready = () => { asked++; return ready(); };
+  const draw = () => { const was = { ...calls }; asked = 0; card.render({ camera, meshes: [a] }, { look }); const now = {}; for (const n in calls) if (calls[n] !== was[n]) now[n] = calls[n] - (was[n] || 0); return now; };
+  for (let k = 0; k < 4; k++) draw(); const before = draw();
+  a.maps = maps; draw(); assert.notDeepEqual(draw(), before); assert.equal(asked, 1, "asked once a picture, however many models show them");
+  a.maps = undefined; draw(); assert.deepEqual(draw(), before, "the same calls as before there were any"); assert.equal(asked, 0);
+});
+
 test("fried-card: a model with maps that stands still is kept, one that moves goes over with the way its pictures lie", () => {
   const { card } = make(), maps = createMaps({ color: { width: 2, height: 2, data: new Uint8Array(16).fill(90) } }), still = { ...wall(), maps }, rest = wall().mesh; card.resize(40, 20, 320, 320, 1);
   still.mesh = createMesh(still.mesh.positions, { uv: new Float32Array(12) }); const moved = () => ({ mesh: createMesh(rest.positions.map((v) => v + 0.5)), rest, maps, id: 4, color: 1 });
   for (let k = 0; k < 5; k++) assert.equal(card.render({ camera, meshes: [still, moved()] }, { look }), true); assert.deepEqual([card.stats.held, card.stats.moving], [2, 2]);
   maps.size = 3; card.render({ camera, meshes: [still, moved()] }, { look }); assert.equal(card.stats.moving, 2, "its settings are not part of the model");
-  still.maps = null; card.render({ camera, meshes: [still] }, { look }); assert.equal(card.stats.moving, 2, "without them it goes over again");
+  still.maps = null; card.render({ camera, meshes: [still] }, { look }); assert.equal(card.stats.moving, 0, "without them it is written anew where it lies");
 });
 
 test("fried-card: shadows cost nothing until they are asked for, and a lost card gets them again", () => {
