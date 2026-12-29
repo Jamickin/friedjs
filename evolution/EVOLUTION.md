@@ -1155,7 +1155,7 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: 2 more in `tests/fried-backing.test.js`.
 - gates run: see the pull request.
 
-## 102. A scene drawn by the graphics card (unreleased)
+## 102. A scene drawn by the graphics card (0.66.0)
 - id: 102
 - date: 2026-12-28
 - friction evidence: James, of the taxi with its background colours on: "AWESOME! now, im on desktop, can we cater for desktop little more and have the farther parts be settingsable where it can be finer as to where it feels 3d and not painted? i wanna push this engine as far as it can go." Finer characters cost by the character: at 2560 x 1440 in 4 x 8 pixels a picture took 41 ms on the server (26 the scene, 15 the painting), and 63 in 3 x 6.
@@ -1173,7 +1173,8 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - looking for a street lamp's dot in the taxi that was another one after a switch (it was the taxi's own), this turned up: a model that only got another colour was sent with the picture until it had stood still for up to 16 pictures, and was drawn after all that is kept; of two faces in one plane the first drawn shows, so another one did. Now it is written anew where it lies, in the same picture, and only one that changes in every picture goes over with it
 - what goes over with each picture was given as much room on the card as the most that ever went over at once, and that is a game's first picture, with everything in it: 6.4 MB twice a picture where 0.5 was needed, 1.2 ms a picture of the processor's time in a scene like the taxi's (Mesa's software card), 0.1 now
 - the taxi's 460 models were 2,400 with `fried-far`'s plainer copies, and those had no `stamp`, so 1,660 were looked at in every picture. A copy of a stamped mesh gets a stamp of its own now (`addons/fried-far.js`)
-- not checked: a real browser or card with anything added after the first version; Windows, Safari, Firefox.
-- tests: `tests/fried-card.test.js` (15), three more in `tests/fried-mesh.test.js`, one line in `tests/fried-look.test.js`.
+- measured again on James's desktop after the fixes, the example in his browser at 1095 x 784, ms a picture, today and card: 6 x 12 15 and 0.9; 4 x 8 14 and 0.7; 3 x 6 21 and 0.8. It runs on the taxi's page too.
+- not checked: what a layer, words, blur and asking back cost on a real card, each by itself; another desktop than his; Safari, Firefox.
+- tests: `tests/fried-card.test.js` (16), one more in `tests/fried-far.test.js`, three more in `tests/fried-mesh.test.js`, one line in `tests/fried-look.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.

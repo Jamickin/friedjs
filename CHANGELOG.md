@@ -7,7 +7,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
-## [Unreleased]
+## [0.66.0] - 2026-12-29
 
 ### Added
 - `fried-far`: a plainer copy of a mesh that has a `stamp` gets one of its own, so `fried-card` doesn't look at its corners in every picture.
