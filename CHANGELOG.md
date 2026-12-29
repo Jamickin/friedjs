@@ -10,6 +10,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 ## [Unreleased]
 
 ### Added
+- `fried-far`: a plainer copy of a mesh that has a `stamp` gets one of its own, so `fried-card` doesn't look at its corners in every picture.
 - `fried-card`: a scene of `fried-mesh`'s drawn in characters by the graphics card (WebGL2), for desktops. `createCardRenderer({
   canvas })` gives null where there is none; `render(scene, { look, backing, rules, small, behind, layer, over, blur, ask })` draws
   what `fried-mesh` and `fried-grid` draw, in all four looks, with small characters far off, lamps, a sky, models on a layer of
