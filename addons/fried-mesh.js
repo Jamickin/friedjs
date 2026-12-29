@@ -25,7 +25,7 @@
 // Units are the file's own (millimetres for a print). Plain data and
 // arithmetic: runs in Node.
 
-import { mixColor, scaleColor, quantize } from "./fried-grid.js";
+import { mixColor, scaleColor, quantize, TRANSPARENT } from "./fried-grid.js";
 import { createCamera, pickLit, lightOf, tint } from "./fried-march.js";
 import { edgeGlyph } from "./fried-raster.js";
 import { RAMPS } from "./fried-look.js";
@@ -385,7 +385,7 @@ function shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick,
   for (let cy = 0, i = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++, i++) {
     const t = tri[i];
     glyph[i] = BLANK; ink[i] = ground;
-    if (t < 0) { depth[i] = Infinity; continue; }
+    if (t < 0) { depth[i] = inv[i] > 0 ? 1 / inv[i] : Infinity; continue; }
     hits++;
     const m = mid[i], zz = 1 / inv[i];
     if (m !== wasM || t !== wasT) {
@@ -492,7 +492,7 @@ function rule(B, W, H, E, angle, ends, only) {
  * @typedef {{ top?: number, rows?: number, aspect?: number, look?: any, pick?: (cell: any) => { ch: number|string, fg: number, bg?: number },
  *   backing?: { on: boolean, behind: (albedo: number, tone?: number, light?: number[] | null) => number } | null,
  *   edgeInk?: (fg: number, albedo: number, fade: number) => number, ground?: number, grain?: (x: number, y: number) => number,
- *   cull?: boolean, fade?: number, maps?: boolean, steps?: number, part?: { x: number, y: number, cols: number, rows: number } | null, only?: ArrayLike<number> | null }} MeshOptions
+ *   cull?: boolean, fade?: number, maps?: boolean, steps?: number, part?: { x: number, y: number, cols: number, rows: number } | null, only?: ArrayLike<number> | null, before?: ArrayLike<number> | null }} MeshOptions
  */
 /** @param {MeshOptions} [defaults] options every render starts from */
 export function createMeshRenderer(defaults = {}) {
@@ -507,6 +507,9 @@ export function createMeshRenderer(defaults = {}) {
    * show in at least one character).
    * scene: { camera: { pos, look, fov }, meshes: [{ mesh, color?, ramp?, id?, emit?, maps?, rest? }], sun?, lights?, ambient?,
    *   outline? (true), creases? (40: degrees between two faces that makes an edge a line; 0 for none) }.
+   * before: the `depth` of a whole picture seen by the same camera, another renderer's: only what is nearer than that is drawn,
+   *   and every other character is left empty and TRANSPARENT. For models on a layer of their own, a car that stays sharp while
+   *   the road smears. `depth` is then that of the two together. (With `part`: where in that picture the grid lies.)
    */
   function render(grid, scene, opts = {}) {
     const o = /** @type {MeshOptions} */ ({ ...defaults, ...opts });
@@ -532,7 +535,9 @@ export function createMeshRenderer(defaults = {}) {
     E.set(pos); E.set(fw, 3); E.set(rt, 6); E.set(up, 9); E[12] = cam.focal; E[13] = wideW / 2 - offX; E[14] = tallH / 2 - offY; E[15] = aspect;
     // How near the eye a triangle that runs past it is cut off: a small part of the way to what is looked at.
     E[16] = Math.max(1e-6, Math.hypot(scene.camera.look[0] - pos[0], scene.camera.look[1] - pos[1], scene.camera.look[2] - pos[2]) * 1e-3);
-    const wanted = only ? asked(only, W, H, B) : null;
+    const wanted = only ? asked(only, W, H, B) : null, before = o.before || null;
+    // (A layer: what lies there already, and how far off. What of these models is nearer shows, and ends where that begins.)
+    if (before) for (let cy = Math.max(0, -offY), i = 0; cy < Math.min(H, tallH - offY); cy++) for (let cx = Math.max(0, -offX); cx < Math.min(W, wideW - offX); cx++) { i = cy * W + cx; B.depth[i] = 1 / before[(cy + offY) * wideW + cx + offX]; }
     // 1. Every triangle onto the characters whose middles it covers, nearest kept (by 1/depth, exact under perspective).
     for (let m = 0; m < meshes.length; m++) place(m, meshes[m].mesh, E, B, W, H, cull, wanted);
     // 2. Light each character from the face it shows (facets: one light per triangle, which is the look of a
@@ -549,7 +554,7 @@ export function createMeshRenderer(defaults = {}) {
       const { mark, glyph, ink, alb } = B;
       for (let i = 0; i < n; i++) if (mark[i]) { glyph[i] = mark[i]; ink[i] = edgeInk(ink[i], alb[i], fade); }
     }
-    for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) { const i = cy * W + cx; if (!only || only[i]) grid.set(cx, top + cy, B.glyph[i], quantize(B.ink[i], 6), backing && B.tri[i] >= 0 ? B.paper[i] : ground); }
+    for (let cy = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++) { const i = cy * W + cx; if (!only || only[i]) grid.set(cx, top + cy, B.glyph[i], quantize(B.ink[i], 6), before && B.tri[i] < 0 ? TRANSPARENT : backing && B.tri[i] >= 0 ? B.paper[i] : ground); }
     return { cells: n, hits: tally.hits, triangles: tally.triangles };
   }
 
@@ -560,6 +565,21 @@ export function createMeshRenderer(defaults = {}) {
     /** Which model each character shows (its `id`, or its place in `meshes` plus one; 0: nothing). */
     get ids() { return B.ids; },
   };
+}
+
+/**
+ * Empties the characters of `grid` that something stands before: at[i] says how far off (along the line of sight) character i
+ * is, `depth` how far off the picture is there, a mesh renderer's own. For words and smoke that hang in the world, drawn on a
+ * grid of their own. slack: how much nearer the picture has to be. Returns how many it emptied.
+ * @param {{ n: number, ch: Uint32Array, fg: Uint32Array, bg: Uint32Array }} grid
+ * @param {ArrayLike<number>} at
+ * @param {ArrayLike<number>} depth
+ * @param {number} [slack]
+ */
+export function hideBehind(grid, at, depth, slack = 0) {
+  let n = 0;
+  for (let i = 0; i < grid.n; i++) if (depth[i] < at[i] - slack && (grid.ch[i] !== BLANK || grid.bg[i] !== TRANSPARENT)) { grid.ch[i] = BLANK; grid.fg[i] = 0; grid.bg[i] = TRANSPARENT; n++; }
+  return n;
 }
 
 const cp = (c) => (typeof c === "number" ? c : typeof c === "string" ? c.codePointAt(0) || BLANK : BLANK);
