@@ -1155,8 +1155,8 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: 2 more in `tests/fried-backing.test.js`.
 - gates run: see the pull request.
 
-## 102. One setting from 8-bit to smooth (unreleased)
-- id: 102 (99 to 101 are left to the three drafts that were open: wind, blows, hit stop)
+## 103. One setting from 8-bit to smooth (unreleased)
+- id: 103 (99 to 102 are left to the four drafts that were open: wind, blows, hit stop, time of day)
 - date: 2026-12-29
 - friction evidence: James: "to recieve ability and send to all tools in game, to step up stepping from 8-bit, slideer to smooth, if the game wants it, then there should be a setting for it. building this fframework into a corner isnt good".
 - looked first: every place in fried that steps or holds. Three kinds: rules (drivers, minds, the loop), which keep their step; things that glide already (bodies, shutter, layers, places of sparks); and drawings of the last step, held until the next: fire, water, elements, colour cycles, `stepAngle`. The last kind is what this changes. The 15 degree steps of `stepAngle(target)` and `createUpright` in fried-fire and `snap` in fried-grid's `spriteView` are the game's own numbers: `step(size)` makes them smaller. A far model changing for a plainer one needs a fade with both drawn. fried-sound's sixtieths are how it sounds: left alone.
