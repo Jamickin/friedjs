@@ -1079,6 +1079,34 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - gates run: see the pull request.
 - consumers migrated: none.
 
+## 94. Depth for pictures seen from above (0.65.0)
+- id: 94
+- date: 2026-12-28
+- friction evidence: James, looking at his painted village: "needs some depth, know what i mean, how can we systematically allow fried to have it too, cuase i dont think our lighting engine is fully developed".
+- checked first: `fried-light` had heights, slopes, lamps, swept shadows and a light kept between pictures. It had no light without a place (the village's sun was a lamp far off, with a reach of 400 rows), nothing dark where things meet the ground, and nothing that carried its light onto cells with ink and a ground: `toneOf` bends bright light together, so half the sun gone was a sixth of the tone.
+- change, all in `addons/fried-light.js`: `daylight` (one light for the map, kept), `paint` (the picture times the light), `dayAt`, `stands`, `movers`, `inset`, `lightAt`. No new module and nothing changed in `fried-backing`: a lit picture goes through `apply` both ways as any other does.
+- the light is said against open level ground, which is 1 at noon. So a game's colours stay its own, and strength 0 is the flat picture.
+- shadows: from each cell a walk toward the sun, the same steps for all cells, each taking in the two cells it passes between. A sweep down the sun's lines is cheaper, but its lines jump from cell to cell as the sun turns; here a shadow's edge slides. In a test an afternoon goes by in 120 steps and under 0.5% of the cells go to and fro.
+- a cell leans only toward what is lower beside it. With the usual slope the ground in front of a wall leaned too, and shone.
+- tried and changed: the first darkness at the ground (0.5) drew black outlines round everything; 0.3, less of it behind a thing than before it, and less in a shadow, or a wood had black holes. A dusk with a strong orange sun turned grass to olive: half as orange. The sun stood too high at noon to throw a shadow worth seeing. Its way over the picture passes above the middle after noon and not at noon, or the hour most games are played at has no lit side.
+- after the village's own trial (its files village-trial/depth): its things are seen from above but drawn from the front, and one height a cell laid a tree's shadow all the way up beside it, as if it had been felled. `stands` puts a thing down where it stands, and the walk starts from there. Side by side it is plainly better, so the example says it; heights alone still work. Its other points: front walls were black at midday in its first version (here the walk starts behind the thing, and `upright` takes 40% of the sun off), shadows popped in at the edge (`inset`), people needed shadows of their own (`movers`). It ran the first version beside its own and missed a fire's light on a roof: a cell higher than a lamp gets nothing (`dz > 0.05`), which is right for a thing that lies where it is drawn. A cell that stands is asked by where it stands and which way it faces instead, and lamps throw their shadows from the ground. Cells that say nothing answer as before, to the last bit.
+- kept light is checked against light worked out from nothing in 158,000 random scenes (heights up and down to infinity, feet, people, suns from everywhere, lamps). That found four slips, all in how far from a change it is worked out again.
+- the village's second trial (39807a6, its files village-trial/depth-fried-2): the picture was at least as good as its own everywhere, but a view that slid close up took 47 ms on its machine against its own 2. Every cell of the sheet with its rim, 34,580, was worked out for a view of 4,508, and all of them anew at every step, since every height had moved. Two changes: only what is seen is worked out (the rim is heights and nothing else), and `slide(dx, dy)` moves what is kept along with the view. A map-sized lighting was the answer before; the village's valley has no edge.
+- what makes a slid light exact: the shadow of a cell can only have altered if its way to the sun crosses an edge that came in or went out, so the edges are taken for changes as any other, as tall as the tallest thing. With a rim as wide as the longest shadow that reaches a few columns of the view at most.
+- a lamp that the sheet's edge cuts off is worked out again at each step, but only the rays that come through the view. Those rays go to the rim of the lamp's own reach now, not to the edge of the sheet: that had sent other rays at each step, and 0.35 cells in 100 flickered with the fire in the middle of the view. Now none do. What stands beyond the rim, between a fire and the view, is still not known.
+- found on the way: who walked was laid on the ground by scanning the whole sheet; it is a few cells now. A height that went from not a number to 0 was no change to the light but one to the ground under a thing (3 scenes in 70,000).
+- ms a picture before and after, 98 x 46 seen, close up (Node 22, Xeon): sliding by day 23 to 27 and 1.0 to 1.2, by night 24 to 29 and 1.3 to 1.6, the sun a step on 4.7 and 0.9, six people walking 2.4 and 0.9, by night with a fire 3.4 and 1.2, a fire that flickers 1.8 and 0.6. As large as life: sliding 7.4 and 0.5.
+- compared: slid and kept against worked out from nothing in 250,000 random scenes, every number of what is seen the same; against 39807a6 in 67,000, the same; and `relight`, `normals` and `point` of a game that uses none of this against main in 237,000, the same.
+- from the village's trial of 11d74d2: when the view slides, a game has to paint only the new edge itself too. Painting its own sheet afresh cost the village 11 to 13 ms a picture close up, more than the light.
+- decided against: a second height for the air under a treetop. With `stands` the shadow starts at the trunk, and that was what looked wrong.
+- the taxi has real shapes with sides of their own, and its road is seen from behind the car: it gains nothing from this.
+- what it costs, 100 x 90 characters: people walking 0.5 ms, at night with four lamps 1.0, a sun that moves at every picture 3 to 4 (Node 22, Xeon). Nothing is made for it until it is first asked for.
+- checked: the example's grids drawn at 280, 360, 390 and 1280 wide and looked at, flat and deep, at morning, noon, dusk and night, in colours and in ink alone; heights three times as large.
+- not checked: a real browser or phone, Safari, Firefox; no game has it yet.
+- tests: `tests/fried-light-day.test.js` (35, all new).
+- gates run: see the pull request.
+- consumers migrated: none.
+
 ## 95. Five wishes from two games on fried-body (0.63.0)
 - id: 95 (94 is left for the depth draft)
 - date: 2026-12-28

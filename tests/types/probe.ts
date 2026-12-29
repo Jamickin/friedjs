@@ -2,6 +2,7 @@
 // way a TypeScript consumer (Pivot) uses fried, so the type files can't
 // drift into something that doesn't type-check.
 import { action, createRoot, css, effect, island, state, store, ui, type VNode } from "../../types/fried.js";
+import { createLighting, dayAt, type Mover } from "../../addons/fried-light.js";
 import { currentRoute, href, matchRoute, navigate, routeByPath } from "../../types/fried-router.js";
 
 const draft = state("");
@@ -27,3 +28,11 @@ const m = matchRoute({ "/day/:date": ({ params }) => ui("p", {}, [params.date]) 
 if (m) navigate(m.path, { replace: true });
 stop();
 root.destroy();
+
+const L = createLighting(4, 2, { aspect: 2 }), cells = { cols: 4, rows: 2, n: 8, ch: new Uint32Array(8), fg: new Uint32Array(8), bg: new Uint32Array(8), mine: true };
+const walkers: Mover[] = [{ x: 1, foot: 1 }];
+const same: boolean = L.stands(3, 1).paint(cells, { hour: 9, movers: walkers, lamps: [{ x: 1, y: 1, color: 0xffb060 }], keep: [0, 1], inset: [0, 0] }).mine;
+const [red]: number[] = L.lightAt(0, 0);
+L.paint(cells, { day: { ...dayAt(18), high: 0.3 } });
+L.slide(2, 0).paint(cells, { inset: [0, 0] });
+void [same, red, L.daylight({ ...dayAt(6), view: [0, 0, 9, 4] }).cells, L.day?.r[0]];
