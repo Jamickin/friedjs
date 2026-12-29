@@ -14,6 +14,8 @@ export type Body = Record<BodyProperty, number> & {
   readonly wasX: number; readonly wasY: number; readonly wasAngle: number;
   readonly on: boolean; readonly landed: number; readonly slip: number; readonly surface: any;
   readonly wide: number; readonly tall: number; readonly slant: number;
+  /** 0, but in the step it is flattest after a blow: how wide it is then. */
+  readonly flattest: number;
 };
 export interface Seen { x: number; y: number; angle: number; wide: number; tall: number; slant: number }
 export interface Bat { mass?: number; length?: number; sweet?: number; bounce?: number; grip?: number; speed?: number }
@@ -34,12 +36,14 @@ export interface Bodies {
   readonly stepTime: number; readonly time: number; readonly list: Body[];
   add(from?: Partial<Body>): Body;
   remove(body: Body): boolean;
+  place(body: Body, x: number, y: number, angle?: number): Body;
   step(): void;
   at(body: Body, alpha?: number, out?: Partial<Seen>): Seen;
+  foot(body: Body, alpha?: number): number;
   shove(body: Body, jx: number, jy: number): Body;
   hit(body: Body, bat?: Bat, swing?: Swing, out?: Partial<Blow> | null): number;
   meet(a: Body, b: Body, out?: Partial<Meeting> | null): number;
-  meetAll(each?: ((a: Body, b: Body, at: Meeting) => void) | null): number;
+  meetAll(each?: ((a: Body, b: Body, at: Meeting) => void) | null, may?: ((a: Body, b: Body) => boolean) | null): number;
   dent(body: Body, hard: number, nx?: number, ny?: number): Body;
   weigh(body: Body, mass: number, moving?: { vx?: number; vy?: number } | null): Body;
   crosses(body: Body, box: { x: number; y: number; w: number; h: number }, out?: Partial<Contact>): boolean;

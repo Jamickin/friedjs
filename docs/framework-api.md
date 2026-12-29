@@ -2231,7 +2231,8 @@ is no number as the normal one, so no upgrade breaks it.
 
 **What it says after a step**: `on` (it touches something), `landed` (m/s it
 hit something with, 0 when it didn't), `surface` (your own object), `slip` (m/s
-it scrapes along), `wide`, `tall`, `slant` for the art (`wide` x `tall` is 1),
+it scrapes along), `wide`, `tall`, `slant` for the art (`wide` x `tall` is 1), `flattest` (0, but in the one
+step it is flattest after a blow: how wide it is then, against a wall how tall; for holding the picture there),
 `wasX`, `wasY`, `wasAngle`.
 
 - `bodies.shove(body, jx, jy)`: a kick in N·s, 8 on 4 kg is 2 m/s.
@@ -2258,11 +2259,19 @@ it scrapes along), `wide`, `tall`, `slant` for the art (`wide` x `tall` is 1),
   each get their share of the blow by weight, bounce (between the two of theirs), grip, spin and
   squash, and neither is left inside the other. `out`: `x`, `y`, `nx`, `ny` (off `a`), `hard`, `kick`. Called after every step, it lets one
   go on pushing. One that is `held` is as heavy as can be, and hits with the speed it is carried at.
-- `bodies.meetAll(each)` -> how many met: the same for all of them, once after
-  `step()`. `each(a, b, out)` hears of every two, `a` the one further left; in a heap also of those that lie on
-  each other, with a small `hard`. A game that doesn't call it pays nothing.
+- `bodies.meetAll(each, may)` -> how many met: the same for all of them, once after
+  `step()`. `may(a, b)`, a second argument, is asked first about two that are near each other: what it says no to pass
+  through each other, a stone over a cloth: `meetAll(null, (a, b) => a !== cloth && b !== cloth)`. `each(a, b, out)` hears of every two that met, `a` the one further left; in a heap also of those that lie on
+  each other, with a small `hard`. It takes the pairs from left to right, so a
+  heap can settle otherwise than with a game's own loop over them. A game that doesn't call it pays nothing.
 - While it is `held` the game may move it by `x` and `y` before each step; `at` draws it
   smoothly, and it leaves with the `vx`, `vy` it has when `held` goes false.
+- `bodies.place(body, x, y, angle)`: it is there now and came from nowhere. Written into `x` and `y`, a held
+  one has flown there within a step, and what it meets is hit that hard: a hand moved 1 m while the game made no steps hits at 120 m/s.
+  So `place` it while nothing steps, when it is picked up and when it jumps. Where a picture has several steps, share the hand's way out over them.
+  What it is put on is moved aside, not hit. Its speed stays.
+- What pushes for as long as it lasts goes into `forceX` and `forceY`, or a kick at every step. The same push given in one
+  kick a picture makes a heap tremble (measured: 6 times as much at two steps a picture, 13 at four), as each kick is a small blow.
 - `bodies.energy(body)`: joules. `slowed(v, by)`: `v` with `by` taken off,
   never past 0: what a brake or a tyre does.
 
@@ -2291,7 +2300,9 @@ one body and 0.011 for 36 (Node 22, a cloud machine, no phone); `meetAll` adds 0
 that lie touching and 0.004 for 40 that fly about.
 
 **Drawing it**: from its foot, `seen.y - radius` up, and not round its middle: it is
-flattest a few pictures after it touched, when it is on its way up again.
+flattest a few pictures after it touched, when it is on its way up again. So the pancake hangs in the air, unless its
+foot comes from `bodies.foot(body, alpha)`: that stays on what it landed on until it is flattest, 0.15 s at most, and
+lets go over 0.1 s; a `shove`, a `hit` or a `dent` ends the wait at once. For drawing only: nothing of the body changes, and a stiff one is never held.
 
 **Not in it**: boxes that tumble on their corners, towers that bear weight, joints, ropes. A dozen round things in a heap lie
 still; forty sink into each other by up to a tenth and still stir a little. A blow goes down a tight row by one or more of them a step. Every
