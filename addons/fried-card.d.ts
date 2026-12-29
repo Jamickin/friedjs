@@ -3,7 +3,7 @@ type V3 = readonly number[];
 /** fried-grid's grid, as far as this needs it. */
 export interface CardGrid { cols: number; rows: number; n: number; ch: Uint32Array; fg: Uint32Array; bg: Uint32Array; [more: string]: any }
 /** fried-mesh's own. `id` has to be a number for `ids` to give it back. */
-export interface CardModel { mesh: { triangles: number; positions: Float32Array; normals: Float32Array; /** Another one: it was changed where it stands. */ stamp?: any; [more: string]: any }; color?: number; ramp?: string | readonly (string | number)[]; id?: any; emit?: any }
+export interface CardModel { mesh: { triangles: number; positions: Float32Array; normals: Float32Array; /** Another one: it was changed where it stands. */ stamp?: any; [more: string]: any }; color?: number; ramp?: string | readonly (string | number)[]; id?: any; emit?: any; /** fried-maps' createMaps. */ maps?: any; /** The same mesh as it was made, for one that moves: its pictures go with it. */ rest?: any }
 export interface CardScene {
   camera: { pos: V3; look: V3; fov?: number };
   meshes: readonly CardModel[];
@@ -49,6 +49,10 @@ export interface CardOptions {
   blur?: CardBlur | null;
   ask?: boolean | "colours";
   rules?: CardRules;
+  /** false: every model without its maps. */
+  maps?: boolean;
+  /** How many shades light has: 10 on models with maps, as it falls on the others; 0 is smooth. */
+  steps?: number;
 }
 export interface CardSeen { cols: number; rows: number; depth: Float32Array; ids: Int32Array; fg: Uint32Array | null; bg: Uint32Array | null; eye: { project(p: V3): number[] | null; [more: string]: any }; picture: number }
 export interface CardRenderer {

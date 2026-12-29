@@ -66,7 +66,7 @@ function weave(set, most) {
     list.push({ w: w2, h: h2, a: b });
   }
   const mean = list[list.length - 1].a, c = at.color, root = (k) => Math.sqrt(mean[c + k]);
-  return { set, stamps: NAMES.map((k) => (set[k] ? set[k].stamp : undefined)), most, list, n, at, big: Math.max(w, h), mean: c < 0 ? 0 : Math.round(root(0)) << 16 | Math.round(root(1)) << 8 | Math.round(root(2)), bright: c < 0 ? 1 : Math.max(8, Math.sqrt(mean[c] * 0.3 + mean[c + 1] * 0.59 + mean[c + 2] * 0.11)) };
+  return { set, w, h, stamps: NAMES.map((k) => (set[k] ? set[k].stamp : undefined)), most, list, n, at, big: Math.max(w, h), mean: c < 0 ? 0 : Math.round(root(0)) << 16 | Math.round(root(1)) << 8 | Math.round(root(2)), bright: c < 0 ? 1 : Math.max(8, Math.sqrt(mean[c] * 0.3 + mean[c + 1] * 0.59 + mean[c + 2] * 0.11)) };
 }
 // Woven once, and remembered for as long as the pictures are: two walls with bricks of two sizes share them.
 const known = new WeakMap();
@@ -99,11 +99,11 @@ export function createMaps(options = {}) {
   for (const k in options) if (!(k in DEFAULTS)) throw new TypeError(`createMaps: there is no ${k}. The pictures are ${NAMES.join(", ")}; the settings ${Object.keys(DEFAULTS).filter((n) => !NAMES.includes(n)).join(", ")}.`);
   // F, of the face in hand: U and V, the way each runs in the world, one picture long (0, 3); where the eye lies in them (6, 7); U, V
   // and the facing N along what the eye sees ahead, right and up (8 to 16); U and V in the face, a unit long (17 to 22); N (23).
-  // S: a spot. O: what fried-mesh reads back, tone (0), and what it writes, how far off the spot is (1). From 2 on, how much of the sun
+  // G: that before turning. S: a spot. O: what fried-mesh reads back, tone (0), and what it writes, how far off the spot is (1). From 2 on, how much of the sun
   // and of each lamp gets there: all of it, 1, until something that throws shadows says less.
-  const F = new Float64Array(26), S = new Float64Array(11), O = new Float64Array(35).fill(1);
+  const F = new Float64Array(26), G = new Float64Array(8), S = new Float64Array(11), O = new Float64Array(35).fill(1);
   let set = null, C = -1, D = -1, L = -1, R = -1, A = -1, bump = 1, down = 1, shine = 1, glow = 1, dim = 1, contrast = 1, tint = 0xffffff, tints = false;
-  const maps = { ...DEFAULTS, ...options, out: O, mean: 0, ready, face, shade: options.shade || null, spot };
+  const maps = { ...DEFAULTS, ...options, out: O, mean: 0, ready, face, shade: options.shade || null, spot, card: { lines: LINES, frame: (e, t, to, at) => { if (!frame(e, t)) return false; to.set(G, at); return true; }, numbers, sheet, get set() { return set; } } };
 
   // Once a picture: which pictures there are now, and what is wanted of them.
   // (A character shows the mean of a few spots, and that is flatter than each of them: 1.7 gives the bumps back what the mean took.)
@@ -113,24 +113,28 @@ export function createMaps(options = {}) {
     return true;
   }
 
+  // How a picture lies on triangle t of the entry e by coordinates of its own, or as it was made: U, V and where they begin into G, before
+  // `turn` and `size`. False where it has neither: then it lies by the way the face looks (`axes`).
+  function frame(e, t) {
+    const { mesh, rest } = e, P = mesh.positions, o = t * 9; let a0 = 0, b0 = 0, a1 = 0, b1 = 0, a2 = 0, b2 = 0;
+    if (maps.by !== "axes" && mesh.uv) { const q = mesh.uv, i = t * 6; a0 = q[i]; b0 = q[i + 1]; a1 = q[i + 2]; b1 = q[i + 3]; a2 = q[i + 4]; b2 = q[i + 5]; }
+    else if (rest && rest !== mesh && rest.triangles === mesh.triangles) {
+      // (A thing that moves: its pictures are laid on as it was made.)
+      const Q = rest.positions, N = rest.normals; axes(N[t * 3], N[t * 3 + 1], N[t * 3 + 2]);
+      a0 = X[0] * Q[o] + X[2] * Q[o + 2]; b0 = X[4] * Q[o + 1] + X[5] * Q[o + 2]; a1 = X[0] * Q[o + 3] + X[2] * Q[o + 5]; b1 = X[4] * Q[o + 4] + X[5] * Q[o + 5]; a2 = X[0] * Q[o + 6] + X[2] * Q[o + 8]; b2 = X[4] * Q[o + 7] + X[5] * Q[o + 8];
+    } else return false;
+    // Solved from the corners: how u and v grow over the face, as an arrow that lies in it.
+    const ax = P[o + 3] - P[o], ay = P[o + 4] - P[o + 1], az = P[o + 5] - P[o + 2], bx = P[o + 6] - P[o], by = P[o + 7] - P[o + 1], bz = P[o + 8] - P[o + 2], aa = ax * ax + ay * ay + az * az, bb = bx * bx + by * by + bz * bz, ab = ax * bx + ay * by + az * bz, det = aa * bb - ab * ab || TINY;
+    let s = ((a1 - a0) * bb - (a2 - a0) * ab) / det, r = ((a2 - a0) * aa - (a1 - a0) * ab) / det; G[0] = ax * s + bx * r; G[1] = ay * s + by * r; G[2] = az * s + bz * r;
+    s = ((b1 - b0) * bb - (b2 - b0) * ab) / det; r = ((b2 - b0) * aa - (b1 - b0) * ab) / det; G[4] = ax * s + bx * r; G[5] = ay * s + by * r; G[6] = az * s + bz * r;
+    G[3] = a0 - (P[o] * G[0] + P[o + 1] * G[1] + P[o + 2] * G[2]); G[7] = b0 - (P[o] * G[4] + P[o + 1] * G[5] + P[o + 2] * G[6]);
+    return true;
+  }
   // Which face comes next: triangle t of the entry e, which faces N, seen by E (fried-mesh's list of what a picture is seen with).
   function face(e, t, nx, ny, nz, E) {
-    const { mesh, rest } = e, { size } = maps, across = typeof size === "number" ? size : size[0], high = typeof size === "number" ? size : size[1], P = mesh.positions, o = t * 9;
-    F[23] = nx; F[24] = ny; F[25] = nz;
-    let ux = 0, uy = 0, uz = 0, vx = 0, vy = 0, vz = 0, u0 = 0, v0 = 0, a0 = 0, b0 = 0, a1 = 0, b1 = 0, a2 = 0, b2 = 0, own = maps.by !== "axes" && !!mesh.uv;
-    if (own) { const q = mesh.uv, i = t * 6; a0 = q[i]; b0 = q[i + 1]; a1 = q[i + 2]; b1 = q[i + 3]; a2 = q[i + 4]; b2 = q[i + 5]; }
-    else if (rest && rest !== mesh && rest.triangles === mesh.triangles) {
-      // (A thing that moves: its pictures are laid on as it was made. If this triangle isn't the same one there, it is laid as it is now.)
-      const Q = rest.positions, N = rest.normals, x = N[t * 3], y = N[t * 3 + 1], z = N[t * 3 + 2]; axes(x, y, z); own = true;
-      a0 = X[0] * Q[o] + X[2] * Q[o + 2]; b0 = X[4] * Q[o + 1] + X[5] * Q[o + 2]; a1 = X[0] * Q[o + 3] + X[2] * Q[o + 5]; b1 = X[4] * Q[o + 4] + X[5] * Q[o + 5]; a2 = X[0] * Q[o + 6] + X[2] * Q[o + 8]; b2 = X[4] * Q[o + 7] + X[5] * Q[o + 8];
-    }
-    if (own) {
-      // Solved from the corners: how u and v grow over the face, as an arrow that lies in it.
-      const ax = P[o + 3] - P[o], ay = P[o + 4] - P[o + 1], az = P[o + 5] - P[o + 2], bx = P[o + 6] - P[o], by = P[o + 7] - P[o + 1], bz = P[o + 8] - P[o + 2], aa = ax * ax + ay * ay + az * az, bb = bx * bx + by * by + bz * bz, ab = ax * bx + ay * by + az * bz, det = aa * bb - ab * ab || TINY;
-      let s = ((a1 - a0) * bb - (a2 - a0) * ab) / det, r = ((a2 - a0) * aa - (a1 - a0) * ab) / det; ux = ax * s + bx * r; uy = ay * s + by * r; uz = az * s + bz * r;
-      s = ((b1 - b0) * bb - (b2 - b0) * ab) / det; r = ((b2 - b0) * aa - (b1 - b0) * ab) / det; vx = ax * s + bx * r; vy = ay * s + by * r; vz = az * s + bz * r;
-      u0 = a0 - (P[o] * ux + P[o + 1] * uy + P[o + 2] * uz); v0 = b0 - (P[o] * vx + P[o + 1] * vy + P[o + 2] * vz);
-    } else { axes(nx, ny, nz); ux = X[0]; uz = X[2]; vy = X[4]; vz = X[5]; }
+    const { size } = maps, across = typeof size === "number" ? size : size[0], high = typeof size === "number" ? size : size[1]; F[23] = nx; F[24] = ny; F[25] = nz;
+    if (!frame(e, t)) { axes(nx, ny, nz); G[0] = X[0]; G[1] = G[3] = G[4] = G[7] = 0; G[2] = X[2]; G[5] = X[4]; G[6] = X[5]; }
+    let ux = G[0], uy = G[1], uz = G[2], u0 = G[3], vx = G[4], vy = G[5], vz = G[6], v0 = G[7];
     if (maps.turn) { const a = maps.turn * Math.PI / 180, c = Math.cos(a), s = Math.sin(a), x = ux, y = uy, z = uz, q = u0; ux = c * x + s * vx; uy = c * y + s * vy; uz = c * z + s * vz; u0 = c * q + s * v0; vx = c * vx - s * x; vy = c * vy - s * y; vz = c * vz - s * z; v0 = c * v0 - s * q; }
     ux /= across; uy /= across; uz /= across; u0 /= across; vx /= high; vy /= high; vz /= high; v0 /= high;
     F[6] = u0 + ux * E[0] + uy * E[1] + uz * E[2]; F[7] = v0 + vx * E[0] + vy * E[1] + vz * E[2];
@@ -193,6 +197,18 @@ export function createMaps(options = {}) {
     // (A highlight has the light's colour, not the thing's.)
     return high > 0.02 ? mixColor(c, 0xffffff, high > 0.85 ? 0.85 : high) : c;
   }
+
+  // For fried-card, which has the graphics card do the same: the settings as its LINES read them, five points of four; and one size of the
+  // woven pictures as three sheets of four numbers a point: colour and roughness, facing and shade, light.
+  function numbers(to, o, layer) {
+    const { size, turn } = maps, { w, h, list } = set, wide = typeof size === "number" ? size : size[0], high = typeof size === "number" ? size : size[1], a = (turn || 0) * Math.PI / 180;
+    to.set([w, h, list.length, layer, (C >= 0 ? 1 : 0) | (D >= 0 ? 2 : 0) | (L >= 0 ? 4 : 0) | (R >= 0 ? 8 : 0) | (A >= 0 ? 16 : 0), bump, down, shine, glow, dim, contrast, set.bright, wide, high, Math.cos(a), Math.sin(a), (tint >> 16 & 255) / 255, (tint >> 8 & 255) / 255, (tint & 255) / 255, 0], o);
+  }
+  function sheet(level, k) {
+    const { list, n, at } = set, { w, h, a } = list[level], out = new Float32Array(w * h * 4), from = [at.color, at.normal, at.light][k], last = [at.rough, at.shade, -1][k];
+    for (let i = 0; i < w * h; i++) { if (from >= 0) for (let c = 0; c < 3; c++) out[i * 4 + c] = a[i * n + from + c]; if (last >= 0) out[i * 4 + 3] = a[i * n + last]; }
+    return out;
+  }
   return maps;
 }
 const DEFAULTS = { color: null, normal: null, rough: null, light: null, shade: null, size: 1, turn: 0, bump: 1, shine: 1, glow: 1, dim: 1, contrast: 1, tint: 0xffffff, flip: false, by: "", most: 256 };
@@ -211,6 +227,49 @@ function axes(nx, ny, nz) {
   if (Math.abs(nx) > Math.abs(nz)) X[2] = nx > 0 ? -1 : 1; else X[0] = nz > 0 ? 1 : -1;
   X[4] = level > 0.4 ? 1.4 : 1;                                                  // a wall, or a roof: up its slope, about as long as that is
 }
+
+// -- the same on the graphics card -----------------------------------------------------------------------------------
+
+// `spot` in the card's own language, for fried-card's step that lights characters. mapPictures: the woven pictures, three sheets to a set, in
+// the size their name says or the ones below it. mapList: the settings, five points to a set. mapFrames: how a picture lies on a triangle that
+// has its own coordinates. The two have to say the same: tests/helpers/card-compare.mjs draws both ways and compares.
+const LINES = `
+uniform highp sampler2DArray mapPictures; uniform sampler2D mapList, mapFrames; uniform float finely; uniform int mapSide;
+float glance(vec3 h, vec3 n, float sharp) { float c = dot(n, h) / sqrt(dot(h, h) + 1e-9); if (c < .1) return 0.; for (int k = 0; k < 9 && sharp >= 1.; k++) { c *= c; sharp -= 1.; } return c + (c * c - c) * sharp; }
+float mapped(int m, uint tri, vec3 N, float z, vec3 at, ivec2 p, inout vec3 colour, out vec3 light) {
+  vec4 A = texelFetch(mapList, ivec2(0, m), 0), B = texelFetch(mapList, ivec2(1, m), 0), C = texelFetch(mapList, ivec2(2, m), 0), D = texelFetch(mapList, ivec2(3, m), 0), T = texelFetch(mapList, ivec2(4, m), 0); int has = int(B.x);
+  vec3 U = vec3(0.), V = vec3(0.); float u0 = 0., v0 = 0.;
+  if ((tri & 0x40000000u) != 0u) { int f = int(tri & 0x3fffffffu); vec4 a = texelFetch(mapFrames, ivec2(f % 512 * 2, f / 512), 0), b = texelFetch(mapFrames, ivec2(f % 512 * 2 + 1, f / 512), 0); U = a.xyz; u0 = a.w; V = b.xyz; v0 = b.w; }
+  else if (abs(N.y) > .93) { U.x = 1.; V.z = -1.; }
+  else { if (abs(N.x) > abs(N.z)) U.z = N.x > 0. ? -1. : 1.; else U.x = N.z > 0. ? 1. : -1.; V.y = abs(N.y) > .4 ? 1.4 : 1.; }
+  { vec4 a = vec4(U, u0), b = vec4(V, v0); a = (D.z * vec4(U, u0) + D.w * vec4(V, v0)) / D.x; b = (D.z * vec4(V, v0) - D.w * vec4(U, u0)) / D.y; U = a.xyz; u0 = a.w; V = b.xyz; v0 = b.w; }
+  vec2 s = (vec2(p) + .5 - view.yz) / view.x * vec2(1., -view.w); vec3 d = ahead + right * s.x + up * s.y; float ur = dot(U, d), vr = dot(V, d), u = u0 + dot(U, eye) + ur * z, v = v0 + dot(V, eye) + vr * z;
+  float nr = dot(N, d), k = z / view.x * float(step_), k2 = k * view.w; bool turned = abs(nr) > 1e-9; float zx = turned ? -dot(N, right) / nr : 0., zy = turned ? dot(N, up) / nr : 0.;
+  vec2 a = vec2(dot(U, right) + ur * zx, dot(V, right) + vr * zx) * k, b = vec2(ur * zy - dot(U, up), vr * zy - dot(V, up)) * k2; float la = dot(a, a), lb = dot(b, b); bool wider = la > lb;
+  float longer = sqrt(wider ? la : lb), ratio = longer / (sqrt(wider ? lb : la) + 1e-9); int many = ratio < 1.5 ? 1 : ratio < 2.5 ? 2 : 3; float px = longer / float(many) * max(A.x, A.y); vec2 way = wider ? a : b;
+  int level = px > 1.42 ? (px < 2.83 ? 1 : px < 5.66 ? 2 : int(floor(log2(px) + .5))) : 0; level = min(level, int(A.z) - 1); ivec2 size = max(ivec2(1), ivec2(A.xy) >> level); int lod = level, side = mapSide; for (int j = 0; j < 12 && side > int(max(A.x, A.y)); j++) { side /= 2; lod++; }
+  vec4 S0 = vec4(0.), S1 = vec4(0.), S2 = vec4(0.); int layer = int(A.w);
+  for (int j = 0; j < many; j++) {
+    float t = many == 1 ? 0. : (float(j) + .5) / float(many) - .5; vec2 q = vec2(fract(u + way.x * t), fract(-(v + way.y * t))) * vec2(size) - .5, o = floor(q), f = q - o; ivec2 q0 = ivec2(o) & (size - 1), q1 = (ivec2(o) + 1) & (size - 1);
+    vec4 w = vec4((1. - f.x) * (1. - f.y), f.x * (1. - f.y), (1. - f.x) * f.y, f.x * f.y) / float(many);
+    for (int c = 0; c < 4; c++) { ivec2 e = ivec2((c & 1) == 0 ? q0.x : q1.x, c < 2 ? q0.y : q1.y); if ((has & 9) != 0) S0 += texelFetch(mapPictures, ivec3(e, layer), lod) * w[c]; if ((has & 18) != 0) S1 += texelFetch(mapPictures, ivec3(e, layer + 1), lod) * w[c]; if ((has & 4) != 0) S2 += texelFetch(mapPictures, ivec3(e, layer + 2), lod) * w[c]; }
+  }
+  vec3 n = N; float rough = (has & 8) != 0 ? S0.a : .6, open = 1.;
+  if ((has & 2) != 0) {
+    vec3 tu = U - N * dot(U, N), tv = V - N * dot(V, N); float straight = length(S1.xyz); n = tu / max(length(tu), 1e-12) * S1.x * B.y + tv / max(length(tv), 1e-12) * S1.y * B.z + N * S1.z; float l = length(n); n /= l == 0. ? 1. : l; open = .45 + .55 * S1.z / (l == 0. ? 1. : l);
+    if (straight < 1.) rough = min(1., rough + (1. - straight) * 1.5);
+  }
+  float gloss = 1. - rough, strong = B.w > 0. && gloss > .05 ? B.w * gloss * gloss : 0., sharp = 1. + gloss * 7.; vec3 e = normalize(d), sum = shade * (1. + .7 * (n.y - N.y)) * open, high = vec3(0.);
+  float c = -dot(n, sun) * open; if (c > 0.) { sum += sunlight * c; if (strong > 0.) high = sunlight * open * strong * glance(-sun - e, n, sharp); }
+  for (int j = 0; j < lit_; j++) { vec3 g = lamps[j * 2].xyz - at; float l = max(1e-6, length(g)), t = dot(n, g) / l, r = l / lamps[j * 2 + 1].w; if (t <= 0.) continue; vec3 far = lamps[j * 2 + 1].rgb * (lamps[j * 2].w / (1. + r * r * 4.)); sum += far * t; if (strong > 0.) high += far * strong * glance(g / l - e, n, sharp); }
+  if ((has & 16) != 0) { float t = 1. - C.y + C.y * S1.a; sum *= t; high *= t; }
+  if ((has & 4) != 0) sum += S2.rgb * C.x;
+  float lum = dot(sum, vec3(.3, .59, .11)), shine = dot(high, vec3(.3, .59, .11)) * fade;
+  if ((has & 1) != 0) { if (C.z != 0.) lum *= max(.1, 1. + (sqrt(dot(S0.rgb, vec3(.3, .59, .11))) / C.w - 1.) * C.z); colour = floor(sqrt(S0.rgb) * T.rgb + 1e-3); }
+  lum = lum * fade + shine; float tone = lum <= 0. ? 0. : 1. - exp(-lum * 1.85); if (finely > 0.) tone = floor(tone * finely + .5) / finely;
+  light = (sum + high) * fade; if (shine > .02) colour = vec3(mixed(ivec3(colour), ivec3(255), min(.85, shine)));
+  return tone;
+}`;
 
 // -- where pictures come from --------------------------------------------------------------------------------------
 

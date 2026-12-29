@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { createCardRenderer } from "../addons/fried-card.js";
 import { createGrid, TRANSPARENT } from "../addons/fried-grid.js";
 import { createLook } from "../addons/fried-look.js";
+import { createMaps } from "../addons/fried-maps.js";
 import { createMesh } from "../addons/fried-mesh.js";
 import { createApp } from "../examples/graphics-card/app.js";
 import { createScene } from "../examples/graphics-card/scene.js";
@@ -125,6 +126,28 @@ test("fried-card: a mistake in a game's own lines says whose they are", () => {
   assert.throws(() => card.render({ camera, meshes: [wall()] }, { look }), /doesn't take its instructions.*no such thing/);
 });
 
+test("fried-card: maps go to the card once, a longer step is made for them only when one comes, and a lost card gets them again", () => {
+  const { card, calls, fire } = make(), bare = { camera, meshes: [wall()] }; card.resize(40, 20, 320, 320, 1); card.render(bare, { look }); const made = calls.createProgram; card.render(bare, { look });
+  assert.equal(calls.createProgram, made); assert.equal(calls.texStorage3D, undefined, "without maps, nothing of them");
+  const picture = (v, side = 8) => ({ width: side, height: side, data: new Uint8Array(side * side * 4).fill(v) }), maps = createMaps({ color: picture(90) }), scene = { camera, meshes: [{ ...wall(), maps }] };
+  for (let k = 0; k < 4; k++) card.render(scene, { look }); assert.equal(calls.createProgram, made + 1); assert.equal(calls.texStorage3D, 1); assert.equal(calls.texSubImage3D, 4 * 3, "four sizes of it, three sheets each");
+  // The same pictures laid another way, and other settings: nothing new to send. Written to, or larger ones: sent.
+  scene.meshes.push({ ...wall(), maps: createMaps({ color: maps.color, size: 3, tint: 0xff0000 }) }); maps.bump = 2; card.render(scene, { look }); assert.equal(calls.texSubImage3D, 12);
+  maps.color = picture(40); card.render(scene, { look }); assert.equal(calls.texSubImage3D, 24); assert.equal(calls.texStorage3D, 1);
+  maps.color = picture(40, 32); card.render(scene, { look }); assert.equal(calls.texStorage3D, 2, "a larger one needs a larger place, and those in use go over again"); const sent = calls.texSubImage3D; assert.equal(sent, 24 + (6 + 4) * 3);
+  card.render(scene, { look, maps: false }); card.render(bare, { look }); assert.equal(calls.texSubImage3D, sent); assert.equal(calls.createProgram, made + 1);
+  fire("webglcontextlost"); fire("webglcontextrestored"); card.render(scene, { look }); assert.equal(calls.texSubImage3D, sent + 30);
+  assert.throws(() => card.render({ camera, meshes: [{ ...wall(), maps: /** @type {any} */ ({ color: 1 }) }] }, { look }), /a model's maps come from fried-maps/);
+});
+
+test("fried-card: a model with maps that stands still is kept, one that moves goes over with the way its pictures lie", () => {
+  const { card } = make(), maps = createMaps({ color: { width: 2, height: 2, data: new Uint8Array(16).fill(90) } }), still = { ...wall(), maps }, rest = wall().mesh; card.resize(40, 20, 320, 320, 1);
+  still.mesh = createMesh(still.mesh.positions, { uv: new Float32Array(12) }); const moved = () => ({ mesh: createMesh(rest.positions.map((v) => v + 0.5)), rest, maps, id: 4, color: 1 });
+  for (let k = 0; k < 5; k++) assert.equal(card.render({ camera, meshes: [still, moved()] }, { look }), true); assert.deepEqual([card.stats.held, card.stats.moving], [2, 2]);
+  maps.size = 3; card.render({ camera, meshes: [still, moved()] }, { look }); assert.equal(card.stats.moving, 2, "its settings are not part of the model");
+  still.maps = null; card.render({ camera, meshes: [still] }, { look }); assert.equal(card.stats.moving, 2, "without them it goes over again");
+});
+
 test("the graphics card example: both ways draw the same drive, and without a card it says so", () => {
   const scene = createScene({ length: 300 }), { card } = make(), grid = createGrid(60, 24); while (scene.ready()); card.resize(60, 24, 480, 384, 1); scene.small = 60;
   scene.present(grid, { cell: 8 }); assert.ok(grid.ch.some((c) => c !== 32)); assert.equal(scene.onCard(card, 60, 24, { per: 2, blur: 0.1 }), true); assert.ok(card.stats.triangles > 100);
@@ -139,6 +162,6 @@ test("fried-card draws what fried-mesh and fried-grid draw (on Mesa's software c
   if (run.status === 77) return t.skip(run.stdout.trim());
   assert.equal(run.status, 0, run.stderr.slice(0, 2000));
   const rows = JSON.parse(run.stdout.trim().split("\n").pop()); assert.ok(rows.length > 25);
-  // (Which triangle covers a character's middle right at an edge, and a colour that lies on the border of two steps, may differ.)
-  for (const r of rows) { assert.ok(r.near >= 99.7, `${r.name}: ${r.near}% about the same`); assert.ok(r.same >= 98, `${r.name}: ${r.same}% the same`); assert.ok(r.depth >= 99.9 && r.ids >= 99.9, `${r.name}: how far ${r.depth}%, whose ${r.ids}%`); assert.equal(r.error, 0, r.name); }
+  // (Which triangle covers a character's middle right at an edge, and a colour that lies on the border of two steps, may differ. With maps more colours lie there.)
+  for (const r of rows) { assert.ok(r.near >= 99.7, `${r.name}: ${r.near}% about the same`); assert.ok(r.same >= (r.name.includes("maps") ? 97 : 98), `${r.name}: ${r.same}% the same`); assert.ok(r.depth >= 99.9 && r.ids >= 99.9, `${r.name}: how far ${r.depth}%, whose ${r.ids}%`); assert.equal(r.error, 0, r.name); }
 });

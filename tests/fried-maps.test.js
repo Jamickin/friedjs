@@ -130,6 +130,23 @@ test("the maps example: its pictures run on without a seam, and every map can be
   const yard = createYard({ size: 32 }), pictures = new Set(), grid = createGrid(80, 30); for (const on of [[1, 1, 1, 1], [0, 0, 0, 0], [1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]]) { ["color", "normal", "rough", "light"].forEach((k, i) => { yard.set[k] = !!on[i]; }); yard.draw(grid); pictures.add(grid.ch.join() + grid.bg.join()); } assert.equal(pictures.size, 6);
 });
 
+test("the maps example: on a wide screen it is drawn by the card too and both ways are timed, and it goes on where the card can't", () => {
+  const pen = { clearRect() {}, save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, fillText() {}, fillRect() {}, strokeRect() {}, measureText: () => ({ width: 1 }), getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }), putImageData() {}, drawImage() {}, setTransform() {}, createPattern: () => null };
+  const makeCanvas = () => ({ width: 1, height: 1, style: {}, getContext: (kind) => (kind === "2d" ? pen : null) });
+  for (const [w, both] of [[360, false], [620, true], [1280, true], [1920, true]]) {
+    const dress = () => ({ ...makeCanvas(), getBoundingClientRect: () => ({ left: 0, top: 0, width: Math.floor(Number(w) / 8) * 8, height: 800 }) }), over = dress(), cardCanvas = dress(), drawn = { card: 0, done: 0, fail: false }; let t = 0;
+    const app = createApp({ canvas: /** @type {any} */ (dress()), cardCanvas: /** @type {any} */ (cardCanvas), over: /** @type {any} */ (over), size: () => ({ w: Number(w), h: 800, dpr: 1 }), clock: () => (t += 2), makeCanvas, rendererOptions: { makeCanvas, fonts: null }, loopOptions: { raf: () => 0, caf: () => {}, doc: /** @type {any} */ ({}) },
+      makeCard: () => /** @type {any} */ ({ lost: false, resize() {}, finish() { drawn.done++; }, render(scene, o) { if (drawn.fail) throw new Error("no such thing"); assert.ok(scene.meshes.length > 10 && scene.sun && o.rules.own.skyRows > 0); drawn.card++; return true; } }) });
+    let ms = 0; const run = (n = 2) => { for (let k = 0; k < n; k++) app.loop.tick(ms += 50); }, row = (y) => Array.from(app.hud.ch.slice(y * app.hud.cols, (y + 1) * app.hud.cols), (c) => String.fromCodePoint(c || 32)).join(""), mouse = createMouse(app.ptr.props, { target: over, type: "touch" });
+    const find = (name) => { for (let y = app.hud.rows - app.plan.foot; y < app.hud.rows; y++) { const x = row(y).indexOf(name); if (x >= 0) return [x, y]; } return null; }, press = (name) => { const [x, y] = find(name); mouse.click([x * 8 + 12, y * 16 + 8]); run(); };
+    run(); assert.equal(!!find("TIME BOTH"), both); assert.equal(!!find("CARD"), both); assert.equal(app.onCard, false); if (!both) continue;
+    for (const b of app.bars) assert.ok(b.x + b.w <= app.hud.cols && !(b.y === find("CARD")[1] - 1 && b.x < find("TIME BOTH")[0] + 10), `${w}: ${b.id}`);
+    press("CARD"); assert.equal(app.onCard, true); assert.ok(drawn.card > 0); assert.equal(cardCanvas.style.visibility, "visible"); app.set.rough = false;
+    press("TIME BOTH"); assert.equal(app.timing, true); run(60); assert.equal(app.timing, false); assert.equal(drawn.done, 56); assert.match(app.note, /^4x8 without \/ with maps: today \d.*card \d.* ms$/); assert.ok(app.note.length <= app.hud.cols - 2); assert.equal(app.onCard, true); assert.deepEqual([app.set.color, app.set.rough], [true, false]);
+    drawn.fail = true; press("LAMP"); run(); assert.equal(app.onCard, false); assert.equal(cardCanvas.style.visibility, "hidden"); assert.match(app.note, /can't draw this: no such thing/); run(); assert.equal(find("TIME BOTH"), null);
+  }
+});
+
 test("the maps example: nothing runs off the page, every button does its work, and pictures of one's own go on the wall", async () => {
   const pen = { clearRect() {}, save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, fillText() {}, fillRect() {}, strokeRect() {}, measureText: () => ({ width: 1 }), getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }), putImageData() {}, drawImage() {}, setTransform() {}, createPattern: () => null };
   const makeCanvas = () => ({ width: 1, height: 1, style: {}, getContext: (kind) => (kind === "2d" ? pen : null) });
