@@ -15,6 +15,12 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - `fried-body`: `tail` and `trim`, for what the air turns by itself; `whirl` and `fades`, the spin of a disc out of the picture, which holds it as it was thrown.
 - `fried-body`: `carries(body)`, how much of its weight the air can hold: whether a glide is one at all.
 - `examples/glide/`: a brick, a ball, a disc and a glider to throw.
+- `fried-body`: `createBodies({ rest })`, seconds of lying still until a body falls asleep and is left out of the steps; `asleep`, `wake()`. It wakes as the same body.
+- `fried-body`: `glue`, for ground that is sticky by itself. `water`, `thick`, `flowX` and `flowY` from `place`, for water with a level: things lie in it as deep as they are heavy; `wet`.
+- `fried-body`: `forceX` and `forceY` from `place`, a push; `data`, a game's own mark on a body; `sides`, for crates and planks that tumble and lie down; `share` in what `hit` says of the bat;
+  `vx`, `vy` and `mass` of a box, which `crosses` hands on to `strike` and takes off again.
+- `fried-body`: a warning, once a world, for `wheels`, `push`, `brake` and `side` seen from the side, and `tail` and `whirl` seen from above, which do nothing there.
+- `examples/pond/`: mud, a pond and grass, and things to drop on them.
 
 Everything that uses none of them gives the same results.
 

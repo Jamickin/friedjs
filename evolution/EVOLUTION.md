@@ -1172,3 +1172,21 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - not checked: a real browser or phone, Safari, Firefox, and the game with it.
 - tests: 12 more in `tests/fried-body.test.js` (47).
 - gates run: see the pull request.
+
+## 108. Things that lie still, stick and float (unreleased)
+- id: 108
+- date: 2026-12-29
+- friction evidence: a batting game used fried-body hard and wrote down 15 things; 1 to 11 are about the rules. It froze and woke bodies by hand (a new body each time), added a stickiness of its own to every body on sticky ground, held things at the water's top because they trembled there, and kept a map from bodies to what they are.
+- change, `addons/fried-body.js`: `rest` and `wake()`, a surface's `glue`, water with a level from `place`, a push from `place`, `data`, `sides`, `share` in what `hit` says, the speed of a box said of the box itself.
+- all of it off unless asked for: 270,000 steps with 5,500 meetings are the same to the last bit as 0.65.0.
+- sleep: still is a place left by less than a fiftieth of a radius, not a speed: with a limit on speed no heap ever slept, as round things in one stir for good. A blow used to wake a whole heap, link by link; now who is woken by a neighbour that was still itself starts half way to sleep again. What lay on something that went away is woken with it, so nothing is left hanging.
+- 12 lying still, `meetAll` included, Node 22 on a cloud machine: 0.0029 ms a step before, 0.0029 with sleep off, 0.00016 asleep and apart, 0.00027 asleep and touching. 36 that move: 0.007 to 0.009 before and after.
+- water: the first try let the push jump from nothing to all at the top, which is the trembling. It goes by the share of the ball that is under, and the step looks at where the body will be, so a thing comes to rest.
+- `crosses` keeps what a game wrote into `out`: the docs promise that, and the games lean on it. So it isn't wiped; a box says its own speed, and that is taken off again.
+- `sides` stayed small, as the ground alone knows of them. Two crates that touch by their corners would be another kind of meeting, by faces and edges, for every pair: not in it.
+- lines in the docs for the rest: no joining or removing inside `each`, a trampoline is `strike`, `meet` across two worlds; and a warning for tyres seen from the side.
+- known: a light thing held down in the water by a heavy one doesn't sleep, nor does the one on it. A heap of 40 takes over half a minute to fall asleep, and a few in it go on stirring.
+- the page, `examples/pond/`. Looked at as pictures drawn from its grids at 280, 360, 390, 740 by 360 and 1280. The first time two crates lay on each other on their corners: something with sides now lies down on what it lies on, not only on the ground.
+- not checked: a real browser or phone, Safari, Firefox, and the game with it.
+- tests: 15 more in `tests/fried-body.test.js` (62).
+- gates run: see the pull request.
