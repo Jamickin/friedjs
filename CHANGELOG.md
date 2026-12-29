@@ -7,7 +7,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
-## [0.61.0] - 2026-12-28
+## [Unreleased]
 
 ### Added
 - `fried-card`: a scene of `fried-mesh`'s drawn in characters by the graphics card (WebGL2), for desktops. `createCardRenderer({
@@ -21,6 +21,94 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - `fried-look`: a look says its `ink`.
 
 Without them everything is drawn as it was.
+
+## [0.65.0] - 2026-12-29
+
+### Added
+- `fried-light`: depth for a picture seen from above. `paint(grid, { hour, lamps, strength })` lights a picture that was painted flat,
+  from how high each thing stands: a sun for the whole map, a lit side and a dark side, shadows that lengthen toward dusk, a little
+  darkness where a wall or a tree meets the ground, and lamps by night. Characters and the colours behind them are lit together.
+- `fried-light`: `stands(i, foot, deep, upright)`, for things drawn from the front: the shadow starts where the thing stands, and a lamp
+  lights the wall before it and its side of a roof taller than it is.
+- `fried-light`: `dayAt(hour)`, `daylight()` and its field `day`, `lightAt(x, y)`; `movers` (shadows for who walks about), `inset` (a view
+  over a larger lit map), `haze`.
+- `fried-light`: `slide(dx, dy)`, for a view that goes over a map without an edge: what was worked out goes with it, and only the new
+  edge is worked out. `view` in `daylight` and `relight`: only the part that is seen.
+- `examples/depth`: a village with a switch between flat and deep, the hour and the strength on sliders.
+- `addons/fried-light.d.ts`: types for all of `fried-light`.
+
+Without them everything is lit and drawn as it was.
+
+## [0.64.0] - 2026-12-29
+
+### Added
+- `fried-elements`: `warm(x, y, { even: true })`: by distance alone, whatever `ragged` says, so that how strong it is says how soon it lights.
+- `fried-backing`: two settings for the look without colours. `whole`: no rim where two shades of a `"far"` or an `"area"` sheet meet.
+  `full`: denser characters for large things. Left out, every look is what it was.
+
+### Fixed
+- `fried-elements`: `calm` was true while ground was still warm, so a page that rests on it kept the warmth for ever. It turns true
+  once the ground has cooled: up to 4 seconds later than before when a fire has gone out.
+
+## [0.63.0] - 2026-12-29
+
+### Added
+- `fried-body`: `place(body, x, y, angle)`, for what is somewhere else now without having flown there: a held thing moved while the game
+  made no steps threw everything beside it away.
+- `fried-body`: `meetAll(each, may)`: `may(a, b)` says whether two count, a stone over a cloth.
+- `fried-body`: `foot(body, alpha)`, for drawing: how high its foot is, held on what it landed on until it is flattest. Drawn where it is, the
+  pancake hung in the air.
+- `fried-body`: `body.flattest`, in the one step it is flattest after a blow how wide it is, 0 in every other.
+
+Every earlier call gives the same results.
+
+## [0.62.0] - 2026-12-29
+
+### Added
+- `fried-panel`: one panel for testing any game, over it and in its own colours. fried's tools: speed of time and one step, the
+  colours switch, how fine the characters are, pictures a second, what a picture costs, whether it runs smoothly, the last try once
+  more, copy and paste of the settings with the game's saved state. The game hands over its own switches, choices, sliders,
+  numbers, buttons and figures. What is changed from it is a try: the player's own is kept, and put back or replaced by a button,
+  and nothing else shuts the panel while a try runs.
+  Shut, it is nothing on the page; left out of a build, nothing in the file.
+- `fried-loop`: `loop.speed` (1), how fast the loop's time goes: 0 stands still, 0.25 is slow, 4 is fast, by fewer or more of the
+  same updates. `loop.once(n)`: so many updates at the next frame, also while it stands still.
+- `examples/panel/`: a road to test with it.
+
+A loop nobody touches does what it did.
+
+A note for who comes from before 0.53.0: since then a slow press (over 450 ms) counts as a tap in `fried-pointer`. A page that wants
+slow presses left alone, as before, has to set `holdMs`.
+
+## [0.61.0] - 2026-12-28
+
+### Added
+- `fried-elements`: `warm(x, y, { radius, power, size, stop })`, something hot that lights what stands near it, the nearest first, up to
+  a wall, a firebreak or a field of the page's own; and its field `hot`, how near each character is to catching, to read and to write.
+- `fried-elements`: two fields that stop only one of the two: `firebreak` the flames, `dam` the water.
+- `fried-elements`, `fried-fluid`: `wipe`, a rag: takes water away along a stroke.
+- `fried-fire`: `setWind(cells)`, a wind of its own for each place, so two fires can lean two ways.
+- `fried-backing`: five settings for the look without colours, for a game that finds it pale: `away`, `stars`, `bright`, `vivid` and
+  `pen`. Left out, every look is what it was.
+
+### Fixed
+- `fried-elements`: `calm` stayed true when a page wrote `burn` or `wet` into a ground at rest (or painted them), so one that waits
+  for it never moved again.
+- `fried-grid`: the round corners `╭╮╰╯` sat a pixel off the lines beside them, at some sizes with a gap below. They are drawn as
+  shapes now, like the lines (since 0.33.0). A box with round corners looks a little different: its corners are rounder.
+
+## [0.60.0] - 2026-12-28
+
+### Added
+- `fried-body`: things with weight, for any game. `createBodies()`, `add({ mass, bounce, grip, ... })`, `step()`: they fall, bounce by
+  what they land on, roll or slide, stick, squash, are slowed, lifted and bent by the air, by gravity and air that change by place;
+  `hit` by a bat with a weight and a sweet spot, `split` and `join`, `crosses` and `strike` for things in the way. Seen from above
+  (`view: "top"`) they are pushed, braked and held by their tyres. Every property is a plain number that can change at any step.
+- `fried-body`, what hits: `HITTERS`, a bat, a hammer, a boot, a cannonball and a car in real weights and speeds, to copy and change;
+  `hit(..., out)` says what became of the bat; `meet(a, b)` and `meetAll(each)` for bodies that knock into each other, from the side and from above.
+  `dent` squashes one by hand, `weigh` changes weight and size together.
+
+Nothing else changed.
 
 ## [0.58.0] - 2026-12-28
 

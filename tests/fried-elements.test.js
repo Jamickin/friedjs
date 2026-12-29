@@ -263,6 +263,154 @@ test("elements: a flame's light holds a while between jumps", () => {
   assert.ok(quick > 40 && slow >= 5 && slow <= 11, `${quick}, ${slow}`);
 });
 
+test("elements: a page at rest hears what is written into its fields", () => {
+  for (const write of [(w) => { w.burn[at(20, 15)] = 1; }, (w) => { w.wet[at(20, 15)] = 1; }, (w) => { w.hot[at(20, 15)] = 1; }, (w) => w.paint("burn", 20, 15), (w) => w.paint("wet", 20, 15), (w) => w.warm(20, 15)]) {
+    const w = createElements(W, H, { burn: 0.5, dry: 0.5 });
+    w.paint("fuel", 18, 15, 22, 15);
+    run(w, 1);
+    assert.equal(w.calm, true, "it rests");
+    write(w);
+    assert.equal(w.calm, false, String(write));
+    run(w, 20);
+    assert.equal(w.calm, true, "and comes to rest again");
+  }
+  const w = createElements(W, H);
+  w.fuel.fill(1); w.ash.fill(1); w.wall[3] = 2; w.dam[9] = 1; w.firebreak[7] = 1;
+  assert.equal(w.calm, true, "what changes nothing by itself wakes nobody");
+});
+
+test("elements: warm ground isn't at rest until it has cooled, whoever warmed it, and one that waits for calm cools too", () => {
+  const steps = (w) => { let k = 0; while (!w.calm && k < 200) { w.step(); k++; } return k; };
+  const w = createElements(W, H);
+  w.hot[at(20, 15)] = 0.5;
+  const k = steps(w);
+  assert.ok(k >= 19 && k <= 21, `a quarter a second: 2 seconds for a half (${k} steps)`);
+  assert.equal(w.hot[at(20, 15)], 0);
+  // What a fire that has gone out left warm: were it kept, the next one would run through it in no time.
+  const f = createElements(W, H, { burn: 0.4, spread: 1 });
+  f.paint("fuel", 10, 15, 14, 15); f.ignite(10, 15, 0);
+  assert.ok(steps(f) < 200); assert.equal(count(f.hot), 0);
+  // Weakly warmed by `warm`, and not again.
+  const s = createElements(W, H);
+  s.fuel.fill(1); s.warm(30, 15, { power: 0.5 });
+  assert.equal(s.calm, false); steps(s); assert.ok(s.calm && count(s.hot) === 0 && s.burning === 0);
+});
+
+test("elements: warmed evenly, each character takes its own distance's time and no other, however ragged the ground", () => {
+  const first = (o, spread = 2) => { const w = createElements(W, H, { ragged: 0.9, spread, burn: 1e6 }), at = new Float32Array(W * H); w.fuel.fill(1); for (let i = 1; i <= 80; i++) { w.warm(30, 15, { radius: 4, ...o }); w.step(); for (const c of w.happened.caught) at[c] = i; } return at; };
+  const far = (i) => Math.hypot((i % W - 30) / 2, Math.floor(i / W) - 15);
+  // (So slow a fire that what catches was lit by the warmth alone.)
+  const even = first({ even: true, dt: 100 }, 1e3), ragged = first({ dt: 100 }, 1e3);
+  const order = (at) => { let wrong = 0; for (let i = 0; i < W * H; i++) for (const j of [i + 1, i + W]) if (j < W * H && far(i) < 4 && far(j) < 4 && at[i] && at[j] && (far(i) - far(j)) * (at[i] - at[j]) < 0) wrong++; return wrong; };
+  assert.equal(order(even), 0, "nearer is never later"); assert.ok(order(ragged) > 5);
+  assert.ok(even[at(30, 15)] > 0 && even[at(28, 15)] === even[at(32, 15)] && even[at(30, 14)] === even[at(30, 16)]);
+  // A weak one lights nothing, where the driest straw of a ragged ground would have caught.
+  const weak = { power: 0.24, radius: 3 };
+  assert.equal(count(first({ ...weak, even: true })), 0); assert.ok(count(first(weak)) > 0);
+  assert.deepEqual(first({ even: false }), first({}));
+});
+
+test("elements: something hot warms the ground: the nearest catches first, none past its reach, and what is wet dries first", () => {
+  const burnt = (o, before) => { const w = createElements(W, H, { ragged: 0, burn: 60, spread: 4 }); w.fuel.fill(1); before?.(w); const order = []; for (let i = 0; i < 60 && order.length < 40; i++) { w.warm(30, 15, o); w.step(); order.push(...w.happened.caught); } return { w, order }; };
+  const far = (i, x = 30) => Math.hypot((i % W - x) / 2, Math.floor(i / W) - 15);
+  const { order } = burnt({ radius: 3 });
+  assert.equal(order[0], at(30, 15));
+  assert.ok(order.slice(0, 5).every((i) => far(i) <= 1), order.slice(0, 5).map(far).join());
+  // Too weak to outdo the cooling, it never lights a thing.
+  assert.equal(burnt({ radius: 3, power: 0.2 }).order.length, 0);
+  // A thing with a size of its own: all of it is as hot as its middle.
+  const wide = burnt({ size: 2, radius: 1 }).order;
+  assert.ok(wide.slice(0, 13).every((i) => far(i) <= 2) && wide.slice(0, 13).some((i) => far(i) === 2));
+  const spot = createElements(W, H, { ragged: 0, spread: 1000 });
+  spot.fuel.fill(1);
+  for (let i = 0; i < 20; i++) spot.warm(30, 15, { radius: 2, dt: 100 }).step();
+  assert.ok(spot.burning > 5);
+  for (let i = 0; i < spot.n; i++) if (spot.burn[i] > 0) assert.ok(far(i) < 2.5, `${far(i)}`);
+  // Wet, it takes longer; behind chalk or a wall it stays cold.
+  const dry = createElements(W, H, { boil: 1, dry: 1e6 }), first = (w) => { for (let i = 1; i < 90; i++) { w.warm(30, 15).step(); if (w.happened.caught.includes(at(30, 15))) return i; } return Infinity; };
+  const wetted = createElements(W, H, { boil: 1, dry: 1e6 });
+  for (const w of [dry, wetted]) w.fuel.fill(1);
+  wetted.wet.fill(1);
+  const a = first(dry), b = first(wetted);
+  assert.ok(b > a + 5 && b < 90, `${a} dry, ${b} wet`);
+  for (const line of ["wall", "firebreak"]) { const { w } = burnt({ radius: 5 }, (q) => q.paint(line, 34, 0, 34, H - 1)); assert.ok(w.burn[at(33, 15)] > 0); for (let y = 0; y < H; y++) for (let x = 34; x < W; x++) assert.ok(!(w.burn[at(x, y)] > 0) && w.hot[at(x, y)] === 0, `${line} ${x},${y}`); }
+  assert.throws(() => dry.warm(NaN, 2), /warm needs numbers/);
+});
+
+test("elements: warmth stops at a field of the page's own, straight, slanted or round, and flames run across it", () => {
+  const ring = new Float32Array(W * H), line = new Uint8Array(W * H), slant = new Uint8Array(W * H);
+  for (let a = 0; a < 300; a++) ring[at(Math.round(30 + 8 * Math.cos(a / 47)), Math.round(15 + 4 * Math.sin(a / 47)))] = 1;
+  for (let y = 0; y < H; y++) { line[at(33, y)] = 1; slant[at(26 + Math.floor(y / 2), y)] = 1; }
+  const beyond = { ring: (x, y) => ((x - 30) / 8) ** 2 + ((y - 15) / 4) ** 2 > 1.3, line: (x) => x > 33, slant: (x, y) => x > 26 + Math.floor(y / 2) };
+  for (const [name, stop] of Object.entries({ ring, line, slant })) {
+    // (So slow a fire that all that catches was lit by the warmth: a flame warms its neighbours by next to nothing.)
+    const w = createElements(W, H, { spread: 1e4, burn: 1e6 });
+    w.fuel.fill(1);
+    for (let i = 0; i < 40; i++) { w.warm(30, 15, { radius: 9, dt: 1e4, stop }); w.step(); }
+    let lit = 0;
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = at(x, y); if (w.burn[i] > 0) lit++; if (stop[i] || beyond[name](x, y)) assert.ok(w.burn[i] === 0 && w.hot[i] < 0.01, `${name}: ${x},${y}`); }
+    assert.ok(lit > 20, `${name}: ${lit}`);
+    // And a flame of its own crosses it.
+    w.set({ spread: 0.1 }); run(w, 6);
+    assert.ok([[45, 15], [30, 15]].every(([x, y]) => w.burn[at(x, y)] > 0) && w.burn[at(33, 15)] > 0, `${name}: the fire runs on`);
+  }
+  // Left out, none, or empty: one and the same. A wall still stops it beside a field that doesn't.
+  const same = [{}, { stop: null }, { stop: new Uint8Array(W * H) }].map((o) => { const w = createElements(W, H); w.fuel.fill(1); w.paint("wall", 34, 0, 34, H - 1); for (let i = 0; i < 30; i++) { w.warm(30, 15, { radius: 4, ...o }); w.step(); } assert.ok(w.burning > 0 && w.fuel[at(36, 15)] === 1); return [w.burn, w.hot, w.fuel]; });
+  assert.deepEqual(same[1], same[0]); assert.deepEqual(same[2], same[0]);
+  assert.throws(() => createElements(W, H).warm(3, 3, { stop: [1, 2] }), /stop is one number for each character/);
+});
+
+test("elements: a firebreak stops flames and lets water by, a dam the other way round; neither throws a shadow", () => {
+  for (const [line, fire, wash] of [["firebreak", false, true], ["dam", true, false]]) for (const [x0, x1] of [[30, 30], [22, 38]]) {
+    const past = (f) => { let k = 0; for (let y = 0; y < H; y++) for (let x = Math.round(x0 + ((x1 - x0) * y) / (H - 1)) + 2; x < W; x++) if (f(x, y)) k++; return k; };
+    const w = createElements(W, H, { spread: 0.3 });
+    w.fuel.fill(1); w.paint(line, x0, 0, x1, H - 1); w.ignite(3, 15);
+    run(w, 25);
+    assert.equal(past((x, y) => w.fuel[at(x, y)] < 1) > 0, fire, `${line} ${x0}-${x1}: fire past it`);
+    const q = createElements(W, H);
+    q.paint(line, x0, 0, x1, H - 1);
+    for (let i = 0; i < 80; i++) { if (i < 40) q.pour(6, 15, 18, 15, { dt: 0.1 }); q.step(); }
+    assert.equal(past((x, y) => q.wet[at(x, y)] > 0) > 0, wash, `${line} ${x0}-${x1}: water past it`);
+    if (line === "firebreak") assert.ok(q.wet[at(x0 + Math.round((x1 - x0) / 2), 15)] > 0, "and it gets wet itself");
+  }
+  const w = createElements(W, H, { flicker: 0 });
+  w.addWick({ x: 20, y: 15 });
+  const lum = Float32Array.from(w.relight().lum);
+  w.paint("firebreak", 28, 10, 28, 20); w.paint("dam", 26, 10, 26, 20);
+  assert.deepEqual(w.relight().lum, lum);
+  // What already burns there goes out; a candle doesn't reach over it; and gone, it stops nothing.
+  const c = createElements(W, H);
+  c.fuel.fill(1); c.addWick({ x: 20, y: 15 });
+  for (const x of [19, 21]) c.paint("firebreak", x, 0, x, H - 1);
+  run(c, 6);
+  assert.ok([17, 18, 22, 23].every((x) => c.fuel[at(x, 15)] === 1) && c.fuel[at(20, 14)] < 1);
+  c.firebreak.fill(0); c.fuel.fill(1);
+  run(c, 6);
+  assert.ok(c.fuel[at(23, 15)] < 1);
+  // Laid and taken away, a dam leaves water that runs as if it had never been.
+  const p = createElements(W, H), q = createElements(W, H);
+  p.paint("dam", 30, 0, 30, H - 1); p.step(); p.paint("dam", 30, 0, 30, H - 1, { to: 0 });
+  q.step();
+  for (const k of [p, q]) { k.pour(26, 15, 34, 15, { dt: 0.2 }); run(k, 1); }
+  assert.deepEqual(p.wet, q.wet);
+});
+
+test("elements: a rag takes the water and the wet it left, there and nowhere else", () => {
+  const make = () => { const w = createElements(W, H, { dry: 1e6 }); w.wet.fill(1); for (const y of [8, 15, 22]) w.pour(6, y, 54, y, { dt: 5, radius: 3 }); return w; };
+  const w = make(), same = make(), ink = same.water.ink(30, 15);
+  assert.ok(ink > 0.5);
+  w.wipe(10, 15.5, 50, 15.5, { radius: 1 });
+  assert.equal(w.water.ink(30, 15), 0); assert.equal(w.wet[at(30, 15)], 0);
+  for (const y of [8, 13, 22]) { assert.equal(w.water.ink(30, y), same.water.ink(30, y)); assert.equal(w.wet[at(30, y)], 1); }
+  const half = make().wipe(10, 15.5, 50, 15.5, { radius: 1, amount: 0.5 });
+  assert.ok(Math.abs(half.water.ink(30, 15) - ink / 2) < 1e-6); assert.equal(half.wet[at(30, 15)], 0.5);
+  const walled = make();
+  walled.paint("wall", 0, 15, W - 1, 15).wipe(10, 14, 50, 14, { radius: 3 });
+  assert.ok(walled.wet[at(30, 13)] === 0 && walled.wet[at(30, 16)] === 1 && walled.water.ink(30, 16) > 0, "not through a wall");
+  createElements(W, H, { water: false }).wipe(3, 3);
+  assert.throws(() => w.wipe(1, "x"), /wipe needs numbers/);
+});
+
 // ---- the page (examples/elements), run whole on a canvas that isn't there
 
 function page(w, h) {

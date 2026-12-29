@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>One thing to hit</title>
+  <meta name="claude:search" content="A round thing with a face, drawn in text characters, and five things to hit it with: a bat, a hammer, a boot, a cannonball and a car, with real weights and speeds. Sliders change the weight and speed of what hits, and the weight, size, bounce, squish, grip, stickiness, lift and spin of what is hit; it says how fast both are after the blow. Grass, ice, mud, rubber, hills, a moving belt and the moon. It splits, joins, and 36 can knock into each other. A physics toy.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+  <style>
+    html, body { margin: 0; height: 100%; background: #070605; overflow: hidden; }
+    #stage { position: fixed; inset: 0; overflow: hidden; }
+    #stage canvas { position: absolute; }
+    #words { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  </style>
+</head>
+<body>
+  <div id="stage"><canvas id="picture" role="img" aria-label="A round thing with a face over a strip of ground, drawn in characters."></canvas><canvas id="words" role="img" aria-label="How far it went, with buttons for what to hit it with and sliders for the weight and speed of both."></canvas></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

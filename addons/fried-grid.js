@@ -405,8 +405,8 @@ export function spriteView({ x = 0, y = 0, w, h, grow = 1, min = 0, max = Infini
 // r.stats            { drawn, cells, atlas }
 
 const BRAILLE_DOT = [[0x01, 0, 0], [0x02, 0, 1], [0x04, 0, 2], [0x40, 0, 3], [0x08, 1, 0], [0x10, 1, 1], [0x20, 1, 2], [0x80, 1, 3]];
-// The light border lines and which way their arms run: 1 left, 2 right, 4 up, 8 down.
-const LINE_ARMS = new Map([..."─│┌┐└┘├┤┬┴┼"].map((c, i) => [c.codePointAt(0), [3, 12, 10, 9, 6, 5, 14, 13, 11, 7, 15][i]]));
+// The light border lines and which way their arms run: 1 left, 2 right, 4 up, 8 down, and 16 for a round corner.
+const LINE_ARMS = new Map([..."─│┌┐└┘├┤┬┴┼╭╮╰╯"].map((c, i) => [c.codePointAt(0), [3, 12, 10, 9, 6, 5, 14, 13, 11, 7, 15, 26, 25, 22, 21][i]]));
 // An ImageData's bytes run R, G, B, A. Read as 32-bit words that is A B G R on
 // nearly every machine (the low byte first), and R G B A on the few that put
 // the high byte first.
@@ -459,9 +459,10 @@ export function drawGlyph(c, ch, x, y, color, { w: cw, h: chh, px: fontPx, font 
     // stop short of them in most sizes, and the border had a gap each row.
     const arms = LINE_ARMS.get(ch), t = Math.max(1, Math.round(fontPx * 0.08)), mx = Math.round((cw - t) / 2), my = Math.round((chh - t) / 2);
     c.globalAlpha = Math.min(1, fontPx * 0.08);          // (thinner than a pixel: fainter, as a font does it)
-    if (arms & 3) c.fillRect(arms & 1 ? x : x + mx, y + my, arms & 1 ? (arms & 2 ? cw : mx + t) : cw - mx, t);
-    if (arms & 4) c.fillRect(x + mx, y, t, my);
-    if (arms & 8) c.fillRect(x + mx, y + my + t, t, chh - my - t);
+    if (arms & 16) roundCorner(c, arms, x, y, cw, chh, mx + t / 2, my + t / 2, t, color);
+    else if (arms & 3) c.fillRect(arms & 1 ? x : x + mx, y + my, arms & 1 ? (arms & 2 ? cw : mx + t) : cw - mx, t);
+    if (arms < 16 && arms & 4) c.fillRect(x + mx, y, t, my);
+    if (arms < 16 && arms & 8) c.fillRect(x + mx, y + my + t, t, chh - my - t);
     if ((arms & 3) === 0) c.fillRect(x + mx, y + my, t, t);
     c.globalAlpha = 1;
   } else if (ch === 0x2590) c.fillRect(x + Math.round(cw / 2), y, cw - Math.round(cw / 2), chh);
@@ -479,6 +480,19 @@ export function drawGlyph(c, ch, x, y, color, { w: cw, h: chh, px: fontPx, font 
     c.fillText(s, x + cw / 2, y + chh / 2 + chh * 0.04);
     c.restore();
   }
+}
+// A round corner, whose ends lie just where the lines beside it begin: a font's own sat a pixel off them.
+function roundCorner(c, arms, x, y, cw, chh, mx, my, t, color) {
+  const side = arms & 1 ? 0 : cw, end = arms & 4 ? 0 : chh, r = Math.min(Math.abs(side - mx), Math.abs(end - my));
+  c.save();
+  c.beginPath(); c.rect(x, y, cw, chh); c.clip();
+  c.strokeStyle = cssColor(color); c.lineWidth = t; c.lineCap = "butt";
+  c.beginPath();
+  c.moveTo(x + side, y + my);
+  c.arcTo(x + mx, y + my, x + mx, y + end, r);
+  c.lineTo(x + mx, y + end);
+  c.stroke();
+  c.restore();
 }
 export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_FONT, weight: weight0 = "400", makeCanvas = null, alpha = false, pixels = false, fill = 1, fonts = undefined }) {
   if (!canvas || typeof canvas.getContext !== "function") throw new TypeError("createGridRenderer({ canvas }): canvas must be the <canvas> element itself, and got " + (canvas === null ? "null" : typeof canvas) + ". Make the renderer once the element is on the page: ui(\"canvas\", { ref: (el) => { if (el && !renderer) renderer = createGridRenderer({ canvas: el }); } }).");

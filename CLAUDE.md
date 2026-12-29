@@ -79,10 +79,10 @@ and timers are plain JavaScript. Everything else is optional, in `addons/`:
   moves every frame): `fried-grid.js`, `fried-loop.js`, `fried-pointer.js`,
   `fried-grid-ui.js`, `fried-raster.js`, `fried-light.js`, `fried-look.js`, `fried-backing.js`,
   `fried-cycle.js`, `fried-fire.js`, `fried-fluid.js`, `fried-elements.js`, `fried-sound.js`, `fried-terrain.js`, `fried-ornate.js`, `fried-gilt.js`, `fried-march.js`,
-  `fried-mesh.js`, `fried-far.js`, `fried-fine.js`, `fried-card.js`, `fried-layer.js`, `fried-shutter.js`, `fried-reel.js`, `fried-tape.js`. Use `fried-look.js` for any new one
+  `fried-mesh.js`, `fried-far.js`, `fried-fine.js`, `fried-card.js`, `fried-layer.js`, `fried-shutter.js`, `fried-reel.js`, `fried-tape.js`, `fried-panel.js` (for testing any of these). Use `fried-look.js` for any new one
   unless the owner asks for another style.
-- **Those who decide for themselves** (rules only, no pictures): `fried-minds.js`,
-  `fried-drivers.js`.
+- **Rules of a game, no pictures**: `fried-body.js` (weight, bounce, grip, air),
+  `fried-minds.js` and `fried-drivers.js` (those who decide for themselves).
 - **Text, sites, records**: `fried-epub.js`, `fried-lexicon.js`,
   `fried-forge.js`, `fried-brain.js`.
 - **A local server**, in `addons/server/`, Node only: `fried-score.js`,

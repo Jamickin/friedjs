@@ -455,3 +455,20 @@ test("fried-fire: sparks of a world fill a list of the game's, less the camera's
   const near = a.sprites([], { x: 100, y: 0, w: 10, h: 40 }).length; assert.ok(near > 0 && near < 12, `${near} of 12 near the picture`);
   assert.notEqual(a.sprites()[0], a.sprites()[0], "asked for without a list they are yours to keep");
 });
+
+test("fried-fire: setWind leans the flames of each place their own way; without one, and with none in it, it is the same fire", () => {
+  const cols = 60, rows = 24, make = (wind = 0) => createFire(cols, rows, { sources: [{ x: 14, y: 22, width: 8 }, { x: 38, y: 22, width: 8 }], height: 16, wind });
+  // How far the middle of the flames is from the fuel's, ten rows up, on the left and on the right.
+  const lean = (f, x0, mid) => { let sum = 0, all = 0; for (let k = 0; k < 40; k++) { f.tick(); for (let x = x0; x < x0 + 30; x++) { const h = f.heat(x, 12); all += h; sum += h * x; } } return sum / all - mid; };
+  const cells = Float32Array.from({ length: cols * rows }, (_, i) => (i % cols < 30 ? -0.6 : 0.6)), f = make().setWind(cells).tick(40);
+  assert.ok(lean(f, 0, 17.5) < -3, "left"); assert.ok(lean(f, 30, 41.5) > 3, "right");
+  cells.fill(0); f.tick(40);
+  assert.ok(Math.abs(lean(f, 0, 17.5)) < 1.5, "the array is read again at every step");
+  const all = (q) => Array.from({ length: cols * rows }, (_, i) => q.heat(i % cols, Math.floor(i / cols)));
+  assert.deepEqual(all(make(0.7).setWind(new Float32Array(cols * rows)).tick(30)), all(make(0.7).tick(30)));
+  assert.deepEqual(all(make().setWind(new Float32Array(cols * rows).fill(5)).tick(30)), all(make().set({ wind: 2 }).tick(30)), "no further than wind goes");
+  assert.deepEqual(all(make().setWind(cells.fill(1)).setWind(null).tick(30)), all(make().tick(30)));
+  assert.throws(() => f.setWind([1, 2]), /one number for each cell/);
+  f.setWind(cells).resize(20, 12).tick(20);
+  assert.ok(f.heat(16, 11) >= 0);
+});
