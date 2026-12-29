@@ -2987,6 +2987,10 @@ function draw(grid, camera) {
   least `from` off and can show in that part, `of(car, distance, focal, true)`
   and `sees(eye, at, radius, reach, part)` the same for what moves. The small
   picture's steps are its own.
+- For `fried-card`: a plainer copy of a mesh that has a `stamp` when the copy is made gets a
+  stamp of its own, so the card doesn't look at its corners in every picture. The copy is a new
+  model with a new mesh: whatever else a game keeps on a model is copied with it, a mark that it
+  "was done already" too, so keep such a mark on the mesh.
 - `sorted(mesh, { flat, even })` is what it does to a mesh, by itself: floors
   joined, biggest faces first, `over(size)` how many triangles are left.
 
