@@ -1173,7 +1173,7 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - gates run: see the pull request.
 - consumers migrated: none.
 
-## 108. A figure seen from the side, made round (unreleased)
+## 109. A figure seen from the side, made round (unreleased)
 - id: 108 (104 to 107 are the drafts before it)
 - date: 2026-12-29
 - friction evidence: James, in the rat game's channel: "needs fried depth too for slime to properly show it", and of Bat That Ori: "make sure frieds physics and depth and next udpates go with it". That game tried `fried-light` 0.65.0 on its round cat and wrote what it lacks (bat-engine/for-fried/light-from-the-side.md), and made a light.js of its own meanwhile.
