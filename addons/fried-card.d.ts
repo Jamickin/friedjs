@@ -3,7 +3,7 @@ type V3 = readonly number[];
 /** fried-grid's grid, as far as this needs it. */
 export interface CardGrid { cols: number; rows: number; n: number; ch: Uint32Array; fg: Uint32Array; bg: Uint32Array; [more: string]: any }
 /** fried-mesh's own. `id` has to be a number for `ids` to give it back. */
-export interface CardModel { mesh: { triangles: number; positions: Float32Array; normals: Float32Array; /** Another one: it was changed where it stands. */ stamp?: any; [more: string]: any }; color?: number; ramp?: string | readonly (string | number)[]; id?: any; emit?: any }
+export interface CardModel { mesh: { triangles: number; positions: Float32Array; normals: Float32Array; /** Once a mesh has one, it alone says whether its corners changed: another value whenever they do. */ stamp?: any; [more: string]: any }; color?: number; ramp?: string | readonly (string | number)[]; id?: any; emit?: any }
 export interface CardScene {
   camera: { pos: V3; look: V3; fov?: number };
   meshes: readonly CardModel[];
