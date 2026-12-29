@@ -1165,6 +1165,8 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - from sources: at a microphone in wind the noise is level to about 300 Hz, falls 26 dB an octave above, and gains 12 dB for each doubling of the speed; under motorcycle helmets 15.5 dB were measured. Here a doubling gives 8 to 10: with all of it a game has no wind at half its speed. Choice, not measurement (`rise`).
 - why the noise is its own and not the device's: `sound.voice`'s noise is three seconds long, and low noise lets an ear hear that it comes round. These are 5, 6 and 7 seconds and share no measure.
 - why a lull is a lower speed and not a lower volume: then loudness and fullness go together, as they do when the speed itself changes.
+- how deep it starts, changed on 29 Dec: James, asked whether this wind, the hit stop and the hits may go in: "Deeper is better", read as being about the wind. `tone` was 1 and is 0.8. At full speed half of it now lies under 339 Hz
+  (398 before; the slime's own has 328). Over 450 Hz, which is what a small phone's loudspeaker has of it, it's 2 dB quieter at full speed, as loud as the slime's own there. 0.7 would lose 4 dB and 0.6 6, at low speeds more: that's why it stops at 0.8.
 - cost: 12 ms of a cloud core for each second of sound in the test's device, 5 for the old wind; 0.6 MB for the noise, made once when the first wind is.
 - not checked: how it sounds, by anyone; a real browser or phone.
 - change 2, `drift`: the slime's session found that a loop's `flutter` rattles in a wind: it takes a new level in hard steps (every sixth `frame`: 10 a second as it comes, 20 in the slime, which asks for 120 of them). For a fire that's what crackling is, so the roar stays, and who wants gusts says how slowly.
