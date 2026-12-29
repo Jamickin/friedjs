@@ -1205,3 +1205,20 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: two more in `tests/fried-card.test.js`, one in `tests/fried-maps.test.js`, ten scenes in `tests/helpers/card-compare.mjs`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 105. Shadows that models throw (unreleased)
+- id: 105
+- date: 2026-12-29
+- friction evidence: James: "remember: modularity and performance. also remember shadow engine or lighting engine and all the other stuff." Nothing in `fried-mesh` stood in anything's light; `fried-light` throws shadows on maps seen from above, `fried-march` in scenes of formulas.
+- change, `addons/fried-shadows.js`: `createShadows`. `fried-mesh` asks it once a picture which light gets to which character, `fried-card` takes its lines in the card's language, and neither imports it.
+- how, and why not the usual way: a picture of depth as the light sees it needs a size, and with it come blocks that crawl, stripes, and gaps at the foot of things, each with a number to turn that is wrong somewhere else. A picture here has some ten to fifty thousand characters. That is few enough to ask the triangles themselves, one line from each character to each light.
+- today's way: the spots are sorted into bins as the light sees them (narrow ones near the eye, where most spots are; for a lamp six pictures, as on a die), and a triangle asks only in the bins it could cover. On the card: the wedge behind each triangle is drawn onto the picture of faces, and each character in it asks the same question. The two came out the same at the first try and in all twelve scenes compared.
+- soft edges: more lines to a light with a width, always to the same places on it. Scattering them anew for each character would need fewer, and swarms.
+- which lamps: `shadows: true` on a light, as `fried-march` has it.
+- measured, today's way: about 1.6 ms for the sun at 11,700 characters in the example (1,300 triangles), 2.6 in a road of 13,000; a lamp about 2; four lines about four times that. First tries that didn't help: finer bins for lamps.
+- checked: every character of three scenes against every triangle asked one by one, 0.1% may differ and none did in the sun; half an hour of sun in 60 steps, at 12, 6, 4 and 3 pixels a character: 0.02% at most changed more than twice; without shadows 1.3 million characters the same as in 0.65.0, in the same time.
+- costs: on the card 24 corners for each triangle and line. Mesa's software card takes ten times as long with them in the road; what a real one takes isn't known yet, the example's TIME BOTH says it.
+- not checked: a real card or browser; Windows, Safari, Firefox; the taxi's scene.
+- tests: `tests/fried-shadows.test.js` (8), one more in `tests/fried-card.test.js`, twelve scenes in `tests/helpers/card-compare.mjs`.
+- gates run: see the pull request.
+- consumers migrated: none.

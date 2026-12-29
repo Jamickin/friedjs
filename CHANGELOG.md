@@ -23,6 +23,9 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
   gets there. Laid on along the axes where a model has no coordinates for them, by its own (`uv`) where it has, and by how it was made (`rest`) where it moves. Averaged
   far off, so nothing flickers. `loadMaps` takes downloaded files as they are named, `normalFrom` makes normals from heights, `readObj` reads a model with its coordinates.
 - `fried-card`: draws models with `maps` as `fried-mesh` does, from the same objects, with `maps: false` and `steps`. Without such a model it does what it did, at the same speed.
+- `fried-shadows`: `createShadows({ sun, lamps, soft, dark, also })`, handed to `fried-mesh`'s `render` or `fried-card`'s as `shadows`: models throw shadows on each other and
+  on the ground, from the scene's own sun and lamps. Each character asks the triangles themselves, so an edge is as sharp as the characters are and nothing crawls or
+  leaks; `soft` gives the lights a width. `examples/shadows` is a courtyard to try it in.
 - `fried-mesh`: an entry takes `maps` and `rest`, `createMesh` takes `uv`, `render` takes `maps: false` and `steps`, how many shades light has.
 - `fried-light`: `sceneLight(hour)`, the light of an hour for a scene of models.
 - `examples/maps`: a yard with each map on a switch, the sun on a slider, room for pictures of one's own, and on a wide screen both ways of drawing it, timed.
