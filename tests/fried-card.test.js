@@ -70,6 +70,13 @@ test("fried-card: a model rewritten where it stands goes over again, and isn't k
   a.mesh.stamp = 1; assert.equal(draw(), 2, "a stamp of its own says so too"); a.emit = { ch: "*" }; assert.equal(draw(), 2, "so does a light of its own");
 });
 
+test("fried-card: what goes over with a picture takes room for itself, not for the most there ever was", () => {
+  const it = noCard(), gl = it.canvas.getContext("webgl2"), rooms = [], canvas = { ...it.canvas, getContext: () => new Proxy({}, { get: (_, k) => (k === "bufferData" ? (at, room, kind) => { if (kind === "STREAM_DRAW") rooms.push(room); } : gl[k]) }) };
+  const card = createCardRenderer({ canvas, makeCanvas, fonts: null }), many = Array.from({ length: 200 }, wall); card.resize(40, 20, 320, 320, 1);
+  card.render({ camera, meshes: many }, { look }); card.render({ camera, meshes: [...many, wall()] }, { look });
+  assert.equal(rooms.length, 2); assert.ok(rooms[0] >= 200 * 2 * 3 * 36); assert.equal(rooms[1], 256, "one wall, two triangles");
+});
+
 test("fried-card: a stamped model goes by its stamp alone, one without is looked at", () => {
   const { card } = make(), a = wall(), draw = () => { card.render({ camera, meshes: [a] }, { look }); return card.stats.moving; }, move = () => { for (let i = 0; i < 18; i++) a.mesh.positions[i] += 0.1; }; card.resize(40, 20, 320, 320, 1);
   // Its corners are read when it goes over, and not again while its stamp stays.
