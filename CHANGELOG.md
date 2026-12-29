@@ -7,7 +7,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
-## [0.62.0] - 2026-12-28
+## [0.62.0] - 2026-12-29
 
 ### Added
 - `fried-panel`: one panel for testing any game, over it and in its own colours. fried's tools: speed of time and one step, the
@@ -21,6 +21,9 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - `examples/panel/`: a road to test with it.
 
 A loop nobody touches does what it did.
+
+A note for who comes from before 0.53.0: since then a slow press (over 450 ms) counts as a tap in `fried-pointer`. A page that wants
+slow presses left alone, as before, has to set `holdMs`.
 
 ## [0.61.0] - 2026-12-28
 
