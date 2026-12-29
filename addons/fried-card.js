@@ -463,10 +463,13 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
   // which every move and turn of the whole model changes; who moves a single corner gives the mesh a `stamp`.
   // A mesh that has a stamp is not looked at: its stamp alone says whether it was changed (with some 460 models the look takes a millisecond).
   const LOOKS = 24;
+  // What of a model isn't as it was: 0 nothing, 1 what it is made of, 2 its corners. (Asked of every model in every picture, so first by what is quickest told: whether it is the same list, the same number.)
   function changed_(at, e) {
-    const { mesh } = e, P = mesh.positions, N = mesh.normals, ramp = rampOf(e.ramp || RAMPS.dense), lamp = lampOf(e), colour = colourOf(e), id = idOf(e), n = mesh.triangles; let other = false;
-    if (at.positions !== P || at.n !== n || at.colour !== colour || at.id !== id || at.ramp !== ramp || at.lamp !== lamp || at.stamp !== mesh.stamp) { other = true; at.positions = P; at.n = n; at.colour = colour; at.id = id; at.ramp = ramp; at.lamp = lamp; at.stamp = mesh.stamp; }
-    if (mesh.stamp === undefined || mesh.stamp === null) for (let k = 0; k < LOOKS; k++) { const t = Math.floor(k * n / LOOKS), i = t * 9 + k % 9, a = P[i], b = N[t * 3 + k % 3]; if (at.looks[k * 2] !== a || at.looks[k * 2 + 1] !== b) { other = true; at.looks[k * 2] = a; at.looks[k * 2 + 1] = b; } }
+    const { mesh } = e, P = mesh.positions, n = mesh.triangles, list = e.ramp || RAMPS.dense, lamp = e.emit ? lampOf(e) : 0; let other = 0;
+    if (at.list !== list) { at.list = list; const ramp = rampOf(list); if (at.ramp !== ramp) { at.ramp = ramp; other = 1; } }
+    if (at.colour !== e.color || at.id !== e.id || at.lamp !== lamp) { other = 1; at.colour = e.color; at.id = e.id; at.lamp = lamp; }
+    if (at.positions !== P || at.n !== n || at.stamp !== mesh.stamp) { other = 2; at.positions = P; at.n = n; at.stamp = mesh.stamp; }
+    if (mesh.stamp === undefined || mesh.stamp === null) { const N = mesh.normals; for (let k = 0; k < LOOKS; k++) { const t = Math.floor(k * n / LOOKS), i = t * 9 + k % 9, a = P[i], b = N[t * 3 + k % 3]; if (at.looks[k * 2] !== a || at.looks[k * 2 + 1] !== b) { other = 2; at.looks[k * 2] = a; at.looks[k * 2 + 1] = b; } } }
     return other;
   }
   function keep(e, at) {
@@ -488,9 +491,17 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
       let at = on.held.get(e); const n = e.mesh.triangles * 3; if (!n) continue; tris += n / 3;
       if (!at) {
         if (!on.met.has(e)) { on.met.add(e); fresh.push(e); total += n; continue; }
-        on.held.set(e, at = { first: -1, room: 0, kept: false, calm: 0, wait: 1, positions: null, n: 0, colour: 0, id: 0, ramp: 0, lamp: 0, stamp: undefined, looks: new Float32Array(LOOKS * 2) }); changed_(at, e); keep(e, at);
-      } else if (changed_(at, e)) { at.kept = false; at.calm = 0; at.wait = Math.min(32, at.wait * 2); } else if (!at.kept && ++at.calm * 2 >= at.wait) keep(e, at);
-      // (The more often it changed, the longer it has to stand still before it is kept again.)
+        on.held.set(e, at = { first: -1, room: 0, kept: false, calm: 0, wait: 1, since: pictures, often: 0, positions: null, n: 0, list: null, colour: 0, id: 0, ramp: -1, lamp: 0, stamp: undefined, looks: new Float32Array(LOOKS * 2) }); changed_(at, e); keep(e, at);
+      } else {
+        const what = changed_(at, e);
+        // (The more often it changed of late, the longer it has to stand still before it is kept again. One that only got another colour or ramp is written anew where it lies,
+        // unless it does that all the time: what is kept is drawn before what goes over, and of two faces in one plane the first one shows.)
+        if (what) {
+          const since = pictures - at.since; at.since = pictures; at.often = since < 4 ? at.often + 1 : 0;
+          if (what === 1 && at.kept && at.often < 8) keep(e, at); else { at.kept = false; at.calm = 0; at.wait = since > 60 ? 2 : Math.min(32, at.wait * 2); }
+        }
+        else if (!at.kept && ++at.calm * 2 >= at.wait) keep(e, at);
+      }
       if (!at.kept) { fresh.push(e); total += n; continue; }
       if (at.first === end) counts[counts.length - 1] += n; else { firsts.push(at.first); counts.push(n); }
       end = at.first + n;
