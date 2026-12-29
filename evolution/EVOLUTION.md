@@ -996,8 +996,167 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - gates run: see the pull request.
 - consumers migrated: none.
 
-## 86. Engines, from their numbers (0.59.0)
-- id: 86
+## 86. Things with weight (0.60.0)
+- id: 86 (77 is the engine draft, 0.59.0)
+- date: 2026-12-28
+- friction evidence: James, in Bat That Rat: "i feel this is opportunity for fried to expand its already building system around taxis, weight, intertia, traction etc, and can weigh in here, and we pivot completely to something else, bat that slime, and the upgrades change the slime itself". The taxi has its weight and tyres in its own car.js, the rat its flight in its own flight.js: nothing of either can be used by the next game.
+- checked first: fried had a loop with a fixed step, minds, drivers that answer in numbers, and sparks; nothing with a mass.
+- change, `addons/fried-body.js`: `createBodies`. One round body to the rules, seen from the side or from above; every property a plain number read anew at each step, since the upgrades are these numbers. The names were settled with the slime's build before the module was written (`join`, a radius that follows the weight, the body handed to `place` and `surface`, carried bodies and `twist` are its wishes).
+- what keeps it whole: the way through the air is the exact parabola and the moment of landing is looked for within the step, so a perfect bounce keeps its height for an hour (1e-11 lost) and nothing tunnels at 1,000 m/s; drag is the exact answer for one step (`v / (1 + c v t)`), so no amount of it turns a body round; lift and spin turn the flight by a rotation that can't make it faster; and what energy the arithmetic makes on the ground comes off again. A bounce gives back at most all, whatever the surface says.
+- sine and cosine are its own, out of plus and times, because browsers differ in the last digit and a path has to be the same everywhere.
+- tried and changed: numbers kept as variables of the module left 6 KB a step behind for one body, 120 bytes in one object that is written over. Spin that bends the flight grew without end at low speed (a ball hung in the air for 19 s): it takes hold as spin does on real balls now, never more than its flight. What sticks was first a force only, and a ball that had stuck slid off a wall at once: it is a speed now, that a bounce has to beat.
+- the taxi: its whole road half (brakes, locked wheels, handbrake, steering, wet tar, hills, 0, 8 and 15 people, both kinds of taxi) driven beside a body for 48 minutes and 13.5 km: never further than 1e-11 m apart. The taxi itself is untouched and isn't asked to move over: what is fried's is the part that isn't about cars. A shorter version of it is in the tests.
+- what it costs: 0.3 µs a step for one body, 11 for 36, 0.1 KB thrown away a body (Node 22, Xeon at 2.6 GHz).
+- left out on purpose: boxes that tumble, towers that bear weight, joints. No game asked, and each costs a solver that has to be tuned.
+- what hits, 28 Dec: James on the first page: "i wonder if the weight doesnt feel odd, a 65kg thing wont budge if hit with a bat. maybe the other thing to then consider is the object hitting the thing to hit, another angle we havent considered". The page's bat was a fixed 14 kg at 30 m/s and never said so: 65 kg went at 9 m/s. A real one gives it 0.8. So the hitter is a thing with a weight, a speed and a size of its own (`HITTERS`), and what the blow does to it is told (`hit`'s `out`).
+- two that meet, 28 Dec: first left out as a big step, then asked for by three at once (a cannonball and a car as hitters, a boot that goes on pushing, stones that knock stones on Spellcraft's desk). It was a small one: the swept way of two circles, one impulse shared by weight, and the energy guard for the pair. A push that lasts needs nothing of its own: a body with a force, met at every step. `meetAll` keeps them sorted from left to right and looks at neighbours only.
+- tried and changed there: only pushing apart what still goes further in let a heap sink into itself over 20 s (up to all the way); what lies in another is taken out of it now also at rest, four tenths of the way in a step. All of what that lifts them was owed at first: then a heap lay like stone, and a thing kicked out of it couldn't get going, as it owed 480 J a kilo. And one round thing took 24 s to roll off another it stood on 2 cm beside the middle. Now a thing may rise by what it fell in that step, and past that at most 1 J a kilo is owed: 2.5 s. A dozen in a pit lie still; 36 sink into each other by up to a tenth and still stir a little. No energy comes of it: 3,000 worlds of 2 to 6 bodies, 29,000 meetings, never more than at the start.
+- from the slime's trial of 8002f6c: `dent` and `weigh` are its wishes, and so is the line on drawing from the foot. Its honey went 17% further here. The two mean different things by `stick`: its own file takes a fixed 0.35 of `stick` off the speed of each bounce, and the whole cost of rolling at the landing where it stays; here a bounce pays the same energy each time (half its weight times `stick` squared), which is what coming off glue costs however fast it goes. With its rules put in one at a time those two make 2 to 5% on hills and level ground, a body without `stick` differs by 1 to 3%, and the rest is other things met on a longer way. It stays as it is.
+- results as before: 240,000 steps with every old call, bit for bit the same as 8002f6c.
+- not checked: a real browser or phone, and the slime with it.
+- the page, `examples/body/`: one round thing with a face, five things to hit it with, ten sliders (on a short phone four stay and two by turns), seven kinds of ground, a button that drops 35 more, which all knock into each other. Its two grids were drawn to pictures and looked at in 280, 360, 390 and 1280 wide.
+- weight that is felt, on the page only: a blow holds the picture for up to 0.13 s and makes it jump by a character or two, by its kick; dust and a thud, deeper with more weight, by weight and speed of the landing; a heavy thing sways slower, is darker and full of ink; the bat springs back or goes through as `out` says. A light bat squashed a heavy thing as a wall would (`hit` gives the whole of it, and still does): the page takes the rest off with `dent`.
+- tests: `tests/fried-body.test.js` (30, all new).
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 90. Heat, chalk, a rag and two winds (0.61.0)
+- id: 90 (86 to 89 are left to the drafts before it)
+- date: 2026-12-28
+- friction evidence: James, in his magic game: "make sure magic is using fried most updated and its fire and fluid physics, most of them really". Moving Spellcraft onto `fried-elements` left five things the game had to do beside it. Each was made small first, on 0.58.0, and all five were so; the second was worse than told: `paint("burn")` and `paint("wet")` went unheard by `calm` too.
+- 1, heat: `hot` was private, so the warmth round a stone was a table of the game's own. The field is handed out, and `warm` puts heat into it: from the rim of the hot thing outward, dying off with distance, stopped by what stops fire. It goes the way a flame's own warmth goes, so what is wet dries first and each character takes its own time. Spellcraft tried it and its chalk has to stop a stone's heat and let a flame run across, so `warm` takes a field of the page's own as `stop`: one for the warmth it is given to, and not a ninth field for every ground.
+- 2, `calm`: it counts from the last step, and what a page writes comes after it. It now looks at the fields once everything else says rest: 13 microseconds at 45 x 46 where it took 5, and only while nothing happens.
+- 3, chalk: one `wall` for flames, water and light. Two more fields, not flags inside `wall`: `wall` is a height, which a game writes and draws. They lie flat, so the light knows nothing of them. A wick's flame reaches three columns to each side; it doesn't reach over a firebreak. (It still does over a wall one or two characters thick, as it always has: left alone here, since it would change games that have one.)
+- 4, a rag: `wipe`. Each character loses by how near the stroke came to it, once: worked out splat by splat, as `stir` pours, a slow stroke would take more than a quick one.
+- 5, wind: `setWind(cells)`, an array like the bed. A wind to each source was the other way: a ground has no sources, and a flame that has left its fuel should bend with the air it is in.
+- not changed: with none of it used, old and new were compared over 4.1 million values (60 worlds: burn, wet, fuel, light, characters, colours, `calm`; fires with rows and wind) and none differ.
+- cost, old and new turn about (Node 22, a cloud machine, medians): a step at 45 x 46 0.55 and 0.57 ms, at 136 x 36 1.32 and 1.32; a fire's step 0.16 and 0.17 at 136 x 36, 0.14 with `setWind`.
+- checked: drawn on a real canvas (Skia) and looked at: a ring of each kind round a fire and round poured water, a place warmed until it catches, a wiped streak, two fires leaning apart and together.
+- not checked: a real browser or phone, and Spellcraft itself with it.
+- tests: 4 more in `tests/fried-elements.test.js`, one in `tests/fried-fire.test.js` and in `tests/fried-fluid.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 91. Round corners that meet their lines (0.61.0)
+- id: 91
+- date: 2026-12-28
+- friction evidence: the magic game: the corners of its boxes sit one device pixel off their lines (cells of 15 x 32, DejaVu Sans Mono).
+- so, and worse: since 0.33.0 the light lines and the square corners are drawn as shapes, and the four round ones were left to the font. At 15 x 32 and 22 x 46 there was a gap under the top corners as well, at 9 x 18 the corner was two pale pixels wide beside a line of one.
+- change: `addons/fried-grid.js`: a quarter circle as large as the cell allows, whose two ends are the ends of the lines beside it, of their thickness and paleness.
+- a picture changes: boxes with round corners, and nothing else. Before and after at six sizes were looked at side by side.
+- tests: one in `tests/fried-grid-polish.test.js`, at five sizes.
+- gates run: see the pull request.
+
+## 92. A stronger look without colours, for who asks (0.61.0)
+- id: 92
+- date: 2026-12-28
+- friction evidence: the rat game, on 0.58.0, kept its own switch: with colours off, clouds and fences by day faded into the paper, the open mouth at night (its cue to swing) was a dull red, the grass grey and the stars dim. The figures it had gone by said "a little paler"; the frames said more. It tried five changes in a copy and liked them.
+- change: `addons/fried-backing.js`: those five, each a setting: `away`, `stars`, `bright`, `vivid`, `pen`. Not new defaults, though they are better by the rat game's eye: the village and the taxi had said yes to the look as it is.
+- why `bright` beside `least`: `least` goes by the strongest channel, which keeps a hue whole and lets a red pass that looks as dark as a dim grey. `bright` goes by luma, and a red as strong as it gets is let be there.
+- not changed: with none set, compared with 0.58.0 on 5.4 million cells (three grounds, three values of `least`, flat colours and a shade for every cell, each `as`, colours guessed), and `cell` and `seen` on 648,000 colours: none differ. With all five set, compared with the rat game's own trial on 2.7 million cells as `"thing"`, `"area"` and `"far"`: none differ. No slower (70 x 60: 0.2 ms, `"far"` 0.5).
+- checked: a head with an open mouth, a cloud, a fence, grass and stars, by day and night, drawn on a real canvas (Skia) with none and with all, and looked at.
+- not checked: the rat game with this version, a real browser or phone.
+- tests: 2 more in `tests/fried-backing.test.js`.
+- gates run: see the pull request.
+
+## 93. One panel for testing any game (0.62.0)
+- id: 93
+- date: 2026-12-28
+- friction evidence: James, in his manager sim: "i suppose frieds testing sutie can be dev tools and settings, send that to fried channel so that it knows, many games would need the same tools". The taxi has a panel of its own with fineness, "Measure this phone" and parts on and off; the rat game keeps pictures a second and time a picture; the village has a speed of time and a number to start from.
+- checked first: `fried-grid-ui` has the widgets, `fried-loop` counts the milliseconds, `fried-backing` is the colours switch, the graphics card draft times pictures by waiting for them. No loop could be slowed or stepped without the game's help, and nothing was shared.
+- change 1, `addons/fried-panel.js`: a panel on a canvas of its own, in a `<dialog>`: `fried-grid-ui` puts its fields and its buttons for a screen reader in the dialog round a canvas, so what is typed there stops there and never steers the game.
+- change 2, `addons/fried-loop.js`: `speed` and `once`. The updates keep their `dt`; the first idea, a longer `dt`, would have made the rules do something else at x4.
+- why the game's own clock goes first: the village makes a spoken line last longer in steps at x3, so a speed put on from outside would test a game nobody plays.
+- a try: the village and the slime both save by themselves, and asked for the same thing first: testing must not write over the player's own. A page closed in the middle was the hard part, and it needs no code: while the game holds, what is stored stays the player's.
+- the state is a text from the moment it is copied: the village's world is one object that every step changes.
+- two questions, two buttons: what a picture costs (back to back, until it is on the canvas) and whether a drive is smooth (the gaps, in real time). The taxi found the judder on a phone with the second, and the first would never have shown it.
+- tried and changed: with the first try counted, whatever came first was the slowest (8.4 ms, then 6.5 with characters just as fine), because a browser was still learning the code: one run is thrown away now, and the first is timed again at the end. "put back" stood above the list and pushed every row down under the finger that had begun the try: it is beside copy and paste now, and no row is added. Taller while a number is typed, the panel had moved before the tap was read, and the tap opened another group.
+- checked: used in a real browser (Chromium 158, headless, no graphics card) with touch at 280, 360 and 390 and a mouse at 1280, and looked at; a saved state of 67,000 characters pasted in at 280; a text cut off, changed and wrapped.
+- the village tried it on a copy and found: shut with a try running, it left a game that saved nothing and said so nowhere (it asks now, and only an answer shuts it); three fingers that tremble by 1 to 3 px moved the map 4 to 26 px, because two of them are a pinch before the third lands (the first moves are held back, and the presses called off; when it is a pinch after all they are handed on one by one, since one large first step left the map 2 to 6 px to the side); on a wide screen it lay over the village's own panel (`side`); the hour of the light needed a switch beside its slider to say "its own" (`unset`); a sentence stood over three lines at 280 for six seconds.
+- not checked: a real phone, Safari, Firefox, a phone's own keyboard and its Paste, a screen reader.
+- left out: a recording of what was pressed; a strip of the last run over time, two laid over each other.
+- tests: `tests/fried-panel.test.js` (27, all new).
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 94. Depth for pictures seen from above (0.65.0)
+- id: 94
+- date: 2026-12-28
+- friction evidence: James, looking at his painted village: "needs some depth, know what i mean, how can we systematically allow fried to have it too, cuase i dont think our lighting engine is fully developed".
+- checked first: `fried-light` had heights, slopes, lamps, swept shadows and a light kept between pictures. It had no light without a place (the village's sun was a lamp far off, with a reach of 400 rows), nothing dark where things meet the ground, and nothing that carried its light onto cells with ink and a ground: `toneOf` bends bright light together, so half the sun gone was a sixth of the tone.
+- change, all in `addons/fried-light.js`: `daylight` (one light for the map, kept), `paint` (the picture times the light), `dayAt`, `stands`, `movers`, `inset`, `lightAt`. No new module and nothing changed in `fried-backing`: a lit picture goes through `apply` both ways as any other does.
+- the light is said against open level ground, which is 1 at noon. So a game's colours stay its own, and strength 0 is the flat picture.
+- shadows: from each cell a walk toward the sun, the same steps for all cells, each taking in the two cells it passes between. A sweep down the sun's lines is cheaper, but its lines jump from cell to cell as the sun turns; here a shadow's edge slides. In a test an afternoon goes by in 120 steps and under 0.5% of the cells go to and fro.
+- a cell leans only toward what is lower beside it. With the usual slope the ground in front of a wall leaned too, and shone.
+- tried and changed: the first darkness at the ground (0.5) drew black outlines round everything; 0.3, less of it behind a thing than before it, and less in a shadow, or a wood had black holes. A dusk with a strong orange sun turned grass to olive: half as orange. The sun stood too high at noon to throw a shadow worth seeing. Its way over the picture passes above the middle after noon and not at noon, or the hour most games are played at has no lit side.
+- after the village's own trial (its files village-trial/depth): its things are seen from above but drawn from the front, and one height a cell laid a tree's shadow all the way up beside it, as if it had been felled. `stands` puts a thing down where it stands, and the walk starts from there. Side by side it is plainly better, so the example says it; heights alone still work. Its other points: front walls were black at midday in its first version (here the walk starts behind the thing, and `upright` takes 40% of the sun off), shadows popped in at the edge (`inset`), people needed shadows of their own (`movers`). It ran the first version beside its own and missed a fire's light on a roof: a cell higher than a lamp gets nothing (`dz > 0.05`), which is right for a thing that lies where it is drawn. A cell that stands is asked by where it stands and which way it faces instead, and lamps throw their shadows from the ground. Cells that say nothing answer as before, to the last bit.
+- kept light is checked against light worked out from nothing in 158,000 random scenes (heights up and down to infinity, feet, people, suns from everywhere, lamps). That found four slips, all in how far from a change it is worked out again.
+- the village's second trial (39807a6, its files village-trial/depth-fried-2): the picture was at least as good as its own everywhere, but a view that slid close up took 47 ms on its machine against its own 2. Every cell of the sheet with its rim, 34,580, was worked out for a view of 4,508, and all of them anew at every step, since every height had moved. Two changes: only what is seen is worked out (the rim is heights and nothing else), and `slide(dx, dy)` moves what is kept along with the view. A map-sized lighting was the answer before; the village's valley has no edge.
+- what makes a slid light exact: the shadow of a cell can only have altered if its way to the sun crosses an edge that came in or went out, so the edges are taken for changes as any other, as tall as the tallest thing. With a rim as wide as the longest shadow that reaches a few columns of the view at most.
+- a lamp that the sheet's edge cuts off is worked out again at each step, but only the rays that come through the view. Those rays go to the rim of the lamp's own reach now, not to the edge of the sheet: that had sent other rays at each step, and 0.35 cells in 100 flickered with the fire in the middle of the view. Now none do. What stands beyond the rim, between a fire and the view, is still not known.
+- found on the way: who walked was laid on the ground by scanning the whole sheet; it is a few cells now. A height that went from not a number to 0 was no change to the light but one to the ground under a thing (3 scenes in 70,000).
+- ms a picture before and after, 98 x 46 seen, close up (Node 22, Xeon): sliding by day 23 to 27 and 1.0 to 1.2, by night 24 to 29 and 1.3 to 1.6, the sun a step on 4.7 and 0.9, six people walking 2.4 and 0.9, by night with a fire 3.4 and 1.2, a fire that flickers 1.8 and 0.6. As large as life: sliding 7.4 and 0.5.
+- compared: slid and kept against worked out from nothing in 250,000 random scenes, every number of what is seen the same; against 39807a6 in 67,000, the same; and `relight`, `normals` and `point` of a game that uses none of this against main in 237,000, the same.
+- from the village's trial of 11d74d2: when the view slides, a game has to paint only the new edge itself too. Painting its own sheet afresh cost the village 11 to 13 ms a picture close up, more than the light.
+- decided against: a second height for the air under a treetop. With `stands` the shadow starts at the trunk, and that was what looked wrong.
+- the taxi has real shapes with sides of their own, and its road is seen from behind the car: it gains nothing from this.
+- what it costs, 100 x 90 characters: people walking 0.5 ms, at night with four lamps 1.0, a sun that moves at every picture 3 to 4 (Node 22, Xeon). Nothing is made for it until it is first asked for.
+- checked: the example's grids drawn at 280, 360, 390 and 1280 wide and looked at, flat and deep, at morning, noon, dusk and night, in colours and in ink alone; heights three times as large.
+- not checked: a real browser or phone, Safari, Firefox; no game has it yet.
+- tests: `tests/fried-light-day.test.js` (35, all new).
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 95. Five wishes from two games on fried-body (0.63.0)
+- id: 95 (94 is left for the depth draft)
+- date: 2026-12-28
+- friction evidence: Spellcraft and the slime, both on 0.61.0. Spellcraft: its page steps only while something moves, and a held stone moved in between flung everything near it; it got round that by writing `endX`, `endY`, which are inside numbers. Its kicks once a picture made a heap tremble, and a stone had to pass over a cloth. The slime holds its picture at the flattest moment and had to look for it itself.
+- shown first: a hand moved 1.35 m between two steps beside eight stones sends the nearest off at 250 m/s, one added at 0, 0 and moved after at 65. Nothing in the sums is wrong: a held body came from where it was after the last step, so that is the way it has flown.
+- change, `addons/fried-body.js`: `place(body, x, y, angle)`. Tried in thought and left: a held body that never hits hard (a paddle has to), and a limit on how fast it may be carried (a number to tune, and results would change).
+- `meetAll(each, may)`: asked only of pairs that are near each other both ways, so forty on a desk ask little. A mask of bits as other engines have it was left out: a function says the same and more.
+- `flattest`: the way it is struck is kept with the blow, and it is said in the step in which it stops giving way that way. At a landing of the slime 10 steps after the touch, 5 pictures, as it measured. What only lies on something is no blow.
+- `foot(body, alpha)`, the slime's next one: it is flattest when it is 0.3 m up again, so the pancake hangs in the air, and the slime held its foot down by itself. First tried as `flattest` and three lines in a game's own drawing. That does for a soft one on level ground, but a stiff one, which never says `flattest`, lay on the ground for a whole bounce (0.7 s), one that sways at 0.5 a second for half a second. So it is a call: it knows whether there is a blow to wait for, waits 0.15 s at most, holds by as much as the body is `soft`, goes along a slope, and stands on a box too. It reads and changes nothing the rules read. Drawn both ways and looked at. The slime then took it in place of its own hold (48 landings, never under the ground), and asked that a `dent` end the wait too: sent off again by hand right after a landing, the foot trailed 0.8 m; now 0.4, about as after a `shove`.
+- the trembling heap: 20 round things pulled to one point, seen from above, move at 0.005 m/s with the pull in `forceX` and `forceY`, 0.028 with it given as one kick every second step, 0.063 every fourth. A kick is a blow, and a blow bounces. Nothing to mend; the docs say so.
+- results as before: 270,000 steps with 5,500 meetings and every earlier call, the same to the last bit as 0.61.0.
+- tried: Spellcraft and the slime each ran a copy with the draft and want it in; the last touch, `dent`, came after. Spellcraft found that a heap settles otherwise by `meetAll` than by its own loop, as the pairs are taken left to right; the docs say so.
+- not checked: a real phone, Safari, Firefox, and the two games with the last touch.
+- tests: 5 more in `tests/fried-body.test.js` (35).
+
+## 96. Warm ground that never cooled (0.64.0)
+- id: 96
+- date: 2026-12-28
+- friction evidence: Spellcraft, on 0.61.0: a page that writes 0.5 into `hot` and rests while `calm` is true keeps that warmth for ever.
+- reproduced first: a test that failed with 0 steps. It was worse than told: what a fire that had gone out left warm was kept too, so the next one ran through it sooner; and 0.61.0 had a test that said this was right.
+- change: `addons/fried-elements.js`: `calm` is false while any `hot` is over 0. It needs no flag for `warm` any more, and says what it promises: a step would change nothing. The other way, to tell a page's warmth from a flame's leavings, would have kept the second fault.
+- a game notices: after a fire has gone out `calm` turns true up to 4 seconds later (a quarter cools a second).
+- not changed: compared with 0.61.0 over 4.1 million values (40 worlds: burn, wet, fuel, light, characters, colours; 20 fires), all but `calm` itself: none differ. `calm` takes 9 microseconds at 45 x 46 where it took 13.
+- tests: one more in `tests/fried-elements.test.js`, and one of 0.61.0's says the opposite now.
+- gates run: see the pull request.
+
+## 97. Heat that goes by distance alone (0.64.0)
+- id: 97
+- date: 2026-12-28
+- friction evidence: Spellcraft: at its `ragged` of 0.9 some bit of straw near a stone is alight in 0.9 s however weak its flow is, so the flow can't be the player's to set.
+- so: `ragged` gives each character 0.19 to 1.81 times its time, and near a stone of three rows there is always one of 0.2.
+- change: `warm(..., { even: true })` leaves `ragged` out, for this warmth only; flames still run raggedly from there. Off unless asked.
+- tests: one more in `tests/fried-elements.test.js`.
+
+## 98. Hills with no lines inside, and fuller ground (0.64.0)
+- id: 98
+- date: 2026-12-28
+- friction evidence: the rat game, on 0.61.0 with its five settings: by day it still needed three rows of characters of its own (ground, things at night, hills), and had to read its hills as a `"thing"`, because `"far"` drew a dark line wherever two shades of one hill met. The slime, apart from it: wide ground on light paper is paler than its own.
+- change: `addons/fried-backing.js`: `whole`, the wish as told, and for an `"area"` as well, where the same lines run between two rows of grass or tiles; `full`, those rows in one setting, near to the rat game's.
+- not new defaults: the taxi and the village said yes to the look as it is.
+- after the two games had tried it (they said yes, by scene), `full` changed: a `"far"` sheet at night has a row of its own as well. The one the rat game sent helped, but jumps from `:` to `x`, and a tower's wall came out with loose crosses in it; a row in smaller steps gives an even wall, lit windows and a volcano that is one hill. Drawn on the slime's own towers, pillars and volcano, made with its own shapes. On paper ground has a fourth blank, so a cream wall stays bare and its pattern shows, and reaches its `o` sooner. Dropped: a heavier row for hills by day. It made mushrooms speckled with two characters and a volcano darker than either game's own.
+- found by looking, not by figures: the first `full` had a field at night quite bare, since its row begins with blanks; on a dark ground it now gets at least its thinnest character.
+- not changed: with neither set, compared with 0.61.0 on 5.4 million cells (three grounds, three values of `least`, flat colours and a shade for every cell, each `as`, colours guessed), and with the five set on 2.7 million more: none differ. No slower with both (70 x 60: 0.2 ms).
+- checked: a hill, a house with a tiled roof, a tower in stripes, clouds, grass, sand, water, a tiled floor and a round face, on two papers and at night, drawn on a real canvas (Skia) beside 0.61.0 and beside the way the rat game reads its own today, and looked at.
+- the rat game, the slime and Spellcraft tried the first version on copies and said yes. Not checked: the games with the rows as they are now, a real browser or phone.
+- tests: 2 more in `tests/fried-backing.test.js`.
+- gates run: see the pull request.
+
+## 99. Engines, from their numbers (unreleased)
+- id: 99
 - date: 2026-12-27
 - friction evidence: the owner (2026-12-27), about his taxi game, passed on by its session: "have it create profile for engines or the like, and do deep research on how an engine works, why it works, what sounds it makes because of its mechanics", "digitise the sounds even if none found, from all evidence and understanding", "we use it and create workeable templates from whichwe and eventually many others will use". The game had one engine, drawn by hand in code (`motor.js`), with nothing in it to change for another car.
 - change: `addons/fried-engine.js` and its types, `docs/engine-sounds.md`, `examples/engines/`. Nothing else in fried changed.
@@ -1017,7 +1176,7 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - why their numbers are settings (`AFTERFIRE`): the chain comes from sources, its rates don't. No recording of a pop could be used.
 - why loops of your own look further ahead than the rest: 0.54.0 sets a change 10 ms ahead unless `latency` was asked for. A loop that is counted has to know the moment a change begins, or it comes back beside the others, and a device that works 21 ms at a time has 10 ms behind it already. So those voices go by what the device says, and a tap, a hiss or a tone changes as soon as it did.
 - why a loop hops and isn't made longer: twice as long is twice the memory and the time to make it, and it still comes round. Hopping costs a tenth more loops running.
-- why beside the first ones (`LIVELIER`) and not in their place: he said "The new is sick!" of the first, and nobody has heard these.
+- why beside the first ones (`LIVELIER`) and not in their place: he said "The new is sick!" of the first, and nobody had heard these then.
 - why the revs: the owner: "the revs drop too linearly, real cars feel like some have a built in thing to keep revs going so shifting isn't weird, my opel corsa revs drop fast". So `createRevs`, with the hang as a setting of its own, on in the van and off in the small car.
 - why the revs are worked out from air that passes the plate at so much a second: then an engine finds its own resting speed, and a half pressed pedal its own revs, without a rule for either.
 - why the exhaust from behind is a second loop after all: the exhaust and the rest are made apart, so a loop for inside comes from the same work. One hears either set, so a phone has no more to do while it plays. It's twice the memory (5 MB).
@@ -1027,7 +1186,8 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - how it was checked without a browser: `tests/helpers/offline-audio.js` renders the graph by the standard's rules (held beside Chromium's source, by eye). All loops running beside only the heard ones, over a sweep, two changes down, a stall and the limiter, in blocks of 1, 3 and 8: 43 dB or more apart. Beside 0.46's player: within 0.1 dB in seven bands, within 0.3 dB in loudness, but for the last turns of a stall.
 - left out: pipes that act back on the cylinders, blow-off valves, gears; and recordings: none of this engine was found under a clear licence, and he asked for code.
 - measured against recordings of other engines (named in the guide): at rest and near it, seven bands are 4.4 dB off on average (the taxi's own sound 5.6), the firing orders 5.5 (5.6). None of an engine that pulls was at hand.
-- not checked: how it sounds to an ear; a real browser or phone, and what it costs there.
+- heard since: the owner, of the livelier sounds (2026-12-28): "New ones better". And of the V8's pops (2026-12-29), after riding it in the taxi on his phone, asked whether they were right, too soft or too much, passed on by its session: "Pops are right". So `AFTERFIRE` and the V8's `crackle` stay as they are.
+- not checked: the single cylinder's pops to an ear; what it costs on a phone, in figures.
 - cost: 24 KB gzipped, comments and all; nothing for an app that doesn't import it: no other module does.
 - tests: `tests/fried-engine.test.js` (50, seven of them the example's page at 280, 360, 390 and 800 wide), and six more in `tests/fried-sound.test.js`.
 - gates run: see the pull request.

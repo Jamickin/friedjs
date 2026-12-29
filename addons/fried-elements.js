@@ -11,7 +11,8 @@
 //   - water puts it out: where fried-fluid's water lies, the ground is wet,
 //     and wet ground goes out and won't catch;
 //   - walls block both: the same wall stops the flames from spreading, turns
-//     the water aside, and throws a shadow;
+//     the water aside, and throws a shadow (a `firebreak` or a `dam` stops only the one, and
+//     lies flat);
 //   - wet things don't burn until they are dry again, and a fire beside them
 //     dries them sooner.
 //
@@ -30,8 +31,8 @@
 //     renderer.draw(grid);
 //   }
 //
-// The fields (`wet`, `fuel`, `burn`, `ash`, `wall`) are plain arrays, one number a
-// character: read them to draw the ground, write into them to change it. Nothing in
+// The fields (`wet`, `fuel`, `burn`, `ash`, `wall`, `hot`, `firebreak`, `dam`) are plain arrays,
+// one number a character: read them to draw the ground, write into them to change it. Nothing in
 // here is a rule you can't set (`ELEMENT_RULES`). Plain data, runs in Node; the same
 // seed and the same acts give the same fire. Made for one size: after a resize make another.
 import { litColor } from "./fried-grid.js";
@@ -62,7 +63,7 @@ export const ELEMENT_RULES = Object.freeze({
   color: 0xff9a48,     // the light of a fire
 });
 /** The fields of the ground, by name: what `paint` takes. */
-export const ELEMENT_FIELDS = Object.freeze(["wet", "fuel", "burn", "ash", "wall"]);
+export const ELEMENT_FIELDS = Object.freeze(["wet", "fuel", "burn", "ash", "wall", "hot", "firebreak", "dam"]);
 
 const LEAST = { burn: 0.1, spread: 0.02, soak: 0.02, damp: 0.01, dry: 0.1, boil: 0.1, flame: 1, reach: 1, lift: 0.1, bright: 0.1, hold: 1 };
 const MOST = { ragged: 1, damp: 1, lamps: 1024, shadows: 1024, flicker: 1 };
@@ -90,9 +91,10 @@ export function createElements(cols, rows, opts = {}) {
   const n = cols * rows, seed = opts.seed ?? 1, rate = opts.rate > 0 ? opts.rate : 10;
   const rules = { ...ELEMENT_RULES };
   const wet = new Float32Array(n), fuel = new Float32Array(n), burn = new Float32Array(n), ash = new Float32Array(n), wall = new Float32Array(n);
-  const fields = { wet, fuel, burn, ash, wall };
   const hot = new Float32Array(n);                       // how near to catching what isn't burning yet is
-  const bed = new Float32Array(n), shine = new Uint32Array(n), stood = new Float32Array(n);
+  const firebreak = new Float32Array(n), dam = new Float32Array(n);   // what stops the flames alone, and the water alone
+  const fields = { wet, fuel, burn, ash, wall, hot, firebreak, dam };
+  const bed = new Float32Array(n), shine = new Uint32Array(n), stood = new Float32Array(n), held = new Uint8Array(n);
   const water = opts.water === false ? null : createFluid(cols, rows, { inks: 1, viscosity: 0.35, halfLife: 14, stirLife: 1.2, swirl: 0.15, ...opts.water });
   const fire = createFire(cols, rows, { flicker: 0.2, turbulence: 0.5, warm: 0, seed, ...opts.fire });
   fire.setBed(bed);
@@ -105,37 +107,57 @@ export function createElements(cols, rows, opts = {}) {
   const inside = (x, y) => x >= 0 && y >= 0 && x < cols && y < rows;
   const place = (name, ...at) => { if (!at.every(Number.isFinite)) throw new Error(`fried-elements: ${name} needs numbers for where (got ${at.join(", ")})`); };
 
-  // A wall painted (or taken away) since the last time: the water and the light hear of it.
+  // A wall or a dam painted (or taken away) since the last time: the water and the light hear of it.
   function sayWalls() {
     let changed = false;
     for (let i = 0; i < n; i++) {
-      const h = wall[i];
+      const h = wall[i], stops = h > 0 || dam[i] > 0 ? 1 : 0;
+      if (stops !== held[i]) { held[i] = stops; changed = true; }
       if (h === stood[i]) continue;
-      if (h > 0 !== stood[i] > 0) changed = true;
+      if (h > 0 !== stood[i] > 0) cut = 0;
       stood[i] = h;
       if (L) L.height[i] = h > 0 ? h : 0;
     }
-    if (changed) cut = 0;
-    if (changed && water) water.setWalls(wall);
+    if (changed && water) water.setWalls(held);
   }
 
   // Fire at (x, y), `far` rows away (0 is right there), warms one character for `dt` seconds.
-  function warm(x, y, far, dt) {
+  function warm(x, y, far, dt, even = false) {
     if (!inside(x, y)) return;
     const i = y * cols + x;
-    if (wall[i] > 0 || burn[i] > 0) return;
+    if (wall[i] > 0 || burn[i] > 0 || firebreak[i] > 0) return;
     if (wet[i] > 0) { wet[i] = Math.max(0, wet[i] - dt / rules.boil); if (wet[i] >= rules.damp) return; }
     if (!(fuel[i] > 0)) return;
     // (Dry straw in one place, damp in another: each cell takes its own time.)
-    const own = 1 + (hash(x, y, seed) * 2 - 1) * rules.ragged * 0.9;
+    const own = even ? 1 : 1 + (hash(x, y, seed) * 2 - 1) * rules.ragged * 0.9;
     hot[i] += dt / (rules.spread * Math.max(0.25, far) * own);
     if (hot[i] >= 1) catching.push(i);
   }
   function around(x, y, dt) { warm(x - 1, y, 0.5, dt); warm(x + 1, y, 0.5, dt); warm(x, y - 1, 1, dt); warm(x, y + 1, 1, dt); }
 
+  // Whether there is a way straight from one character to another: none on it that `stops`, nor two corner to corner.
+  const noFire = (i) => wall[i] > 0 || firebreak[i] > 0, noWater = (i) => wall[i] > 0 || dam[i] > 0;
+  function openTo(x0, y0, x1, y1, bars) {
+    const stops = (x, y) => bars(y * cols + x), n = Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0));
+    for (let q = 1, px = x0, py = y0; q <= n; q++) {
+      const x = Math.round(x0 + ((x1 - x0) * q) / n), y = Math.round(y0 + ((y1 - y0) * q) / n);
+      if (inside(x, y) && (stops(x, y) || (x !== px && y !== py && inside(px, py) && stops(x, py) && stops(px, y)))) return false;
+      px = x; py = y;
+    }
+    return true;
+  }
+
+  // A firebreak between a wick and what is `a` columns beside it.
+  function broken(x, y, a) {
+    for (let q = Math.sign(a); q !== a; q += Math.sign(a)) if (inside(x + q, y) && firebreak[y * cols + x + q] > 0) return true;
+    return false;
+  }
+
   function step(dt) {
     ticks++;
     sayWalls();
+    // (Written hot enough by the page: it catches, like what a flame has warmed.)
+    for (let i = 0; i < n; i++) if (hot[i] >= 1 && fuel[i] > 0 && !(burn[i] > 0) && !(wall[i] > 0) && !(firebreak[i] > 0) && wet[i] < rules.damp) catching.push(i);
     // Where the water is now, the ground is wet.
     if (water) {
       if (!water.calm) water.step(dt);
@@ -148,6 +170,7 @@ export function createElements(cols, rows, opts = {}) {
     burning = damp = 0;
     for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) {
       if (wall[i] > 0) { burn[i] = wet[i] = hot[i] = 0; continue; }
+      if (firebreak[i] > 0) burn[i] = hot[i] = 0;
       if (burn[i] > 0) {
         if (wet[i] >= rules.damp) { burn[i] = hot[i] = 0; happened.doused.push(i); }
         else {
@@ -164,10 +187,10 @@ export function createElements(cols, rows, opts = {}) {
       const x = Math.floor(w.x), y = Math.floor(w.y), i = y * cols + x;
       if (!inside(x, y) || wall[i] > 0) { if (w.lit) flames++; continue; }      // (off the ground, or up on a wall: out of reach)
       if (w.lit && wet[i] >= rules.damp) { w.lit = false; w.hot = 0; happened.out.push(w.id); }
-      if (w.lit) { flames++; warm(x, y, 0.25, dt); for (const [a, b] of BESIDE) warm(x + a, y + b, Math.abs(a) / 2 + Math.abs(b), dt); }
+      if (w.lit) { flames++; warm(x, y, 0.25, dt); for (const [a, b] of BESIDE) if (!broken(x, y, a)) warm(x + a, y + b, Math.abs(a) / 2 + Math.abs(b), dt); }
       else if (wet[i] < rules.damp) {
         let near = burn[i];
-        for (const [a, b] of BESIDE) if (inside(x + a, y + b)) near = Math.max(near, burn[(y + b) * cols + x + a]);
+        for (const [a, b] of BESIDE) if (inside(x + a, y + b) && !broken(x, y, a)) near = Math.max(near, burn[(y + b) * cols + x + a]);
         w.hot = near > 0 ? w.hot + (dt * near) / rules.spread : 0;
         if (w.hot >= 1) { w.lit = true; w.hot = 0; flames++; happened.lit.push(w.id); }
       }
@@ -277,8 +300,13 @@ export function createElements(cols, rows, opts = {}) {
 
   const world = {
     cols, rows, n,
-    /** The ground, one number a character (0..1; `wall` is rows high). Read them, or write into them. */
-    wet, fuel, burn, ash, wall,
+    /**
+     * The ground, one number a character (0..1; `wall` is rows high). Read them, or write into them.
+     * `hot` is how near a thing is to catching: it cools a quarter a second by itself, and lights at
+     * 1. A `firebreak` (bare earth, a line of chalk) stops flames and lets water by, a `dam` stops
+     * water and lets flames by; both lie flat and throw no shadow.
+     */
+    wet, fuel, burn, ash, wall, hot, firebreak, dam,
     /** The engines themselves, for whatever isn't here (`water` and `lighting` are null when left out). */
     water, fire, lighting: L,
     get rules() { return { ...rules }; },
@@ -286,8 +314,13 @@ export function createElements(cols, rows, opts = {}) {
     get ticks() { return ticks; },
     /** How many characters burn now, lit wicks not counted. */
     get burning() { return burning; },
-    /** Nothing burns, runs or dries: a step would change nothing, so a page can rest. */
-    get calm() { return !burning && !flames && !damp && !catching.length && (!water || water.calm) && fire.top(0, cols - 1, 0.01) < 0; },
+    /** Nothing burns, runs, dries or cools: a step would change nothing, so a page can rest. */
+    get calm() {
+      if (burning || flames || damp || catching.length || (water && !water.calm) || fire.top(0, cols - 1, 0.01) >= 0) return false;
+      // (What is still cooling, and what the page has written into the fields since the last step.)
+      for (let i = 0; i < n; i++) if (burn[i] > 0 || wet[i] > 0 || hot[i] > 0) return false;
+      return true;
+    },
     /**
      * What happened since the last `update` (or `step`) began: characters that `caught` fire, were
      * `doused` or `burnt` out (their places in the fields), and wicks `lit` or put `out` (their ids).
@@ -321,8 +354,8 @@ export function createElements(cols, rows, opts = {}) {
       return k;
     },
     /**
-     * Lays a field along a line from one character to another: "fuel", "wall", "wet", "ash" or
-     * "burn". `radius` is in rows (0, the default: a line one character thick), `to` what it is
+     * Lays a field along a line from one character to another: "fuel", "wall", "wet", "ash",
+     * "burn", "hot", "firebreak" or "dam". `radius` is in rows (0, the default: a line one character thick), `to` what it is
      * set to (default 1; for a wall 2, its height in rows). `to: 0` takes it away. Nothing is
      * laid under a wall but another wall.
      */
@@ -355,6 +388,42 @@ export function createElements(cols, rows, opts = {}) {
       else water.stir(x0, y0, x1, y1, { dt, ink: 0, amount, radius, force: 0.5 });
       return world;
     },
+    /** A rag along a stroke: takes the share `amount` (1: all) of the water there and of the wet it left, `radius` rows wide (1.5). */
+    wipe(x0, y0, x1 = x0, y1 = y0, { radius = 1.5, amount = 1 } = {}) {
+      place("wipe", x0, y0, x1, y1, radius, amount);
+      sayWalls();
+      if (water) water.wipe(x0, y0, x1, y1, { radius, amount });
+      const dx = (x1 - x0) / 2, dy = y1 - y0, long = dx * dx + dy * dy, r = Math.max(0.75, radius), left = 1 - clamp(amount, 0, 1);
+      for (let b = Math.max(0, Math.floor(Math.min(y0, y1) - r)); b <= Math.min(rows - 1, Math.ceil(Math.max(y0, y1) + r)); b++) for (let a = Math.max(0, Math.floor(Math.min(x0, x1) - r * 2)); a <= Math.min(cols - 1, Math.ceil(Math.max(x0, x1) + r * 2)); a++) {
+        const px = (a + 0.5 - x0) / 2, py = b + 0.5 - y0, t = long > 0 ? clamp((px * dx + py * dy) / long, 0, 1) : 0;
+        if ((px - dx * t) ** 2 + (py - dy * t) ** 2 < r * r && openTo(Math.floor(x0 + (x1 - x0) * t), Math.floor(y0 + dy * t), a, b, noWater)) wet[b * cols + a] *= left;
+      }
+      return world;
+    },
+    /**
+     * Something hot stands at (x, y) for `dt` seconds (default: one step): a stone, a lightning
+     * bolt, the sun through a glass. What burns within `radius` rows of it (default 2) warms, the
+     * nearest most, and catches when it is hot enough; what is wet dries first. At `power` 1
+     * (the default) the nearest takes as long as beside a flame. `size` is how far the hot thing
+     * itself reaches, in rows (0): the warmth is counted from its rim. Call it at every step while
+     * it stands there. What it warms slower than it cools never catches, and nothing is warmed
+     * from the other side of a wall or a firebreak. `stop` is a field of your own, one number a
+     * character, that stops this warmth as well where it is over 0 (null: none), and no flame:
+     * chalk that a fire runs across and a stone's heat doesn't. `even: true` leaves `ragged` out:
+     * by distance alone, so how strong it is says how soon it lights, and no dry straw is first.
+     */
+    warm(x, y, { radius = 2, power = 1, size = 0, dt = 1 / rate, stop = null, even = false } = {}) {
+      place("warm", x, y, radius, power, size, dt);
+      if (stop && stop.length !== n) throw new Error(`fried-elements: warm's stop is one number for each character, ${n} of them for ${cols} x ${rows} (got ${stop.length})`);
+      const bars = stop ? (i) => noFire(i) || stop[i] > 0 : noFire;
+      if (!(dt > 0 && power > 0)) return world;
+      const cx = Math.floor(x), cy = Math.floor(y), reach = Math.max(0, size) + Math.max(0, radius) + 0.5;
+      for (let b = Math.max(0, Math.ceil(cy - reach)); b <= Math.min(rows - 1, cy + reach); b++) for (let a = Math.max(0, Math.ceil(cx - reach * 2)); a <= Math.min(cols - 1, cx + reach * 2); a++) {
+        const far = Math.max(0, Math.sqrt(((a - cx) / 2) ** 2 + (b - cy) ** 2) - Math.max(0, size)), k = 1 - far / (Math.max(0, radius) + 0.5);
+        if (k > 0 && openTo(cx, cy, a, b, bars)) warm(a, b, 0.5, dt * power * k, even);
+      }
+      return world;
+    },
     /** Sets light to what can burn within `radius` rows of (x, y), wicks too. Returns how many caught: 0 where all is bare, wet or wall. */
     ignite(x, y, radius = 1) {
       place("ignite", x, y, radius);
@@ -362,7 +431,7 @@ export function createElements(cols, rows, opts = {}) {
       const near = (a, b) => ((a - Math.floor(x)) / 2) ** 2 + (b - Math.floor(y)) ** 2 <= radius * radius + 0.3;
       for (let b = Math.max(0, Math.floor(y - radius)); b <= Math.min(rows - 1, Math.ceil(y + radius)); b++) for (let a = Math.max(0, Math.floor(x - radius * 2)); a <= Math.min(cols - 1, Math.ceil(x + radius * 2)); a++) {
         const i = b * cols + a;
-        if (near(a, b) && fuel[i] > 0 && !(burn[i] > 0) && !(wall[i] > 0) && wet[i] < rules.damp) { burn[i] = 0.6; burning++; lit++; }
+        if (near(a, b) && fuel[i] > 0 && !(burn[i] > 0) && !(wall[i] > 0) && !(firebreak[i] > 0) && wet[i] < rules.damp) { burn[i] = 0.6; burning++; lit++; }
       }
       for (const w of wicks) if (!w.lit && near(Math.floor(w.x), Math.floor(w.y)) && !(wet[Math.floor(w.y) * cols + Math.floor(w.x)] >= rules.damp)) { w.lit = true; flames++; lit++; }
       return lit;
@@ -429,8 +498,8 @@ export function createElements(cols, rows, opts = {}) {
     },
     /** A bare, dry, dark ground again: no fuel, no walls, no water, no wicks. */
     clear() {
-      for (const f of [wet, fuel, burn, ash, wall, hot, bed]) f.fill(0);
-      wicks.length = 0; lamps.clear(); burning = flames = damp = 0;
+      for (const f of [wet, fuel, burn, ash, wall, hot, firebreak, dam, bed]) f.fill(0);
+      wicks.length = catching.length = 0; lamps.clear(); burning = flames = damp = 0;
       sayWalls();
       if (water) water.clear();
       fire.clear();

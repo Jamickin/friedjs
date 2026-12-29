@@ -59,6 +59,8 @@ export interface Fluid {
   set(next: Partial<FluidSettings>): Fluid;
   step(dt: number): Fluid;
   stir(x0: number, y0: number, x1: number, y1: number, opts?: { dt?: number; ink?: number; amount?: number; radius?: number; force?: number }): Fluid;
+  /** Takes ink away along a stroke: `amount` is the share that goes, `ink` which one (-1, the default: all of them). */
+  wipe(x0: number, y0: number, x1?: number, y1?: number, opts?: { radius?: number; amount?: number; ink?: number }): Fluid;
   splash(x: number, y: number, opts?: { ink?: number; amount?: number; radius?: number; power?: number; jets?: number; turn?: number; wide?: number; deep?: number }): Fluid;
   setRocks(rocks?: readonly FluidRock[]): Fluid;
   /** Walls the page draws itself: one number a character, 0 for none; null for no walls. */

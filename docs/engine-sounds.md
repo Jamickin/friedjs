@@ -183,7 +183,8 @@ After four seconds flat out the V8 pops four to nine times, nearly all in the fi
 The van, the small car and the diesel have none.
 
 **What is choice here.** The chain is from the sources. The rates aren't: no source at hand counts how many firings fail, or how loud a pop is beside the engine. A pipe of steel takes minutes to warm and cool; this one takes seconds, as a game has no
-more. No recording of a pop was at hand under a licence that allows it, so their sound is worked out and judged by figures: in its first hundredth of a second one stands 8 to 13 dB over the V8 above 2,000 Hz and 3 to 8 at 450 to 2,000, where the clicks before stood up to 26 over it.
+more. No recording of a pop was at hand under a licence that allows it, so their sound is worked out and judged by figures: in its first hundredth of a second one stands 8 to 13 dB over the V8 above 2,000 Hz and 3 to 8 at 450 to 2,000, where the clicks before stood up to 26 over it. Later the V8 was driven in a game
+on a phone, and to its driver these pops are right. One person's ear, and one engine.
 
 ## How the revs rise and fall
 
