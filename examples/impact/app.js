@@ -23,7 +23,7 @@ const SOUNDS = {
   crack: { vol: 0.7, takes: 2, pitch: [0.95, 1.05], parts: [{ wave: "noise", freq: 1900, dur: 0.035 }, { wave: "triangle", freq: 330, to: 170, dur: 0.07, vol: 0.8 }] },
   ring: { vol: 0.5, parts: [{ wave: "triangle", freq: 1320, dur: 0.5 }, { wave: "sine", freq: 1980, dur: 0.7, vol: 0.5 }] },
 };
-const WIND = { vol: 0.35, ease: 0.05, parts: { air: { wave: "noise", filter: /** @type {"band"} */ ("band"), cut: 700, q: 1.5 } } };
+const WIND = { vol: 0.4, ease: 0.05, parts: { air: { wave: "noise", filter: /** @type {"low"} */ ("low"), cut: 380 } } };
 
 /** `size()` says how big the page is, `clock` counts milliseconds (tests give their own). */
 export function createApp({ canvas, over, size, loopOptions = {}, pointerOptions = {}, rendererOptions = {}, soundOptions = {}, clock = () => performance.now() }) {

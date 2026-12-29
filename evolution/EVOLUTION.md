@@ -1155,8 +1155,8 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: 2 more in `tests/fried-backing.test.js`.
 - gates run: see the pull request.
 
-## 99. A blow that is felt (unreleased)
-- id: 99
+## 101. A blow that is felt (unreleased)
+- id: 101 (99 and 100 are left to the wind and the hit sounds)
 - date: 2026-12-29
 - friction evidence: James, in the slime game: "also also, hitstop and slowmo built and from fried to give the bats more oompf". `examples/body` had a hold of its own that counted updates down; nothing slowed, and its dust went on by itself.
 - checked first: `loop.speed` can stand still, but a game that sets it to 0 and back by hand does so at the next picture, up to 33 ms late and by another amount at each number of pictures a second, and takes away what a pause or the panel has set there.
