@@ -69,6 +69,8 @@ function noise1(x, s) {
   return hash3(i, 0, s) * (1 - u) + hash3(i + 1, 0, s) * u;
 }
 
+const checkBacks = (backs) => { if (backs && !(Array.isArray(backs) && backs.length)) throw new Error("fried-fire: backs is a list like colors, deep to bright, of 0xRRGGBB or null (the paper as it is)"); };
+
 /**
  * The glyphs fire is drawn in, by heat: a list of bands, coolest first, each a
  * few glyphs of about the same weight (a cell picks one and keeps it while its
@@ -127,6 +129,19 @@ export function createFire(cols, rows, opts = {}) {
   let scroll = 0, ticks = 0, last = null;
   /** @type {Float32Array | null} */ let bed = null;   // how hard each cell burns by itself, when the fuel is a whole ground and not rows
   /** @type {ArrayLike<number> | null} */ let winds = null;   // how far the flames lean at each cell, on top of `wind`
+  // For `lift` alone, and only once it is asked: how much burns to the left of each column, the row it stands on, and the step that was at.
+  /** @type {Float64Array | null} */ let burns = null;
+  let foot = 0, burnsAt = -1;
+  function weigh() {
+    if (!burns || burns.length !== cols + 1) burns = new Float64Array(cols + 1);
+    foot = -1;
+    burns.fill(0);
+    for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) if (heat[i] > 0.08) { burns[x + 1] += heat[i]; foot = y; }
+    // (A flame at full power, `height` rows of it, cools evenly on its way: half of them is all of it.)
+    const full = Math.max(1, Math.min(height, foot + 1) * 0.5);
+    for (let x = 1; x <= cols; x++) burns[x] = burns[x - 1] + Math.min(1.2, burns[x] / full);
+    burnsAt = ticks;
+  }
 
   function makeCooling() {
     const r = seeded(seed * 7919 + 13);
@@ -227,6 +242,7 @@ export function createFire(cols, rows, opts = {}) {
     // past the end of its cooling and went out every few seconds.)
     coolRows = rows * 2 + 8;
     cool = new Float32Array(cols * coolRows);
+    burnsAt = -1;
     makeCooling();
     setSources(sources);
     return fire;
@@ -297,19 +313,39 @@ export function createFire(cols, rows, opts = {}) {
       return -1;
     },
     /**
+     * How hard the hot air lifts at (x, y), for a fire seen from the side: 0 not at all, about 1 over a flame at full power.
+     * y is a row, and may lie above the grid; left out, it is right over the flames. As strong as what burns under it; the higher, the wider and the weaker,
+     * and gone three flames up. It leans with `wind`, and comes and goes with the flames. A plain number, for whatever is up there:
+     * times the newtons or the wind that a body is to feel (y up in there, down here).
+     */
+    lift(x, y) {
+      if (burnsAt !== ticks) weigh();
+      if (foot < 0) return 0;
+      if (y === undefined) y = foot - height;
+      if (!(y <= foot) || !(Math.abs(x) < Infinity)) return 0;   // (NaN too, and what is under the fire)
+      const up = foot - y, over = Math.max(0, up / Math.max(1, height) - 1), left = 1 - over / 2;
+      if (!(left > 0)) return 0;
+      // (In columns: a cell is about half as wide as it's tall.)
+      const w = 1 + up * 0.35, mid = x + 0.5 - wind * over * height, at = (q) => { q = clamp(q, 0, cols); const k = Math.min(cols - 1, Math.floor(q)); return burns[k] + (burns[k + 1] - burns[k]) * (q - k); };
+      return ((at(mid + w) - at(mid - w)) / (2 * w)) * left;
+    },
+    /**
      * Draws the fire into a fried-grid grid (the same size): every cell at
      * least `min` hot takes a glyph from `glyphs` (bands, coolest first; a
      * cell keeps its pick while the flame rises through it) and a colour from
      * `colors` (deep to bright, by heat). Where a tongue's side runs steeply,
      * `/` or `\` (`edges: false` for none). `x`, `y` move it on the grid.
-     * Cells colder than `min` are left as the grid has them. Returns the
-     * cells drawn.
+     * Cells colder than `min` are left as the grid has them. `backs` is a ramp
+     * like `colors` for what lies behind the characters, so a flame shows on light
+     * paper too; an entry of null leaves the paper as it is (or `bg`, the one colour
+     * behind them all). Returns the cells drawn.
      */
-    /** @param {any} grid @param {{ colors: number[], glyphs?: readonly (readonly string[])[], min?: number, max?: number, edges?: boolean, x?: number, y?: number, bg?: number }} opts */
+    /** @param {any} grid @param {{ colors: number[], backs?: readonly (number | null)[] | null, glyphs?: readonly (readonly string[])[], min?: number, max?: number, edges?: boolean, x?: number, y?: number, bg?: number }} opts */
     draw(grid, opts) {
-      const { colors, glyphs = FIRE_GLYPHS, min = 0.08, max = 1, edges = true, x: ox = 0, y: oy = 0, bg = undefined } = opts || /** @type {any} */ ({});
+      const { colors, glyphs = FIRE_GLYPHS, min = 0.08, max = 1, edges = true, x: ox = 0, y: oy = 0, bg = undefined, backs = null } = opts || /** @type {any} */ ({});
       if (!Array.isArray(colors) || !colors.length) throw new Error("fried-fire: draw needs colors, a list of 0xRRGGBB from deep to bright");
       if (!Array.isArray(glyphs) || !glyphs.length || glyphs.some((b) => !b || !b.length)) throw new Error("fried-fire: glyphs is a list of bands, each a list of one or more glyphs");
+      checkBacks(backs);
       const nb = glyphs.length, nc = colors.length, span = Math.max(1e-6, max - min);
       let drawn = 0;
       for (let y = 0; y < rows; y++) {
@@ -330,7 +366,7 @@ export function createFire(cols, rows, opts = {}) {
             if (Math.abs(d) > 0.6 * h && hash3(x, y + scroll, seed + 1) < 0.7) ch = d > 0 ? "/" : "\\";
           }
           const color = colors[Math.min(nc - 1, Math.floor(v * nc))];
-          grid.set(gx, gy, ch, color, bg);
+          grid.set(gx, gy, ch, color, backs ? backs[Math.floor(v * backs.length)] ?? bg : bg);
           drawn++;
         }
       }
@@ -338,7 +374,7 @@ export function createFire(cols, rows, opts = {}) {
     },
     resize,
     /** Puts the fire out: all heat gone (the fuel lights it again on the next step). */
-    clear() { heat.fill(0); next.fill(0); return fire; },
+    clear() { heat.fill(0); next.fill(0); burnsAt = -1; return fire; },
   };
 
   makeCooling();
@@ -515,10 +551,11 @@ export function createFlame(cols, rows, opts = {}) {
      * a colour from `colors` by heat, colder cells left as they are. A `^` points the way the
      * flame goes. `inside(x, y)` keeps it to some of the cells (the glass of an orb).
      */
-    /** @param {any} grid @param {{ colors: number[], glyphs?: readonly (readonly string[])[], min?: number, max?: number, bg?: number, inside?: (x: number, y: number) => boolean }} opts */
+    /** @param {any} grid @param {{ colors: number[], glyphs?: readonly (readonly string[])[], min?: number, max?: number, bg?: number, backs?: readonly (number | null)[] | null, inside?: (x: number, y: number) => boolean }} opts */
     draw(grid, opts) {
-      const { colors, glyphs = FIRE_GLYPHS, min = 0.08, max = 1, bg = undefined, inside = null } = opts || /** @type {any} */ ({});
+      const { colors, glyphs = FIRE_GLYPHS, min = 0.08, max = 1, bg = undefined, backs = null, inside = null } = opts || /** @type {any} */ ({});
       if (!Array.isArray(colors) || !colors.length) throw new Error("fried-fire: draw needs colors, a list of 0xRRGGBB from deep to bright");
+      checkBacks(backs);
       const nb = glyphs.length, nc = colors.length, span = Math.max(1e-6, max - min);
       const point = POINTS[mod(Math.round(at.up / (Math.PI / 4)), 8)];
       let drawn = 0;
@@ -529,7 +566,7 @@ export function createFlame(cols, rows, opts = {}) {
         const band = glyphs[Math.floor(v * nb)];
         // The pick rides with the flame, so its texture goes the way it burns.
         const ch = band[Math.floor(hash3(x - gone.x, y - gone.y, seed) * band.length)];
-        grid.set(x, y, ch === "^" ? point : ch, colors[Math.min(nc - 1, Math.floor(v * nc))], bg);
+        grid.set(x, y, ch === "^" ? point : ch, colors[Math.min(nc - 1, Math.floor(v * nc))], backs ? backs[Math.floor(v * backs.length)] ?? bg : bg);
         drawn++;
       }
       return drawn;

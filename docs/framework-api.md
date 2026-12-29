@@ -1382,11 +1382,12 @@ renderer.sprites(sparks.sprites());                                          // 
   48). The fire has `update(time)` (steps on to a loop's clock at `rate`, at
   most 6 at once so a page that slept wakes to a fire, not a fast-forward;
   returns the steps taken), `tick(n)`, `draw(grid, { colors, glyphs?,
-  min?, max?, edges?, x?, y?, bg? })` (cells at least `min` hot take a
+  min?, max?, edges?, x?, y?, bg?, backs? })` (cells at least `min` hot take a
   glyph from `glyphs`, a list of bands coolest first, a cell keeping its
   pick while the flame rises through it, and a colour from `colors`, deep
   to bright; colder cells are left as the grid has them, so fires drawn
-  one after another lie in layers; returns the cells drawn), `heat(x, y)`,
+  one after another lie in layers; `backs` is told below; returns the cells drawn), `heat(x, y)`,
+  `lift(x, y?)` (how hard its hot air lifts, below),
   `top(x0?, x1?, min?)` (the highest row that hot between two columns, for
   where sparks start; -1 for none), `setSources(list)`, `set({ height,
   rate, turbulence, wind, flicker })`, `resize(cols, rows)` (the size it has, or none yet, changes nothing), `clear()`,
@@ -1411,7 +1412,7 @@ renderer.sprites(sparks.sprites());                                          // 
   way at once while what's already burning bends round after it: nothing is
   rotated or snapped. It has `set({ x, y, radius, wide, up, height, sway, power,
   rate, turbulence, flicker })`, `update(time)`, `tick(n)`, `heat(x, y)`,
-  `tip(min?)` (the furthest cell along `up` at least `min` hot, as `{ x, y, reach }`, `reach` in rows from the core; null when it's out), `draw(grid, { colors, glyphs?, min?, max?, bg?, inside? })` (`inside(x, y)`
+  `tip(min?)` (the furthest cell along `up` at least `min` hot, as `{ x, y, reach }`, `reach` in rows from the core; null when it's out), `draw(grid, { colors, glyphs?, min?, max?, bg?, backs?, inside? })` (`inside(x, y)`
   says which cells it may draw in, for a flame in a glass), `clear()`, `cols`,
   `rows`, `ticks`, `up`.
 - `FIRE_GLYPHS` -> the bands a fire is drawn in by default, coolest first;
@@ -1474,13 +1475,47 @@ renderer.sprites(sparks.sprites());                                          // 
 For depth, lay two or three fires over one another and draw the furthest
 first: a wide dim one with `FIRE_GLYPHS_THIN` and `edges: false`, the
 body, and a small hot heart with a high `min`. Draw the still scene (logs,
-stones) first and the fire over it. Types for TypeScript consumers are in
-`addons/fried-fire.d.ts`.
+stones) first and the fire over it.
+
+**On light paper** thin characters alone nearly vanish. `backs` is a second ramp, deep to bright by heat like `colors`, for
+what lies behind them. An entry of null leaves the paper as it is, so the tips stay thin (with `bg` set, they get that one
+colour); without `backs` nothing changes:
+
+```js
+import { createFire } from "./addons/fried-fire.js";
+import { createGrid } from "./addons/fried-grid.js";
+
+const grid = createGrid(60, 24), fire = createFire(60, 24, { sources: [{ x: 20, y: 23, width: 20 }], height: 8 });
+grid.clear(32, 0, 0xf4ecd8);
+fire.draw(grid, { colors: [0x8a2408, 0xb8340a, 0x7a2004, 0xfff4c0], backs: [null, 0xf6b06a, 0xf49038, 0xffb830] });
+```
+
+**Hot air** lifts what is over a fire seen from the side. `lift(x, y?)` is how hard, as a plain number: 0 not at all, about 1
+over a wide flame at full power (0.3 at half power; and a fire much narrower than it is tall lifts less, 0.4 at 6 wide and 10 high). It is as strong as what burns under it at that moment, wider and weaker
+the higher, gone three flames up, and leans with `wind`. `y` is a row and may lie above the grid; left out, it is right over
+the flames. Times the newtons a thing is to feel, it is a push for `fried-body`, or for bodies of your own; the two modules
+don't know each other:
+
+```js
+import { createFire } from "./addons/fried-fire.js";
+import { createBodies } from "./addons/fried-body.js";
+
+const fire = createFire(60, 24, { sources: [{ x: 20, y: 23, width: 20 }], height: 8 });
+const world = createBodies({ ground: { height: () => 0 } }), paper = world.add({ x: 30, y: 12, mass: 0.05 });
+fire.update(1);
+// One row is one metre here. Rows count down and a body's y counts up, so the fire's row 23 is the ground.
+paper.forceY = 1.2 * fire.lift(paper.x, 23 - paper.y);   // before each step: 1.2 N over a full flame, and it weighs 0.5
+world.step();
+```
+
+It costs nothing until it is asked; then the heat is added up once a step of the fire, however many ask.
+
+Types for TypeScript consumers are in `addons/fried-fire.d.ts`.
 
 ## fried-fluid.js — optional water engine, in character cells
 
 ```js
-import { createFluid, BORDERS, FOLLOWS, INK_GLYPHS } from "./addons/fried-fluid.js";
+import { createFluid, createSwell, BORDERS, FOLLOWS, INK_GLYPHS } from "./addons/fried-fluid.js";
 ```
 
 A real fluid on a grid of characters, with a surface (the shallow water
@@ -1545,7 +1580,8 @@ renderer.draw(grid);
   through a gap. The page draws them: `draw` leaves their characters as the grid has them.
   They are copied, so call it again when they change; `resize` drops them. A rock or a
   float doesn't feel them.
-- Readings: `ink(x, y, k?)`, `flow(x, y)`, `height(x, y)`, `top`, `ticks`,
+- Readings: `ink(x, y, k?)`, `flow(x, y, out?)` (rows a second as `{ x, y }`; give it an
+  object of yours to fill where you ask often, or it makes one each time), `height(x, y)`, `top`, `ticks`,
   `rocks` and `settings` say how it is; `resize(cols, rows)` starts the water
   again at another size with the rocks where they were, `clear()` empties it.
 - Drawing it: `draw(grid, { inks, sea, ... })` returns how many characters it
@@ -1585,6 +1621,26 @@ and settles; `height` then says how much deeper it stands there. Wakes, eddies a
 water come of the flow itself, and the ground is uneven, so there is always some fast
 water beside slow. `calm` turns true once it rests, and false as soon as gravity
 changes. Leave `current` at 0 with it: that is a course of its own, laid over the rest.
+
+**A sea seen from the side** needs one row of water and not a sheet of it. `createSwell(cols, opts?)`
+is the same waves on a line, about fifty times cheaper than the smallest sheet as wide:
+
+```js
+import { createSwell } from "./addons/fried-fluid.js";
+
+const swell = createSwell(192, { borders: "wrap", waveLife: 1.5 });
+swell.splash(60, { wide: 4, deep: 0.8 });           // something fell in at column 60
+swell.step(1 / 60);
+const surface = (x) => 30 - swell.height(x) * 6;    // the row its top is on, where a whole heap stands 6 rows high
+const tip = Math.atan(swell.slope(60) * 6 / 0.5);   // how a raft lies on it (a character is half as wide as it's tall)
+```
+
+Its options are `waves` (rows a second, default 28), `waveLife` (2.5) and `stirLife` (6), the seconds until half is gone, and
+`borders`, as above. `splash(x, { wide, deep })` heaves it up (below 0: draws it down), `stir(x0, x1, { dt, radius, force })` is
+something that went along in it. `height(x)`, `slope(x)` (the rise from one character to the next) and `flow(x)` (rows a second, to
+the right) take any x, also between two characters, and past the ends as well: with `"wrap"` they go round. `calm`, `ticks`,
+`settings`, `set({ ... })` and `clear()` are as the sheet's. It draws nothing, and lying flat a step costs nothing. A slow swell of your
+own that never rests goes on top: add it to `height`.
 
 Types for TypeScript consumers are in `addons/fried-fluid.d.ts`.
 

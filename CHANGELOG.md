@@ -7,6 +7,18 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [Unreleased]
+
+### Added
+- `fried-fluid`: `createSwell(cols, opts)`: a sea seen from the side, as one row of water: `splash`, `stir`, `height`, `slope` and `flow` at any x.
+  About fifty times cheaper than the four rows of the sheet it stands in for, and it costs nothing while it lies flat.
+- `fried-fluid`: `flow(x, y, out)` fills an object of yours, so asking often makes no garbage.
+- `fried-fire`: `backs` in `draw`, for a fire and for a flame: a ramp of colours behind the characters, so it shows on light paper too.
+- `fried-fire`: `fire.lift(x, y)`: how hard the hot air over a fire lifts, for whatever hangs in it.
+- `examples/swell-fire`: a sea with a raft, and two fires with paper balls over them, on light and on dark paper.
+
+Without them every fire, flame and water is drawn and moves as it did.
+
 ## [0.65.0] - 2026-12-29
 
 ### Added

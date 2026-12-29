@@ -1154,3 +1154,14 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - the rat game, the slime and Spellcraft tried the first version on copies and said yes. Not checked: the games with the rows as they are now, a real browser or phone.
 - tests: 2 more in `tests/fried-backing.test.js`.
 - gates run: see the pull request.
+
+## 108. A sea from the side, a fire on light paper, and hot air (unreleased)
+- id: 108
+- date: 2026-12-29
+- friction evidence: Bat That Ori, on 0.65.0: its sea is seen from the side, but the least `createFluid` takes is four rows, so three quarters of the work was thrown away, on every step of a phone; `flow` made an object at each call; its vents laid their colours behind the fire by hand, from `heat`, since on light paper the characters alone nearly vanish; and its creatures had to guess how hard a fire lifts them.
+- change: `createSwell` in `addons/fried-fluid.js`, a line of its own and not a mode of the sheet: the sheet has eddies, ink, rocks and walls that a line has none of, and every one of them would have had to ask whether there is a second row. `flow` takes an object to fill. `backs` in `addons/fried-fire.js`, by heat like `colors`; null is the paper. `lift`, a plain number and no force: what it weighs is the page's to say, and `fried-body` needn't know of fires.
+- why `lift` is added up and not guessed from `height`: it goes with the flames as they are, so a fire that is dying lets go. Asked at a height it counts what burns under a width that grows with it, and fades from one flame up to three.
+- measured (Node 22, 192 wide, the game's settings): the sheet of four rows 77 to 91 microseconds a step, the line 1.6 to 1.9 for the same tenth of a second and 1.2 at 60 steps a second. The same drop runs out much alike in both: 87 characters in 1.2 s on the line and 94 on the sheet, 0.21 and 0.25 high. `lift` 6 microseconds a step of the fire with 12 asking.
+- not changed: fires, flames, water and elements without any of it, compared with 0.65.0 on 2.1 million cells and 10,560 numbers: none differ.
+- tests: `tests/fried-swell.test.js`.
+- gates run: see the pull request.

@@ -24,6 +24,8 @@ export interface FireDrawOptions {
   x?: number;
   y?: number;
   bg?: number;
+  /** What lies behind the characters, deep to bright by heat, like `colors`; null leaves the paper as it is (or `bg`). */
+  backs?: readonly (number | null)[] | null;
 }
 export interface Fire {
   readonly cols: number;
@@ -40,6 +42,8 @@ export interface Fire {
   update(time: number): number;
   heat(x: number, y: number): number;
   top(x0?: number, x1?: number, min?: number): number;
+  /** How hard the hot air lifts at (x, y): 0 not at all, about 1 over a flame at full power, gone three flames up. `y` left out: right over the flames. */
+  lift(x: number, y?: number): number;
   draw(grid: FireGrid, opts: FireDrawOptions): number;
   resize(cols: number, rows: number): Fire;
   clear(): Fire;
@@ -65,6 +69,8 @@ export interface FlameDrawOptions {
   min?: number;
   max?: number;
   bg?: number;
+  /** What lies behind the characters, deep to bright by heat, like `colors`; null leaves the paper as it is (or `bg`). */
+  backs?: readonly (number | null)[] | null;
   /** Keeps the flame to some of the cells (the glass of an orb). */
   inside?: (x: number, y: number) => boolean;
 }
