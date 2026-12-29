@@ -10,6 +10,19 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 ## [Unreleased]
 
 ### Added
+- `fried-maps`: colour, normal, roughness and light maps on `fried-mesh`'s models, each a plain picture and each alone or together, and `shade` for how much light
+  gets there. Laid on along the axes where a model has no coordinates for them, by its own (`uv`) where it has, and by how it was made (`rest`) where it moves. Averaged
+  far off, so nothing flickers. `loadMaps` takes downloaded files as they are named, `normalFrom` makes normals from heights, `readObj` reads a model with its coordinates.
+- `fried-card`: draws models with `maps` as `fried-mesh` does, from the same objects, with `maps: false` and `steps`. Without such a model it does what it did, at the same speed.
+- `fried-mesh`: an entry takes `maps` and `rest`, `createMesh` takes `uv`, `render` takes `maps: false` and `steps`, how many shades light has.
+- `fried-light`: `sceneLight(hour)`, the light of an hour for a scene of models.
+- `examples/maps`: a yard with each map on a switch, the sun on a slider, room for pictures of one's own, and on a wide screen both ways of drawing it, timed.
+
+Without them everything is drawn as it was.
+
+## [0.66.0] - 2026-12-29
+
+### Added
 - `fried-far`: a plainer copy of a mesh that has a `stamp` gets one of its own, so `fried-card` doesn't look at its corners in every picture.
 - `fried-card`: a scene of `fried-mesh`'s drawn in characters by the graphics card (WebGL2), for desktops. `createCardRenderer({
   canvas })` gives null where there is none; `render(scene, { look, backing, rules, small, behind, layer, over, blur, ask })` draws
@@ -20,13 +33,6 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
   `hideBehind(grid, at, depth)` empties the characters that something stands before.
 - `fried-grid`: `drawGlyph` and `inkBand`, how it draws a glyph and which of its eight brightnesses an ink takes.
 - `fried-look`: a look says its `ink`.
-- `fried-maps`: colour, normal, roughness and light maps on `fried-mesh`'s models, each a plain picture and each alone or together, and `shade` for how much light
-  gets there. Laid on along the axes where a model has no coordinates for them, by its own (`uv`) where it has, and by how it was made (`rest`) where it moves. Averaged
-  far off, so nothing flickers. `loadMaps` takes downloaded files as they are named, `normalFrom` makes normals from heights, `readObj` reads a model with its coordinates.
-- `fried-card`: draws models with `maps` as `fried-mesh` does, from the same objects, with `maps: false` and `steps`. Without such a model it does what it did, at the same speed.
-- `fried-mesh`: an entry takes `maps` and `rest`, `createMesh` takes `uv`, `render` takes `maps: false` and `steps`, how many shades light has.
-- `fried-light`: `sceneLight(hour)`, the light of an hour for a scene of models.
-- `examples/maps`: a yard with each map on a switch, the sun on a slider, room for pictures of one's own, and on a wide screen both ways of drawing it, timed.
 
 Without them everything is drawn as it was.
 
