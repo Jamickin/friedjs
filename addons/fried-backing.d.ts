@@ -22,6 +22,10 @@ export interface BackingSettings {
   vivid?: boolean;
   /** On paper, how far a dark line on a pale thing is mixed into the black of a pen, 0 to 1 (0). */
   pen?: number;
+  /** A "far" or an "area" sheet is one thing: no rim where two of its own colours meet, and what is only a shade of its ground gives way (false). */
+  whole?: boolean;
+  /** Denser characters for an "area", a "far" sheet, and a "thing" on a dark ground, unless `ramp` is yours (false). Best with `whole`, but for ground at night. */
+  full?: boolean;
 }
 /** A fried-grid grid, or the parts of one that are needed here. */
 export interface GridLike { cols: number; rows: number; n: number; ch: Uint32Array; fg: Uint32Array; bg: Uint32Array; copyFrom(other: any): any }
@@ -36,6 +40,8 @@ export interface Backing {
   readonly bright: number;
   readonly vivid: boolean;
   readonly pen: number;
+  readonly whole: boolean;
+  readonly full: boolean;
   set(settings: BackingSettings): Backing;
   /** What lies behind a cell of a surface of colour `albedo`, at `tone` 0..1 and in `light`'s colour. */
   behind(albedo: number, tone?: number, light?: readonly number[] | null): number;

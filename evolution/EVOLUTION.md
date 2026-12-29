@@ -1059,8 +1059,28 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: 2 more in `tests/fried-backing.test.js`.
 - gates run: see the pull request.
 
-## 93. Depth for pictures seen from above
-- id: 93 (the number of the version is given when it goes in)
+## 93. One panel for testing any game (0.62.0)
+- id: 93
+- date: 2026-12-28
+- friction evidence: James, in his manager sim: "i suppose frieds testing sutie can be dev tools and settings, send that to fried channel so that it knows, many games would need the same tools". The taxi has a panel of its own with fineness, "Measure this phone" and parts on and off; the rat game keeps pictures a second and time a picture; the village has a speed of time and a number to start from.
+- checked first: `fried-grid-ui` has the widgets, `fried-loop` counts the milliseconds, `fried-backing` is the colours switch, the graphics card draft times pictures by waiting for them. No loop could be slowed or stepped without the game's help, and nothing was shared.
+- change 1, `addons/fried-panel.js`: a panel on a canvas of its own, in a `<dialog>`: `fried-grid-ui` puts its fields and its buttons for a screen reader in the dialog round a canvas, so what is typed there stops there and never steers the game.
+- change 2, `addons/fried-loop.js`: `speed` and `once`. The updates keep their `dt`; the first idea, a longer `dt`, would have made the rules do something else at x4.
+- why the game's own clock goes first: the village makes a spoken line last longer in steps at x3, so a speed put on from outside would test a game nobody plays.
+- a try: the village and the slime both save by themselves, and asked for the same thing first: testing must not write over the player's own. A page closed in the middle was the hard part, and it needs no code: while the game holds, what is stored stays the player's.
+- the state is a text from the moment it is copied: the village's world is one object that every step changes.
+- two questions, two buttons: what a picture costs (back to back, until it is on the canvas) and whether a drive is smooth (the gaps, in real time). The taxi found the judder on a phone with the second, and the first would never have shown it.
+- tried and changed: with the first try counted, whatever came first was the slowest (8.4 ms, then 6.5 with characters just as fine), because a browser was still learning the code: one run is thrown away now, and the first is timed again at the end. "put back" stood above the list and pushed every row down under the finger that had begun the try: it is beside copy and paste now, and no row is added. Taller while a number is typed, the panel had moved before the tap was read, and the tap opened another group.
+- checked: used in a real browser (Chromium 158, headless, no graphics card) with touch at 280, 360 and 390 and a mouse at 1280, and looked at; a saved state of 67,000 characters pasted in at 280; a text cut off, changed and wrapped.
+- the village tried it on a copy and found: shut with a try running, it left a game that saved nothing and said so nowhere (it asks now, and only an answer shuts it); three fingers that tremble by 1 to 3 px moved the map 4 to 26 px, because two of them are a pinch before the third lands (the first moves are held back, and the presses called off; when it is a pinch after all they are handed on one by one, since one large first step left the map 2 to 6 px to the side); on a wide screen it lay over the village's own panel (`side`); the hour of the light needed a switch beside its slider to say "its own" (`unset`); a sentence stood over three lines at 280 for six seconds.
+- not checked: a real phone, Safari, Firefox, a phone's own keyboard and its Paste, a screen reader.
+- left out: a recording of what was pressed; a strip of the last run over time, two laid over each other.
+- tests: `tests/fried-panel.test.js` (27, all new).
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 94. Depth for pictures seen from above (0.65.0)
+- id: 94
 - date: 2026-12-28
 - friction evidence: James, looking at his painted village: "needs some depth, know what i mean, how can we systematically allow fried to have it too, cuase i dont think our lighting engine is fully developed".
 - checked first: `fried-light` had heights, slopes, lamps, swept shadows and a light kept between pictures. It had no light without a place (the village's sun was a lamp far off, with a reach of 400 rows), nothing dark where things meet the ground, and nothing that carried its light onto cells with ink and a ground: `toneOf` bends bright light together, so half the sun gone was a sixth of the tone.
@@ -1077,6 +1097,7 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - found on the way: who walked was laid on the ground by scanning the whole sheet; it is a few cells now. A height that went from not a number to 0 was no change to the light but one to the ground under a thing (3 scenes in 70,000).
 - ms a picture before and after, 98 x 46 seen, close up (Node 22, Xeon): sliding by day 23 to 27 and 1.0 to 1.2, by night 24 to 29 and 1.3 to 1.6, the sun a step on 4.7 and 0.9, six people walking 2.4 and 0.9, by night with a fire 3.4 and 1.2, a fire that flickers 1.8 and 0.6. As large as life: sliding 7.4 and 0.5.
 - compared: slid and kept against worked out from nothing in 250,000 random scenes, every number of what is seen the same; against 39807a6 in 67,000, the same; and `relight`, `normals` and `point` of a game that uses none of this against main in 237,000, the same.
+- from the village's trial of 11d74d2: when the view slides, a game has to paint only the new edge itself too. Painting its own sheet afresh cost the village 11 to 13 ms a picture close up, more than the light.
 - decided against: a second height for the air under a treetop. With `stands` the shadow starts at the trunk, and that was what looked wrong.
 - the taxi has real shapes with sides of their own, and its road is seen from behind the car: it gains nothing from this.
 - what it costs, 100 x 90 characters: people walking 0.5 ms, at night with four lamps 1.0, a sun that moves at every picture 3 to 4 (Node 22, Xeon). Nothing is made for it until it is first asked for.
@@ -1085,3 +1106,51 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-light-day.test.js` (35, all new).
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 95. Five wishes from two games on fried-body (0.63.0)
+- id: 95 (94 is left for the depth draft)
+- date: 2026-12-28
+- friction evidence: Spellcraft and the slime, both on 0.61.0. Spellcraft: its page steps only while something moves, and a held stone moved in between flung everything near it; it got round that by writing `endX`, `endY`, which are inside numbers. Its kicks once a picture made a heap tremble, and a stone had to pass over a cloth. The slime holds its picture at the flattest moment and had to look for it itself.
+- shown first: a hand moved 1.35 m between two steps beside eight stones sends the nearest off at 250 m/s, one added at 0, 0 and moved after at 65. Nothing in the sums is wrong: a held body came from where it was after the last step, so that is the way it has flown.
+- change, `addons/fried-body.js`: `place(body, x, y, angle)`. Tried in thought and left: a held body that never hits hard (a paddle has to), and a limit on how fast it may be carried (a number to tune, and results would change).
+- `meetAll(each, may)`: asked only of pairs that are near each other both ways, so forty on a desk ask little. A mask of bits as other engines have it was left out: a function says the same and more.
+- `flattest`: the way it is struck is kept with the blow, and it is said in the step in which it stops giving way that way. At a landing of the slime 10 steps after the touch, 5 pictures, as it measured. What only lies on something is no blow.
+- `foot(body, alpha)`, the slime's next one: it is flattest when it is 0.3 m up again, so the pancake hangs in the air, and the slime held its foot down by itself. First tried as `flattest` and three lines in a game's own drawing. That does for a soft one on level ground, but a stiff one, which never says `flattest`, lay on the ground for a whole bounce (0.7 s), one that sways at 0.5 a second for half a second. So it is a call: it knows whether there is a blow to wait for, waits 0.15 s at most, holds by as much as the body is `soft`, goes along a slope, and stands on a box too. It reads and changes nothing the rules read. Drawn both ways and looked at. The slime then took it in place of its own hold (48 landings, never under the ground), and asked that a `dent` end the wait too: sent off again by hand right after a landing, the foot trailed 0.8 m; now 0.4, about as after a `shove`.
+- the trembling heap: 20 round things pulled to one point, seen from above, move at 0.005 m/s with the pull in `forceX` and `forceY`, 0.028 with it given as one kick every second step, 0.063 every fourth. A kick is a blow, and a blow bounces. Nothing to mend; the docs say so.
+- results as before: 270,000 steps with 5,500 meetings and every earlier call, the same to the last bit as 0.61.0.
+- tried: Spellcraft and the slime each ran a copy with the draft and want it in; the last touch, `dent`, came after. Spellcraft found that a heap settles otherwise by `meetAll` than by its own loop, as the pairs are taken left to right; the docs say so.
+- not checked: a real phone, Safari, Firefox, and the two games with the last touch.
+- tests: 5 more in `tests/fried-body.test.js` (35).
+
+## 96. Warm ground that never cooled (0.64.0)
+- id: 96
+- date: 2026-12-28
+- friction evidence: Spellcraft, on 0.61.0: a page that writes 0.5 into `hot` and rests while `calm` is true keeps that warmth for ever.
+- reproduced first: a test that failed with 0 steps. It was worse than told: what a fire that had gone out left warm was kept too, so the next one ran through it sooner; and 0.61.0 had a test that said this was right.
+- change: `addons/fried-elements.js`: `calm` is false while any `hot` is over 0. It needs no flag for `warm` any more, and says what it promises: a step would change nothing. The other way, to tell a page's warmth from a flame's leavings, would have kept the second fault.
+- a game notices: after a fire has gone out `calm` turns true up to 4 seconds later (a quarter cools a second).
+- not changed: compared with 0.61.0 over 4.1 million values (40 worlds: burn, wet, fuel, light, characters, colours; 20 fires), all but `calm` itself: none differ. `calm` takes 9 microseconds at 45 x 46 where it took 13.
+- tests: one more in `tests/fried-elements.test.js`, and one of 0.61.0's says the opposite now.
+- gates run: see the pull request.
+
+## 97. Heat that goes by distance alone (0.64.0)
+- id: 97
+- date: 2026-12-28
+- friction evidence: Spellcraft: at its `ragged` of 0.9 some bit of straw near a stone is alight in 0.9 s however weak its flow is, so the flow can't be the player's to set.
+- so: `ragged` gives each character 0.19 to 1.81 times its time, and near a stone of three rows there is always one of 0.2.
+- change: `warm(..., { even: true })` leaves `ragged` out, for this warmth only; flames still run raggedly from there. Off unless asked.
+- tests: one more in `tests/fried-elements.test.js`.
+
+## 98. Hills with no lines inside, and fuller ground (0.64.0)
+- id: 98
+- date: 2026-12-28
+- friction evidence: the rat game, on 0.61.0 with its five settings: by day it still needed three rows of characters of its own (ground, things at night, hills), and had to read its hills as a `"thing"`, because `"far"` drew a dark line wherever two shades of one hill met. The slime, apart from it: wide ground on light paper is paler than its own.
+- change: `addons/fried-backing.js`: `whole`, the wish as told, and for an `"area"` as well, where the same lines run between two rows of grass or tiles; `full`, those rows in one setting, near to the rat game's.
+- not new defaults: the taxi and the village said yes to the look as it is.
+- after the two games had tried it (they said yes, by scene), `full` changed: a `"far"` sheet at night has a row of its own as well. The one the rat game sent helped, but jumps from `:` to `x`, and a tower's wall came out with loose crosses in it; a row in smaller steps gives an even wall, lit windows and a volcano that is one hill. Drawn on the slime's own towers, pillars and volcano, made with its own shapes. On paper ground has a fourth blank, so a cream wall stays bare and its pattern shows, and reaches its `o` sooner. Dropped: a heavier row for hills by day. It made mushrooms speckled with two characters and a volcano darker than either game's own.
+- found by looking, not by figures: the first `full` had a field at night quite bare, since its row begins with blanks; on a dark ground it now gets at least its thinnest character.
+- not changed: with neither set, compared with 0.61.0 on 5.4 million cells (three grounds, three values of `least`, flat colours and a shade for every cell, each `as`, colours guessed), and with the five set on 2.7 million more: none differ. No slower with both (70 x 60: 0.2 ms).
+- checked: a hill, a house with a tiled roof, a tower in stripes, clouds, grass, sand, water, a tiled floor and a round face, on two papers and at night, drawn on a real canvas (Skia) beside 0.61.0 and beside the way the rat game reads its own today, and looked at.
+- the rat game, the slime and Spellcraft tried the first version on copies and said yes. Not checked: the games with the rows as they are now, a real browser or phone.
+- tests: 2 more in `tests/fried-backing.test.js`.
+- gates run: see the pull request.

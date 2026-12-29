@@ -59,6 +59,8 @@ export interface Elements {
     radius?: number; power?: number; size?: number; dt?: number;
     /** A field of your own that stops this warmth, and no flame, where it is over 0. */
     stop?: ArrayLike<number> | null;
+    /** By distance alone, whatever `ragged` says (false). */
+    even?: boolean;
   }): Elements;
   ignite(x: number, y: number, radius?: number): number;
   addWick(wick: { x: number; y: number } & Partial<Omit<Wick, "id">>): number;
