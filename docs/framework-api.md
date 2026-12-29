@@ -3128,7 +3128,9 @@ const drawMist = (card, scene, look) => card.render(scene, { look, rules: { own:
 - A `Cell` to read and write: `tone`, `light` (r, g, b), `colour` (0 to 255), `grain` (0 to
   1), `ramp`, `ground` (takes its characters from its grain), `haze` (a colour, 0 to 255, and how much
   of it, over ink and ground, last of all), `glyph` (-1: as the ramp says). To read: `depth`,
-  `at` (in the world), `facing`, `id`, `small`, `shines`.
+  `at` (in the world), `facing`, `id`, `small`, `shines`, and `sunned`: how much of the sun
+  gets here past what `shadows` throws, 1 all of it, 0 none of it (never less than the shadows' `dark` leaves; 1 without shadows or a sun, and on
+  what faces away from it or shines itself). `light` has it in it already; it is for a game that draws its own shadows.
 - `card.glyph("=")` and `card.ramp(list)` give the numbers that glyphs and ramps have there.
 - The sky goes the same way: `void sky(inout Sky s)`, called where no model is. `way` (a direction in the
   world), `ground` and `ink` (0 to 255), `glyph`, `small`.
