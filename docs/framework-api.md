@@ -4064,8 +4064,10 @@ drops the module: `const panel = TESTING ? createPanel({ ... }) : null`, with
   `dayAt(hour)` take. The panel makes a slider for it with the day's colours along it and dawn, noon, dusk and night
   under it. A game without one leaves it out, and there is none. More of a slider's own may be given (`stops`,
   `step`, `about`); see fried-day.js.
-- **`smooth`**: how things move, from in steps (0, 8-bit) to smooth (1): anything with a `value` between them, or
-  `{ get, set }`. What it changes is up to the game; at 1 the panel itself fades smoothly too.
+- **`smooth`**: how things move, from in steps (0, 8-bit) to smooth (1). Hand over the game's one setting, the very object
+  its tools have (anything with a `value`), and there is a slider "Movement"; without one there is none.
+  Where the setting has `pictures`, the slider says how many a second that is. At 1 the panel itself fades smoothly too.
+  `{ get, set }` is taken as well.
 - **A slider to look at the scene with**, `look: true`: while it is in the hand all of the panel fades but that
   slider, and comes back when it is let go. A tap or an arrow key shows the scene for 0.9 seconds. The hour and
   `smooth` have it; give it to fog, a hill, how far one sees. `peek: { least, steps, time, glance, reducedMotion }` are
@@ -4186,6 +4188,12 @@ hour looks like is the game's: nothing here draws.
 - `DAY`: `[[6, "dawn"], [12, "noon"], [18.75, "dusk"], [22, "night"]]`, the words one can press.
 - `partOfDay(h)`: night, dawn, morning, noon, afternoon or dusk. `clockOf(h)`: "18:45".
   `hourOf(h)`: any number as an hour (25 is 1). `dayColor(h)`: 0xRRGGBB, what the sky is like at a glance.
+- `createDay({ hour, smooth, time, reducedMotion })` -> `{ hour, seen, update(dt), settle() }`, for a day that jumps or glides by the
+  game's one setting. `day.hour` is what is chosen: put it on the slider, save it. `day.seen` is what to draw,
+  and `day.update(dt)`, in seconds of the player's time, says whether there is another one: work the light out only then.
+  With `smooth.value` at 0, or no `smooth`, `seen` is `hour` at once. Above 0 it glides there, the short way round the
+  clock, in as many pictures a second as `smooth` asks for. `settle()`: there at once, for a game that was loaded. Less
+  motion on the device: always at once. `smooth` is anything with a `value`; this file needs no other.
 - `dayControl({ get, set, ... })`: the slider as plain data: `{ slider, min, max, step, stops, tint, look, say, get, set }`,
   as fried-panel takes one (its `hour` makes it by itself) and as a menu of your own can read it. What you give wins.
 

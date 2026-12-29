@@ -221,7 +221,7 @@ test("fried-panel: a slider to look at the scene with fades all of the panel but
 
 test("fried-panel: how things move is one more slider, for anything with a value", () => {
   const smooth = { value: 0 }, p = lab({ smooth }); p.panel.open(); p.run(2); assert.match(p.text(), /Movement +8-bit/);
-  const at = p.where("smooth", p.where("Movement")[1] + 1); p.tap(at[0] + 2, at[1]); assert.equal(smooth.value, 1); assert.match(p.panel.report(), /Movement: smooth/); p.panel.giveBack(); assert.equal(smooth.value, 0); p.panel.close();
+  const at = p.where("smooth", p.where("Movement")[1] + 1); p.tap(at[0] + 2, at[1]); assert.equal(smooth.value, 1); assert.match(p.panel.report(), /Movement: smooth/); smooth.value = 0.5; assert.match(p.panel.report(), /Movement: 50% smooth/); smooth.pictures = 30; assert.match(p.panel.report(), /Movement: 30 a second/); p.panel.giveBack(); assert.equal(smooth.value, 0); p.panel.close();
 });
 
 test("fried-panel: createWait says so where a browser can't tell", () => { assert.equal(createWait(() => ({ getContext: () => null })), null); assert.equal(createWait(() => { throw new Error("none"); }), null); });

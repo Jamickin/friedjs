@@ -33,6 +33,8 @@ const MANY = 40, LONG = 400, LATE = 50, WINDOW = 10000;             // pictures,
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), part = (a, p) => (a.length ? a[Math.min(a.length - 1, Math.floor(a.length * p))] : 0);
 const ms = (v) => (v < 0.095 ? v.toFixed(2) : v < 99.5 ? v.toFixed(1) : String(Math.round(v))), why = (e) => String((e && e.message) || e).slice(0, 200);
 const thousands = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
+// How things move, in words: fried-smooth's setting says how many pictures a second it asks for.
+const paceOf = (v, pictures = 0) => (v <= 0 ? "8-bit" : v >= 1 ? "smooth" : pictures > 0 && pictures < Infinity ? `${Math.round(pictures)} a second` : `${Math.round(v * 100)}% smooth`);
 const pairs = (list) => (list || []).map((q) => (Array.isArray(q) ? q : [q, String(q)]));
 
 /**
@@ -93,8 +95,8 @@ export function createPanel({
   if (speed) own.push(check({ choice: "Speed of time", of: paces, get: speed.get, set: speed.set, bare: true, step: speed.step, hold: false }, ""));
   if (hour) own.push(check(dayControl(hour), ""));
   // (How smoothly things move, from in steps as on an old machine to every picture its own. One sees it only in the scene.)
-  if (smooth && !smooth.get) { const its = smooth; smooth = { get: () => its.value, set: (v) => { its.value = v; } }; }
-  if (smooth) own.push(check({ slider: "Movement", min: 0, max: 1, step: 0.05, look: true, stops: [[0, "8-bit"], [1, "smooth"]], say: (v) => (v <= 0 ? "8-bit" : v >= 1 ? "smooth" : `${Math.round(v * 100)}% smooth`), ...smooth }, ""));
+  if (smooth && !smooth.get) { const its = smooth; smooth = { get: () => its.value, set: (v) => { its.value = v; }, say: (v) => paceOf(v, v === its.value ? its.pictures : 0) }; }
+  if (smooth) own.push(check({ slider: "Movement", min: 0, max: 1, step: 0.05, look: true, stops: [[0, "8-bit"], [1, "smooth"]], say: paceOf, ...smooth }, ""));
   if (backing) own.push(check({ switch: "Background colours", get: () => !!backing.on, set: (v) => { backing.on = v; }, time: true }, ""));
   if (fine) own.push(check({ slider: "Finer characters", ...fine }, ""));
   /** More controls under a heading. Returns the function that takes them away. */

@@ -11,3 +11,15 @@ export function partOfDay(h: number): "night" | "dawn" | "morning" | "noon" | "a
 export function dayColor(h: number): number;
 /** The slider for it, as fried-panel takes one, or for a menu of your own. */
 export function dayControl(own: { get(): number; set(hour: number): void } & Partial<Omit<Slider, "get" | "set">>): Slider & { step: number; say(h: number): string; stops: readonly (readonly [number, string])[]; tint(h: number): number };
+export interface Day {
+  /** What is chosen, 0 to 24. */
+  hour: number;
+  /** What to draw. */
+  readonly seen: number;
+  /** Seconds of the player's time. Returns whether there is another hour to draw. */
+  update(dt: number): boolean;
+  /** Drawn as chosen, at once. */
+  settle(): void;
+}
+/** smooth: fried-smooth's setting, or anything with a `value`: 0 jumps, above it the hour drawn glides after the one chosen. time: seconds that two hours take (0.4); a way of twelve goes in 1.1. */
+export function createDay(options?: { hour?: number; smooth?: { value: number; pictures?: number } | null; time?: number; reducedMotion?: boolean | (() => boolean) | null }): Day;

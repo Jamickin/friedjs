@@ -1163,7 +1163,9 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - a mask, not `opacity`: what stays stays inside the menu, so nothing is moved or drawn twice, and the menu still gets every press while it can't be seen. All of it goes, since a dark menu left at a tenth would dim the very light that is being chosen.
 - it begins when the slider moves, not when it is touched: a finger that starts on a slider may be pulling the list. A tap or a key shows the scene for 0.9 seconds.
 - in four steps, 8-bit; one with reduced motion; smoothly where `smooth` is at 1.
+- the hour glides: a slider in quarters of an hour moves the light in jumps, right at 8-bit. `createDay` in `fried-day` goes there evenly when the game's `smooth` is above 0. Neither file imports the setting: anything with a `value` will do, so this and that one can go in in either order.
+- a new light only when there is one: `update` says so, and it asks for no more pictures a second than the setting.
 - not changed: a panel with neither `hour` nor `smooth` nor a slider marked `look` has the same rows as in 0.65.0. The far road and all else that draws it keep their light (`scene.light` has the numbers it had).
-- checked: Chromium at 280, 360 and 390 wide by touch and 1280 by mouse and arrow key: dragged, let go, tapped, put back, reduced motion, the player's menu; looked at. Not checked: a real phone, Safari, Firefox; the taxi with it.
-- tests: `tests/fried-peek.test.js` (5), 2 more in `tests/fried-panel.test.js`.
+- checked: Chromium at 280, 360 and 390 wide by touch and 1280 by mouse and arrow key: dragged, let go, tapped, put back, reduced motion, the player's menu; looked at. With the draft of `fried-smooth` in one copy as well. Not checked: a real phone, Safari, Firefox; the taxi with it.
+- tests: `tests/fried-peek.test.js` (6), 2 more in `tests/fried-panel.test.js`.
 - gates run: see the pull request.

@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createPeek } from "../addons/fried-peek.js";
-import { clockOf, DAY, dayColor, dayControl, hourOf, partOfDay } from "../addons/fried-day.js";
+import { clockOf, createDay, DAY, dayColor, dayControl, hourOf, partOfDay } from "../addons/fried-day.js";
 import { dayAt } from "../addons/fried-light.js";
 
 const box = (left, top, width, height) => ({ getBoundingClientRect: () => ({ left, top, width, height }), offsetWidth: width, style: {} });
@@ -50,4 +50,15 @@ test("fried-day: an hour has a clock, a word and a colour, whatever number it is
   for (const [h, word] of DAY) assert.equal(partOfDay(h), word);
   for (let h = 0; h <= 24; h += 0.1) { const c = dayColor(h); assert.ok(Number.isInteger(c) && c > 0 && c <= 0xffffff); } assert.equal(dayColor(0), dayColor(24));
   const c = dayControl({ get: () => 6, set() {}, step: 1 }); assert.equal(c.step, 1); assert.equal(c.say(c.get()), "06:00, dawn"); assert.equal(c.look, true); for (const [h] of c.stops) { assert.ok(h >= c.min && h <= c.max); assert.ok(dayAt(h).sky.every(Number.isFinite)); }
+});
+
+test("fried-day: the hour that is drawn is there at once at 8-bit, and glides above it, in as many pictures as are asked for", () => {
+  const go = (smooth, from, to, dt = 1 / 60, more = {}) => { const day = createDay({ hour: from, smooth, reducedMotion: false, ...more }), seen = []; assert.equal(day.update(0), true); assert.equal(day.update(1), false); day.hour = to; assert.equal(day.hour, to); for (let t = 0; t < 2; t += dt) if (day.update(dt)) seen.push(day.seen); return seen; };
+  for (const smooth of [null, { value: 0 }]) assert.deepEqual(go(smooth, 6, 18.75), [18.75]);
+  const all = go({ value: 1 }, 6, 12); assert.ok(all.length > 30, String(all.length)); assert.equal(all.at(-1), 12); for (let i = 1; i < all.length; i++) assert.ok(all[i] > all[i - 1] && all[i] - all[i - 1] < 0.26, String(all[i] - all[i - 1]));
+  // Fewer pictures, the same way in the same time: a half is 30 a second, whatever the screen.
+  const half = go({ value: 0.5 }, 6, 12), fast = go({ value: 0.5 }, 6, 12, 1 / 240); assert.ok(half.length < all.length * 0.6); assert.ok(Math.abs(fast.length - half.length) <= 1); assert.ok(Math.abs(half[5] - all[11]) < 1e-9, `${half[5]} ${all[11]}`); assert.equal(go({ value: 0.75, pictures: 10 }, 6, 12).at(-1), 12);
+  // Over midnight, not through the whole day; and not at all where the device asks for less motion.
+  assert.ok(go({ value: 1 }, 22, 6).every((h) => h > 22 || h <= 6)); assert.ok(go({ value: 1 }, 0.5, 24).every((h) => h < 0.5 || h === 24)); assert.deepEqual(go({ value: 1 }, 6, 12, 1 / 60, { reducedMotion: () => true }), [12]);
+  const day = createDay({ hour: 9, smooth: { value: 1 }, reducedMotion: false }); day.hour = 20; day.settle(); assert.equal(day.seen, 20); assert.equal(day.update(0), true);
 });
