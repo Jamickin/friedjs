@@ -11,7 +11,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 
 ### Added
 - `fried-sound`: `soundWind(sound, rules)`, the wind past something that flies or falls. `update({ speed }, seconds)` every frame: faster is louder and
-  fuller, and hardly higher. It swells, beats a little, starts and ends softly, and doesn't come round again. `WIND` has its settings: how loud, at what speed, how deep.
+  fuller, and hardly higher. It swells, beats a little, starts and ends softly, and doesn't come round again. `WIND` has its settings: how loud, at what speed, how deep. It starts deep; `tone: 1` is lighter.
 - `fried-sound`: `drift` for a part with `flutter`: seconds from one level to the next, eased. A loop can swell like a gust; without it the
   levels change in steps, every six frames, as they did.
 - `fried-foley`: sounds by plain numbers, for things that hit. `foley.hit({ weight, speed, wet, perfect, wait })`: a short hush, a thud that is deeper and longer by weight,

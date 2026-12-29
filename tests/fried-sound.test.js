@@ -496,7 +496,7 @@ test("wind: faster is louder and fuller, and hardly higher, where a pitch that c
   assert.ok(full.mid > slow.mid && full.mid < 1.6 * slow.mid, `${slow.mid} to ${full.mid} Hz`); assert.ok(full.mid < 900, "it's low");
   const oldSlow = await at(0.25, { old: true }), oldFull = await at(1, { old: true });
   assert.ok(oldFull.mid > 1.6 * oldSlow.mid && oldFull.mid > 2.5 * full.mid, `the other kind: ${oldSlow.mid} to ${oldFull.mid} Hz`);
-  const deep = await at(1, { rules: { tone: 0.6 } }); assert.ok(deep.mid < 0.75 * full.mid, `${deep.mid}`);
+  const deep = await at(1, { rules: { tone: 0.5 } }), light = await at(1, { rules: { tone: 1 } }); assert.ok(deep.mid < 0.75 * full.mid && light.mid > 1.12 * full.mid, "it starts deep, " + `${deep.mid} ${full.mid} ${light.mid}`);
 });
 
 test("wind: nothing in it whistles: no pitch stands out over its neighbours", async () => {
@@ -567,7 +567,7 @@ test("wind: it takes the game's own measure of speed, its settings, a side and a
   wind.update({ speed: 460 }, 0.1); assert.equal(wind.speed, 1); assert.ok(last().volume > 0.99); const full = last();
   wind.update({ speed: -230 }, 0.1); assert.equal(wind.speed, 0.5); assert.ok(Math.abs(last().volume - 0.5 ** WIND.rise) < 1e-9); assert.ok(last().parts.air.vol < full.parts.air.vol && last().parts.air.cut === full.parts.air.cut, "less of it, no lower");
   wind.update({ speed: 4600, volume: 0.5, pan: -0.5, dull: 0.3 }, 0.1); assert.equal(wind.speed, 1); assert.equal(last().volume, 0.5); assert.equal(last().pan, -0.5); assert.equal(last().dull, 0.3);
-  wind.set({ tone: 2, volume: 0 }).update({ speed: 460 }, 0.1); assert.equal(last().parts.body.cut, 2 * full.parts.body.cut); assert.equal(last().volume, 0); assert.equal(wind.rules.tone, 2);
+  wind.set({ tone: 2, volume: 0 }).update({ speed: 460 }, 0.1); assert.ok(Math.abs(last().parts.body.cut * WIND.tone - 2 * full.parts.body.cut) < 1e-9); assert.equal(last().volume, 0); assert.equal(wind.rules.tone, 2);
   wind.set({ volume: 1, gusts: 1, flutter: 1 }); const vols = []; for (let i = 0; i < 2000; i++) { wind.update({ speed: 460 }, 1 / 60); vols.push(last().volume); for (const p of Object.values(last().parts)) assert.ok(p.vol >= 0); } assert.ok(Math.max(...vols) <= 1 && Math.min(...vols) < 0.5, "a gust never goes over the whole");
   wind.update(); assert.equal(wind.speed, 0); wind.stop(); assert.equal(last(), "stop");
   assert.throws(() => wind.update({ speed: NaN }), /speed is a number/); assert.throws(() => soundWind({ voice: () => voice }, { full: 0 }), /full is a number/); assert.throws(() => wind.set({ gusts: 2 }), /gusts is a number from 0 to 1/);
@@ -584,7 +584,7 @@ for (const [w, h] of [[280, 600], [360, 740], [390, 844], [1280, 800], [800, 360
   press("hit it"); run(1); assert.ok(app.flying && app.values.speed > 0.3 && /\(o\)/i.test(text())); press("stop"); assert.ok(!app.flying && app.values.speed === 0);
   press("hit it"); run(7); assert.ok(!app.flying && app.values.speed === 0, "it comes to rest by itself"); assert.ok(text().includes("hit it"));
   const s = findText(app.grid, "speed 0%"); mouse.down(0, px(s.x + 20, s.y + 1)); run(0.2); const v = app.values.speed; assert.ok(v > 0.1 && v < 0.8); mouse.up(0); run(1); assert.equal(app.values.speed, v, "it stays where the finger left it");
-  press("old"); assert.equal(app.wind, "old"); assert.ok(text().includes("pitch")); press("new"); assert.equal(app.wind, "new"); const tone = findText(app.grid, "deeper"); mouse.click(px(tone.x + 3, tone.y + 1)); run(0.1); assert.ok(app.values.tone < 0.3);
+  press("old"); assert.equal(app.wind, "old"); assert.ok(text().includes("pitch")); press("new"); assert.equal(app.wind, "new"); const tone = findText(app.grid, "deeper"); assert.ok(Math.abs(app.toneOf(app.values.tone) - WIND.tone) < 1e-9, "it starts as the wind does"); mouse.click(px(tone.x + 3, tone.y + 1)); run(0.1); assert.ok(app.values.tone < 0.15);
   const top = findText(app.grid, "sound"); mouse.click(px(top.x + 1, top.y)); run(0.1); assert.equal(app.sound.on, false);
 });
 
