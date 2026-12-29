@@ -1,9 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createHearing, createSound, ELEMENT_SOUNDS, HEARING_RULES, renderSound, soundElements, SOUNDS } from "../addons/fried-sound.js";
+import { createHearing, createSound, ELEMENT_SOUNDS, HEARING_RULES, renderSound, soundElements, SOUNDS, soundWind, WIND } from "../addons/fried-sound.js";
 import { createElements } from "../addons/fried-elements.js";
 import { createApp } from "../examples/elements/app.js";
-import { findText, gridText } from "../addons/fried-probe.js";
+import { createMouse, findText, gridText } from "../addons/fried-probe.js";
+import { createApp as createWindApp, flight, LOOPS } from "../examples/wind/app.js";
+import { offline } from "./helpers/offline-audio.js";
 
 // ---- a sound device that writes down what it's told
 
@@ -468,4 +470,90 @@ test("sound: latency is asked of the device, and what changes begins that much l
   } finally { globalThis.AudioContext = was; }
   assert.deepEqual(asked, [{ latencyHint: "interactive" }, { latencyHint: 0.04 }, { latencyHint: "balanced" }]);
   assert.throws(() => createSound({ latency: "low" }), /interactive, balanced, playback or seconds/); assert.throws(() => createSound({ latency: 2 }), /latency is a number/);
+});
+
+// ---- the wind, rendered: how loud it is, and where in the pitches it lies
+
+const loudOf = (a, from = 0, to = a.length) => { let s = 0; for (let i = from; i < to; i++) s += a[i] ** 2; return 10 * Math.log10(s / (to - from) + 1e-12); };
+/** `sec` seconds of a wind at `speed(t)`, at 24,000 samples; `old` for one whose pitch climbs. */
+async function blown(sec, speed, { old = false, rules = {}, dt = 1 / 60 } = {}) {
+  const rate = 24000, ctx = offline({ rate }), sound = createSound({ context: () => ctx, rest: 0, volume: 1, sounds: LOOPS }).wake(), wind = old ? sound.voice("oldWind") : soundWind(sound, rules), out = new Float32Array(sec * rate);
+  for (let i = 0, f = 0; i < out.length; i = ctx.render(out, i)) for (; f * dt * rate <= i; f++) { const v = speed(f * dt); if (old) wind.set({ volume: v, pitch: 0.7 + 1.5 * v }); else wind.update({ speed: v }, dt); }
+  return { out, wind, ctx, rate };
+}
+/** The pitch half of it lies under, by splitting it lower and lower. */
+function middle(a, rate) {
+  const under = (hz) => { const k = 1 - Math.exp((-2 * Math.PI * hz) / rate); let x = 0, y = 0, s = 0, all = 0; for (const v of a) { x += k * (v - x); y += k * (x - y); s += y * y; all += v * v; } return s / all; };
+  let lo = 40, hi = 11000; for (let i = 0; i < 16; i++) { const m = Math.sqrt(lo * hi); if (under(m) < 0.5) lo = m; else hi = m; } return lo;
+}
+
+test("wind: faster is louder and fuller, and hardly higher, where a pitch that climbs goes up threefold", async () => {
+  const at = async (v, more) => { const { out, rate } = await blown(5, () => v, more), a = out.subarray(rate); return { loud: loudOf(a), mid: middle(a, rate) }; };
+  const slow = await at(0.25), half = await at(0.5), full = await at(1);
+  assert.ok(half.loud - slow.loud > 5 && full.loud - half.loud > 6 && full.loud - half.loud < 12, `${slow.loud} ${half.loud} ${full.loud}`);
+  assert.ok(full.mid > slow.mid && full.mid < 1.6 * slow.mid, `${slow.mid} to ${full.mid} Hz`); assert.ok(full.mid < 900, "it's low");
+  const oldSlow = await at(0.25, { old: true }), oldFull = await at(1, { old: true });
+  assert.ok(oldFull.mid > 1.6 * oldSlow.mid && oldFull.mid > 2.5 * full.mid, `the other kind: ${oldSlow.mid} to ${oldFull.mid} Hz`);
+  const deep = await at(1, { rules: { tone: 0.6 } }); assert.ok(deep.mid < 0.75 * full.mid, `${deep.mid}`);
+});
+
+test("wind: nothing in it whistles: no pitch stands out over its neighbours", async () => {
+  const { out, rate } = await blown(9, () => 1, { rules: { gusts: 0, flutter: 0 } }), a = out.subarray(rate), n = 480;
+  // How strong each 50 Hz is, over many short pieces: noise with no tone goes smoothly from one to the next.
+  const p = Array.from({ length: 30 }, (_, k) => { const w = (2 * Math.PI * (k + 2) * 50) / rate; let sum = 0; for (let s = 0; s + n <= a.length; s += n) { let c = 0, d = 0; for (let i = 0; i < n; i++) { const h = 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / n); c += h * a[s + i] * Math.cos(w * i); d += h * a[s + i] * Math.sin(w * i); } sum += c * c + d * d; } return 10 * Math.log10(sum); });
+  for (let k = 1; k < p.length - 1; k++) assert.ok(p[k] - (p[k - 1] + p[k + 1]) / 2 < 2, `${(k + 2) * 50} Hz stands ${(p[k] - (p[k - 1] + p[k + 1]) / 2).toFixed(1)} dB out`);
+});
+
+test("wind: a whole flight starts and ends softly, without a click, at any frame rate, and is put away after", async () => {
+  for (const dt of [1 / 120, 1 / 60, 1 / 20]) {
+    const { out, wind, rate } = await blown(3, (t) => (t < 0.5 || t > 2 ? 0 : 1 - 0.4 * (t - 0.5)), { dt }), piece = (t, long = 0.05) => loudOf(out, Math.round(t * rate), Math.round((t + long) * rate));
+    assert.ok(piece(0.4) < -100 && piece(0.5, 0.015) < piece(0.8, 0.7) - 10, `${piece(0.5, 0.015)} then ${piece(0.8, 0.7)}`);
+    assert.ok(piece(2.06) > -60 && piece(2.06) < piece(1.9) + 3 && piece(2.7) < -90, `${piece(1.9)} ${piece(2.06)} ${piece(2.7)}`); assert.equal(wind.sounding, false); assert.equal(wind.speed, 0);
+    let step = 0; for (let i = 1; i < out.length; i++) step = Math.max(step, Math.abs(out[i] - out[i - 1])); assert.ok(step < 0.12, `${step} from one sample to the next at ${dt}`);
+    assert.ok(peak(out) < 0.9);
+  }
+});
+
+test("wind: it doesn't come round again: no second is like one some seconds on", async () => {
+  const { out, rate } = await blown(24, () => 1, { rules: { gusts: 0, flutter: 0 } }), a = out.subarray(rate), n = rate;
+  // (Each of its three noises does, after 5, 6 and 7 seconds; there the others are elsewhere.)
+  for (const lag of [39989, 47981, 55987, 39989 * 2, 47981 * 2]) { const d = (lag / 8000) * rate; let best = 0; for (let j = Math.round(d) - 2; j <= d + 2; j++) { let xy = 0, x = 0, y = 0; for (let i = 0; i < n * 8; i++) { xy += a[i] * a[i + j]; x += a[i] ** 2; y += a[i + j] ** 2; } best = Math.max(best, xy / Math.sqrt(x * y)); } assert.ok(best < 0.7, `${(lag / 8000).toFixed(1)} s on: ${best}`); }
+});
+
+test("sound: a loop's flutter goes in steps, or with drift from one level to the next, slowly and without an end", () => {
+  const made = (more) => renderSound({ loop: true, parts: [{ wave: "square", freq: 2000, dur: 6, flutter: 0.6, ...more }] }, { hold: 1, bits: 16 }), level = (a) => Array.from({ length: Math.floor(a.length / 44) }, (_, i) => peak(a.subarray(i * 44, i * 44 + 44)));
+  const jump = (l) => l.slice(1).reduce((m, v, i) => Math.max(m, Math.abs(v - l[i])), 0), hard = level(made({})), soft = level(made({ drift: 0.7 }));
+  assert.ok(jump(hard) > 0.3, `${jump(hard)}`); assert.ok(jump(soft) < 0.05, `${jump(soft)}`); assert.ok(Math.max(...soft) - Math.min(...soft) > 0.2, "and it does swell");
+  assert.ok(Math.abs(soft[0] - soft.at(-1)) < 0.05, "its end goes on into its start"); assert.throws(() => made({ drift: -1 }), /drift is a number/);
+});
+
+test("wind: it takes the game's own measure of speed, its settings, a side and a wall, and says what is wrong", () => {
+  const log = [], voice = { sounding: true, set(n) { log.push(structuredClone(n)); return voice; }, stop() { log.push("stop"); } }, wind = soundWind({ voice: () => voice }, { full: 460, swell: 0, fade: 0, gusts: 0 }), last = () => log.at(-1);
+  wind.update({ speed: 460 }, 0.1); assert.equal(wind.speed, 1); assert.ok(last().volume > 0.99); const full = last();
+  wind.update({ speed: -230 }, 0.1); assert.equal(wind.speed, 0.5); assert.ok(Math.abs(last().volume - 0.5 ** WIND.rise) < 1e-9); assert.ok(last().parts.air.vol < full.parts.air.vol && last().parts.air.cut === full.parts.air.cut, "less of it, no lower");
+  wind.update({ speed: 4600, volume: 0.5, pan: -0.5, dull: 0.3 }, 0.1); assert.equal(wind.speed, 1); assert.equal(last().volume, 0.5); assert.equal(last().pan, -0.5); assert.equal(last().dull, 0.3);
+  wind.set({ tone: 2, volume: 0 }).update({ speed: 460 }, 0.1); assert.equal(last().parts.body.cut, 2 * full.parts.body.cut); assert.equal(last().volume, 0); assert.equal(wind.rules.tone, 2);
+  wind.set({ volume: 1, gusts: 1, flutter: 1 }); const vols = []; for (let i = 0; i < 2000; i++) { wind.update({ speed: 460 }, 1 / 60); vols.push(last().volume); for (const p of Object.values(last().parts)) assert.ok(p.vol >= 0); } assert.ok(Math.max(...vols) <= 1 && Math.min(...vols) < 0.5, "a gust never goes over the whole");
+  wind.update(); assert.equal(wind.speed, 0); wind.stop(); assert.equal(last(), "stop");
+  assert.throws(() => wind.update({ speed: NaN }), /speed is a number/); assert.throws(() => soundWind({ voice: () => voice }, { full: 0 }), /full is a number/); assert.throws(() => wind.set({ gusts: 2 }), /gusts is a number from 0 to 1/);
+  const { sound, dev } = player(); soundWind(sound).update({ speed: 1 }, 1); assert.equal(dev.log.starts.length, 3); const off = createSound(); assert.ok(soundWind(off).update({ speed: 1 }).sounding === false, "and where there's no sound it does nothing");
+});
+
+for (const [w, h] of [[280, 600], [360, 740], [390, 844], [1280, 800], [800, 360]]) test(`wind page at ${w} x ${h}: the speed, a flight, both winds, and all of it fits`, () => {
+  const ctx = new Proxy({ measureText: () => ({ width: 8 }), createImageData: (a, b) => ({ width: a, height: b, data: new Uint8ClampedArray(a * b * 4) }), getImageData: (x, y, a, b) => ({ width: a, height: b, data: new Uint8ClampedArray(a * b * 4) }) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true });
+  const make = () => { const style = {}; return { style, width: 0, height: 0, setPointerCapture() {}, releasePointerCapture() {}, addEventListener() {}, removeEventListener() {}, getContext: () => ctx, getBoundingClientRect: () => ({ left: parseFloat(style.left) || 0, top: parseFloat(style.top) || 0, width: parseFloat(style.width), height: parseFloat(style.height) }) }; };
+  const canvas = make(), app = createWindApp({ canvas, size: () => ({ w, h, dpr: 1 }), loopOptions: { raf: () => 0, caf: () => {} }, rendererOptions: { fonts: null, makeCanvas: make } }), mouse = createMouse(app.ptr.props, { target: canvas, type: "touch" }), text = () => gridText(app.grid);
+  let ms = 0; const run = (s) => { for (let i = 0; i < s * 60; i++) app.loop.tick((ms += 1000 / 60)); }, px = (x, y) => { const r = canvas.getBoundingClientRect(); return [r.left + ((x + 0.5) * r.width) / app.grid.cols, r.top + ((y + 0.5) * r.height) / app.grid.rows]; };
+  const press = (name) => { let p = null; for (let k = 0, q; (q = findText(app.grid, name, k)); k++) p = q; assert.ok(p, `"${name}" is on the screen:\n${text()}`); mouse.click(px(p.x + 1, p.y)); run(0.1); };
+  run(0.2); assert.ok(parseFloat(canvas.style.width) <= w && parseFloat(canvas.style.height) <= h); assert.ok((3 * parseFloat(canvas.style.height)) / app.grid.rows >= 40, "a finger finds the buttons");
+  press("hit it"); run(1); assert.ok(app.flying && app.values.speed > 0.3 && /\(o\)/i.test(text())); press("stop"); assert.ok(!app.flying && app.values.speed === 0);
+  press("hit it"); run(7); assert.ok(!app.flying && app.values.speed === 0, "it comes to rest by itself"); assert.ok(text().includes("hit it"));
+  const s = findText(app.grid, "speed 0%"); mouse.down(0, px(s.x + 20, s.y + 1)); run(0.2); const v = app.values.speed; assert.ok(v > 0.1 && v < 0.8); mouse.up(0); run(1); assert.equal(app.values.speed, v, "it stays where the finger left it");
+  press("old"); assert.equal(app.wind, "old"); assert.ok(text().includes("pitch")); press("new"); assert.equal(app.wind, "new"); const tone = findText(app.grid, "deeper"); mouse.click(px(tone.x + 3, tone.y + 1)); run(0.1); assert.ok(app.values.tone < 0.3);
+  const top = findText(app.grid, "sound"); mouse.click(px(top.x + 1, top.y)); run(0.1); assert.equal(app.sound.on, false);
+});
+
+test("wind page: its flight is fast at both ends, slower at the top, and over in six seconds", () => {
+  assert.ok(flight(0).speed === 1 && flight(0).at === 0 && flight(1.7).speed < 0.6 && flight(1.7).at === 1 && flight(3.3).speed > flight(1.7).speed && flight(6.1) === null);
+  for (let t = 0; t < 5.9; t += 0.05) assert.ok(flight(t).speed > 0 && flight(t).speed <= 1 && flight(t).at >= 0 && flight(t).at <= 1);
 });

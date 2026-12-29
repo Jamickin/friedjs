@@ -1154,3 +1154,21 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - the rat game, the slime and Spellcraft tried the first version on copies and said yes. Not checked: the games with the rows as they are now, a real browser or phone.
 - tests: 2 more in `tests/fried-backing.test.js`.
 - gates run: see the pull request.
+
+## 99. A wind that gets fuller, not higher (unreleased)
+- id: 99
+- date: 2026-12-29
+- friction evidence: James, of the wind in Bat That Slime, passed on by its session: "The wind is too high pitched, check fried for other sounds." fried had none, so the game took a looped noise at 900 Hz and turned its pitch from 0.7 to 2.2 with the speed.
+- measured: rebuilt from those numbers, half of that wind lies over 1,300 Hz at a tenth of the speed and over 3,100 at full speed. One narrow band that slides up is heard as a tone.
+- change: `soundWind` in `addons/fried-sound.js`, on top of `sound.voice`. No other line of it is touched, since the engines' draft (pull request 39) has changed the voices.
+- why three noises let through from below and nothing that lets a band through: such a filter has no peak, so there's nothing that can whistle, whatever the speed. Their places stay, only their shares move.
+- from sources: at a microphone in wind the noise is level to about 300 Hz, falls 26 dB an octave above, and gains 12 dB for each doubling of the speed; under motorcycle helmets 15.5 dB were measured. Here a doubling gives 8 to 10: with all of it a game has no wind at half its speed. Choice, not measurement (`rise`).
+- why the noise is its own and not the device's: `sound.voice`'s noise is three seconds long, and low noise lets an ear hear that it comes round. These are 5, 6 and 7 seconds and share no measure.
+- why a lull is a lower speed and not a lower volume: then loudness and fullness go together, as they do when the speed itself changes.
+- cost: 12 ms of a cloud core for each second of sound in the test's device, 5 for the old wind; 0.6 MB for the noise, made once when the first wind is.
+- not checked: how it sounds, by anyone; a real browser or phone.
+- change 2, `drift`: the slime's session found that a loop's `flutter` rattles in a wind: it takes a new level in hard steps (told as 20 a second; 10 it is, every sixth of 60). For a fire that's what crackling is, so the roar stays, and who wants gusts says how slowly.
+- not changed: all of `SOUNDS` and the page's old wind, three seeds each, compared with 0.65.0: the same to the last sample.
+- tests: 12 more in `tests/fried-sound.test.js`, most by rendering it (`tests/helpers/offline-audio.js`, which the engines' draft has as well, the same file).
+- gates run: see the pull request.
+- consumers migrated: none. The slime's session made a wind of its own meanwhile: a loop at 320 Hz with a quarter more pitch at full speed. It's on the preview page beside this one.

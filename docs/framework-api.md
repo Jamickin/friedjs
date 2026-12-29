@@ -1689,7 +1689,7 @@ floor to play on: drag the candle, pour, light, lay straw, build. Types are in
 ## fried-sound.js — optional sounds made in code, heard from a place
 
 ```js
-import { createSound, createHearing, soundElements, renderSound, SOUNDS, HEARING_RULES, ELEMENT_SOUNDS } from "./addons/fried-sound.js";
+import { createSound, createHearing, soundElements, soundWind, renderSound, SOUNDS, HEARING_RULES, ELEMENT_SOUNDS, WIND } from "./addons/fried-sound.js";
 ```
 
 No sound files. A sound is a short list of parts (a wave or noise, its pitch, how long), worked
@@ -1729,7 +1729,8 @@ back. While the page is hidden it is silent. An iPhone's mute switch silences it
   from), `takes` (how many different ones are made), `gap` (least seconds between two), `loop`.
 - `renderSound(sound, { rate, hold, bits, frame, seed })` -> its samples, a `Float32Array` whose loudest
   is 1. A part: `wave` (`"sine"`, `"triangle"`, `"saw"`, `"square"`, `"noise"`), `freq`, `to`, `dur`,
-  `at`, `vol`, `attack`, `low`, `flutter`. `hold` and `bits` are the grain: 1 and 16 for none.
+  `at`, `vol`, `attack`, `low`, `flutter` (0..1, how unevenly a loop holds: a new level every tenth of a second, at once), `drift` (seconds
+  from one such level to the next, eased, for what swells and doesn't crackle). `hold` and `bits` are the grain: 1 and 16 for none.
 
 A player has:
 
@@ -1811,7 +1812,28 @@ function frame(time) { const steps = world.update(time); if (steps) heard.update
 frame(0); frame(0.1);
 ```
 
-`examples/elements/` is heard from where its candle stands: drag it to the fire, or build a wall
+### The wind past something fast
+
+```js
+import { createSound, soundWind } from "./addons/fried-sound.js";
+
+const sound = createSound(), wind = soundWind(sound, { full: 460 });          // 460 of the game's own units a second is as fast as it gets
+wind.update({ speed: 210 }, 1 / 60);                                          // every frame; speed 0 once it lies still
+```
+
+- `soundWind(sound, opts?)` -> low soft noise that gets louder and fuller with the speed, and hardly higher. `update({ speed, volume, pan, dull, x, y }, seconds)`
+  every frame, with `speed: 0` when it has landed: it dies away by itself, and then costs nothing. `stop()` ends it for good, `set(rules)` changes
+  it while it sounds. `speed` 0..1 is what is heard now, `sounding`, `rules`.
+- `WIND` -> its settings: `volume`, `full` (the speed at which it's as loud as it gets, in the game's measure, 1), `rise` (how steeply it gets there,
+  1.2; 2 is as in the open air, which leaves half the speed 12 dB quieter), `tone` (how high all of it lies, 1; 0.8 for something big, 1.3 for something small), `gusts` (0..1, how far it
+  drops now and then, 0.25), `flutter` (0..1, how it beats against the ears, 0.3), `swell` and `fade` (seconds to come up, 0.15, and to die away, 0.25).
+
+Why it doesn't whine: a wind made of one noise whose pitch climbs with the speed is a narrow band that slides up, and an ear hears a tone in it. At an ear in moving air
+the noise is about level up to 300 Hz and falls steeply above (26 dB an octave, measured at hearing aids), gets 12 dB louder each time the speed doubles, and reaches further up
+as it does. So this is three noises, each let through from the bottom up to a place that stays where it is (240, 600 and 1,300 Hz); the speed only says how much there is of each. They're of
+different lengths, so they don't come round together.
+
+`examples/wind/` has a slider for the speed, a whole flight, and a wind of the other kind beside it. `examples/elements/` is heard from where its candle stands: drag it to the fire, or build a wall
 between. What it costs, on a desktop's kind of processor: half a millisecond a step with a whole phone's
 screen on fire, far less for one fire; a lasting voice of five parts, changed every frame, 0.03 ms a frame and
 about 1.5% of one core's audio. Types are in `addons/fried-sound.d.ts`.
