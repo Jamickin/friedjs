@@ -498,12 +498,13 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
   }
   // A model seen in two pictures stays in the card's memory. One that is new each time (a car, put where it is now) goes over again,
   // and so does one that was changed where it stands: another colour, or its corners moved. Those are told by looking at a few of them,
-  // which every move and turn of the whole model changes; who moves a single corner says so with another `mesh.stamp`.
+  // which every move and turn of the whole model changes; who moves a single corner gives the mesh a `stamp`.
+  // A mesh that has a stamp is not looked at: its stamp alone says whether it was changed (with some 460 models the look takes a millisecond).
   const LOOKS = 24;
   function changed_(at, e) {
     const { mesh } = e, P = mesh.positions, N = mesh.normals, ramp = rampOf(e.ramp || RAMPS.dense), lamp = lampOf(e), colour = colourOf(e), id = idOf(e), n = mesh.triangles, maps = mapsOf(e), mean = maps ? e.maps.mean : 0; let other = false;
     if (at.positions !== P || at.n !== n || at.colour !== colour || at.id !== id || at.ramp !== ramp || at.lamp !== lamp || at.stamp !== mesh.stamp || at.maps !== maps || at.mean !== mean) { other = true; at.maps = maps; at.mean = mean; at.positions = P; at.n = n; at.colour = colour; at.id = id; at.ramp = ramp; at.lamp = lamp; at.stamp = mesh.stamp; }
-    for (let k = 0; k < LOOKS; k++) { const t = Math.floor(k * n / LOOKS), i = t * 9 + k % 9, a = P[i], b = N[t * 3 + k % 3]; if (at.looks[k * 2] !== a || at.looks[k * 2 + 1] !== b) { other = true; at.looks[k * 2] = a; at.looks[k * 2 + 1] = b; } }
+    if (mesh.stamp === undefined || mesh.stamp === null) for (let k = 0; k < LOOKS; k++) { const t = Math.floor(k * n / LOOKS), i = t * 9 + k % 9, a = P[i], b = N[t * 3 + k % 3]; if (at.looks[k * 2] !== a || at.looks[k * 2 + 1] !== b) { other = true; at.looks[k * 2] = a; at.looks[k * 2 + 1] = b; } }
     return other;
   }
   function keep(e, at) {

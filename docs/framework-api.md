@@ -3001,8 +3001,10 @@ function createView(cardCanvas, canvas) {
   `sun`, `lights`, up to 32, `ambient`, `outline`, `creases`). false when nothing was
   drawn: draw the other way then. A model object that is handed in again stays
   in the card's memory; one made anew each picture is sent each picture, and so is
-  one whose `positions` are written over where they stand. That is seen by a few
-  of its corners: whoever moves only one of them gives the mesh another `stamp`.
+  one whose `positions` are written over where they stand. That is seen by a look at
+  24 of its corners each picture. A mesh with a `stamp` (`mesh.stamp = 1`) is not looked at, which saves most of the processor's time in a scene of
+  hundreds of models: 460 took 0.17 ms with the look and 0.04 without. **A stamped mesh has to get another stamp whenever its corners change**, or
+  the card goes on showing the old ones. Give one to what never changes, and to a model of which you move only a few corners.
 - options: `look` (always), `backing`, `ground`, `cull` and `fade` as `fried-mesh`'s, and
   - `small: { per, from, to, more, outline, creases }`: `per` x `per` small characters where a thing
     is at least `from` and at most `to` off; `more` is the tone of the characters, times that (the ground

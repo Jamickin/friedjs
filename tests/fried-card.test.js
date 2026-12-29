@@ -67,6 +67,15 @@ test("fried-card: a model rewritten where it stands goes over again, and isn't k
   a.mesh.stamp = 1; assert.equal(draw(), 2, "a stamp of its own says so too"); a.emit = { ch: "*" }; assert.equal(draw(), 2, "so does a light of its own");
 });
 
+test("fried-card: a stamped model goes by its stamp alone, one without is looked at", () => {
+  const { card } = make(), a = wall(), draw = () => { card.render({ camera, meshes: [a] }, { look }); return card.stats.moving; }, move = () => { for (let i = 0; i < 18; i++) a.mesh.positions[i] += 0.1; }; card.resize(40, 20, 320, 320, 1);
+  // Its corners are read when it goes over, and not again while its stamp stays.
+  let read = 0; const P = a.mesh.positions; a.mesh.positions = new Proxy(P, { get: (t, k) => { if (typeof k === "string" && /^\d+$/.test(k)) read++; const v = t[k]; return typeof v === "function" ? v.bind(t) : v; }, set: (t, k, v) => { t[k] = v; return true; } });
+  a.mesh.stamp = 1; for (let k = 0; k < 4; k++) draw(); read = 0; assert.equal(draw(), 0); assert.equal(read, 0, "not one corner looked at");
+  move(); read = 0; assert.equal(draw(), 0, "moved under the same stamp: that isn't seen"); assert.equal(read, 0); a.mesh.stamp = 2; assert.equal(draw(), 2, "another stamp: sent"); a.color = 0x123456; assert.equal(draw(), 2, "its colour is still seen");
+  delete a.mesh.stamp; for (let k = 0; k < 40; k++) draw(); assert.equal(draw(), 0); move(); assert.equal(draw(), 2, "without a stamp it is looked at again");
+});
+
 test("fried-card: a list of characters is known by what is in it, however often it is made anew", () => {
   const { card } = make(), a = wall(); card.resize(40, 20, 320, 320, 1);
   for (let k = 0; k < 200; k++) { a.ramp = [" ", ".", "#"]; card.render({ camera, meshes: [a] }, { look }); }
