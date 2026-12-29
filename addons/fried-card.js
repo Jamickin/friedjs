@@ -510,7 +510,8 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     if (total) {
       const M = on.moving; if (M.data.length < total * FLOATS) { M.data = new Float32Array(Math.ceil(total * 1.5) * FLOATS); M.ints = new Uint32Array(M.data.buffer); if (M.buf) { gl.deleteBuffer(M.buf); gl.deleteVertexArray(M.vao); } Object.assign(M, buffer(M.data.byteLength)); }
       let o = 0; for (const e of fresh) o += pack(e, M.data, M.ints, o * FLOATS, 0x80000000 + from + o / 3);
-      gl.bindBuffer(gl.ARRAY_BUFFER, M.buf); gl.bufferData(gl.ARRAY_BUFFER, M.data.byteLength, gl.STREAM_DRAW); gl.bufferSubData(gl.ARRAY_BUFFER, 0, M.data, 0, total * FLOATS);
+      // (Room for these, in steps, not for the most there ever were: the first picture of a game sends all it has.)
+      gl.bindBuffer(gl.ARRAY_BUFFER, M.buf); gl.bufferData(gl.ARRAY_BUFFER, 2 ** Math.ceil(Math.log2(total * FLOATS * 4)), gl.STREAM_DRAW); gl.bufferSubData(gl.ARRAY_BUFFER, 0, M.data, 0, total * FLOATS);
     }
     return { firsts, counts, total };
   }
