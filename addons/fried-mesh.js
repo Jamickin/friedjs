@@ -224,13 +224,14 @@ export function meshInfo(mesh) {
 
 /**
  * The angle a model has turned to after `seconds`, in whole steps: `step` degrees, `fps` steps a second. fried
- * turns things the way an old machine would, a jump at a time, never smoothly.
+ * turns things the way an old machine would, a jump at a time. With `smooth` (fried-smooth's setting) it is on its way
+ * from one to the next, as fast round as before.
  * @param {number} seconds
- * @param {{ step?: number, fps?: number }} [options]
+ * @param {{ step?: number, fps?: number, smooth?: { value: number, steps(time: number, rate: number): number } | null }} [options]
  */
 export function stepAngle(seconds, options = {}) {
   const step = options.step || 15, fps = options.fps || 4;
-  return (Math.floor(Math.max(0, seconds) * fps) * step) % 360;
+  return ((options.smooth && options.smooth.value > 0 ? options.smooth.steps(Math.max(0, seconds), fps) : Math.floor(Math.max(0, seconds) * fps)) * step) % 360;
 }
 
 /**

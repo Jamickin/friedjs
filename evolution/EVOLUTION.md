@@ -1154,3 +1154,25 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - the rat game, the slime and Spellcraft tried the first version on copies and said yes. Not checked: the games with the rows as they are now, a real browser or phone.
 - tests: 2 more in `tests/fried-backing.test.js`.
 - gates run: see the pull request.
+
+## 102. One setting from 8-bit to smooth (unreleased)
+- id: 102 (99 to 101 are left to the three drafts that were open: wind, blows, hit stop)
+- date: 2026-12-29
+- friction evidence: James: "to recieve ability and send to all tools in game, to step up stepping from 8-bit, slideer to smooth, if the game wants it, then there should be a setting for it. building this fframework into a corner isnt good".
+- looked first: every place in fried that steps or holds. Three kinds: rules (drivers, minds, the loop), which keep their step; things that glide already (bodies, shutter, layers, places of sparks); and drawings of the last step, held until the next: fire, water, elements, colour cycles, `stepAngle`. The last kind is what this changes. The 15 degree steps of `stepAngle(target)` and `createUpright` in fried-fire and `snap` in fried-grid's `spriteView` are the game's own numbers: `step(size)` makes them smaller. A far model changing for a plainer one needs a fade with both drawn. fried-sound's sixtieths are how it sounds: left alone.
+- change: `addons/fried-smooth.js`, one number from 0 to 1 that says how many pictures a second there are at most (20, 30, 60, then every frame). An app hands the same one to its tools, as with fried-backing, so all of them draw in the same frames. No tool imports it, and each works without.
+- why not more steps a second: a fire that takes 60 steps where it took 24 burns, leans and goes out otherwise, and a game would play differently for whoever moved the slider. So the rules keep their steps, and a tool remembers what the last one began with and draws between the two. The price is that everything is seen up to a step later. Guessing ahead instead would show flames that then don't come.
+- blended before the characters are chosen, not after: the heat, the ink, the height and the speed of the water lie between two steps, and glyphs and colours are picked from that. So a glyph changes when its cell has come that far, each in its own time. A finished picture faded into the next would have changed them all at once.
+- a sea needed more than that: its shade is a sum of rounded numbers (face, height, speed), and with only the fields blended it still went in jumps. With `smooth` nothing is rounded before the colour.
+- lamps in fried-elements: each goes by where it stands, so one that moves on goes out there and comes up here, and neither has its shadows worked out twice.
+- light: James again, the same day: "remember: modularity and performance. also remember shadow engine or lighting engine and all the other stuff". Lamps and the hour glide already if the game lets them. What stepped was `paint`'s 1/32 and the shadow of a walker, a cell at a time: 56 of 255 from one frame to the next with six walking (95 frames of 100 change less), 14 at 1. A walker between two cells stands in both, by the root of how much of them is there; straight, the shadow is a third thinner half way and throbs, and full in both it still jumps.
+- `moved` is new, beside what `update` returns: a page that draws when steps were taken would draw only those. A part of a step as the answer of `update` was tried on paper and dropped: `happened` would have been read twice.
+- `calm` in fried-elements waits until the picture has caught up, or a page that rests on it would stop on half a flame.
+- the same rules: elements, four kinds of water, a fire, a flame and a cycle for 5 to 20 seconds at 0, 0.25, 0.5 and 1 beside 0.65.0: every reading the same. Without the option, and at 0, every picture the same to the last cell.
+- how even it is, at 72 x 68, as the largest change from one frame to the next (95 of 100 are smaller): fire 2.65 at 8-bit, 1.08 at 1; a sea 33.7 and 8.8; a cycle 32.4 and 8.0; elements 2.2 and 0.64.
+- cost: a picture costs what it did, so it goes by how many there are; at 8-bit nothing is kept and nothing is slower. Figures in docs/framework-api.md.
+- reduced motion wins over it: it says how a thing moves, never whether. With the time standing still no picture changes at any value (a test).
+- checked by looking: pictures between two steps of a fire, a sea with a rock, and a burning trail with water and a wall; eight in a row, a thirtieth apart, of the example at 0, 0.5 and 1; the example at 280, 360, 390 and 1280 wide. On a canvas in Node (Skia), not in a browser.
+- not checked: a real browser, a real phone, the games.
+- tests: `tests/fried-smooth.test.js`, 20.
+- gates run: see the pull request.

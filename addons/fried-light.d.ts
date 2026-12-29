@@ -93,7 +93,7 @@ export interface Lighting {
   spill(emissive: ArrayLike<number>, k?: number, radius?: number): Lighting;
   finish(): Lighting;
 }
-export function createLighting(cols: number, rows: number, options?: { aspect?: number }): Lighting;
+export function createLighting(cols: number, rows: number, options?: { aspect?: number; /** Finer steps of light in paint(), and shadows of movers that glide. Left out: 8-bit. */ smooth?: { value: number } | null }): Lighting;
 /** The light of an hour, 0 to 24, any part of one. */
 export function dayAt(hour: number): Required<Daylight>;
 export function shareLight<T extends Lamp>(lights: readonly T[], options?: { most?: number; aspect?: number }): T[];
