@@ -38,15 +38,15 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 /**
  * @typedef {{ name: string, triangles: number, positions: Float32Array, normals: Float32Array,
- *   min: number[], max: number[] }} Mesh
+ *   min: number[], max: number[], uv?: ArrayLike<number> }} Mesh
  */
 
 /**
  * A mesh from a flat list of triangle corners (nine numbers a triangle: x, y, z three times), already Y up.
  * Each triangle's normal is worked out from its corners (files often leave theirs at zero); a triangle with
- * no area gets a zero normal and is never drawn.
+ * no area gets a zero normal and is never drawn. `uv`: where each corner lies in a picture, two numbers a corner, for fried-maps.
  * @param {ArrayLike<number>} positions
- * @param {{ name?: string }} [options]
+ * @param {{ name?: string, uv?: ArrayLike<number> | null }} [options]
  * @returns {Mesh}
  */
 export function createMesh(positions, options = {}) {
@@ -63,7 +63,7 @@ export function createMesh(positions, options = {}) {
     if (l > 0) { normals[t * 3] = nx / l; normals[t * 3 + 1] = ny / l; normals[t * 3 + 2] = nz / l; }
   }
   if (!triangles) { min.fill(0); max.fill(0); }
-  return { name: options.name || "", triangles, positions: p, normals, min, max };
+  return { name: options.name || "", triangles, positions: p, normals, min, max, ...(options.uv ? { uv: options.uv } : null) };
 }
 
 /**
@@ -365,7 +365,7 @@ function corner(k, j, E) {
 }
 
 // Lights each character by the face it shows and has `pick` choose its glyph and ink.
-function shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick, grain, only, offX, offY, backing }) {
+function shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick, grain, only, offX, offY, backing, steps, bare }) {
   const { depth, ids, tri, mid, glyph, ink, alb, shine, nrm, cell, light, paper } = B, inv = depth, px0 = E[0], py0 = E[1], pz0 = E[2], focal = E[12], aspect = E[15];
   alb.fill(0); shine.fill(0);
   // (An id may be a name, "lid": the lines and `ids` work on numbers, so a name is given one.)
@@ -377,10 +377,11 @@ function shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick,
   if (!B.first || B.first.length < meshes.length) B.first = new Int32Array(meshes.length * 2);
   const shows = B.shows, first = B.first;
   for (let m = 0, at = 0; m < meshes.length; m++) { first[m] = at; at += meshes[m].mesh.triangles; }
-  const power = sun.power === undefined ? 1 : sun.power, sees = lights.length > 0;
+  const power = sun.power === undefined ? 1 : sun.power, sees = lights.length > 0, finely = steps === undefined ? 10 : steps;
+  for (const e of meshes) if (e.maps && typeof e.maps.ready !== "function") throw new TypeError("fried-mesh: a model's maps come from fried-maps: { mesh, maps: createMaps({ color, normal, rough, size: 2 }) }");
   let hits = 0, count = 0;
   // The model and the triangle of the character before, and what holds for all of it: most of a row is a few triangles.
-  let wasM = -1, wasT = -1, entry = null, id = 0, albedo = 0, nx = 0, ny = 0, nz = 0, r0 = 0, g0 = 0, b0 = 0, tone = -1;
+  let wasM = -1, wasT = -1, entry = null, maps = null, id = 0, albedo = 0, nx = 0, ny = 0, nz = 0, r0 = 0, g0 = 0, b0 = 0, tone = -1;
   for (let cy = 0, i = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++, i++) {
     const t = tri[i];
     glyph[i] = BLANK; ink[i] = ground;
@@ -388,7 +389,7 @@ function shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick,
     hits++;
     const m = mid[i], zz = 1 / inv[i];
     if (m !== wasM || t !== wasT) {
-      if (m !== wasM) { entry = meshes[m]; id = idOf(entry.id, m); albedo = entry.color === undefined ? 0xb8b0a0 : entry.color; }
+      if (m !== wasM) { entry = meshes[m]; id = idOf(entry.id, m); albedo = entry.color === undefined ? 0xb8b0a0 : entry.color; maps = entry.maps && !bare && !entry.emit && entry.maps.ready() ? entry.maps : null; }
       wasM = m; wasT = t;
       if (!shows[first[m] + t]) { shows[first[m] + t] = 1; count++; }
       const N = entry.mesh.normals, P = entry.mesh.positions;
@@ -396,12 +397,23 @@ function shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick,
       if (nx * (P[t * 9] - px0) + ny * (P[t * 9 + 1] - py0) + nz * (P[t * 9 + 2] - pz0) > 0) { nx = -nx; ny = -ny; nz = -nz; }
       const sk = Math.max(0, -(nx * sun.dir[0] + ny * sun.dir[1] + nz * sun.dir[2])) * power;
       tone = -1; r0 = amb[0] + sun.col[0] * sk; g0 = amb[1] + sun.col[1] * sk; b0 = amb[2] + sun.col[2] * sk;
+      if (maps) maps.face(entry, t, nx, ny, nz, E);
     }
     depth[i] = zz;
     ids[i] = id;
     nrm[i * 3] = nx; nrm[i * 3 + 1] = ny; nrm[i * 3 + 2] = nz;
     if (only && !only[i]) continue;                         // (not asked for: it only stands in the way of others)
     if (entry.emit) { glyph[i] = (typeof entry.emit === "object" && entry.emit.ch ? cp(entry.emit.ch) : 0x2a); ink[i] = look ? look.shine(albedo) : albedo; shine[i] = 1; if (backing) paper[i] = backing.behind(look && look.mono ? ink[i] : albedo, 0.6); continue; }
+    if (maps) {
+      // A model with pictures on it: what they say of this very spot (fried-maps). Its characters come from the light alone, unless the
+      // page brings a grain of its own: the usual one would hide what the pictures show.
+      maps.out[1] = zz; const c = maps.spot(cx, cy, E, amb, sun, power, lights, fade, albedo, finely, light);
+      cell.x = cx; cell.y = cy; cell.tone = maps.out[0]; cell.light = light; cell.albedo = c; cell.ramp = entry.ramp || RAMPS.dense; cell.ch = 0; cell.emit = 0; cell.own = 0; cell.fade = fade; cell.grain = grain === grainOf ? 0.5 : grain(cx, cy);
+      const r = pick(cell);
+      glyph[i] = cp(r.ch) || BLANK; ink[i] = r.fg; alb[i] = maps.mean || albedo;
+      if (backing) paper[i] = r.bg !== undefined ? r.bg : look && look.mono ? backing.behind(r.fg, cell.tone) : backing.behind(cell.albedo, cell.tone, cell.light);
+      continue;
+    }
     let lr = r0, lg = g0, lb = b0;
     if (sees) {
       // (The way a ray goes through this character's middle, as the camera's `ray` has it.)
@@ -419,7 +431,7 @@ function shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick,
     }
     lr *= fade; lg *= fade; lb *= fade;
     // (Without lamps a face is as bright all over: its tone is worked out once.)
-    if (sees || tone < 0) { const lum = lr * 0.3 + lg * 0.59 + lb * 0.11; tone = lum <= 0 ? 0 : 1 - Math.exp(-lum * 1.85); }
+    if (sees || tone < 0) { const lum = lr * 0.3 + lg * 0.59 + lb * 0.11; tone = lum <= 0 ? 0 : 1 - Math.exp(-lum * 1.85); if (steps > 0) tone = Math.round(tone * steps) / steps; }
     // (Every field, each time: a pick may have written to any of them, or put a list of its own in `light`'s place.)
     cell.x = cx; cell.y = cy; cell.tone = tone; cell.light = light; light[0] = lr; light[1] = lg; light[2] = lb; cell.albedo = albedo; cell.ramp = entry.ramp || RAMPS.dense; cell.ch = 0; cell.emit = 0; cell.own = 0; cell.fade = fade; cell.grain = grain(cx, cy);
     const r = pick(cell);
@@ -480,7 +492,7 @@ function rule(B, W, H, E, angle, ends, only) {
  * @typedef {{ top?: number, rows?: number, aspect?: number, look?: any, pick?: (cell: any) => { ch: number|string, fg: number, bg?: number },
  *   backing?: { on: boolean, behind: (albedo: number, tone?: number, light?: number[] | null) => number } | null,
  *   edgeInk?: (fg: number, albedo: number, fade: number) => number, ground?: number, grain?: (x: number, y: number) => number,
- *   cull?: boolean, fade?: number, part?: { x: number, y: number, cols: number, rows: number } | null, only?: ArrayLike<number> | null }} MeshOptions
+ *   cull?: boolean, fade?: number, maps?: boolean, steps?: number, part?: { x: number, y: number, cols: number, rows: number } | null, only?: ArrayLike<number> | null }} MeshOptions
  */
 /** @param {MeshOptions} [defaults] options every render starts from */
 export function createMeshRenderer(defaults = {}) {
@@ -493,7 +505,7 @@ export function createMeshRenderer(defaults = {}) {
   /**
    * Draws `scene` into rows [top, top + rows) of `grid`. Returns `{ cells, hits, triangles }` (triangles: how many
    * show in at least one character).
-   * scene: { camera: { pos, look, fov }, meshes: [{ mesh, color?, ramp?, id?, emit? }], sun?, lights?, ambient?,
+   * scene: { camera: { pos, look, fov }, meshes: [{ mesh, color?, ramp?, id?, emit?, maps?, rest? }], sun?, lights?, ambient?,
    *   outline? (true), creases? (40: degrees between two faces that makes an edge a line; 0 for none) }.
    */
   function render(grid, scene, opts = {}) {
@@ -527,7 +539,7 @@ export function createMeshRenderer(defaults = {}) {
     //    model built of flat faces). Both sides of a face are lit, so a model wound the wrong way still shows.
     const amb = scene.ambient || [0.14, 0.14, 0.15], lights = (scene.lights || []).map(lightOf);
     const sun = scene.sun ? { ...scene.sun, col: tint(scene.sun.col) } : { dir: norm([rt[0] * 0.55 - up[0] * 0.75 + fw[0] * 0.4, rt[1] * 0.55 - up[1] * 0.75 + fw[1] * 0.4, rt[2] * 0.55 - up[2] * 0.75 + fw[2] * 0.4]), col: [1, 0.97, 0.92], power: 1.05 };
-    const tally = shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick, grain, only, offX, offY, backing });
+    const tally = shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick, grain, only, offX, offY, backing, steps: o.steps, bare: o.maps === false });
     // 3. Lines: where a model stands in front of something farther off (or of nothing), and along a fold sharper
     //    than `creases` degrees, which way the line runs picked as fried-raster picks an edge's glyph.
     if (scene.outline !== false) {

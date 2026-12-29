@@ -36,6 +36,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-gilt.js` | fried's own look for a UI: frames, bars, marks, names and a wall of knotwork, in characters |
 | `fried-march.js` | a 3D scene made of simple shapes, seen from any angle |
 | `fried-mesh.js` | a 3D model from an STL file |
+| `fried-maps.js` | bricks, boards, metal: pictures on a fried-mesh model, for its light as much as its colour |
 | `fried-far.js` | a big scene for fried-mesh, seen a long way: far things drawn plainer |
 | `fried-fine.js` | smaller characters where a picture shows what is far off |
 | `fried-layer.js` | a camera that runs over a world of characters: sheets that slide, near and far ones at speeds of their own |
@@ -829,7 +830,7 @@ nothing.
 ## fried-light.js — optional lighting for a character grid
 
 ```js
-import { createLighting, dayAt, shareLight, toneGlyph } from "./addons/fried-light.js";
+import { createLighting, dayAt, sceneLight, shareLight, toneGlyph } from "./addons/fried-light.js";
 ```
 
 `fried-grid`'s `createLight` is a flat field: it knows where light falls,
@@ -997,6 +998,9 @@ L.paint(flat, { hour: 22, lamps: [{ id: "lamp", x: 27, y: 14, h: 4, radius: 12, 
 - `dayAt(hour)` -> `{ sky, sun, from, high }`: the light of an hour. `from` points to the sun on the picture (up is negative; it is
   always in the upper half, since a hill lit from under reads as a hole), `high` is how many rows the way there climbs for a row
   along. By night it is the moon.
+- `sceneLight(hour, { turn })` -> `{ sun, ambient }`: the same light for a scene of models, to spread into `fried-mesh`'s scene:
+  `{ camera, meshes, ...sceneLight(9) }`. The map's right is the scene's x, its bottom z; `turn` turns the sun's way by so many degrees. A light of your own
+  like `dayAt` gives works in place of the hour.
 - The daylight alone, `daylight({ sky, sun, from, high, strength, contact, longest, movers, view? })`, is worked out into `day`, a field `{ r, g,
   b }` with 1 for open ground at noon, for a game that chooses its characters by the light: `L.relight({ lights }); L.restore()
   .addField(L.day).finish()`. It is kept, as `relight` is, and returns `{ changed, whole, cells }`. `view`,
@@ -2625,8 +2629,8 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
 - `writeStl(mesh, { up, name })` -> a binary STL as a `Uint8Array`, back
   to Z up unless `up: "y"`. The name in its header is kept to plain letters
   and never starts `solid`, which many programs take for the text kind.
-- `createMesh(positions, { name })` -> a mesh from nine numbers a triangle,
-  already Y up: a model made in code.
+- `createMesh(positions, { name, uv })` -> a mesh from nine numbers a triangle,
+  already Y up: a model made in code. `uv`: where its corners lie in a picture (`fried-maps`).
 - `meshInfo(mesh)` -> `{ triangles, min, max, size, centre, radius,
   volume, area, closed }`: its box, the distance from its middle to its
   farthest corner, its volume and surface area in the file's units
@@ -2645,7 +2649,7 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   360. fried turns things a jump at a time, never smoothly.
 - `createMeshRenderer(defaults?)` -> `{ render, depth, ids }`.
   `render(grid, scene, { top, rows, aspect, look, pick, edgeInk, ground,
-  grain, cull, fade, part, only, backing })` draws rows `top..top+rows` of `grid` and returns
+  grain, cull, fade, part, only, backing, maps, steps })` draws rows `top..top+rows` of `grid` and returns
   `{ cells, hits, triangles }` (characters, characters showing a model,
   triangles showing in at least one). `scene` is `{ camera, meshes, sun,
   lights, ambient, outline, creases }`: `camera` as fried-march takes it
@@ -2655,7 +2659,7 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   left), `lights` points `{ p, col, power, r }` as fried-march takes them, `ambient` `[r, g, b]`;
   `outline: false` draws no lines; `creases` the angle in degrees between
   two faces that makes their fold a line (40; 0 for none), its glyph
-  picked by which way the fold runs on screen. Every triangle goes onto
+  picked by which way the fold runs on screen. An entry's `maps` and `rest`, and the options `maps` and `steps`: see `fried-maps`. Every triangle goes onto
   the characters whose middles it covers, the nearest kept (exactly, under
   perspective; one that runs past the eye is cut off there, so a camera can
   stand inside a model); a face is lit as one (facets) and from either side, so a
@@ -2688,6 +2692,82 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
 (`samples.js`), or an STL you open, turned in steps by a button or a drag,
 in any look. `node examples/mesh-viewer/build.mjs` makes it one HTML file,
 in its own `dist` folder (or at a path you give it).
+
+## fried-maps.js — optional pictures on a fried-mesh model: colour, normal, roughness, light
+
+A wall is two triangles. What makes it a brick wall is a set of pictures, the
+kind that is found ready made: what colour each spot has, which way it faces,
+how rough it is, what light lies on it. This lays them on a model, any one of
+them or all, and the light falls on bricks: which character is drawn, how
+bright, in what ink. A model without them is drawn as it always was, to the last
+character and as fast, and a game that doesn't import this file has nothing of it.
+
+```js
+import { createMeshRenderer } from "./addons/fried-mesh.js";
+import { loadMaps } from "./addons/fried-maps.js";
+import { sceneLight } from "./addons/fried-light.js";
+
+async function createWall(mesh, look) {
+  const maps = await loadMaps(["brick_color.jpg", "brick_normal.jpg", "brick_roughness.jpg"], { size: 2 }), renderer = createMeshRenderer();
+  return (grid, camera, hour) => renderer.render(grid, { camera, meshes: [{ mesh, maps }], ...sceneLight(hour) }, { look });
+}
+```
+
+- `createMaps({ color, normal, rough, light, shade, size, ... })` -> what an entry of
+  `meshes` takes as `maps`. Each picture is plain data, `{ width, height, data }`, 4, 3 or
+  1 numbers from 0 to 255 a pixel, its top row first (a browser's `ImageData` is one; so is what a
+  loop fills in code). Any one of them works alone:
+  - `color`: what colour each spot has, in place of the model's own.
+  - `normal`: which way each spot faces, the bluish picture. `flip: true` for one that was made the other way up ("DX" in its name).
+  - `rough`: black shines, white doesn't. Without it a model with a `normal` picture is fairly dull.
+  - `light`: light that lies on it, whatever else shines there: lit windows, a lamp's pool.
+  - `shade`: how much light gets there ("AO"); black is a corner that none reaches.
+- How they lie: `size` is how much of the world one picture covers, in the model's own units (1), or `[across, up]`; it repeats
+  beyond that. `turn`: degrees. `tint`: a colour `color` is multiplied by. How much of each, 1 for all and 0 for none: `bump` (of `normal`), `shine`,
+  `glow` (of `light`), `dim` (of `shade`), `contrast` (of the light and dark in `color`). `most`: the pixels a side that are kept (256).
+  All of these are fields of what `createMaps` returns and may change at any time; a picture that was written to needs another `stamp`.
+- **Where a picture lies.** fried's models have no coordinates for pictures (an STL file can't hold any), so it is laid on along
+  the axes: flat on the ground, upright on walls, up the slope of a roof. A mesh with coordinates of its own is laid by
+  those: `createMesh(positions, { uv })`, two numbers a corner, or `readObj`. `by: "axes"` leaves them aside.
+- **What moves** is a new mesh in each picture, and would slide along under its pictures: say how it was made, `{ mesh: moved, rest: mesh, maps }`.
+  With `rest` on the entry from the start, a `{ ...entry, mesh: moved }` has it already.
+- `loadMaps(sources, options)` -> a promise of the same, in a browser. `sources` is a list, sorted by the names that downloaded
+  files have (`Bricks_1K_NormalGL.jpg`, `wood_rough_1k.png`, `stone_arm.jpg`, which is three in one), or `{ color, normal, ... }`. Each is an address, a
+  `File` from an `<input type="file">` or a drop (it stays on the device), an image, a canvas or a picture as above. A set with only heights
+  gets its normals from those. An address on another site works only if that site allows it: keep the files beside the page.
+  `read: async (source, most) => picture` takes the browser's place in Node. `kindOf(name)` says what a name says.
+- `normalFrom({ width, height, data }, { deep })` -> a normal picture from heights (white is high): for a set made in code, one height a pixel is
+  all there is to write. `examples/maps/pictures.js` makes bricks, cobbles, boards, tiles, iron and windows that way.
+- `readObj(text, { up })` -> `[{ name, mesh }]`, one for each material the file names, their coordinates with them.
+- In `render`'s options: `maps: false` draws every model without; `steps` is how many shades light has (10 on models with maps; 0 is smooth;
+  given, it holds for the bare ones too). From a setting `v` between 0 (8-bit) and 1 (smooth): `steps: v < 1 ? Math.round(10 / (1 - v)) : 0`. `pick` works as ever: `tone`, `light` and `albedo` are the spot's own. `grain` is 0.5 on a model with maps unless
+  the page brings its own, since the usual one would hide what the pictures show.
+
+**One light for everything.** Maps are lit by the scene's own `sun`, `lights` and `ambient`. `sceneLight(hour)` in `fried-light` gives a scene the sun and sky that
+`paint({ hour })` gives a map. Nothing throws shadows on a model yet; the share of the sun and of each lamp that reaches a spot has its place (`maps.out`, from 2 on).
+
+**Far away** a picture is averaged: the wall gets its mean colour and shade, and bumps too small to see turn into roughness. Without that a wall 60 off changed 40 in 100 of
+its characters as one walked past; now it is 2.
+
+**What it costs.** A yard where nearly every character shows a model with maps, ms to work a picture out (Node 22, one core of a cloud machine, a fast desktop is quicker):
+
+| characters | no maps | colour | all four | all four, two lamps |
+| --- | --- | --- | --- | --- |
+| 4,550 (a phone, 6 x 12) | 0.7 | 1.5 | 1.8 | 2.1 |
+| 11,830 (1095 x 784, 6 x 12) | 1.5 | 4.0 | 5.1 | 6.1 |
+| 47,450 (1095 x 784, 3 x 6) | 5.9 | 15 | 19 | 23 |
+
+A set of four at 256 pixels takes about 3.5 MB. On a phone start with `maps: false` and let the player switch them on: a phone is several times slower than this, and at 6 x 12
+a brick is two or three characters. A map shows best where a character covers less than its bricks do: small characters, large patterns.
+
+**Pictures one may use.** Read on their own pages on 29 December 2026: [Poly Haven](https://polyhaven.com/license) and
+[ambientCG](https://docs.ambientcg.com/license) give theirs under CC0: for any use, sold or not, handed on in a game or a repository, without credit (both like
+to be named). [cgbookcase](https://www.cgbookcase.com/textures) marks its textures cc0. [ShareTextures](https://www.sharetextures.com/p/license) calls its licence CC0 but forbids handing the files on
+in plugins or collections: fine in a game, not in a public repository. Elsewhere look for the licence on the picture's own page: CC0 or public domain is free, CC BY wants the maker named,
+and "free download", "personal use", NC or no word at all is not free. A photograph of somebody's sign or artwork isn't made free by a free photograph.
+
+`examples/maps/` is a yard to try it in: each map on a switch, the hour, a lamp that walks round, how fine the characters and the light are, and pictures of one's own from the device.
+`node examples/maps/build.mjs` makes it one HTML file. Types are in `addons/fried-maps.d.ts`.
 
 ## fried-far.js — optional far view for a big fried-mesh scene
 
@@ -3983,7 +4063,7 @@ fails, and records the version, the commit and each file's hash in
 the consumer's lock file (fried.lock.json). It warns when a copied file imports one that isn't in the
 list (`fried-grid-ui`, `fried-look`, `fried-cycle`, `fried-fire`, `fried-fluid` and
 `fried-march` need `fried-grid`; `fried-elements` needs grid, fire, fluid and light; `fried-mesh` needs grid, look, raster and
-march, `fried-far` needs `fried-mesh`, and `fried-fine` needs `fried-grid`; `fried-drivers` needs `fried-minds`, `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
+march, `fried-far` needs `fried-mesh`, `fried-maps` needs mesh and grid, and `fried-fine` needs `fried-grid`; `fried-drivers` needs `fried-minds`, `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
 stops, names the file and the command that shows the change, and writes
 nothing. Make the change here and sync again, or pass `--overwrite` to drop
 it. Also `--dry-run`, `--no-test` and `--force` (keep the new files even when
