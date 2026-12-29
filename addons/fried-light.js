@@ -78,6 +78,17 @@ export function dayAt(hour) {
   return { sky: mix3(a[1], b[1], t), sun: mix3(a[2], b[2], t), from: [-Math.cos(turn), -0.35 - 0.65 * Math.sin(turn)], high: a[3] + (b[3] - a[3]) * t };
 }
 const NOON = dayAt(12.5);
+/**
+ * The same light for a scene of models (fried-mesh): `{ camera, meshes, lights, ...sceneLight(hour) }`. The picture's right is the scene's x and
+ * its bottom is z, as a map laid flat; turn: the sun's way turned by so many degrees, for a scene that is looked at from another side. day: an hour, 0 to 24, or a light of your own ({ sky, sun, from, high }; what it leaves out is noon's).
+ * @param {number | { sky?: any, sun?: any, from?: ArrayLike<number>, high?: number }} [day]
+ * @param {{ turn?: number }} [options]
+ */
+export function sceneLight(day = 12.5, { turn = 0 } = {}) {
+  const { sky, sun, from, high } = typeof day === "number" ? dayAt(day) : { ...NOON, ...day }, a = turn * Math.PI / 180, x = from[1] * Math.sin(a) - from[0] * Math.cos(a), z = -from[0] * Math.sin(a) - from[1] * Math.cos(a), y = -high * Math.hypot(x, z), l = Math.hypot(x, y, z) || 1;
+  // (Open ground at noon gets sky + sun, as it does on a map: the sun stands halfway up there, so it is as much stronger.)
+  return { sun: { dir: [x / l, y / l, z / l], col: sun, power: Math.SQRT2 }, ambient: typeof sky === "number" ? [16, 8, 0].map((k) => (sky >> k & 255) / 255) : [...sky] };
+}
 // (fried-grid's SMALL, by its number: this file needs no other.)
 const SMALL = 0x10fffd;
 // A colour in a light, and as much of it lost in the haze as `far` says.

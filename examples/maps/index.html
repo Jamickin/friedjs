@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Maps on models, in characters</title>
+  <meta name="claude:search" content="A yard drawn in text characters, with pictures laid on its models: colour, normal, roughness and light maps, each on a switch. Turn the sun, walk a lamp round, or drop in pictures of your own.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+  <style>
+    html, body { margin: 0; height: 100%; background: #070605; overflow: hidden; }
+    #stage { position: fixed; inset: 0; overflow: hidden; }
+    #stage canvas { position: absolute; }
+    #words { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  </style>
+</head>
+<body>
+  <div id="stage"><canvas id="picture" role="img" aria-label="A yard drawn in characters: a brick wall, a house, crates and an iron ball on cobbles."></canvas><canvas id="words" role="img" aria-label="Switches for the maps, and sliders for the sun, the characters and the light."></canvas></div>
+  <input id="files" type="file" accept="image/*" multiple hidden aria-label="Pictures of your own">
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -1171,5 +1171,21 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - the other seven: one key for ramp, id, lamp and colour was more than a number holds exactly from id 255 on (nearly equal colours mixed); a model rewritten where it stood stayed as it was (a few of its corners are looked at now, `mesh.stamp` for a single one); a ramp was known by which list it was, not by what is in it; `more` brightened the ground of small characters too, a seam; a game's own pictures had no way in but the raw card (`rules.own` takes `{ width, height, data }` now, `put` sends a part: the same plain picture that maps on models are to use); no smear for a layer, no breath for what shines; small characters took the scene's lines.
 - not checked: a real browser or card with anything added after the first version; Windows, Safari, Firefox.
 - tests: `tests/fried-card.test.js` (14), three more in `tests/fried-mesh.test.js`, one line in `tests/fried-look.test.js`.
+
+## 103. Maps on models (unreleased)
+- id: 103 (99 to 102 are the drafts before it)
+- date: 2026-12-29
+- friction evidence: James, in the taxi's channel: "fried addition: able to stick normal maps, light maps and rough maps etc on top of the fried models very easily, fried allows this and thus one can find maps and make the game look like they want it to look like fairly easily. still fried, still ai first, jsut additionally."
+- checked first: `fried-mesh` gives every triangle one colour and one brightness, and hands `pick` nothing that says where on it a character lies. A game that wants bricks has to work that out for itself, for each character.
+- change, `addons/fried-maps.js`: `createMaps`. `fried-mesh` asks it for the spot of one character, on models that have maps, and knows nothing else of it; the file isn't imported there.
+- laid along the axes, since an STL file has no coordinates and most of fried's models are made in code. `rest` for what moves: the first idea, coordinates kept with each model, had to be carried through every place that puts a model somewhere; the unmoved mesh is there already.
+- what a map has to do at this size: change the character and not only its colour. So the light and dark in the colour picture count as light; the bumps are given back what averaging takes (1.7 times), and a slope sees less of the world than a top does, or a wall lit from the front was flat with its normal map alone.
+- the four pictures lie woven together, so one look-up finds all that is known of a spot; powers by squaring. The first version took 37 ms for 34,000 characters where no maps take 8 (the picture sent to James), this one 14.
+- averaged down: colours by their squares, directions as arrows, whose lost length turns into roughness. A wall 60 off, walked past: 2% of its characters change a picture, 40% without.
+- not changed: with no maps in the scene, compared with 0.65.0 on 1.3 million characters (a street, four looks, colours behind on and off, with and without a lamp and a sun of its own): none differ, and it takes as long.
+- `steps`: how finely light is stepped, 10 shades where there are maps, 0 for smooth, so that the setting from 8-bit to smooth has something to turn. `maps.out` has a place for how much of the sun and of each lamp reaches a spot: shadows, when they come, need no other way in.
+- left out on purpose: shadows, reflections, volumetric light (each its own module, later); the pattern blended where two axes meet on a round thing (three look-ups for one); textures from GLB files. The graphics card's part comes on top of its own draft.
+- not checked: a real browser or phone; a real downloaded set (its names were, from the sites' own lists, and pictures made in code); Safari, Firefox, Windows.
+- tests: `tests/fried-maps.test.js` (17).
 - gates run: see the pull request.
 - consumers migrated: none.
