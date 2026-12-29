@@ -7,7 +7,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
-## [Unreleased]
+## [0.64.0] - 2026-12-29
 
 ### Added
 - `fried-elements`: `warm(x, y, { even: true })`: by distance alone, whatever `ragged` says, so that how strong it is says how soon it lights.
@@ -17,6 +17,36 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 ### Fixed
 - `fried-elements`: `calm` was true while ground was still warm, so a page that rests on it kept the warmth for ever. It turns true
   once the ground has cooled: up to 4 seconds later than before when a fire has gone out.
+
+## [0.63.0] - 2026-12-29
+
+### Added
+- `fried-body`: `place(body, x, y, angle)`, for what is somewhere else now without having flown there: a held thing moved while the game
+  made no steps threw everything beside it away.
+- `fried-body`: `meetAll(each, may)`: `may(a, b)` says whether two count, a stone over a cloth.
+- `fried-body`: `foot(body, alpha)`, for drawing: how high its foot is, held on what it landed on until it is flattest. Drawn where it is, the
+  pancake hung in the air.
+- `fried-body`: `body.flattest`, in the one step it is flattest after a blow how wide it is, 0 in every other.
+
+Every earlier call gives the same results.
+
+## [0.62.0] - 2026-12-29
+
+### Added
+- `fried-panel`: one panel for testing any game, over it and in its own colours. fried's tools: speed of time and one step, the
+  colours switch, how fine the characters are, pictures a second, what a picture costs, whether it runs smoothly, the last try once
+  more, copy and paste of the settings with the game's saved state. The game hands over its own switches, choices, sliders,
+  numbers, buttons and figures. What is changed from it is a try: the player's own is kept, and put back or replaced by a button,
+  and nothing else shuts the panel while a try runs.
+  Shut, it is nothing on the page; left out of a build, nothing in the file.
+- `fried-loop`: `loop.speed` (1), how fast the loop's time goes: 0 stands still, 0.25 is slow, 4 is fast, by fewer or more of the
+  same updates. `loop.once(n)`: so many updates at the next frame, also while it stands still.
+- `examples/panel/`: a road to test with it.
+
+A loop nobody touches does what it did.
+
+A note for who comes from before 0.53.0: since then a slow press (over 450 ms) counts as a tap in `fried-pointer`. A page that wants
+slow presses left alone, as before, has to set `holdMs`.
 
 ## [0.61.0] - 2026-12-28
 

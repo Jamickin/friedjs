@@ -60,6 +60,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `patcher.js` (Patch API) | a small edit to a file you'd rather not rewrite |
 | `fried-map.mjs` (fried.map) | what a file holds, without reading it all |
 | `fried-sync.mjs` (Copying fried into an app) | an app in another folder needs fried, or a newer one |
+| `fried-panel.js` | a game is being made and needs switches, sliders, slow motion and timing that players never see |
 | `fried-probe.js` | testing a grid app with no browser: a mouse, a clock, the screen as text |
 | `tests/helpers/mini-dom.js` (Scoped roots) | testing a `ui(...)` page with no browser |
 
@@ -692,7 +693,7 @@ import { createLoop } from "./addons/fried-loop.js";
 ```
 
 - `createLoop({ update, render, step = 1/60, maxSteps = 5 })` -> `{ start,
-  stop, tick, time, frame, stats, running }`. `update(dt, time)` is the
+  stop, tick, once, speed, time, frame, stats, running }`. `update(dt, time)` is the
   simulation: it is always called with the same `dt`, zero or more times
   per animation frame, so it behaves the same at 30, 60 or 144 Hz.
   `render(alpha, frameDt)` runs once per animation frame. The loop pauses
@@ -701,6 +702,14 @@ import { createLoop } from "./addons/fried-loop.js";
   (tests, stepping while paused). `stats` has smoothed `fps`, `frameMs`, `updateMs`,
   `renderMs`, and `dropped` (seconds left out after stalls). A frame that throws does not stop the loop: the next frame
   is asked for all the same.
+
+For testing a game, `loop.speed` (1) is how fast its time goes: 0 stands still,
+0.25 is slow, 4 is fast. `update` always gets the same `dt`; there are fewer or
+more of them a second, so the rules do what they did, sooner or later.
+`render`'s `frameDt` goes at that speed too, and `stats` by real time.
+`loop.once(n = 1)` is that many updates at the next frame, also while it stands
+still. What goes by another clock (a sound, `setTimeout`, `performance.now()`)
+isn't slowed.
 
 Everything `update` and `render` do happens inside one animation-frame
 callback, and FriedJS flushes its render in the microtask right after it,
@@ -2236,7 +2245,8 @@ is no number as the normal one, so no upgrade breaks it.
 
 **What it says after a step**: `on` (it touches something), `landed` (m/s it
 hit something with, 0 when it didn't), `surface` (your own object), `slip` (m/s
-it scrapes along), `wide`, `tall`, `slant` for the art (`wide` x `tall` is 1),
+it scrapes along), `wide`, `tall`, `slant` for the art (`wide` x `tall` is 1), `flattest` (0, but in the one
+step it is flattest after a blow: how wide it is then, against a wall how tall; for holding the picture there),
 `wasX`, `wasY`, `wasAngle`.
 
 - `bodies.shove(body, jx, jy)`: a kick in N·s, 8 on 4 kg is 2 m/s.
@@ -2263,11 +2273,19 @@ it scrapes along), `wide`, `tall`, `slant` for the art (`wide` x `tall` is 1),
   each get their share of the blow by weight, bounce (between the two of theirs), grip, spin and
   squash, and neither is left inside the other. `out`: `x`, `y`, `nx`, `ny` (off `a`), `hard`, `kick`. Called after every step, it lets one
   go on pushing. One that is `held` is as heavy as can be, and hits with the speed it is carried at.
-- `bodies.meetAll(each)` -> how many met: the same for all of them, once after
-  `step()`. `each(a, b, out)` hears of every two, `a` the one further left; in a heap also of those that lie on
-  each other, with a small `hard`. A game that doesn't call it pays nothing.
+- `bodies.meetAll(each, may)` -> how many met: the same for all of them, once after
+  `step()`. `may(a, b)`, a second argument, is asked first about two that are near each other: what it says no to pass
+  through each other, a stone over a cloth: `meetAll(null, (a, b) => a !== cloth && b !== cloth)`. `each(a, b, out)` hears of every two that met, `a` the one further left; in a heap also of those that lie on
+  each other, with a small `hard`. It takes the pairs from left to right, so a
+  heap can settle otherwise than with a game's own loop over them. A game that doesn't call it pays nothing.
 - While it is `held` the game may move it by `x` and `y` before each step; `at` draws it
   smoothly, and it leaves with the `vx`, `vy` it has when `held` goes false.
+- `bodies.place(body, x, y, angle)`: it is there now and came from nowhere. Written into `x` and `y`, a held
+  one has flown there within a step, and what it meets is hit that hard: a hand moved 1 m while the game made no steps hits at 120 m/s.
+  So `place` it while nothing steps, when it is picked up and when it jumps. Where a picture has several steps, share the hand's way out over them.
+  What it is put on is moved aside, not hit. Its speed stays.
+- What pushes for as long as it lasts goes into `forceX` and `forceY`, or a kick at every step. The same push given in one
+  kick a picture makes a heap tremble (measured: 6 times as much at two steps a picture, 13 at four), as each kick is a small blow.
 - `bodies.energy(body)`: joules. `slowed(v, by)`: `v` with `by` taken off,
   never past 0: what a brake or a tyre does.
 
@@ -2296,7 +2314,9 @@ one body and 0.011 for 36 (Node 22, a cloud machine, no phone); `meetAll` adds 0
 that lie touching and 0.004 for 40 that fly about.
 
 **Drawing it**: from its foot, `seen.y - radius` up, and not round its middle: it is
-flattest a few pictures after it touched, when it is on its way up again.
+flattest a few pictures after it touched, when it is on its way up again. So the pancake hangs in the air, unless its
+foot comes from `bodies.foot(body, alpha)`: that stays on what it landed on until it is flattest, 0.15 s at most, and
+lets go over 0.1 s; a `shove`, a `hit` or a `dent` ends the wait at once. For drawing only: nothing of the body changes, and a stiff one is never held.
 
 **Not in it**: boxes that tumble on their corners, towers that bear weight, joints, ropes. A dozen round things in a heap lie
 still; forty sink into each other by up to a tenth and still stir a little. A blow goes down a tight row by one or more of them a step. Every
@@ -3933,6 +3953,105 @@ passing when touching `fried.js`, `tooling/patcher.js` or
 addons. `tests/patcher-edits.test.js` holds ordinary edits on the example
 apps, and `tests/create-fried-app.test.js` runs the installer with a
 stand-in for `curl`.
+
+## fried-panel.js — optional panel for testing a game
+
+```js
+const { createPanel } = await addon("fried-panel.js"), { createLoop } = await addon("fried-loop.js"), { createBacking } = await addon("fried-backing.js");
+let world = { seed: 7, at: 0 }, keeping = true, shadows = true;
+const loop = createLoop({ update() { world.at++; }, render() {} }), backing = createBacking();
+
+const panel = createPanel({
+  name: "Village", version: "3", loop, backing,
+  save: { copy: () => world, load: (o) => { if (!o.seed) return false; world = o; }, hold: (on) => { keeping = !on; } },
+  groups: { Village: [
+    { number: "Number", min: 1, max: 99999, get: () => world.seed, set: (v) => { world.seed = v; } },
+    { button: "Start again with it", press: () => { world.at = 0; } },
+    { switch: "Shadows", get: () => shadows, set: (v) => { shadows = v; }, time: true, hold: false },
+  ] },
+});
+const text = panel.report();                       // what its "copy" button gives
+panel.load(text);                                  // what "paste" does with it: now it is a try
+panel.giveBack();                                  // the player's own again
+```
+
+One panel, the same in every game, for whoever makes it. In a page: `panel.listen()`,
+and the `` ` `` key or three fingers held still for half a second opens it. It is made
+shut: no canvas, no element, nothing that runs. Opened, it lies over the lower
+part of a phone or down the right side of a wide screen, on a canvas of its
+own, and what is done on it doesn't reach the game. Groups are under headings
+that open; a single one stands open.
+
+**Leave it out for players.** Make it only where the build says so, and a bundler
+drops the module: `const panel = TESTING ? createPanel({ ... }) : null`, with
+`esbuild --define:TESTING=false`.
+
+- `createPanel({ name, version, theme, font, loop, speed, backing, fine, pictures, figures, timing, save, last, groups, changed, into, side })`
+  -> `{ shown, says, tried, times, open, close, toggle, fold, add, listen, report, load, measure, giveBack, keep, again, remove }`.
+  Everything may be left out, and the panel then lacks that part. `theme`: the
+  game's `ui.theme`. `backing`: anything with `on`. `fine`: a slider without its
+  words. `pictures()`: how many were really drawn so far, for a game that
+  draws only when something changed. `figures()`: more to show and copy,
+  `{ Characters: "92 x 104" }`. `changed(what)` is called after anything was set.
+  `side`: "left" or "right" (that), or a function that says so: where it stands on a wide
+  screen, for a game with a panel of its own there.
+- **Controls**: the kind and the words in one. `{ switch, get, set }`;
+  `{ choice, of: [[value, "words"], ...], get, set }`; `{ slider, min, max, step, get, set, say(v) }`;
+  `{ number, min, max, step, get, set }`, typed in, `set` when the typing is done;
+  `{ button, press }`; `{ figure, get }`, only shown. On any: `about` (a line under
+  it), `hold: false` and `keep: false` (below). On a slider or a number, `real()`: what
+  it comes to after all else has worked on it. A slider that may also be left alone:
+  `unset: "its own"`. `get` gives null while it is, the words stand in place of a value, and a
+  button at its end calls `set(null)`. On a switch, `cost()`: ms a
+  picture, where the game counts that. `panel.add("Heading", [controls])` adds
+  some later and returns what takes them away. A pose to look at: a choice of
+  them, with the time stopped.
+- **Tries.** Whatever is changed from the panel begins a try (but the speed,
+  and controls with `hold: false`): the panel copies the state, calls
+  `save.hold(true)`, and the game stores nothing until `save.hold(false)`. So a page that is
+  closed or reloaded halfway opens with the player's own. "put back" loads it again
+  and sets every setting as it was, "keep" makes the try the player's own. While a try
+  runs nothing else shuts the panel: ×, the key and the fingers ask "put back" or "keep" in its line
+  (`close()` too, and returns false), and folded that line says that a try runs. `remove()` puts back. Have `hold(true)` store the game once before it stops.
+- `save: { copy(), load(o), hold(on) }`: the whole state as one plain object
+  (what JSON can carry). It is made a text at once and read anew for each load, so the
+  game may go on changing the object it gave. `load` returns false or throws
+  when it won't have it; then nothing is set.
+- `last: { copy(), play(o), say(o) }`: the last throw or drive as one small object
+  (power, angle, seed), and "same again" plays it.
+- `speed: { list: [[0, "pause"], [1, "x1"], [3, "x3"]], get, set, step }`: a game with a
+  clock of its own. Left out, the loop's `speed` and `once`.
+- `panel.report()` -> text: figures, times, every setting, and a last line for
+  `panel.load(text)`, which sets what it knows and says what it doesn't. A text cut off or
+  changed on its way is refused, in words. Pasting goes through a real text box, so
+  a phone's own long press works; where a page may not copy, the text stands there to be copied.
+- **"what it costs"**, `measure()`: pictures back to back, forty or 0.4 s of them, and the
+  watch runs until they are really on their canvases, from the same moment each time.
+  As the game is now, then each of `timing.tries`, then each control with `time` (true:
+  the other way round, every other one; or a list of values), and the first again,
+  which tells how far such figures waver. It turns the loop by hand, or calls `timing.picture()`.
+  Left out of the figure: laying the canvases on the screen, and a phone that gets warm.
+- **"how smoothly"**, `measure({ smooth: true })`: the game runs in real time, `timing.warm` (1.5) seconds
+  that don't count and `timing.take` (5) that do, as it is and for each of the tries: the usual gap
+  between two pictures, the one 1 in 20 goes over, the longest, how many over 50 ms.
+- `timing: { canvases(), picture(), finish(), start(mode), end(), again(), tries, during(t, name), parts(), warm, take }`.
+  A try is `{ name, set: { "Shadows": false }, go() }`: controls by their words, and `go` for what no
+  control does (put that back in `end`). `again()`: back to the start line, before each. `during`: the game's own hands on
+  the wheel. `parts()`: `{ "worked out": 3.1, "put up": 2.2 }` of the last picture. `start` and `end`: mute the sounds, stop a
+  game that makes itself coarser. The panel keeps the screen awake, stops when the page is hidden, and
+  puts the speed, the settings and the state back.
+- `panel.listen({ key: "`", fingers: 3, tab: false })` returns what stops it. `tab: true`: a small # at the left
+  edge as well, for a page that is only for testing. When the third finger lands, the game gets a
+  pointercancel for the others, and hears nothing of any of them until all are up. While two are
+  down their moves are kept back until one has gone 8 px, so a tremble is no pinch, and then the
+  game is told all of them in their order, so a pinch ends where it would without the panel. (A game that
+  listens to touch events instead of pointer events isn't helped by this.)
+- `createWait(makeCanvas?)` -> `wait(canvas)`, which returns when that canvas has really been drawn (null where the
+  browser has no WebGL2), and `wait.destroy()`.
+
+Not in it: a recording of what was pressed, and a strip of the last run over time.
+`examples/panel/` is a road to test with it (`node examples/panel/build.mjs` makes it one HTML
+file). Types are in `addons/fried-panel.d.ts`.
 
 ## fried-probe.js — optional tests with no screen
 

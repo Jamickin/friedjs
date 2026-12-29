@@ -28,6 +28,7 @@
 //
 // Draw a body from its foot, `seen.y - radius` up, and not round its middle: it
 // is flattest a few pictures after it touched, when it is on its way up again.
+// `bodies.foot(ball, alpha)` keeps that foot on the ground until then.
 
 /** Every property of a body: [what it normally is, the least, the most]. Beyond those it counts as the nearest. */
 export const BODY = {
@@ -73,8 +74,8 @@ const blank = () => ({
   x: 0, y: 0, vx: 0, vy: 0, angle: 0, spin: 0,
   mass: 1, radius: 0.5, rim: 0.4, bounce: 0.5, grip: 0.6, roll: 0.02, stick: 0, drag: 0.47, lift: 0, curl: 0, float: 0, pull: 1,
   soft: 0, wobble: 3, settle: 0.25, forceX: 0, forceY: 0, twist: 0, push: 0, brake: 0, side: 1, wheels: false, held: false,
-  wasX: 0, wasY: 0, wasAngle: 0, on: false, landed: 0, slip: 0, surface: null, wide: 1, tall: 1, slant: 0,
-  endX: 0, endY: 0, endAngle: 0, wasWide: 1, wasSlant: 0, owed: 0, touch: FREE, wallX: 0, wallY: 1, flat: 0, flatV: 0, skew: 0, skewV: 0,
+  wasX: 0, wasY: 0, wasAngle: 0, on: false, landed: 0, slip: 0, surface: null, wide: 1, tall: 1, slant: 0, flattest: 0,
+  endX: 0, endY: 0, endAngle: 0, wasWide: 1, wasSlant: 0, owed: 0, touch: FREE, wallX: 0, wallY: 1, flat: 0, flatV: 0, skew: 0, skewV: 0, struck: 0, struckX: 1, struckY: 0, stay: 0, wasStay: 0, waits: 0, base: 0,
 });
 /** @type {any} */ const KNOWN = blank(), PLAIN = Object.freeze({});
 const SPOT = ["x", "y", "vx", "vy", "angle", "spin"];
@@ -121,7 +122,10 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
   const energyOf = (b) => (b.vx * b.vx + b.vy * b.vy + (me.spins ? (b.spin * b.spin * me.r * me.r) / me.spins : 0)) / 2;
 
   // It is squashed flat against what looks (nx, ny) its way.
-  function squash(b, hard, nx, ny) { b.flatV += ((2 * hard) / me.r) * (ny * ny - nx * nx); b.skewV -= ((2 * hard) / me.r) * 2 * nx * ny; }
+  // (struck: the hardest blow it hasn't yet given way to, and which way round that is. What lies on something is no blow)
+  function squash(b, hard, nx, ny) {
+    if (hard > 8 * Math.abs(me.g) * dt && hard > b.struck) { b.struck = hard; b.struckX = ny * ny - nx * nx; b.struckY = -2 * nx * ny; }
+    b.flatV += ((2 * hard) / me.r) * (ny * ny - nx * nx); b.skewV -= ((2 * hard) / me.r) * 2 * nx * ny; }
 
   // ---- touching something
   // It runs into something that looks (nx, ny) its way, moves (ax, ay) and weighs M. Turns its speed and spin round. -> how fast it hit, 0: it was leaving already.
@@ -181,7 +185,7 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
     if (steep > 0.25 * me.r && b.vx !== 0) { if (wall(b, b.vx > 0 ? 1 : -1)) return 0; return T - t; }
     const s = slopeAt(b.x, me.r), L = Math.sqrt(1 + s * s), on = (surfaceOf && surfaceOf(b.x, b)) || PLAIN, belt = read(on.vx ?? 0, SPEED); if (belt) belted = true;
     const hard = contact(b, -s / L, 1 / L, belt / L, (belt * s) / L, Infinity, on, 1);
-    if (hard > b.landed) b.landed = hard;
+    if (hard > b.landed) b.landed = hard; stays(b, hard, 0);
     if (!me.away || !hard) { b.touch = GROUND; const vt = (b.vx + b.vy * s) / L; b.vx = vt / L; b.vy = (vt * s) / L; }
     return T - t;
   }
@@ -275,6 +279,8 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
     let h = heightAt(p.x); const up = h + me.r - p.y; if (!(up > 0)) return;
     if (up > 0.25 * me.r) { const was = heightAt(x); if (was < h) { p.x = x; h = was; } } if (p.y - me.r < h) p.y = h + me.r;
   }
+  // (up and down, as from left to right they are near already)
+  const near = (a, b) => { const R = read(a.radius, B.radius) + read(b.radius, B.radius); return Math.min(a.y, a.wasY) - Math.max(b.y, b.wasY) <= R && Math.min(b.y, b.wasY) - Math.max(a.y, a.wasY) <= R; };
   function stood(p, o, t, left) {
     mend(p); take(p); where(p); const h = p.held; if (top) me.g = 0;
     o.x = p.wasX + (p.x - p.wasX) * t; o.y = p.wasY + (p.y - p.wasY) * t; o.w = h ? 0 : 1 / me.m; o.m = me.m; o.g = h ? 0 : me.g; o.spins = h ? 0 : me.spins; o.rim = me.spins ? p.spin * me.r : 0;
@@ -298,6 +304,11 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
     p.endX = p.x; p.endY = p.y; o.E1 = me.m * (energyOf(p) + o.g * p.y);
   }
 
+  // For drawing only: its foot stays where it touched until it is flattest, `LONGEST` at most, and lets go over `LETS_GO`.
+  // (stay: how much of the way up is held back, 0 to 1; base: how high above the ground what it landed on is)
+  const LONGEST = 0.15, LETS_GO = 0.1;
+  function stays(b, hard, base) { if (hard > 8 * Math.abs(me.g) * dt) { b.stay = 1; b.waits = LONGEST; b.base = base; } }
+
   // ---- its shape: two springs, one for wide and flat and one for leaning, so that a squash can lie in any direction
   function shape(b) {
     const soft = read(b.soft, B.soft), f = 6.283185307179586 * read(b.wobble, B.wobble), z = Math.min(1, f * dt * read(b.settle, B.settle)), q = (f * f * dt * dt) / 4;
@@ -311,6 +322,9 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
     v = swing(b.skew, b.skewV, skew); b.skew = read(b.skew + ((b.skewV + v) * dt) / 2, ANY); b.skewV = read(v, ANY);
     const k = soft / (1 + Math.sqrt(b.flat * b.flat + b.skew * b.skew)), a = b.flat * k;
     b.wide = a >= 0 ? 1 + a : 1 / (1 - a); b.tall = 1 / b.wide; b.slant = b.skew * k;
+    // It has given way to the blow as far as it does when it stops going that way.
+    b.flattest = 0; if (b.struck > 0 && !(b.flatV * b.struckX + b.skewV * b.struckY > 0)) { const deep = (b.flat * b.struckX + b.skew * b.struckY) * k; b.struck = 0; if (deep > 0) b.flattest = 1 + deep; }
+    b.wasStay = b.stay; if (b.stay > 0) { b.waits = b.flattest || b.held ? 0 : b.waits - dt; if (!(b.waits > 0)) { b.waits = 0; b.stay = Math.max(0, b.stay - dt / LETS_GO); } }
   }
 
   const wayOf = { x: 1, y: 0 };
@@ -337,6 +351,12 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
     },
     remove(b) { const i = list.indexOf(b); if (i >= 0) { list.splice(i, 1); row.splice(row.indexOf(b), 1); } return i >= 0; },
 
+    /** It is at (x, y) now and came from nowhere: nothing on the way there is met, and nothing is hit by it. `angle` if it is said. Its speed stays. For what a game moves while no steps are made, or puts somewhere else. */
+    place(b, x, y, angle = b.angle) {
+      mend(b); b.x = b.wasX = b.endX = read(x, [b.x, ANY[1], ANY[2]]); b.y = b.wasY = b.endY = read(y, [b.y, ANY[1], ANY[2]]); b.angle = b.wasAngle = b.endAngle = read(angle, [b.angle, ANY[1], ANY[2]]);
+      b.touch = FREE; b.on = false; b.landed = 0; b.owed = 0; b.stay = b.wasStay = b.waits = 0; return b;
+    },
+
     /** One step for all of them. */
     step() {
       for (let i = 0; i < list.length; i++) {
@@ -356,9 +376,18 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
       out.wide = b.wasWide + (b.wide - b.wasWide) * a; out.tall = 1 / out.wide; out.slant = b.wasSlant + (b.slant - b.wasSlant) * a; return out;
     },
 
+    /**
+     * For drawing only: how high its foot is `alpha` of the way, as `at` has it, but held on what it landed on until it is flattest, and let go over a tenth of a second.
+     * A body is flattest when it is on its way up again, so a pancake drawn where it is hangs in the air. Nothing of the body changes. As much of it as the body is `soft`.
+     */
+    foot(b, alpha = 1) {
+      const a = alpha > 0 ? (alpha < 1 ? alpha : 1) : 0, y = b.wasY + (b.y - b.wasY) * a - read(b.radius, B.radius), stay = (b.wasStay + (b.stay - b.wasStay) * a) * read(b.soft, B.soft);
+      if (!(stay > 0) || top) return y; const low = heightAt(b.wasX + (b.x - b.wasX) * a) + b.base; return low > -1e12 && low < y ? y - (y - low) * stay : y;
+    },
+
     /** A kick, in newton-seconds: 8 on 4 kg is 2 m/s. */
     shove(b, jx, jy) {
-      take(b); b.vx += read(jx, ANY) / me.m; b.vy += read(jy, ANY) / me.m; mend(b);
+      take(b); b.waits = 0; b.vx += read(jx, ANY) / me.m; b.vy += read(jy, ANY) / me.m; mend(b);
       if (b.touch !== FREE) { const glue = me.stick * read((b.surface || PLAIN).stick, SURFACE), up = b.touch === STUCK ? 1 : b.vy; if (up > 0) loosen(b, glue); }
       return b;
     },
@@ -377,7 +406,7 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
       const vx = b.vx, vy = b.vy, was = b.touch === FREE ? 0 : me.stick * read((b.surface || PLAIN).stick, SURFACE), on = b.surface;
       const hard = contact(b, wayOf.x, wayOf.y, ax, ay, M, bat, 0); if (!hard) return 0;
       if (out) { const jx = (b.vx - vx) * me.m, jy = (b.vy - vy) * me.m; out.vx -= jx / heavy; out.vy -= jy / heavy; out.speed = out.vx * dirX + out.vy * dirY; out.hard = hard; out.kick = Math.sqrt(jx * jx + jy * jy); }
-      b.surface = on; b.owed = 0; mend(b); loosen(b, was); return Math.sqrt((b.vx - vx) * (b.vx - vx) + (b.vy - vy) * (b.vy - vy));
+      b.surface = on; b.owed = 0; b.waits = 0; mend(b); loosen(b, was); return Math.sqrt((b.vx - vx) * (b.vx - vx) + (b.vy - vy) * (b.vy - vy));
     },
 
     /**
@@ -408,21 +437,24 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
       return -vn;
     },
 
-    /** `meet` for all of them, each with each: once after a step. `each(a, b, out)` is called for every two that met. -> how many did. */
-    meetAll(each = /** @type {any} */ (null)) {
+    /**
+     * `meet` for all of them, each with each: once after a step. `each(a, b, out)` is called for every two that met. -> how many did.
+     * `may(a, b)` is asked first about every two that are near each other: what it says no to pass through each other.
+     */
+    meetAll(each = /** @type {any} */ (null), may = /** @type {any} */ (null)) {
       const n = row.length; let met = 0; if (edges.length < n) edges = new Float64Array(n * 2);
       // (sorted by where each begins from the left, so that only neighbours are looked at; it was nearly sorted at the step before)
       for (let i = 0; i < n; i++) { const b = row[i], x = (b.wasX < b.x ? b.wasX : b.x) - read(b.radius, B.radius); let k = i; while (k > 0 && edges[k - 1] > x) { edges[k] = edges[k - 1]; row[k] = row[k - 1]; k--; } edges[k] = x; row[k] = b; }
       // (twice from the side, where they lie on each other)
       for (let pass = 0; pass < (top || (pass && !met) ? 1 : 2); pass++) for (let i = 0; i < n - 1; i++) {
         const a = row[i], end = (a.wasX > a.x ? a.wasX : a.x) + read(a.radius, B.radius);
-        for (let k = i + 1; k < n && edges[k] <= end; k++) if (bodies.meet(a, row[k], told)) { met++; if (each) { each(a, row[k], told); if (row.length !== n) return met; } }
+        for (let k = i + 1; k < n && edges[k] <= end; k++) if ((!may || (near(a, row[k]) && may(a, row[k]))) && bodies.meet(a, row[k], told)) { met++; if (each) { each(a, row[k], told); if (row.length !== n) return met; } }
       }
       return met;
     },
 
-    /** Squashes it, as a landing at `hard` m/s does on something that looks (nx, ny) its way: for what a game lets it hit by itself. Its speed stays. */
-    dent(b, hard, nx = 0, ny = 1) { take(b); way(nx, ny, 0, 1); squash(b, read(hard, SPEED), wayOf.x, wayOf.y); return b; },
+    /** Squashes it, as a landing at `hard` m/s does on something that looks (nx, ny) its way: for what a game lets it hit by itself. Its speed stays. Its `foot` waits no longer, as after a `shove`. */
+    dent(b, hard, nx = 0, ny = 1) { take(b); b.waits = 0; way(nx, ny, 0, 1); squash(b, read(hard, SPEED), wayOf.x, wayOf.y); return b; },
 
     /**
      * Gives it another weight, and the size that goes with it, as `split` and `join` do: the radius goes with the square root. The place where it touches stays.
@@ -458,7 +490,7 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
       take(b); where(b); mend(b); way(at.nx, at.ny, 0, 1); const nx = wayOf.x, ny = wayOf.y, on = surface || PLAIN;
       if (at.x !== undefined) { b.x = read(at.x, ANY); b.y = read(at.y, ANY); }
       const hard = contact(b, nx, ny, read(at.vx ?? 0, SPEED), read(at.vy ?? 0, SPEED), read(at.mass, MASS), on, 1), left = read(at.left, [0, 0, dt]);
-      if (hard > b.landed) b.landed = hard;
+      if (hard > b.landed) b.landed = hard; if (!top && ny > 0.5) stays(b, hard, b.y - me.r - heightAt(b.x));
       b.touch = FREE; b.on = !me.away && ny > 0.5;
       if (hard && !me.away && me.stick > 0 && hangs(b, nx, ny, on)) { b.touch = STUCK; b.wallX = nx; b.wallY = ny; b.vx = 0; b.vy = 0; b.spin = 0; b.on = true; return hard; }
       // What is left of the step it goes on with its new speed.
