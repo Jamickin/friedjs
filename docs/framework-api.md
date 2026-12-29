@@ -3068,6 +3068,7 @@ function createView(cardCanvas, canvas) {
   24 of its corners each picture. A mesh with a `stamp` (`mesh.stamp = 1`) is not looked at, which saves most of the processor's time in a scene of
   hundreds of models: 460 took 0.17 ms with the look and 0.04 without. **A stamped mesh has to get another stamp whenever its corners change**, or
   the card goes on showing the old ones. Give one to what never changes, and to a model of which you move only a few corners.
+  Another `color`, `ramp`, `id` or `emit` on a model that is kept is written into its place at once (one that gets another in every picture is sent with the picture).
 - options: `look` (always), `backing`, `ground`, `cull` and `fade` as `fried-mesh`'s, and
   - `small: { per, from, to, more, outline, creases }`: `per` x `per` small characters where a thing
     is at least `from` and at most `to` off; `more` is the tone of the characters, times that (the ground
