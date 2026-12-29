@@ -72,7 +72,7 @@ const number = (what, v, least, most = Infinity) => { if (!(Number.isFinite(v) &
  * pitch glides), `dur` (seconds), and if you like `at` (when it starts), `vol` (beside the other
  * parts), `attack` (seconds until its loudest), `low` (noise with nothing cut from below) and
  * `flutter` (0..1, how unevenly it holds, for a loop) and `drift` (seconds its flutter takes from one level to the
- * next, eased: gusts; without it a new one every tenth of a second, at once: a fire).
+ * next, eased: gusts; without it a new one every six frames, at once: a fire).
  * - `rate`: samples a second (22050). `hold`: how many samples each is held for (2): the grain.
  * - `bits`: how finely its samples are kept (6). `frame`: steps a second of its pitch and loudness (60).
  * - `seed`: another seed, another noise.
@@ -283,6 +283,8 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
   /** @type {any} */ let master = null;
   /** @type {any} */ let bus = null;                    // what all lasting voices go through, and share
   /** @type {any} */ let hush = null;                   // white noise, one for all of them
+  /** @type {any} */ let still = null;                  // what all goes through but what is `over` a hush
+  let quiet = { from: 0, to: 0, deep: 0, back: 1 };     // the last hush
   /** @type {Promise<void> | null} */ let waking = null;
   /** @type {any} */ let timer = null;
   let place = hearing, broken = false, asleep = false, closed = false;
@@ -322,26 +324,28 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
 
   // How much of the whole is taken, now: each voice by what is left of it.
   const left = (v, now) => (now < v.at ? v.gain : v.gain * v.after[Math.min(16, Math.floor(((now - v.at) / v.long) * 16))]);
-  function taken(now) {
-    let sum = 0;
+  function taken(now, then = now) {
+    let sum = 0, over = 0;
     playing = playing.filter((v) => now < v.at + v.long);
-    for (const v of playing) sum += left(v, now);
-    return sum + Math.min(LASTING, wanted());
+    for (const v of playing) if (v.over) over += left(v, now); else sum += left(v, now);
+    return (sum + Math.min(LASTING, wanted())) * open(then) + over;
   }
+  // How much a hush lets through at a moment: 1 is all.
+  const open = (t) => (t < quiet.from ? 1 : t <= quiet.to ? 1 - quiet.deep : 1 - quiet.deep * Math.exp((-3 * (t - quiet.to)) / quiet.back));
   // How loud they are together, counted as sounds add up that have nothing to do with each other: two alike are 1.4 times one, not twice.
   const wanted = () => { let sum = 0; for (const b of lasting) sum += b.gain * b.gain; return Math.sqrt(sum); };
   // Lasting voices that want more than there is are all turned down alike, in one place.
   function share(now) { const to = 1 / Math.max(1, wanted()); if (Math.abs(to - shared) > 0.002) { ease(bus.gain, to, now); shared = to; } }
 
   // What stands between a source and the loudspeaker: only as much of it as is needed.
-  function wire(src, gain, dull, pan) {
+  function wire(src, gain, dull, pan, into = still) {
     const g = ctx.createGain(), nodes = { g, filter: null, pan: null };
     g.gain.value = gain;
     let end = src;
     // (Critically damped: a filter that rings over would take more than its part of the whole.)
     if (dull !== null) { nodes.filter = ctx.createBiquadFilter(); nodes.filter.type = "lowpass"; nodes.filter.Q.value = -6; nodes.filter.frequency.value = tone(dull); end.connect(nodes.filter); end = nodes.filter; }
     if (pan !== null && ctx.createStereoPanner) { nodes.pan = ctx.createStereoPanner(); nodes.pan.pan.value = pan; end.connect(nodes.pan); end = nodes.pan; }
-    end.connect(g); g.connect(master);
+    end.connect(g); g.connect(into);
     return nodes;
   }
   const tone = (dull) => Math.min(16000 * Math.pow(0.035, dull), ctx.sampleRate / 2);      // (all of it, down to about 560 Hz)
@@ -396,8 +400,8 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
     return { gain: v * h.gain, dull: Math.max(dull, h.dull), pan: h.pan };
   }
 
-  function start(name, s, wait, pitch) {
-    const now = ctx.currentTime, free = 1 - taken(now);
+  function start(name, s, wait, pitch, over) {
+    const now = ctx.currentTime, free = 1 - taken(now, now + wait);
     const gain = Math.min(s.gain, free * 0.7);            // (each gets less than what is free: together they never pass 1)
     if (gain < least) return false;
     if (playing.length >= voices) {
@@ -409,7 +413,7 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
     }
     const t = take(name, Math.floor(rng() * (table[name].takes ?? 1))), src = ctx.createBufferSource();
     src.buffer = t.buffer; src.playbackRate.value = pitch;
-    const nodes = wire(src, gain, s.dull > 0 ? s.dull : null, s.pan), v = { src, g: nodes.g, gain, at: now + wait, long: t.long / pitch, after: t.after };
+    const nodes = wire(src, gain, s.dull > 0 ? s.dull : null, s.pan, over ? master : still), v = { src, over, g: nodes.g, gain, at: now + wait, long: t.long / pitch, after: t.after };
     src.onended = () => { nodes.g.disconnect(); };
     src.start(now + wait);
     playing.push(v);
@@ -479,7 +483,7 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
         master = ctx.createGain(); master.gain.value = volume;
         const half = ctx.createGain(), top = ctx.createWaveShaper();
         half.gain.value = 0.5; top.curve = CEILING; master.connect(half); half.connect(top); top.connect(ctx.destination);
-        bus = ctx.createGain(); bus.connect(master);
+        still = ctx.createGain(); still.connect(master); bus = ctx.createGain(); bus.connect(still);
         if (latency !== "interactive") lead = Math.max(LEAD, Math.min(0.2, (ctx.baseLatency || 0) + 0.003));     // (it works ahead by so much: sooner than that is too late)
       }
       whenAwake(() => { for (const b of lasting) b.apply(); linger(); return true; }, true);
@@ -498,7 +502,7 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
     },
     /**
      * Plays a sound once. `x`, `y`: where, as the `hearing` hears it. `volume` (0..1), `pitch` (1 is as
-     * made), `wait` (seconds from now), and for a sound with no place `dull` and `pan`.
+     * made), `wait` (seconds from now), and for a sound with no place `dull` and `pan`. `over`: a hush doesn't touch it.
      * True if it was started; false when off, asleep, too faint, too soon after the last, or not loud enough to push in.
      */
     play(name, o = {}) {
@@ -509,7 +513,21 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
       if (!(s.gain >= least)) return false;
       if (r.gap && now + wait - (last.get(name) ?? -1e9) < r.gap) return false;
       const [lo, hi] = r.pitch ?? [1, 1], pitch = clamp((o.pitch ?? 1) * (lo + (hi - lo) * rng()), 0.1, 8);
-      return whenAwake(() => { const ok = start(name, s, wait, pitch); if (ok) last.set(name, ctx.currentTime + wait); return ok; });
+      return whenAwake(() => { const ok = start(name, s, wait, pitch, !!o.over); if (ok) last.set(name, ctx.currentTime + wait); return ok; });
+    },
+    /**
+     * Everything goes quiet for a moment, but for what is played with `over: true`: the breath before a blow, or while a game holds still.
+     * It begins `wait` seconds from now, lasts `long`, takes `deep` (0..1) of the loudness away and gives it back over `back` seconds.
+     * What is played `over` it finds the room it left. Another hush takes the place of the last.
+     */
+    hush({ wait = 0, long = 0.08, deep = 1, back = 0.25 } = {}) {
+      number("wait", wait, 0); number("long", long, 0); number("deep", deep, 0, 1); number("back", back, 0.001);
+      if (!ctx || !sound.on) return sound;
+      const from = ctx.currentTime + lead + wait, p = still.gain;
+      quiet = { from: ctx.currentTime + wait, to: ctx.currentTime + wait + long, deep, back };
+      p.cancelScheduledValues?.(ctx.currentTime + lead);
+      p.setTargetAtTime(1 - deep, from, 0.006); p.setTargetAtTime(1, from + long, back / 3);
+      return sound;
     },
     /**
      * A sound that lasts, silent until its `set({ volume })` says how loud. `what` is the name of a sound

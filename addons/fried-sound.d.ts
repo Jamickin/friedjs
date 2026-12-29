@@ -61,7 +61,9 @@ export interface Sound {
   wake(): Sound;
   /** Works sounds out before they're wanted, a little at a time: all, or those named. */
   ready(names?: string | readonly string[]): Promise<void>;
-  play(name: string, opts?: { x?: number; y?: number; volume?: number; pitch?: number; wait?: number; dull?: number; pan?: number }): boolean;
+  play(name: string, opts?: { x?: number; y?: number; volume?: number; pitch?: number; wait?: number; dull?: number; pan?: number; /** A hush doesn't touch it. */ over?: boolean }): boolean;
+  /** All but what is played `over` goes quiet for a moment: seconds, and how deep (0..1). */
+  hush(opts?: { wait?: number; long?: number; deep?: number; back?: number }): Sound;
   voice(what: string | VoiceSpec, first?: VoiceChange): Voice;
   set(next?: { on?: boolean; volume?: number }): Sound;
   close(): void;

@@ -13,7 +13,11 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - `fried-sound`: `soundWind(sound, rules)`, the wind past something that flies or falls. `update({ speed }, seconds)` every frame: faster is louder and
   fuller, and hardly higher. It swells, beats a little, starts and ends softly, and doesn't come round again. `WIND` has its settings: how loud, at what speed, how deep.
 - `fried-sound`: `drift` for a part with `flutter`: seconds from one level to the next, eased. A loop can swell like a gust; without it the
-  levels change in steps of a tenth of a second, as they did.
+  levels change in steps, every six frames, as they did.
+- `fried-foley`: sounds by plain numbers, for things that hit. `foley.hit({ weight, speed, wet, perfect, wait })`: a short hush, a thud that is deeper and longer by weight,
+  a wet slap on it, and a ring for a blow that is just right. `swing({ weight, speed, wait })` is loudest at the moment it passes. Each layer alone too, and `foley.time` for slow motion.
+- `fried-sound`: `hush({ wait, long, deep, back })`, all goes quiet for a moment but what is played with `over: true`, which gets the room the others left.
+- `examples/foley/`: a light, a heavy and a perfect hit at one press each, and each layer alone.
 - `examples/wind/`: a page to hear it, with a slider for the speed, a whole flight, and a wind whose pitch climbs beside it.
 
 Without them every sound is what it was, to the last sample.

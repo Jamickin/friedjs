@@ -1,0 +1,150 @@
+// Blows by plain numbers, to listen to: a light, a heavy and a perfect hit with all their layers, and each layer alone.
+// Everything on the screen is one fried-grid. The sliders say what the bat weighs and how fast it comes.
+import { createFoley, FOLEY } from "../../addons/fried-foley.js";
+import { createGrid, createGridRenderer } from "../../addons/fried-grid.js";
+import { createGridUi, wrapText } from "../../addons/fried-grid-ui.js";
+import { createLook } from "../../addons/fried-look.js";
+import { createLoop } from "../../addons/fried-loop.js";
+import { createPointer } from "../../addons/fried-pointer.js";
+import { createSound, soundWind } from "../../addons/fried-sound.js";
+
+export const look = createLook("scratch");
+const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+/** `felt`: how a loop that knows `impact` holds still for it. */
+export const HITS = {
+  light: { weight: 0.1, speed: 0.55, felt: { still: 0.05 }, says: "light: a snap and a small slap, hardly any hush" },
+  heavy: { weight: 1, speed: 0.85, felt: { still: 0.1, slow: 0.35, back: 0.2, steps: 3 }, says: "heavy: quiet first, then deep and long" },
+  perfect: { weight: 0.75, speed: 1, perfect: true, felt: { still: 0.15, slow: 0.2, hold: 0.25, back: 0.45, steps: 4 }, says: "perfect: more quiet, more depth, and the bat rings" },
+};
+const LAYERS = {
+  swing: "the swing alone: loudest as it passes",
+  hush: "the hush alone: the wind holds its breath",
+  thud: "the thud alone: deeper and longer by weight",
+  slap: "the wet slap alone",
+  ring: "the ring of a perfect hit alone",
+};
+/** How slow the slow motion is. */
+const SLOW = 0.3;
+
+/** The page on a canvas: `size()` says how big it may be (tests give their own). */
+export function createApp({ canvas, size, loopOptions = {}, pointerOptions = {}, rendererOptions = {}, soundOptions = {} }) {
+  const renderer = createGridRenderer({ canvas, pixels: true, ...rendererOptions }), gui = createGridUi(look.ui), sound = createSound({ ...soundOptions, sounds: { ...FOLEY } });
+  const foley = createFoley(sound), wind = soundWind(sound, { volume: 0.8, gusts: 0.1 }), values = { weight: 0.5, speed: 0.8 };
+  let grid = null, held = null, dirty = true, says = "press a hit: all of it at once", windy = false, slow = false, last = "", perfect = false;
+  let t = 9, lands = 0, whole = false, felt = null;                        // seconds of the game's time since the swing began, when it hits, and whether it does
+  sound.ready();
+
+  function begin(name, hits) { last = name; whole = hits; felt = null; const o = { weight: values.weight, speed: values.speed }; lands = foley.lead(o) + 0.12; t = 0; dirty = true; return { ...o, wait: lands }; }
+  function press(name) {
+    const hit = HITS[name];
+    if (hit) { values.weight = hit.weight; values.speed = hit.speed; perfect = !!hit.perfect; says = hit.says; const o = begin(name, true), stops = !!(/** @type {any} */ (loop).impact); felt = hit.felt; foley.swing(o); foley.hit({ ...o, wet: 1, perfect, still: stops ? hit.felt.still : 0 }); return; }
+    says = LAYERS[name];
+    if (name === "hush") { windy = true; last = name; foley.hush({ wait: 0.4, long: 0.25 }); dirty = true; return; }
+    const o = begin(name, name !== "swing");
+    if (name === "swing") foley.swing(o); else foley[name]({ ...o, wet: 1 });
+  }
+
+  function fit() {
+    const { w, h, dpr } = size();
+    if (!(w > 0 && h > 0)) return;
+    const cw = Math.max(1, Math.round((w < 700 ? 8 : 9) * dpr)) / dpr, cols = Math.max(30, Math.floor(w / cw + 1e-6)), rows = Math.max(16, Math.floor(h / (cw * 2) + 1e-6));
+    if (!grid || grid.cols !== cols || grid.rows !== rows) grid = createGrid(cols, rows);
+    renderer.resize(cols, rows, cols * cw, rows * cw * 2, dpr);
+    canvas.style.left = Math.round(((w - cols * cw) / 2) * dpr) / dpr + "px";
+    canvas.style.top = Math.max(0, Math.round((h - rows * cw * 2) * dpr) / dpr) + "px";
+    dirty = true;
+  }
+
+  // (On a wide screen the sliders stand side by side, and the buttons in two rows and not three.)
+  const wide = () => grid.cols >= 60, foot = () => (wide() ? 9 : 15);
+  const sliders = () => { const y = grid.rows - foot(), half = grid.cols >> 1; return [{ id: "weight", x: 1, y, w: wide() ? half - 2 : grid.cols - 2 }, { id: "speed", x: wide() ? half + 1 : 1, y: wide() ? y : y + 3, w: wide() ? half - 2 : grid.cols - 2 }]; };
+  const under = (p) => sliders().find((s) => p.y >= s.y && p.y < s.y + 3 && p.x >= s.x - 1 && p.x <= s.x + s.w) ?? null;
+  const slide = (s, p) => { values[s.id] = clamp((p.x - s.x - 1) / Math.max(1, s.w - 3), 0, 1); perfect = false; dirty = true; };
+  const ptr = createPointer({
+    ...pointerOptions,
+    toLocal: (x, y) => renderer.cellAt(x, y),
+    onDown(p) { held = under(p); if (held) slide(held, p); },
+    onMove(p) { if (held) slide(held, p); },
+    onUp() { held = null; },
+    onTap(p) { if (under(p)) return; const q = gui.nearest(Math.floor(p.x), Math.floor(p.y), { rows: 1, cols: 1 }); gui.tap(q.x, q.y); dirty = true; },
+  });
+
+  /** The bat, what it hits, and what becomes of that. */
+  function picture(top, floor) {
+    const { cols } = grid, theme = gui.theme, mid = floor - Math.max(3, Math.round((floor - top) * 0.3)), x0 = Math.floor(cols * 0.38), reach = clamp(Math.floor((floor - top) * 0.75), 3, 9), fat = values.weight;
+    for (let x = 0; x < cols; x++) grid.put(x, floor, x % 9 ? "-" : "+", theme.faint);
+    const gone = whole && t < 5 ? t - lands : -1, far = Math.max(0, gone) * (20 + 60 * values.speed), x = Math.round(x0 + far), y = Math.round(mid - Math.max(0, gone) * 14 * values.speed);
+    if (x < cols + 2 && y >= top) for (const [k, c] of [...(gone > 0 && gone < 0.12 ? ")|(" : "(o)")].entries()) grid.put(x - 1 + k, y, c, theme.ink);
+    // (Behind its back, through the place where it hits at the moment it hits, and on.)
+    const a = t > 5 ? -2.2 : clamp(-2.2 + 2.2 * (t / lands) ** 3, -2.2, 1.3), px = x0 - reach - 2, ink = perfect && whole && gone > 0 && gone < 0.3 ? theme.accent : theme.dim;
+    for (let r = 1; r <= reach; r++) { const bx = Math.round(px + r * Math.cos(a)), by = Math.round(mid + r * 0.55 * Math.sin(a)); if (by < floor && by >= top) { grid.put(bx, by, r > reach * 0.45 ? (fat > 0.6 ? "@" : fat > 0.3 ? "O" : "o") : "=", ink); if (fat > 0.6 && r > reach * 0.45 && by + 1 < floor) grid.put(bx, by + 1, "@", ink); } }
+    if (whole && gone > 0 && gone < 0.15) for (const [dx, dy, c] of [[-3, -2, "\\"], [0, -2, "|"], [3, -2, "/"], [-4, 0, "-"], [4, 0, "-"], [-3, 2, "/"], [3, 2, "\\"]]) if (mid + dy < floor && mid + dy >= top) grid.put(x0 + dx, mid + dy, c, theme.accent);
+  }
+
+  function widgets() {
+    const { cols, rows } = grid, theme = gui.theme;
+    grid.fill(0, 0, cols, rows, " ", 0, look.ground);
+    picture(4, rows - foot() - 2);
+    gui.begin(grid, ptr.inside ? { x: Math.floor(ptr.at.x), y: Math.floor(ptr.at.y), down: ptr.presses.size > 0 } : { x: -1, y: -1, down: false });
+    const noise = gui.region("sound", cols - 7, 0, 7, 3, { label: sound.on ? "Turn the sound off" : "Turn the sound on" });
+    gui.text(cols - 6, 0, "sound", noise.hot ? theme.accent : theme.ink); gui.text(cols - 6, 1, sound.on ? "=on==" : "-off-", sound.on ? theme.accent : theme.dim);
+    if (noise.clicked) { sound.set({ on: !sound.on }); dirty = true; }
+    wrapText(says, cols - 9).slice(0, 3).forEach((l, k) => gui.text(1, k, l, theme.ink));
+    for (const s of sliders()) { gui.text(s.x, s.y, `${s.id} ${Math.round(values[s.id] * 100)}%`, theme.ink); gui.slider(s.id, s.x, s.y + 1, s.w, values[s.id], { label: s.id, fg: theme.accent }); }
+    const hits = Object.keys(HITS).map((id) => ({ id, on: last === id, go: () => press(id) })), alone = Object.keys(LAYERS).map((id) => ({ id, on: last === id, go: () => press(id) }));
+    const flips = [{ id: "wind", on: windy, go: () => { windy = !windy; } }, { id: "slow", on: slow, go: () => { slow = !slow; loop.speed = slow ? SLOW : 1; } }];
+    const lines = wide() ? [[...hits, ...flips], alone] : [hits, alone, flips];
+    let pressed = false;
+    lines.forEach((line, r) => {
+      const room = cols - 1, names = line.reduce((n, b) => n + b.id.length, 0), pad = clamp(Math.floor((room - names - line.length) / line.length), 2, 6);       // (a name, its frame, what is left over, and a gap)
+      let x = Math.floor((cols - names - line.length * (pad + 1) + 1) / 2); const y = rows - 3 * (lines.length - r);
+      for (const b of line) {
+        const w = b.id.length + pad, spot = gui.region(b.id, x, y, w, 3, { label: b.id + (b.on ? ", chosen" : "") }), ink = b.on ? theme.accent : spot.hot ? theme.ink : theme.dim, edge = "+" + (b.on ? "=" : "-").repeat(w - 2) + "+";
+        grid.put(x, y, edge, ink); grid.put(x, y + 2, edge, ink); grid.put(x, y + 1, "|", ink); grid.put(x + w - 1, y + 1, "|", ink);
+        gui.text(x + (pad >> 1), y + 1, b.id, ink);
+        if (spot.clicked) { b.go(); pressed = true; }
+        x += w + 1;
+      }
+    });
+    gui.end();
+    return pressed;
+  }
+
+  const loop = createLoop({
+    step: 1 / 60, maxSteps: 3, ...loopOptions,
+    update(dt) {
+      if (held && !ptr.presses.size) held = null;            // (a finger the browser took away)
+      if (t < 3) {
+        t += dt; dirty = true;
+        if (felt && t >= lands) { /** @type {any} */ (loop).impact?.(felt); felt = null; }
+        if (t >= 3) t = 9;
+      }
+      wind.update({ speed: windy ? 0.75 : 0 }, dt);
+    },
+    render() {
+      foley.time = /** @type {any} */ (loop).pace ?? loop.speed;
+      if (!grid || !dirty) return;
+      dirty = false;
+      if (widgets()) widgets();
+      renderer.draw(grid);
+    },
+  });
+  fit();
+  widgets();
+  const detach = canvas.ownerDocument ? gui.attach(canvas, () => { dirty = true; }) : () => {};
+  return { fit, loop, ptr, gui, sound, foley, detach, press, values, get windy() { return windy; }, get slow() { return slow; }, get last() { return last; }, get grid() { return grid; } };
+}
+
+/** Puts the page on its canvas in a browser. */
+export function open(options = {}) {
+  const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById("foley")), stage = canvas.parentElement;
+  const app = createApp({ canvas, ...options, size: () => ({ w: stage.clientWidth, h: stage.clientHeight, dpr: window.devicePixelRatio || 1 }) });
+  for (const [name, fn] of Object.entries(app.ptr.props)) canvas.addEventListener(name.slice(2), fn);
+  app.sound.attach(window);
+  new ResizeObserver(() => app.fit()).observe(stage);
+  app.loop.start();
+  return app;
+}
+
+if (typeof document !== "undefined" && document.getElementById("foley")) open();
