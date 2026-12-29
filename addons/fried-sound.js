@@ -767,7 +767,7 @@ export const WIND = Object.freeze({
   volume: 1,           // how loud it is at `full`
   full: 1,             // the speed, in the game's own measure, at which it's as loud and as full as it gets
   rise: 1.2,           // how steeply it gets louder on the way there: 1 is evenly, 2 is as in the open air
-  tone: 1,             // how high all of it lies, whatever the speed: 0.8 for something big, 1.3 for something small
+  tone: 0.8,           // how high all of it lies, whatever the speed: 1 is lighter, 1.3 for something small, 0.6 is a rumble that a phone's loudspeaker has little of
   gusts: 0.25,         // 0..1, how far it drops by itself now and then, over a second or so
   flutter: 0.3,        // 0..1, how much it beats against the ears, some 5 to 10 times a second
   swell: 0.15,         // seconds it takes to come up

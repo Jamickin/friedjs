@@ -1825,12 +1825,12 @@ wind.update({ speed: 210 }, 1 / 60);                                          //
   every frame, with `speed: 0` when it has landed: it dies away by itself, and then costs nothing. `stop()` ends it for good, `set(rules)` changes
   it while it sounds. `speed` 0..1 is what is heard now, `sounding`, `rules`.
 - `WIND` -> its settings: `volume`, `full` (the speed at which it's as loud as it gets, in the game's measure, 1), `rise` (how steeply it gets there,
-  1.2; 2 is as in the open air, which leaves half the speed 12 dB quieter), `tone` (how high all of it lies, 1; 0.8 for something big, 1.3 for something small), `gusts` (0..1, how far it
+  1.2; 2 is as in the open air, which leaves half the speed 12 dB quieter), `tone` (how high all of it lies, 0.8, which is deep; 1 is lighter, 1.3 for something small; under 0.7 a phone's loudspeaker loses a good part of it), `gusts` (0..1, how far it
   drops now and then, 0.25), `flutter` (0..1, how it beats against the ears, 0.3), `swell` and `fade` (seconds to come up, 0.15, and to die away, 0.25).
 
 Why it doesn't whine: a wind made of one noise whose pitch climbs with the speed is a narrow band that slides up, and an ear hears a tone in it. At an ear in moving air
 the noise is about level up to 300 Hz and falls steeply above (26 dB an octave, measured at hearing aids), gets 12 dB louder each time the speed doubles, and reaches further up
-as it does. So this is three noises, each let through from the bottom up to a place that stays where it is (240, 600 and 1,300 Hz); the speed only says how much there is of each. They're of
+as it does. So this is three noises, each let through from the bottom up to a place that stays where it is (240, 600 and 1,300 Hz, times `tone`); the speed only says how much there is of each. They're of
 different lengths, so they don't come round together.
 
 `examples/wind/` has a slider for the speed, a whole flight, and a wind of the other kind beside it. `examples/elements/` is heard from where its candle stands: drag it to the fire, or build a wall

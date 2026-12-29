@@ -5,7 +5,7 @@ import { createGridUi, wrapText } from "../../addons/fried-grid-ui.js";
 import { createLook } from "../../addons/fried-look.js";
 import { createLoop } from "../../addons/fried-loop.js";
 import { createPointer } from "../../addons/fried-pointer.js";
-import { createSound, soundWind } from "../../addons/fried-sound.js";
+import { createSound, soundWind, WIND } from "../../addons/fried-sound.js";
 
 export const look = createLook("scratch");
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
@@ -32,7 +32,7 @@ export function flight(t) {
 /** The page on a canvas: `size()` says how big it may be (tests give their own). */
 export function createApp({ canvas, size, winds = WINDS, loops = LOOPS, loopOptions = {}, pointerOptions = {}, rendererOptions = {}, soundOptions = {} }) {
   const renderer = createGridRenderer({ canvas, pixels: true, ...rendererOptions }), gui = createGridUi(look.ui), sound = createSound({ ...soundOptions, sounds: { ...loops } });
-  const values = { speed: 0, tone: 0.4 }, toneOf = (v) => 2 ** ((v - 0.4) * 2.5);             // (0.5 to 2.8 times as high, 1 at two fifths)
+  const values = { speed: 0, tone: 0.4 + Math.log2(WIND.tone) / 2.5 }, toneOf = (v) => 2 ** ((v - 0.4) * 2.5);             // (0.5 to 2.8 times as high, 1 at two fifths)
   let grid = null, pick = 0, wind = winds[0].make(sound), began = null, height = 0, gone = 0, held = null, drawn = -1, dirty = true;
 
   function choose(k) { if (k === pick) return; wind.stop(); pick = k; wind = winds[k].make(sound); dirty = true; }
@@ -113,7 +113,7 @@ export function createApp({ canvas, size, winds = WINDS, loops = LOOPS, loopOpti
   fit();
   widgets();
   const detach = canvas.ownerDocument ? gui.attach(canvas, () => { dirty = true; }) : () => {};
-  return { fit, loop, ptr, gui, sound, detach, hit, choose, values, get wind() { return winds[pick].id; }, get flying() { return began !== null; }, get grid() { return grid; } };
+  return { fit, loop, ptr, gui, sound, detach, hit, choose, values, toneOf, get wind() { return winds[pick].id; }, get flying() { return began !== null; }, get grid() { return grid; } };
 }
 
 /** Puts the page on its canvas in a browser. */
