@@ -203,6 +203,27 @@ test("fried-panel: thirty controls are found by their headings", () => {
   p.press("Try-outs"); assert.ok(p.where("Try-outs 0")); assert.ok(p.where("Try-outs")[1] < 7, "the heading that was opened stands at the top"); assert.equal(p.where("Parts 0"), null); p.panel.close();
 });
 
+test("fried-panel: a slider to look at the scene with fades all of the panel but itself, and the time of day is one", () => {
+  const g = { hour: 9, wide: 1 }, p = lab({ hour: { get: () => g.hour, set: (h) => { g.hour = h; } }, groups: { Look: [{ slider: "Width", min: 0, max: 10, step: 1, get: () => g.wide, set: (v) => { g.wide = v; } }] }, peek: { reducedMotion: false } }), pn = p.panel; pn.open(); p.run(2);
+  assert.match(p.text(), /Time of day +09:00, morning/); const dialog = p.dialogs()[0], mask = () => dialog.style.maskImage || "", [, y] = p.where("Time of day"), c = pn.canvas, r = c.getBoundingClientRect(), cw = r.width / pn.grid.cols, ch = r.height / pn.grid.rows;
+  const hand = createMouse(pn.pointer.props, { target: c, type: "touch" }), row = (y + 2.5) * ch; assert.equal(mask(), "");
+  hand.move([12 * cw, row]); hand.down(); p.run(2); assert.equal(mask(), ""); hand.move([20 * cw, row]); p.run(); hand.move([25 * cw, row]); p.run(20);
+  assert.ok(g.hour > 9); assert.match(mask(), /rgba\(0,0,0,0\)/); assert.match(dialog.style.maskPosition, new RegExp(`^0px ${y * 16}px`)); assert.equal(pn.tried, true);
+  // Held still it stays away; let go it is back. (More than a moment has gone.)
+  p.run(120); assert.match(mask(), /rgba/); hand.up(); p.run(20); assert.equal(mask(), "");
+  // A word under it: the hour, and a glance at it.
+  p.press("dusk"); assert.equal(g.hour, 18.75); p.run(15); assert.match(mask(), /rgba/); p.run(60); assert.equal(mask(), "");
+  // One that isn't marked leaves the panel where it is, and folding it ends a glance.
+  const w = p.where("Width"); p.tap(30, w[1] + 2); assert.ok(g.wide > 1); p.run(10); assert.equal(mask(), "");
+  p.press("night"); p.run(5); assert.match(mask(), /rgba/); pn.fold(); assert.equal(mask(), ""); pn.fold(false); pn.giveBack(); assert.equal(g.hour, 9); assert.equal(g.wide, 1); pn.close();
+  const none = lab(); none.panel.open(); assert.equal(none.where("Time of day"), null); assert.equal(none.where("Movement"), null); none.panel.close();
+});
+
+test("fried-panel: how things move is one more slider, for anything with a value", () => {
+  const smooth = { value: 0 }, p = lab({ smooth }); p.panel.open(); p.run(2); assert.match(p.text(), /Movement +8-bit/);
+  const at = p.where("smooth", p.where("Movement")[1] + 1); p.tap(at[0] + 2, at[1]); assert.equal(smooth.value, 1); assert.match(p.panel.report(), /Movement: smooth/); p.panel.giveBack(); assert.equal(smooth.value, 0); p.panel.close();
+});
+
 test("fried-panel: createWait says so where a browser can't tell", () => { assert.equal(createWait(() => ({ getContext: () => null })), null); assert.equal(createWait(() => { throw new Error("none"); }), null); });
 
 test("fried-loop: its time stands still, goes slowly, fast, and a step at a time, and the updates are the same", () => {
@@ -220,7 +241,7 @@ test("fried-panel: a build that says it isn't for testing has none of it in it",
 test("fried-panel: a TypeScript consumer compiles against its types", { skip: !existsSync(tool("tsc")) && "tsc not installed" }, () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), "panel-")), file = path.join(dir, "game.ts"); writeFileSync(file, `import { createPanel, createWait, type Control } from ${JSON.stringify(path.join(ROOT, "addons/fried-panel.js"))};
 let on = true, zoom = 1, hour: number | null = null; const list: Control[] = [{ switch: "Shadows", get: () => on, set: (v) => { on = v; }, time: true }, { choice: "Zoom", of: [[0, "far"], [1, "near"]], get: () => zoom, set: (v: number) => { zoom = v; } }, { button: "Go", press() {} }, { slider: "Wind", min: 0, max: 9, get: () => zoom, set: (v) => { zoom = v; } }, { slider: "Hour", min: 0, max: 9, unset: "its own", get: () => hour, set: (v) => { hour = v === null ? null : v + 1; } }];
-const p = createPanel({ name: "g", groups: { A: list }, save: { copy: () => ({ a: 1 }), load: (o) => o.a === 1 } }); p.listen({ tab: true }); if (p.close()) createPanel({ side: "left" });
+const p = createPanel({ name: "g", groups: { A: list }, save: { copy: () => ({ a: 1 }), load: (o) => o.a === 1 } }); p.listen({ tab: true }); if (p.close()) createPanel({ side: "left", hour: { get: () => zoom, set: (h) => { zoom = h; }, stops: [[6, "dawn"]] }, smooth: { value: 0 }, peek: { least: 0.1 } }); list.push({ slider: "Fog", min: 0, max: 1, look: true, tint: (v) => v * 255, get: () => zoom, set: (v) => { zoom = v; } });
 p.measure({ smooth: true }).then((r) => r[0].longest + 1); p.measure().then((r) => r[0].own + 1); const w = createWait(); if (w) w.destroy(); p.load(p.report()).not.join();`);
   const r = spawnSync(tool("tsc"), ["--noEmit", "--strict", "--target", "es2022", "--module", "esnext", "--moduleResolution", "bundler", "--lib", "es2022,dom", file], { cwd: ROOT, encoding: "utf8" }); rmSync(dir, { recursive: true }); assert.equal(r.status, 0, r.stdout + r.stderr);
 });

@@ -1154,3 +1154,16 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - the rat game, the slime and Spellcraft tried the first version on copies and said yes. Not checked: the games with the rows as they are now, a real browser or phone.
 - tests: 2 more in `tests/fried-backing.test.js`.
 - gates run: see the pull request.
+
+## 102. A menu that makes way (unreleased)
+- id: 102
+- date: 2026-12-29
+- friction evidence: James, in the taxi's channel: "time of day picker in fried tools and here to slect time of day which fades menu so you can see outside". A panel along the bottom of a phone hides the road that its sliders change.
+- change: `addons/fried-panel.js`: `hour`, one number from 0 to 24, and `smooth`, a place for how things move; on any slider `look`, `stops`, `tint`. Two small addons that it uses and a game can use alone: `addons/fried-peek.js` (the fading) and `addons/fried-day.js` (the hour's words, clock, colours).
+- a mask, not `opacity`: what stays stays inside the menu, so nothing is moved or drawn twice, and the menu still gets every press while it can't be seen. All of it goes, since a dark menu left at a tenth would dim the very light that is being chosen.
+- it begins when the slider moves, not when it is touched: a finger that starts on a slider may be pulling the list. A tap or a key shows the scene for 0.9 seconds.
+- in four steps, 8-bit; one with reduced motion; smoothly where `smooth` is at 1.
+- not changed: a panel with neither `hour` nor `smooth` nor a slider marked `look` has the same rows as in 0.65.0. The far road and all else that draws it keep their light (`scene.light` has the numbers it had).
+- checked: Chromium at 280, 360 and 390 wide by touch and 1280 by mouse and arrow key: dragged, let go, tapped, put back, reduced motion, the player's menu; looked at. Not checked: a real phone, Safari, Firefox; the taxi with it.
+- tests: `tests/fried-peek.test.js` (5), 2 more in `tests/fried-panel.test.js`.
+- gates run: see the pull request.
