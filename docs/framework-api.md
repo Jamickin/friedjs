@@ -38,6 +38,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-mesh.js` | a 3D model from an STL file |
 | `fried-maps.js` | bricks, boards, metal: pictures on a fried-mesh model, for its light as much as its colour |
 | `fried-shadows.js` | models of a fried-mesh scene throw shadows on each other and on the ground, from its own sun and lamps |
+| `fried-reflections.js` | wet roads, puddles, water, windows and polished things in a fried-mesh scene show what is round them; rain as one number |
 | `fried-far.js` | a big scene for fried-mesh, seen a long way: far things drawn plainer |
 | `fried-fine.js` | smaller characters where a picture shows what is far off |
 | `fried-card.js` | desktops: a `fried-mesh` scene in very many small characters, drawn by the graphics card |
@@ -2665,7 +2666,7 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   left), `lights` points `{ p, col, power, r }` as fried-march takes them, `ambient` `[r, g, b]`;
   `outline: false` draws no lines; `creases` the angle in degrees between
   two faces that makes their fold a line (40; 0 for none), its glyph
-  picked by which way the fold runs on screen. An entry's `maps` and `rest`, and the options `maps` and `steps`: see `fried-maps`. `shadow: false` on an entry, and the option `shadows`: see `fried-shadows`. Every triangle goes onto
+  picked by which way the fold runs on screen. An entry's `maps` and `rest`, and the options `maps` and `steps`: see `fried-maps`. `shadow: false` on an entry, and the option `shadows`: see `fried-shadows`. `reflect` and `ripple` on an entry, and the option `reflections`: see `fried-reflections`. Every triangle goes onto
   the characters whose middles it covers, the nearest kept (exactly, under
   perspective; one that runs past the eye is cut off there, so a camera can
   stand inside a model); a face is lit as one (facets) and from either side, so a
@@ -2849,6 +2850,75 @@ A phone is several times slower than this. On a phone keep `soft: 0`, let only t
 
 `examples/shadows/` is a courtyard to try it in: a pergola, a tree, a fence, a lamp, somebody who walks through, the hour, and how soft the edge is.
 `node examples/shadows/build.mjs` makes it one HTML file. Types are in `addons/fried-shadows.d.ts`.
+
+## fried-reflections.js — optional reflections for a fried-mesh scene: wet ground, water, windows, polished things
+
+With this file what is wet or smooth shows what is round it:
+
+```js
+import { createMeshRenderer } from "./addons/fried-mesh.js";
+import { createReflections } from "./addons/fried-reflections.js";
+
+const mesh = createMeshRenderer(), reflections = createReflections({ rain: 0.6 });
+const drawStreet = (grid, camera, meshes, lights, seconds, look) => { reflections.time = seconds; return mesh.render(grid, { camera, meshes, lights }, { look, reflections }); };
+```
+
+On the graphics card it is the same object: `card.render(scene, { look, reflections })`. No other module imports this file, and without it everything is
+drawn as before, as fast. With it, a scene in which nothing reflects costs nothing more either.
+
+**How much a thing reflects** is said by the thing:
+
+- `{ mesh, reflect: 0.8 }`: one number, 0 to 1. A shop window 0.9, a car's body 0.8, still water 0.85, a mirror 1. Below 1 it shows more the flatter one looks along it, and what it shows is darker
+  and paler than the thing itself.
+- `{ mesh, maps }` with a `rough` picture (`fried-maps`): that says it for every spot, times the maps' `shine` (and times `reflect`, if the model has that too). A picture with nothing smooth in it, bricks say, is left alone.
+- `{ mesh, reflect, ripple: 0.5 }`: water. Waves tilt what it shows and shift it to the side.
+- `{ mesh, reflect: false }`: never, not in the rain either. For what stands under a roof, and leaves.
+- **Rain** is one number for the scene, `reflections.rain`, 0 to 1. What faces up gets a film of water and darker, and from about 0.3 puddles lie in it, always in the same places, that grow as the number does. Each ends in a pale rim.
+
+`createReflections(options)` gives what both take as `reflections`:
+
+| setting | what it is | as it comes |
+| --- | --- | --- |
+| `on` | false: none, and no time spent on them | true |
+| `rain` | 0 dry, 1 a downpour | 0 |
+| `mirrors` | the flat things that reflect exactly, `[{ at, up }]`: a spot on each, and the way it faces. Four at most | the ground at 0 |
+| `sky` | `{ top, low }`, the colours of a game's own sky overhead and at the horizon | from the scene's light |
+| `time` | seconds, for water that moves | 0 |
+| `soft` | from 8-bit (0) to smooth (1): the number of `fried-smooth` | 0 |
+| `much` | all of it, times this | 1 |
+| `size` | how large puddles are, in the world's units | 2.4 |
+| `shadows` | whether what is seen in a mirror has its shadows too | false |
+| `also` | models that show in it and aren't in the picture, `[{ mesh }]` | null |
+| `glows` | lamps that lay a streak on wet ground and light nothing, `[{ p, col, power, r, way }]`, sixteen at most | null |
+
+All of them may be changed at any time.
+
+- **Mirrors.** For each one the models are drawn once more, seen from behind it. What lies flat in it (within 0.02) takes from that exactly what belongs there. Everything else that reflects looks into the
+  **first** mirror the way its own face points: a road over a hill, the bonnet of a car, a steel ball. So put the ground first. Where the road climbs, move it along: `at` a spot of the road some way ahead, `up` the way the road faces there.
+  Water that lies higher and a row of windows want one of their own. One that nothing in the picture lies in costs nothing.
+- **Lamps** lay a long streak on wet ground, broken into bars, from the lamp's foot toward the eye. That comes from the lamp alone, the scene's `lights` and `glows`, so it needs no mirror. `glows` are for what
+  shines and lights nothing much: headlights, tail lights, a neon sign, a lit window. `way` is where it shines: a headlight's streak is seen by who comes toward it, and not from behind.
+- **8-bit to smooth.** With `soft: 0` water moves eight times a second, by whole characters, and a puddle ends where a character does. The tone of what is mirrored goes in the same steps as all else (`steps`).
+- **A layer of its own** (a car that stays sharp): on the card its models show in the puddles by themselves. In today's way it is a second `render`: hand the scene's the car in `also`, and the layer's the street.
+
+**What it doesn't show**: in the side of a car, what stands behind the one who looks (that is not in the mirror's view: the sky is there instead); a mirror in a mirror; what stands before a lamp's streak in `glows` doesn't cut it off, unless a
+model lies over it in the picture. On what is curved or hilly the place of things is near, not exact.
+
+**What it costs**, ms a picture in today's way (Node 22, one core of a cloud machine): the example's street (2,000 triangles, three lamps, eight glows, half of the picture wet), and a hilly road of 36,000 by dusk:
+
+| characters | without | rain, no mirror | rain, the ground | all three mirrors | shadows alone | shadows and all three |
+| --- | --- | --- | --- | --- | --- | --- |
+| street, 4,550 (a phone, 6 x 12) | 2.0 | 3.9 | 5.1 | 5.6 | 3.9 | 7.6 |
+| street, 11,700 (1080 x 780, 6 x 12) | 4.5 | 9.3 | 12 | 13 | 8.0 | 17 |
+| street, 46,800 (3 x 6) | 17 | 36 | 46 | 49 | 28 | 61 |
+| hilly road, 4,550 | 2.0 | 3.5 | 5.5 | | | |
+| hilly road, 11,700 | 3.1 | 7.0 | 11 | | | |
+
+A phone is several times slower than this. On a phone start with `mirrors: []`: the sky, the puddles' shapes and the lamps' streaks are still there, and it is the streaks that say "wet road at night". Leave `shadows` off; in a puddle hardly anybody misses them.
+On the graphics card the processor has next to nothing to do; `examples/reflections/` has a button that times both ways.
+
+`examples/reflections/` is a street corner to try it in: a wet road, puddles, shop windows, a taxi with its lights on, a basin of water, a neon sign; the hour, the rain, a camera that walks, and the shadows example's courtyard as a second place.
+`node examples/reflections/build.mjs` makes it one HTML file. Types are in `addons/fried-reflections.d.ts`.
 
 ## fried-far.js — optional far view for a big fried-mesh scene
 
@@ -3167,8 +3237,11 @@ maps there is place for four pictures of the game's own.
 **Shadows** (`fried-shadows`) too: `card.render(scene, { look, shadows })`, the same object as `fried-mesh` takes. The models of `layer` and of the
 scene throw them on each other, and small characters get their own. They take one of the places for the game's own pictures.
 
-The same sums stand in two places, so a change to how `fried-mesh`, `fried-look`, `fried-maps`, `fried-shadows` or
-`fried-backing` choose a character is made here too. `node tests/helpers/card-compare.mjs` draws some fifty-seven
+**Reflections** (`fried-reflections`) as well: `card.render(scene, { look, reflections })`. The models of `layer` show in the scene's puddles and reflect it in turn. It takes one
+more of the card's places for pictures, so a game has one less for its own `rules.own`, and a card that can't draw into pictures of fractions (`EXT_color_buffer_float`) shows the sky and the lamps' streaks without the mirrored view.
+
+The same sums stand in two places, so a change to how `fried-mesh`, `fried-look`, `fried-maps`, `fried-shadows`, `fried-reflections` or
+`fried-backing` choose a character is made here too. `node tests/helpers/card-compare.mjs` draws some sixty-seven
 scenes both ways and compares them to the pixel, on Mesa's software card (Linux
 with gcc, Xvfb and Mesa); `npm test` runs it where that is there.
 
@@ -4295,7 +4368,7 @@ fails, and records the version, the commit and each file's hash in
 the consumer's lock file (fried.lock.json). It warns when a copied file imports one that isn't in the
 list (`fried-grid-ui`, `fried-look`, `fried-cycle`, `fried-fire`, `fried-fluid` and
 `fried-march` need `fried-grid`; `fried-elements` needs grid, fire, fluid and light; `fried-mesh` needs grid, look, raster and
-march, `fried-far` needs `fried-mesh`, `fried-maps` needs mesh and grid, `fried-shadows` nothing but is for mesh and card, and `fried-fine` needs `fried-grid`; `fried-drivers` needs `fried-minds`, `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
+march, `fried-far` needs `fried-mesh`, `fried-maps` needs mesh and grid, `fried-shadows` nothing but is for mesh and card, `fried-reflections` needs mesh, and `fried-fine` needs `fried-grid`; `fried-drivers` needs `fried-minds`, `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
 stops, names the file and the command that shows the change, and writes
 nothing. Make the change here and sync again, or pass `--overwrite` to drop
 it. Also `--dry-run`, `--no-test` and `--force` (keep the new files even when

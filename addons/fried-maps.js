@@ -101,7 +101,7 @@ export function createMaps(options = {}) {
   // and the facing N along what the eye sees ahead, right and up (8 to 16); U and V in the face, a unit long (17 to 22); N (23).
   // G: that before turning. S: a spot. O: what fried-mesh reads back, tone (0), and what it writes, how far off the spot is (1). From 2 on, how much of the sun
   // and of each lamp gets there: all of it, 1, until something that throws shadows says less.
-  const F = new Float64Array(26), G = new Float64Array(8), S = new Float64Array(11), O = new Float64Array(35).fill(1);
+  const F = new Float64Array(26), G = new Float64Array(8), S = new Float64Array(11), O = new Float64Array(39).fill(1);
   let set = null, C = -1, D = -1, L = -1, R = -1, A = -1, bump = 1, down = 1, shine = 1, glow = 1, dim = 1, contrast = 1, tint = 0xffffff, tints = false;
   const maps = { ...DEFAULTS, ...options, out: O, mean: 0, ready, face, shade: options.shade || null, spot, card: { lines: LINES, frame: (e, t, to, at) => { if (!frame(e, t)) return false; to.set(G, at); return true; }, numbers, sheet, get set() { return set; } } };
 
@@ -173,7 +173,7 @@ export function createMaps(options = {}) {
       if (straight < 1) { rough += (1 - straight) * 1.5; if (rough > 1) rough = 1; }
     }
     // The way from the eye to the spot, needed for highlights and lamps.
-    const gloss = 1 - rough, shines = shine > 0 && gloss > 0.05, sees = lights.length > 0; let dx = 0, dy = 0, dz = 0, x = 0, y = 0, q = 0, strong = 0, sharp = 0;
+    O[35] = R < 0 ? -1 : 1 - rough; O[36] = nx; O[37] = ny; O[38] = nz; const gloss = 1 - rough, shines = shine > 0 && gloss > 0.05, sees = lights.length > 0; let dx = 0, dy = 0, dz = 0, x = 0, y = 0, q = 0, strong = 0, sharp = 0;
     if (shines || sees) { dx = E[3] + E[6] * sx + E[9] * sy; dy = E[4] + E[7] * sx + E[10] * sy; dz = E[5] + E[8] * sx + E[11] * sy; x = E[0] + dx * z; y = E[1] + dy * z; q = E[2] + dz * z; const l = 1 / Math.sqrt(1 + sx * sx + sy * sy); dx *= l; dy *= l; dz *= l; }
     if (shines) { strong = shine * gloss * gloss; sharp = 1 + gloss * 7; }
     // (The light from all round comes a little more from above: bumps show in the shade too, and the whole face stays as bright as it was.)
@@ -234,7 +234,7 @@ function axes(nx, ny, nz) {
 // the size their name says or the ones below it. mapList: the settings, five points to a set. mapFrames: how a picture lies on a triangle that
 // has its own coordinates. The two have to say the same: tests/helpers/card-compare.mjs draws both ways and compares.
 const LINES = `
-uniform highp sampler2DArray mapPictures; uniform sampler2D mapList, mapFrames; uniform float finely; uniform int mapSide;
+uniform highp sampler2DArray mapPictures; uniform sampler2D mapList, mapFrames; uniform int mapSide;
 float glance(vec3 h, vec3 n, float sharp) { float c = dot(n, h) / sqrt(dot(h, h) + 1e-9); if (c < .1) return 0.; for (int k = 0; k < 9 && sharp >= 1.; k++) { c *= c; sharp -= 1.; } return c + (c * c - c) * sharp; }
 float mapped(int m, uint tri, vec3 N, float z, vec3 at, ivec2 p, inout vec3 colour, out vec3 light) {
   vec4 A = texelFetch(mapList, ivec2(0, m), 0), B = texelFetch(mapList, ivec2(1, m), 0), C = texelFetch(mapList, ivec2(2, m), 0), D = texelFetch(mapList, ivec2(3, m), 0), T = texelFetch(mapList, ivec2(4, m), 0); int has = int(B.x);
@@ -259,14 +259,14 @@ float mapped(int m, uint tri, vec3 N, float z, vec3 at, ivec2 p, inout vec3 colo
     vec3 tu = U - N * dot(U, N), tv = V - N * dot(V, N); float straight = length(S1.xyz); n = tu / max(length(tu), 1e-12) * S1.x * B.y + tv / max(length(tv), 1e-12) * S1.y * B.z + N * S1.z; float l = length(n); n /= l == 0. ? 1. : l; open = .45 + .55 * S1.z / (l == 0. ? 1. : l);
     if (straight < 1.) rough = min(1., rough + (1. - straight) * 1.5);
   }
-  float gloss = 1. - rough, strong = B.w > 0. && gloss > .05 ? B.w * gloss * gloss : 0., sharp = 1. + gloss * 7.; vec3 e = normalize(d), sum = shade * (1. + .7 * (n.y - N.y)) * open, high = vec3(0.);
+  bent = n; glossy = (has & 8) != 0 ? 1. - rough : -1.; shiny = min(1., B.w / 1.6); float gloss = 1. - rough, strong = B.w > 0. && gloss > .05 ? B.w * gloss * gloss : 0., sharp = 1. + gloss * 7.; vec3 e = normalize(d), sum = shade * (1. + .7 * (n.y - N.y)) * open, high = vec3(0.);
   float c = -dot(n, sun) * open * gets(0); if (c > 0.) { sum += sunlight * c; if (strong > 0.) high = sunlight * open * gets(0) * strong * glance(-sun - e, n, sharp); }
   for (int j = 0; j < lit_; j++) { vec3 g = lamps[j * 2].xyz - at; float l = max(1e-6, length(g)), t = dot(n, g) / l, r = l / lamps[j * 2 + 1].w; if (t <= 0.) continue; vec3 far = lamps[j * 2 + 1].rgb * (lamps[j * 2].w / (1. + r * r * 4.) * gets(j + 1)); sum += far * t; if (strong > 0.) high += far * strong * glance(g / l - e, n, sharp); }
   if ((has & 16) != 0) { float t = 1. - C.y + C.y * S1.a; sum *= t; high *= t; }
   if ((has & 4) != 0) sum += S2.rgb * C.x;
   float lum = dot(sum, vec3(.3, .59, .11)), shine = dot(high, vec3(.3, .59, .11)) * fade;
   if ((has & 1) != 0) { if (C.z != 0.) lum *= max(.1, 1. + (sqrt(dot(S0.rgb, vec3(.3, .59, .11))) / C.w - 1.) * C.z); colour = floor(sqrt(S0.rgb) * T.rgb + 1e-3); }
-  lum = lum * fade + shine; float tone = lum <= 0. ? 0. : 1. - exp(-lum * 1.85); if (finely > 0.) tone = floor(tone * finely + .5) / finely;
+  lum = lum * fade + shine; float tone = lum <= 0. ? 0. : 1. - exp(-lum * 1.85); if (shades > 0.) tone = floor(tone * shades + .5) / shades;
   light = (sum + high) * fade; if (shine > .02) colour = vec3(mixed(ivec3(colour), ivec3(255), min(.85, shine)));
   return tone;
 }`;

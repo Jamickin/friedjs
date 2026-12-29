@@ -7,6 +7,7 @@ import { createGrid, TRANSPARENT } from "../addons/fried-grid.js";
 import { createLook } from "../addons/fried-look.js";
 import { createMaps } from "../addons/fried-maps.js";
 import { createMesh } from "../addons/fried-mesh.js";
+import { createReflections } from "../addons/fried-reflections.js";
 import { createShadows } from "../addons/fried-shadows.js";
 import { createApp } from "../examples/graphics-card/app.js";
 import { createScene } from "../examples/graphics-card/scene.js";
@@ -21,7 +22,7 @@ function noCard({ refuse = false } = {}) {
   };
   const gl = new Proxy(own, { get: (t, k) => { if (typeof k !== "string") return undefined; if (/^[A-Z][A-Z0-9_]*$/.test(k)) return /^TEXTURE0$/.test(k) ? 0 : k; return (...a) => { calls[k] = (calls[k] || 0) + 1; return t[k] ? t[k](...a) : /^create|^fence/.test(k) ? { id: ++id } : undefined; }; } });
   const heard = {}, canvas = { width: 0, height: 0, style: {}, getContext: (kind) => (kind === "webgl2" ? gl : null), addEventListener: (n, f) => { heard[n] = f; }, removeEventListener: (n) => { delete heard[n]; } };
-  return { canvas, calls, uniforms, heard, fire: (n) => heard[n]({ preventDefault() {} }) };
+  return { canvas, calls, gl, uniforms, heard, fire: (n) => heard[n]({ preventDefault() {} }) };
 }
 const pen = { clearRect() {}, save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, fillText() {}, fillRect() {}, measureText: () => ({ width: 1 }), getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }), putImageData() {}, createPattern: () => null };
 const makeCanvas = () => ({ width: 1, height: 1, style: {}, getContext: (kind) => (kind === "2d" ? pen : null) });
@@ -165,6 +166,14 @@ test("fried-card: shadows cost nothing until they are asked for, and a lost card
   fire("webglcontextlost"); fire("webglcontextrestored"); assert.equal(drawn({ shadows }), 1); assert.throws(() => card.render(scene, { look, shadows: /** @type {any} */ ({}) }), /shadows come from fried-shadows/);
 });
 
+test("fried-card: reflections cost nothing until something reflects, a view for each mirror that shows, and none on a card that can't keep one", () => {
+  const { card, calls, fire, gl } = make(), low = { at: [0, -1, 0], up: [0, 1, 0] }, s = createReflections({ rain: 0.5, mirrors: [low] }), floor = { mesh: createMesh([-9, -1, 9, 9, -1, 9, 9, -1, -9, -9, -1, 9, 9, -1, -9, -9, -1, -9]) }, scene = { camera, meshes: [wall(), floor] }, drawn = (o = {}) => { const was = calls.drawArrays; assert.equal(card.render(scene, { look, ...o }), true); return calls.drawArrays - was; }, none = () => null;
+  card.resize(40, 20, 320, 320, 1); drawn(); const plain = drawn(), made = calls.createProgram; assert.equal(drawn({ reflections: createReflections() }), plain); assert.equal(calls.createProgram, made, "dry, and nothing says it reflects");
+  gl.getExtension = (n) => (n === "EXT_color_buffer_float" ? {} : null); const one = drawn({ reflections: s }) - plain; assert.ok(one > 0); assert.equal(calls.createProgram, made + 3, "the mirror's faces, its light, and characters that reflect"); s.mirrors = [...s.mirrors, { at: [0, 50, 0], up: [0, 1, 0] }]; assert.equal(drawn({ reflections: s }) - plain, one, "nothing lies in the second");
+  s.mirrors = []; assert.equal(drawn({ reflections: s }), plain); s.mirrors = [low]; gl.getExtension = none; assert.equal(drawn({ reflections: s }), plain, "the sky and the lamps are all it has then");
+  fire("webglcontextlost"); fire("webglcontextrestored"); drawn(); assert.ok(drawn({ reflections: s }) >= plain); assert.throws(() => card.render(scene, { look, reflections: /** @type {any} */ ({}) }), /reflections come from fried-reflections/);
+});
+
 test("the graphics card example: both ways draw the same drive, and without a card it says so", () => {
   const scene = createScene({ length: 300 }), { card } = make(), grid = createGrid(60, 24); while (scene.ready()); card.resize(60, 24, 480, 384, 1); scene.small = 60;
   scene.present(grid, { cell: 8 }); assert.ok(grid.ch.some((c) => c !== 32)); assert.equal(scene.onCard(card, 60, 24, { per: 2, blur: 0.1 }), true); assert.ok(card.stats.triangles > 100);
@@ -180,5 +189,5 @@ test("fried-card draws what fried-mesh and fried-grid draw (on Mesa's software c
   assert.equal(run.status, 0, run.stderr.slice(0, 2000));
   const rows = JSON.parse(run.stdout.trim().split("\n").pop()); assert.ok(rows.length > 25);
   // (Which triangle covers a character's middle right at an edge, and a colour that lies on the border of two steps, may differ. With maps more colours lie there.)
-  for (const r of rows) { assert.ok(r.near >= 99.7, `${r.name}: ${r.near}% about the same`); assert.ok(r.same >= (r.name.includes("maps") ? 97 : 98), `${r.name}: ${r.same}% the same`); assert.ok(r.depth >= 99.9 && r.ids >= 99.9, `${r.name}: how far ${r.depth}%, whose ${r.ids}%`); assert.equal(r.error, 0, r.name); }
+  for (const r of rows) { assert.ok(r.near >= 99.7, `${r.name}: ${r.near}% about the same`); assert.ok(r.same >= (/wet|water/.test(r.name) ? 94 : r.name.includes("maps") ? 97 : 98), `${r.name}: ${r.same}% the same`); assert.ok(r.depth >= 99.9 && r.ids >= 99.9, `${r.name}: how far ${r.depth}%, whose ${r.ids}%`); assert.equal(r.error, 0, r.name); }
 });

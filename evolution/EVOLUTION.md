@@ -1222,3 +1222,20 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-shadows.test.js` (8), one more in `tests/fried-card.test.js`, twelve scenes in `tests/helpers/card-compare.mjs`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 106. Reflections: wet ground, water, windows, polished things (unreleased)
+- id: 106
+- date: 2026-12-29
+- friction evidence: James, on maps for models: "its the next big step, then reflections, volumetric lighting and other post processing to bring this into somehting it can be, but doent always have to be."
+- change, `addons/fried-reflections.js`: `createReflections`. `fried-mesh` hands it each character that a wet or smooth model shows, `fried-card` takes its lines in the card's language, and neither imports it. `fried-maps` now says how smooth a spot is and which way it faces.
+- three ways weighed. The picture itself, looked up along the reflected line: cheapest, but what isn't in the picture isn't there, and in a puddle that is most of a house; it comes and goes as one looks up. Only the sky and the lamps: cheap and steady, and no house at all. A view from behind the mirror: one more drawing of the models, exact for flat things and steady while the eye moves. The third, with the second wherever it has nothing to say, and as the cheap way for phones.
+- what isn't flat looks into the same view: from its spot along its own reflected line to about where the view has something, twice. That gave hills, car bodies and a steel ball for the price of the ground.
+- the first picture was a true mirror and didn't read as wet: a puddle was as bright as the wall in it. What says "wet" is what a mirror doesn't do: darker, paler, weak where one looks down and strong far off, a rim, rows shifted by whole characters, and at night long broken streaks under the lamps, which come from the lamps and not from the view.
+- the tone of a reflected character goes in steps, its colour doesn't: with both in steps characters jumped to and fro between two of them while one walked.
+- measured, today's way at 11,700 characters: the street 4.5 ms without, 9.3 in the rain without a mirror, 13 with three; a hilly road of 36,000 triangles 3.1, 7.0, 11.
+- checked: a mirror against the same model made upside down, each character; both ways in ten scenes, 99.7% or more about the same; walking in the rain fewer than 1 character in 1,000 jumps there and back from one picture to the next; without reflections 1.4 million characters the same as before, in the same time.
+- costs: on Mesa's software card, 11,700 characters: 7.5 ms without, 17 with three mirrors, 21 with shadows, 33 with both. What a real card takes isn't known yet, the example's TIME BOTH says it.
+- not checked: a real card, browser or phone; Windows, Safari, Firefox; the taxi's scene.
+- tests: `tests/fried-reflections.test.js` (9), one more in `tests/fried-card.test.js`, ten scenes in `tests/helpers/card-compare.mjs`.
+- gates run: see the pull request.
+- consumers migrated: none.

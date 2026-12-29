@@ -17,6 +17,7 @@ import { createFine } from "../../addons/fried-fine.js";
 import { createGrid, createGridRenderer, mixColor, quantize, SMALL, TRANSPARENT } from "../../addons/fried-grid.js";
 import { createLook, RAMPS } from "../../addons/fried-look.js";
 import { createMaps } from "../../addons/fried-maps.js";
+import { createReflections } from "../../addons/fried-reflections.js";
 import { createShadows } from "../../addons/fried-shadows.js";
 import { bricks, cobbles, planks, plate, windows } from "../../examples/maps/pictures.js";
 import { createCamera } from "../../addons/fried-march.js";
@@ -94,7 +95,7 @@ const LAMPS = [{ p: [-6, 5, -16], col: 0xffb060, power: 2.2, r: 6 }, { p: [6, 4,
 const RULES = { from: 50, evenly: 0.87, high: 1.6, air: { from: 12, over: 150, keep: 0.55 }, beam: { at: [1.9, -7], way: [0, -1], reach: 130, wide: 1.6, spread: 0.2, under: 5, times: 1.3 }, height: { at: 0, over: 9 } };
 
 // -- the present way, with the rules as a game's own `pick` has them: what fried-card's numbers stand for
-function today({ cols, rows, cell, camera, meshes, lights, look, backing, ground, small, behind, layer, over, rules, haze, spots, maps = true, steps, shadows, sun, ambient, cull, fade, outline, creases }) {
+function today({ cols, rows, cell, camera, meshes, lights, look, backing, ground, small, behind, layer, over, rules, haze, spots, maps = true, steps, shadows, reflections, sun, ambient, cull, fade, outline, creases }) {
   const aspect = 2, grid = createGrid(cols, rows).clear(" ", 0, ground), mesh = createMeshRenderer(), mesh2 = createMeshRenderer(), mesh3 = createMeshRenderer(), four = (v) => (Array.isArray(v) ? v : v ? [v] : []);
   const paint = (mesh, out, list, part = null, only = null, more = 1, before = null, drawn = outline) => {
     const w = part ? part.cols : cols, h = part ? part.rows : rows, eye = createCamera(camera, { cols: w, rows: h, aspect }), { fw, rt, up, pos } = eye, { from = 1e9, high = 0, air, beam, height, band, evenly = 1 } = rules, OUT = { ch: 0, fg: 0, bg: undefined };
@@ -123,7 +124,7 @@ function today({ cols, rows, cell, camera, meshes, lights, look, backing, ground
       if (!flat) { const bg = mono ? ground_(1) : OUT.bg; look.cell(c, OUT); OUT.bg = bg; return OUT; }
       c.ramp = ["#", "#"]; c.tone = t * (0.62 + 0.5 * ((g * 7) % 1)); c.grain = 0.5; look.cell(c, OUT); OUT.ch = ramp[Math.min(ramp.length - 1, (g * ramp.length) | 0)]; if (mono) { const { ch, fg } = OUT; OUT.bg = ground_(0.62 + 0.5 * ((g * 7) % 1)); OUT.ch = ch; OUT.fg = fg; } return OUT;
     };
-    mesh.render(out, { camera, meshes: list, lights, sun, ambient, outline: drawn, creases }, { look, pick, grain, aspect, part, only, backing, ground, cull, fade, before, maps, steps, shadows: shadows ? createShadows({ ...shadows, also: [...(list === meshes ? (layer ? layer.meshes : []) : meshes), ...(shadows.also || [])] }) : null });
+    mesh.render(out, { camera, meshes: list, lights, sun, ambient, outline: drawn, creases }, { look, pick, grain, aspect, part, only, backing, ground, cull, fade, before, maps, steps, shadows: shadows ? createShadows({ ...shadows, also: [...(list === meshes ? (layer ? layer.meshes : []) : meshes), ...(shadows.also || [])] }) : null, reflections: reflections ? createReflections({ ...reflections, also: list === meshes ? (layer ? layer.meshes : []) : meshes }) : null });
     const mine = (i) => (before ? out.bg[i] !== TRANSPARENT : mesh.ids[i] !== 0);
     for (let i = 0; i < out.n; i++) if (mine(i) && out.ch[i] !== 32 && four(rules.breath).some((b) => mesh.ids[i] >= b.from && mesh.ids[i] < b.to && mesh.depth[i] < (b.within ?? Infinity))) { const c = out.fg[i], r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255, k = Math.max(r, g, b) - Math.min(r, g, b) > 70 ? 0.42 : 0.2; out.bg[i] = (r * k + 4) << 16 | (g * k + 4) << 8 | (b * k + 4); }
     if (rules.veil) veil(out, mesh.depth, { ...rules.veil, backing, color: ground });
@@ -159,6 +160,7 @@ function words(cols, rows) {
 const PICK = "uniform float much; uniform vec3 hue;\nvoid pick(inout Cell c) { c.haze = vec4(hue, 1. - exp(-c.depth * much)); }", HAZE = { colour: 0x3a2230, much: 0.01 };
 const SPOTS = { width: 8, height: 8, data: Uint8Array.from({ length: 64 }, (_, i) => 90 + (i * 53) % 166) }, SPOTTED = "uniform sampler2D spots;\nvoid pick(inout Cell c) { float v = texelFetch(spots, ivec2(mod(floor(c.at.xz), 8.)), 0).r; c.tone *= v; c.light *= v; }";
 const LOW = { dir: [-0.6, -0.5, -0.62], col: [1, 0.95, 0.85], power: 1.1 }, MOON = { dir: [0.3, -0.5, -0.8], col: [0.5, 0.6, 1], power: 0.3 }, TOWER = { mesh: box(9, 0, 8, 3, 14, 3) };
+const WET = { rain: 0.7, time: 2.3, sky: { top: 0x404858, low: 0x8890a0 } }, FLAT = [{ at: [0, 0.03, 0], up: [0, 1, 0] }, { at: [0, 0.1, 0], up: [0, 1, 0] }], GLOWS = [{ p: [1.4, 0.7, -8], col: 0xfff0d0, power: 1.5, r: 3, way: [0, 0, 1] }, { p: [3, 4, -14], col: 0xffd070, power: 1, r: 3 }], SHINY = CAR.map((e) => ({ ...e, reflect: 0.8 }));
 export const CASES = {
   "plain, colours behind": {},
   "plain, one flat ground": { on: false },
@@ -177,6 +179,10 @@ export const CASES = {
   "maps with a game's rules": { maps: true, rules: { ...RULES, band: { ramp: ROAD }, lift: { from: 50, to: 80, least: 0.56, times: 0.5 }, breath: { from: 70, to: 80, within: 100 } } }, "maps, one flat ground": { maps: true, on: false }, "maps on paper, five shades": { maps: true, look: "colour", steps: 5 }, "a car that moves, with maps": { maps: true, near: true, layer: { meshes: DRIVEN } }, "maps switched off": { maps: true, off: true }, "six shades without maps": { steps: 6, lights: LAMPS },
   shadows: { shadows: {}, sun: LOW }, "shadows, the eye in one": { shadows: { also: [{ mesh: box(6, 0, 12, 14, 30, 2) }] }, sun: LOW }, "shadows toward the eye": { shadows: {}, sun: { ...LOW, dir: [0.7, -0.1, 0.7] } }, "shadows, one flat ground": { shadows: {}, sun: LOW, on: false }, "shadows of two lamps": { shadows: {}, lights: LAMPS, sun: MOON }, "shadows, a soft edge": { shadows: { soft: 0.4, dark: 0.8 }, sun: LOW }, "shadows, softer, a lamp too": { shadows: { soft: 1, lamps: 1 }, lights: LAMPS, sun: LOW }, "shadows, small characters by 3": { shadows: {}, sun: LOW, cell: 9, small: { per: 3, from: 30 } }, "shadows, small ones by 2, maps": { shadows: { soft: 0.3 }, maps: true, sun: LOW, lights: LAMPS, small: { per: 2, from: 20 } },
   "shadows of a car on a layer": { shadows: { also: [TOWER] }, maps: true, near: true, sun: LOW, layer: { meshes: DRIVEN } }, "shadows and a game's rules": { shadows: {}, sun: LOW, rules: { ...RULES, band: { ramp: ROAD }, lift: { from: 50, to: 80, least: 0.56, times: 0.5 } } }, "shadows switched off": { shadows: { on: false }, sun: LOW },
+  // (A wet street. Its ground is a hand's breadth from the mirror that lies at 0, as a road's often is: near enough to look into it, and drawn by the way its face points.)
+  "a wet street": { reflections: WET, sun: LOW }, "a wet street, flat in the mirror": { reflections: { ...WET, mirrors: FLAT }, sun: LOW }, "a wet street by lamps": { reflections: { ...WET, mirrors: FLAT, glows: GLOWS }, lights: LAMPS, sun: MOON }, "wet, one flat ground, smoother": { reflections: { ...WET, mirrors: FLAT, soft: 0.5 }, sun: LOW, on: false },
+  "wet, with maps and shadows": { reflections: { ...WET, mirrors: FLAT, shadows: true }, shadows: {}, maps: true, sun: LOW, lights: LAMPS }, "wet, small characters by 3": { reflections: { ...WET, mirrors: FLAT }, sun: LOW, cell: 9, small: { per: 3, from: 30 } }, "a shiny car on a layer, wet": { reflections: { ...WET, mirrors: FLAT }, near: true, sun: LOW, layer: { meshes: SHINY } },
+  "water, and a wall of glass": { reflections: { mirrors: [...FLAT, { at: [-7.5, 0, 0], up: [1, 0, 0] }], time: 3 }, sun: LOW, shiny: true }, "wet without a mirror": { reflections: { ...WET, mirrors: [], glows: GLOWS }, lights: LAMPS, sun: MOON }, "reflections switched off": { reflections: { ...WET, on: false }, sun: LOW },
   "its own lines, small ones": { haze: HAZE, rules: RULES, small: { per: 3, from: 60 }, cell: 9 },
 };
 
@@ -185,11 +191,11 @@ async function main() {
   for (const [name, o] of Object.entries(CASES)) {
     if (only && !name.includes(only)) continue;
     const cols = 96, rows = 34, cell = o.cell || 8, look = createLook(o.look || "scratch"), backing = createBacking({ on: o.on ?? true, flat: look.ground }), ground = look.ground;
-    const all = { cols, rows, cell, camera: o.near ? { pos: [1, 3, 9], look: [0.4, 1.4, -10], fov: 50 } : { pos: [1, 4.2, 6], look: [0.6, 3, -10], fov: 55 }, meshes: o.large ? street().map((e, k) => ({ ...e, id: 1e5 + k, color: 0x40a000 + (k * 61) % 256 })) : o.maps ? laid() : street(), maps: !o.off, steps: o.steps, shadows: o.shadows, lights: o.lights || [], look, backing, ground, small: o.small, behind: o.behind ? sky(cols, 20) : null, layer: o.layer, over: o.over ? words(cols, rows) : null, rules: o.rules || { evenly: 1 }, haze: o.haze, spots: o.spots, right: o.spots && o.spots.data.slice(), sun: "sun" in o ? o.sun : { dir: [0.5, -0.75, 0.42], col: [1, 0.96, 0.88], power: 1.15 }, ambient: [0.2, 0.21, 0.25], cull: !!o.cull, fade: o.fade ?? 1, outline: o.outline, creases: o.creases };
+    const all = { cols, rows, cell, camera: o.near ? { pos: [1, 3, 9], look: [0.4, 1.4, -10], fov: 50 } : { pos: [1, 4.2, 6], look: [0.6, 3, -10], fov: 55 }, meshes: o.large ? street().map((e, k) => ({ ...e, id: 1e5 + k, color: 0x40a000 + (k * 61) % 256 })) : o.maps ? laid() : o.shiny ? street().map((e, k) => (k < 3 ? { ...e, reflect: 0.8, ripple: 0.6 } : k % 2 ? { ...e, reflect: 0.9 } : e)) : street(), maps: !o.off, steps: o.steps, shadows: o.shadows, reflections: o.reflections, lights: o.lights || [], look, backing, ground, small: o.small, behind: o.behind ? sky(cols, 20) : null, layer: o.layer, over: o.over ? words(cols, rows) : null, rules: o.rules || { evenly: 1 }, haze: o.haze, spots: o.spots, right: o.spots && o.spots.data.slice(), sun: "sun" in o ? o.sun : { dir: [0.5, -0.75, 0.42], col: [1, 0.96, 0.88], power: 1.15 }, ambient: [0.2, 0.21, 0.25], cull: !!o.cull, fade: o.fade ?? 1, outline: o.outline, creases: o.creases };
     const A = today(all), canvas = canvasOf(), card = createCardRenderer({ canvas, makeCanvas: inkCanvas, fonts: null, pick: o.haze ? PICK : o.spots ? SPOTTED : "" });
     card.resize(cols, rows, cols * cell, rows * cell * 2, 1); const { camera, meshes, lights, sun, ambient, outline, creases, haze, spots, rules, right, ...rest } = all;
     // (Three pictures: the second is drawn from what the card kept of the first, the third brings back what was asked of them.)
-    const how = { ...rest, shadows: rest.shadows ? createShadows(rest.shadows) : null, ask: "colours", rules: { ...rules, own: spots ? { spots } : haze && { much: haze.much, hue: [haze.colour >> 16, haze.colour >> 8 & 255, haze.colour & 255] } } };
+    const how = { ...rest, shadows: rest.shadows ? createShadows(rest.shadows) : null, reflections: rest.reflections ? createReflections(rest.reflections) : null, ask: "colours", rules: { ...rules, own: spots ? { spots } : haze && { much: haze.much, hue: [haze.colour >> 16, haze.colour >> 8 & 255, haze.colour & 255] } } };
     if (spots) spots.data.fill(255, 18, 22);
     for (let k = 0; k < 3; k++) { if (k === 1 && spots) { spots.data.set(all.right.subarray(18, 22), 18); card.put(spots, 2, 2, 4, 1); } if (!card.render({ camera, meshes, lights, sun, ambient, outline, creases }, how)) throw new Error("nothing drawn"); card.finish(); }
     const B = gl.image(), L = card.last, W = cols * cell; let same = 0, near = 0, deep = 0, whose = 0;

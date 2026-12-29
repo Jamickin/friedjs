@@ -23,6 +23,9 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
   gets there. Laid on along the axes where a model has no coordinates for them, by its own (`uv`) where it has, and by how it was made (`rest`) where it moves. Averaged
   far off, so nothing flickers. `loadMaps` takes downloaded files as they are named, `normalFrom` makes normals from heights, `readObj` reads a model with its coordinates.
 - `fried-card`: draws models with `maps` as `fried-mesh` does, from the same objects, with `maps: false` and `steps`. Without such a model it does what it did, at the same speed.
+- `fried-reflections`: `createReflections({ rain, mirrors, sky, glows, ... })`, handed to `fried-mesh`'s `render` or `fried-card`'s as `reflections`: wet roads and puddles, water,
+  windows and polished things show what is round them, from one more view of the models for each mirror. `reflect` and `ripple` on a model, its roughness picture where it has
+  one, and rain as one number. Lamps lay long broken streaks on wet ground, without any mirror too. `examples/reflections` is a street corner in the rain.
 - `fried-shadows`: `createShadows({ sun, lamps, soft, dark, also })`, handed to `fried-mesh`'s `render` or `fried-card`'s as `shadows`: models throw shadows on each other and
   on the ground, from the scene's own sun and lamps. Each character asks the triangles themselves, so an edge is as sharp as the characters are and nothing crawls or
   leaks; `soft` gives the lights a width. `examples/shadows` is a courtyard to try it in.
