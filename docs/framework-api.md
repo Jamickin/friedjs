@@ -30,6 +30,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-fire.js` | fire, sparks, embers, smoke |
 | `fried-fluid.js` | water you can stir: currents, waves, ink, a sea |
 | `fried-elements.js` | fire, water and light that act on each other: a candle, a spill, a burning floor, walls |
+| `fried-band.js` | music as lines of text, on the beat: riffs, players that come and go, a tempo |
 | `fried-foley.js` | the sounds of things that hit, by weight and speed: swing, hush, thud, slap, splash, roll, and combo steps |
 | `fried-sound.js` | sounds: short ones, ones that last and bend, heard near or far and behind walls; no files |
 | `fried-terrain.js` | ground with height, known only in places: a map to uncover, hills to tilt and turn |
@@ -1741,6 +1742,14 @@ A player has:
 - All of it dull at once: `set({ dull })`, 0..1, as under water or behind a door. `sound.dull` says how much.
 - A moment of quiet: `hush({ wait, long, deep, back })`. All goes down by `deep` (0..1, 1) for `long` seconds (0.08), and comes back over `back` (0.25), but for what is played with `over: true` (or a share of it: 0.5).
 - One that is said too late: `play(name, { from })` leaves so many seconds of its beginning out, and comes up without a click.
+- On a beat: `sound.time` is the device's clock in seconds (0 before the first tap), and `play(name, { at })` begins at that moment, to the sample. `wait` counts from now, `at` doesn't: it's one or the
+  other. A moment that is past isn't played. What has an `at` takes room only while it sounds, so a hundred notes can be planned. `long`: seconds until it's let go. `group`: a name, and
+  `cut({ group, at, ringing, soft })` takes back what of it is planned from `at` on (now), and lets go of what sounds unless `ringing` is false. `hush` takes `at` too.
+- The clock stands still while the device sleeps, is off, or the page is out of view. Turned off, what was planned is gone. `const back = sound.keep()` keeps the device from falling asleep until `back()`.
+- Samples of your own, once: `sounds: { crash: { samples, rate, vol, pitch, takes } }`. `samples` are numbers from -1 to 1, `[left, right]`, or a function that makes either (it's told which take), which
+  `ready()` calls in an idle moment. They are as loud as they are; over 1 all are brought down.
+- Sound of your own making: connect it to `sound.out` (an AudioNode, null before the first tap; `sound.out.context` is the device). It goes by the volume, `on`, a hush, `dull` and the ceiling. fried can't know how
+  loud it is, so say how much of the whole it's to have: `set({ aside: 0.4 })`, and the rest share what is left.
 - Beforehand: `ready(names?)`. A sound is worked out when it's first played, and a long one takes 3 to 15 ms on a cloud
   machine and more on a phone: a picture lost, on the very blow it goes with. `ready` does it one take at a time in the
   page's idle moments, all of them or those you name, also before the first tap. It answers a promise that is kept when they're
@@ -1841,6 +1850,60 @@ different lengths, so they don't come round together.
 between. What it costs, on a desktop's kind of processor: half a millisecond a step with a whole phone's
 screen on fire, far less for one fire; a lasting voice of five parts, changed every frame, 0.03 ms a frame and
 about 1.5% of one core's audio. Types are in `addons/fried-sound.d.ts`.
+
+## fried-band.js — optional music, written down as text
+
+```js
+import { createBand } from "./addons/fried-band.js";
+import { createSound } from "./addons/fried-sound.js";
+
+const sound = createSound({ sounds: {                                            // instruments: a bass is an E here, so a line's 0 is one
+  kick: { parts: [{ wave: "sine", freq: 190, to: 46, dur: 0.14 }] }, bass: { parts: [{ wave: "square", freq: 82.41, dur: 0.9 }] },
+} });
+const band = createBand(sound, {
+  bpm: 150,
+  layers: { kick: { sound: "kick", vol: 0.4 }, bass: { sound: "bass", vol: 0.3, one: true } },
+  riffs: {
+    calm:  { kick: "x... .... x... ....", bass: "0... .... 3... 5..." },
+    storm: { kick: "x.x. x.x. x.x. x.xx", bass: "00.0 0.00 33.3 55.7" },
+  },
+});
+band.start({ riff: "calm" });
+band.update();                                                                   // every picture
+band.set({ riff: "storm", bpm: 170 });                                           // from the next bar on
+```
+
+- `createBand(sound, { layers, riffs, bpm, beats, div, volume, ahead, group })` -> a band. `layers`: its players, each with the name of a `sound`, `vol`, `pan`, and `one` for one that holds a single note at a
+  time (a bass, a tune): until the next one, or a `-`. `riffs`: for each, a line for every layer that plays in it; a shorter line goes round. `beats` to a bar (4), `div` steps to a beat (4).
+  - A character is a step: `x` a hit, `X` a louder one, `0` to `9` and `a` to `w` a note, so many half tones over the sound as it is, `-` lets go, `.` nothing new. Blanks and `|` are for the eye. Give the
+    sounds no `pitch` range, or they're out of tune.
+  - `start({ riff, bpm, layers, volume, wait })` -> from the beginning, `wait` seconds from now (0.05). Before the first tap it waits for that.
+  - `set({ riff, bpm, layers, volume }, when)` -> from the next `"bar"` on, or `"beat"` or `"step"`. `layers: { bass: 0 }` has one hold still, 0.5 plays half as loud. What isn't said stays.
+  - `stop(when, { ring })` -> `"now"`, all of it, or at the next `"bar"`, `"beat"` or `"step"`. With `ring: true` what sounds may ring out.
+  - `update()` -> every picture. It writes `ahead` seconds (0.5) down, so a picture that takes less than that isn't heard. A change takes back what was written past it.
+  - `step`, `beat`, `bar` (gone by, with the fraction, under 0 before the first note), `into` (steps since the riff began), `riff`, `bpm`, `playing`: for what moves along with it.
+  - `next("bar")` -> the moment the next one begins, for a sound of your own on it: `sound.play("crash", { at: band.next("bar") })`.
+
+Its notes are sounds like any other. They share the room with the game's (give a full band `voices: 24`), a blow's hush goes over them, and so do `dull`, the volume and `on`. A faster tempo is only shorter
+steps: nothing is played faster, so nothing is higher.
+
+What it doesn't do: fills, swing, a player who does something else each time. That's a game's own, and with `play({ at })` it's this much:
+
+```js
+import { createSound } from "./addons/fried-sound.js";
+
+const sound = createSound(), bpm = 120, notesOf = (n) => (n % 4 ? [] : [{ name: "tap", volume: 0.5 }]);
+let next = 0, n = 0;                                                             // when the next step is due, and which it is
+const back = sound.keep();
+function update() {                                                              // every picture
+  if (!sound.awake) return;
+  if (next < sound.time) next = sound.time + 0.05;                               // (the first, and after a gap)
+  for (; next < sound.time + 0.5; next += 60 / bpm / 4, n++) for (const note of notesOf(n)) sound.play(note.name, { at: next, group: "band", ...note });
+}
+function change(step, at) { sound.cut({ group: "band", at, ringing: false }); n = step; next = at; }
+```
+
+`examples/band/` has three riffs, seven players to tap in and out, a tempo, and a blow over all of it.
 
 ## fried-foley.js — optional sounds of things that hit, by plain numbers
 

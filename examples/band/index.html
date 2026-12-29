@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Band</title>
+  <meta name="claude:search" content="A small band made in code and drawn in text characters: seven players, three riffs written as lines of text, and a tempo. The riff changes on the bar and the tempo at once, a tap has a player hold still, a blow makes the band step back, and one button puts all of it under water. A page for hearing music in a game with no sound files.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400&display=swap">
+  <style>
+    html, body { margin: 0; height: 100%; background: #070605; overflow: hidden; }
+    #stage { position: fixed; inset: 0; }
+    #band { position: absolute; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  </style>
+</head>
+<body>
+  <div id="stage"><canvas id="band" role="img" aria-label="A line of steps for each player of a band, with a mark under the one that is heard. Tap a player to have it hold still. Below them are a slider for the tempo, a button for each of three riffs, and one each to play, for a blow, and for under water."></canvas></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

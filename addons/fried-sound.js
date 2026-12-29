@@ -294,6 +294,9 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
   /** @type {any[]} */ let playing = [];
   const lasting = new Set();
   let shared = 1, lead = LEAD, under = 0;
+  /** @type {any} */ let door = null;                  // where others come in: see `out`
+  let aside = 0;                                        // how much of the whole is theirs
+  const keepers = new Set();                            // who wants it kept awake
   /** @type {any} */ let half = null;
   number("volume", volume, 0, 1); number("voices", voices, 1, 256);
   if (typeof latency === "number") number("latency", latency, 0, 1); else if (!["interactive", "balanced", "playback"].includes(latency)) throw new Error(`fried-sound: latency is interactive, balanced, playback or seconds (got ${latency})`);
@@ -309,17 +312,26 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
   /** A sound's samples as the device takes them, and how loud it still gets from each sixteenth of it on. */
   function take(name, k) {
     const t = work(name, k);
-    if (!t.buffer) { t.buffer = ctx.createBuffer(1, t.data.length, t.rate); t.buffer.getChannelData(0).set(t.data); t.data = null; }
+    if (!t.buffer) { t.buffer = ctx.createBuffer(t.data.length, t.data[0].length, t.rate); t.data.forEach((d, i) => t.buffer.getChannelData(i).set(d)); t.data = null; }
     return t;
+  }
+  // Samples of a game's own, played once: a list of them, or [left, right], or a function that makes either (it's given which take). As loud as they are, unless that's over the top.
+  function recorded(name, k) {
+    let a = table[name].samples; if (typeof a === "function") a = a(k);
+    const both = Array.isArray(a) && typeof a[0] !== "number" ? a : [a];
+    if (!(both.length === 1 || both.length === 2) || !both[0]?.length || both.some((d) => d?.length !== both[0].length)) throw new Error(`fried-sound: the samples of "${name}" are numbers, at least one, or [left, right], as many of each`);
+    let peak = 1; for (const d of both) for (let i = 0; i < d.length; i++) peak = Math.max(peak, Math.abs(number(`a sample of "${name}"`, d[i], -1e6)));
+    return both.map((d) => (peak > 1 ? Float32Array.from(d, (v) => v / peak) : Float32Array.from(d)));
   }
   // The dear part of it, which needs no device: so it can be done before the first tap.
   function work(name, k) {
     const key = name + " " + k;
     let t = kept.get(key);
     if (!t) {
-      const rate = grain.rate ?? 22050, data = renderSound(table[name], { ...grain, seed: k + 1 }), after = new Float32Array(17);
-      for (let i = data.length - 1, m = 0; i >= 0; i--) { m = Math.max(m, Math.abs(data[i])); after[Math.floor((i / data.length) * 16)] = m; }
-      kept.set(key, (t = { data, buffer: null, rate, after, long: data.length / rate }));
+      const own = table[name].samples !== undefined, rate = own ? number(`the rate of "${name}"`, table[name].rate ?? 22050, 8000, 96000) : grain.rate ?? 22050;
+      const data = own ? recorded(name, k) : [renderSound(table[name], { ...grain, seed: k + 1 })], n = data[0].length, after = new Float32Array(17);
+      for (let i = n - 1, m = 0; i >= 0; i--) { for (const d of data) m = Math.max(m, Math.abs(d[i])); after[Math.floor((i / n) * 16)] = m; }
+      kept.set(key, (t = { data, buffer: null, rate, after, long: n / rate }));
     }
     return t;
   }
@@ -327,13 +339,14 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
   const pause = () => new Promise((ok) => { const idle = /** @type {any} */ (globalThis).requestIdleCallback; if (typeof idle === "function") idle(() => ok(null), { timeout: 100 }); else setTimeout(ok, 17); });
 
   // How much of the whole is taken, now: each voice by what is left of it.
-  const left = (v, now) => (now < v.at ? v.gain : v.gain * v.after[Math.min(16, Math.floor(((now - v.at) / v.long) * 16))]);
+  const left = (v, now) => (now >= v.end ? 0 : now < v.at ? (v.planned ? 0 : v.gain) : v.gain * v.after[Math.min(16, Math.floor(((now - v.at) / v.long) * 16))]);
   function taken(now, then = now) {
     let sum = 0, over = 0;
-    playing = playing.filter((v) => now < v.at + v.long);
+    playing = playing.filter((v) => now < v.end);
     for (const v of playing) { const l = left(v, now); over += l * v.over; sum += l * (1 - v.over); }
-    return (sum + Math.min(LASTING, wanted())) * open(then) + over;
+    return (sum + steady()) * open(then) + over;
   }
+  const steady = () => { const s = Math.min(LASTING, wanted()); return aside > 0 ? Math.min(0.8, s + aside) : s; };
   // How much a hush lets through at a moment: 1 is all.
   const open = (t) => (t < quiet.from ? 1 : t <= quiet.to ? 1 - quiet.deep : 1 - quiet.deep * Math.exp((-3 * (t - quiet.to)) / quiet.back));
   // How loud they are together, counted as sounds add up that have nothing to do with each other: two alike are 1.4 times one, not twice.
@@ -404,36 +417,60 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
     return { gain: v * h.gain, dull: Math.max(dull, h.dull), pan: h.pan };
   }
 
-  function start(name, s, wait, pitch, over, from) {
-    const now = ctx.currentTime;
+  // How loud it can be when there are some that were given a moment (`at`): what counts is what sounds together with it, and not what is still to come. At its
+  // beginning it gets its part of what is free; and whatever begins while it sounds has to find the room it was given.
+  function room(gain, begin, long, after) {
+    const times = [begin]; for (const v of playing) if (v.at > begin && v.at < begin + long) times.push(v.at);
+    for (const x of times) {
+      let sum = steady(), past = 0;
+      for (const v of playing) { const l = left(v, x); past += l * v.over; sum += l * (1 - v.over); }
+      const free = 1 - sum * open(x) - past;
+      gain = Math.min(gain, x === begin ? 0.7 * free : free / Math.max(1e-3, after[Math.min(16, Math.floor(((x - begin) / long) * 16))]));
+    }
+    return gain;
+  }
+
+  function start(name, s, wait, pitch, over, from, /** @type {any} */ { at, long: most = Infinity, group } = {}) {
+    const now = ctx.currentTime, planned = at !== undefined;
+    if (planned) { if (at < now) return false; wait = at - now; }
     // (Begun in its middle it comes up from nothing within some milliseconds, and never so soon that the device is past the beginning of that.)
     if (from > 0 && wait < lead) { from += lead - wait; wait = lead; }
-    const free = 1 - taken(now, now + wait);
-    const gain = Math.min(s.gain, free * 0.7);            // (each gets less than what is free: together they never pass 1)
+    const free = 1 - taken(now, now + wait), mixed = planned || playing.some((v) => v.planned), begin = now + wait - from;
+    const t = mixed ? take(name, Math.floor(rng() * (table[name].takes ?? 1))) : null;
+    const gain = mixed ? room(s.gain, begin, t.long / pitch, t.after) : Math.min(s.gain, free * 0.7);            // (each gets less than what is free: together they never pass 1)
     if (gain < least) return false;
-    if (playing.length >= voices) {
-      const faint = playing.reduce((a, b) => (left(a, now) <= left(b, now) ? a : b));
+    const here = mixed ? playing.filter((v) => v.at <= now + wait && now + wait < v.end) : playing;
+    if (here.length >= voices) {
+      if (planned) return false;
+      const faint = here.reduce((a, b) => (left(a, now) <= left(b, now) ? a : b));
       if (left(faint, now) >= s.gain) return false;
       ease(faint.g.gain, 0, now, 0.004);
       faint.src.stop(now + lead + 0.03);
       playing.splice(playing.indexOf(faint), 1);
     }
-    const t = take(name, Math.floor(rng() * (table[name].takes ?? 1))), src = ctx.createBufferSource();
+    return begun(name, t ?? take(name, Math.floor(rng() * (table[name].takes ?? 1))), gain, s, now, wait, pitch, over, from, planned, at, most, group);
+  }
+  function begun(name, t, gain, s, now, wait, pitch, over, from, planned, at, most, group) {
+    const src = ctx.createBufferSource(), when = planned && !(from > 0) ? at : now + wait;                // (the very number it was given: to the sample)
     src.buffer = t.buffer; src.playbackRate.value = pitch;
-    const nodes = wire(src, gain, s.dull > 0 ? s.dull : null, s.pan, over >= 1 ? master : still), v = { src, over, g: nodes.g, gain, at: now + wait - from, long: t.long / pitch, after: t.after };
+    const nodes = wire(src, gain, s.dull > 0 ? s.dull : null, s.pan, over >= 1 ? master : still), v = { src, over, g: nodes.g, gain, at: when - from, long: t.long / pitch, end: when - from + t.long / pitch, after: t.after, planned, group };
     src.onended = () => { nodes.g.disconnect(); };
     if (over > 0 && over < 1) { const past = ctx.createGain(), rest = ctx.createGain(); past.gain.value = over; rest.gain.value = 1 - over; nodes.g.disconnect(); nodes.g.connect(past); nodes.g.connect(rest); past.connect(master); rest.connect(still); src.onended = () => { nodes.g.disconnect(); past.disconnect(); rest.disconnect(); }; }
-    if (from > 0) { nodes.g.gain.value = 0; nodes.g.gain.setTargetAtTime(gain, now + wait, 0.004); src.start(now + wait, from * pitch); }
-    else src.start(now + wait);
+    if (from > 0) { nodes.g.gain.value = 0; nodes.g.gain.setTargetAtTime(gain, when, 0.004); src.start(when, from * pitch); }
+    else src.start(when);
+    if (when + most < v.end) hold(v, when + most, 0.006);
     playing.push(v);
     linger();
     return true;
   }
 
+  // The hand is lifted: from `end` on it goes, without a click.
+  function hold(v, end, soft) { v.g.gain.setTargetAtTime(0, end, soft); v.src.stop(end + soft * 7); v.end = Math.min(v.end, end + soft * 3); }
+
   function linger() {
     if (!(rest > 0)) return;
     clearTimeout(timer);
-    timer = setTimeout(() => { if (ctx && ![...lasting].some((b) => b.runs)) { asleep = true; ctx.suspend(); } }, rest * 1000);
+    timer = setTimeout(() => { if (ctx && !keepers.size && ![...lasting].some((b) => b.runs)) { asleep = true; ctx.suspend(); } }, rest * 1000);
     timer?.unref?.();
   }
 
@@ -464,6 +501,8 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
     if (under) ease(veil.frequency, tone(under), now, 0.02);
     ease(clear.gain, under ? 0 : 1, now, 0.02); ease(dim.gain, under ? 1 : 0, now, 0.02);
   }
+  // `wait` counts from now, `at` is a moment: seconds from now either way, under 0 for a moment that is past.
+  const later = (o, now) => { if (o.at === undefined) return Math.max(0, o.wait ?? 0); if (o.wait !== undefined) throw new Error("fried-sound: `wait` or `at`, not both"); return number("at", o.at, 0) - now; };
   const loudness = () => { if (ctx) ease(master.gain, sound.on ? volume : 0, ctx.currentTime); };
   const seen = () => {
     if (!ctx) return;
@@ -482,9 +521,16 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
     /** The names it knows. */
     get names() { return Object.keys(table); },
     /** How many sound now, lasting ones too. */
-    get sounding() { return ctx ? (taken(ctx.currentTime), playing.length) + [...lasting].filter((b) => b.runs).length : 0; },
+    get sounding() { return ctx ? (taken(ctx.currentTime), playing.filter((v) => !v.planned || v.at <= ctx.currentTime).length) + [...lasting].filter((b) => b.runs).length : 0; },
     /** How much of the whole is taken now, 0..1. */
     get level() { return ctx ? taken(ctx.currentTime) : 0; },
+    /** The sound device's own clock, in seconds, 0 until there is one: what `play(name, { at })` goes by. It stands still while the device sleeps, is off, or the page is out of view. */
+    get time() { return ctx ? ctx.currentTime : 0; },
+    /**
+     * A way in for sound of your own making, an AudioNode to connect to (its `context` is the device), null until the first tap. What comes in there goes by the volume,
+     * `on`, `dull`, a hush and the ceiling, as everything here does. Say with `set({ aside })` how much of the whole it's to have, and `keep()` it awake.
+     */
+    get out() { if (ctx && !door) { door = ctx.createGain(); door.connect(still); } return door; },
     /** Who hears it: a `createHearing`, or null. Give it another when the ground changes size. */
     get hearing() { return place; },
     set hearing(h) { place = h; },
@@ -529,31 +575,57 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
      * Plays a sound once. `x`, `y`: where, as the `hearing` hears it. `volume` (0..1), `pitch` (1 is as
      * made), `wait` (seconds from now), and for a sound with no place `dull` and `pan`. `over`: a hush doesn't touch it, or with a number
      * (0..1) only the rest of it. `from`: seconds of its beginning to leave out, softly, for one that is said too late.
+     * Or `at`: the very moment on `sound.time`, to the sample, for what has to be on a beat (one or the other, not both; a moment that is past isn't played). What was given a
+     * moment takes room only while it sounds. `long`: seconds until it's let go. `group`: a name for `cut`.
      * True if it was started; false when off, asleep, too faint, too soon after the last, or not loud enough to push in.
      */
     play(name, o = {}) {
       const r = recipe(name);
       if (!ctx || !sound.on) return false;
-      const s = heard(o), now = ctx.currentTime, wait = Math.max(0, o.wait ?? 0);
+      const s = heard(o), now = ctx.currentTime, wait = later(o, now);
+      if (o.long !== undefined) number("long", o.long, 0);
+      if (wait < 0) return false;
       s.gain *= r.vol ?? 1;
       if (!(s.gain >= least)) return false;
-      if (r.gap && now + wait - (last.get(name) ?? -1e9) < r.gap) return false;
+      const since = now + wait - (last.get(name) ?? -1e9);
+      if (r.gap && (o.at === undefined ? since : Math.abs(since)) < r.gap) return false;
       const from = number("from", o.from ?? 0, 0), [lo, hi] = r.pitch ?? [1, 1], pitch = clamp((o.pitch ?? 1) * (lo + (hi - lo) * rng()), 0.1, 8);
-      return whenAwake(() => { const ok = start(name, s, wait, pitch, clamp(Number(o.over ?? 0), 0, 1), from); if (ok) last.set(name, ctx.currentTime + wait); return ok; });
+      return whenAwake(() => { const ok = start(name, s, wait, pitch, clamp(Number(o.over ?? 0), 0, 1), from, o); if (ok) last.set(name, ctx.currentTime + wait); return ok; });
     },
     /**
      * Everything goes quiet for a moment, but for what is played with `over: true`: the breath before a blow, or while a game holds still.
-     * It begins `wait` seconds from now, lasts `long`, takes `deep` (0..1) of the loudness away and gives it back over `back` seconds.
+     * It begins `wait` seconds from now (or `at` a moment on `sound.time`), lasts `long`, takes `deep` (0..1) of the loudness away and gives it back over `back` seconds.
      * What is played `over` it finds the room it left. Another hush takes the place of the last.
      */
-    hush({ wait = 0, long = 0.08, deep = 1, back = 0.25 } = {}) {
-      number("wait", wait, 0); number("long", long, 0); number("deep", deep, 0, 1); number("back", back, 0.001);
+    hush(/** @type {any} */ { wait: after, at, long = 0.08, deep = 1, back = 0.25 } = {}) {
+      const wait = Math.max(0, later({ wait: after, at }, ctx ? ctx.currentTime : 0)); number("wait", wait, 0); number("long", long, 0); number("deep", deep, 0, 1); number("back", back, 0.001);
       if (!ctx || !sound.on) return sound;
       const from = ctx.currentTime + lead + wait, p = still.gain;
       quiet = { from: ctx.currentTime + wait, to: ctx.currentTime + wait + long, deep, back };
       p.cancelScheduledValues?.(ctx.currentTime + lead);
       p.setTargetAtTime(1 - deep, from, 0.006); p.setTargetAtTime(1, from + long, back / 3);
       return sound;
+    },
+    /**
+     * Takes back what was played with that `group` (all of it, without one) from the moment `at` on (now): what hasn't begun by then never does, and what sounds is let go,
+     * unless `ringing` is false. `soft`: how quickly, in seconds.
+     * @param {{ group?: string, at?: number, ringing?: boolean, soft?: number }} [o]
+     */
+    cut({ group, at, ringing = true, soft = 0.01 } = {}) {
+      if (!ctx) return sound;
+      const now = ctx.currentTime, from = Math.max(at === undefined ? now : number("at", at, 0), now), gone = new Set(); number("soft", soft, 0.001);
+      for (const v of playing) {
+        if (group !== undefined && v.group !== group) continue;
+        if (v.at > now && v.at >= from - 1e-6) { v.src.stop(now); v.g.disconnect(); gone.add(v); }
+        else if (ringing && v.end > from) hold(v, Math.max(from, now + lead), soft);
+      }
+      if (gone.size) playing = playing.filter((v) => !gone.has(v));
+      return sound;
+    },
+    /** Keeps the device awake though nothing of its own sounds, for what comes in at `out` or goes by `time`. Call what it returns when that is over. */
+    keep() {
+      const who = {}; keepers.add(who); whenAwake(() => true);
+      return () => { if (keepers.delete(who)) linger(); };
     },
     /**
      * A sound that lasts, silent until its `set({ volume })` says how loud. `what` is the name of a sound
@@ -690,6 +762,7 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
           for (const [name, change] of Object.entries(next.parts ?? {})) {
             const p = parts.get(name);
             if (!p) throw new Error(`fried-sound: this voice has no part "${name}": ${[...parts.keys()].join(", ")}`);
+            if (change.wave !== undefined && change.wave !== p.wave) throw new Error(`fried-sound: the part "${name}" keeps the wave it was made with; make another voice`);
             for (const k of ["vol", "freq", "ratio", "cut", "q"]) if (Number.isFinite(change[k])) p[k] = change[k];
             if (p.pulse) for (const k of ["rate", "depth"]) if (Number.isFinite(change[k])) p.pulse[k] = change[k];
           }
@@ -704,10 +777,11 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
     },
     /**
      * `on` (true or false), `volume` (0..1), and `dull` (0..1): how much of the top is taken off all of it at once, as under water. Turned off it stops what
-     * sounds, and the device with it.
-     * @param {{ on?: boolean, volume?: number, dull?: number }} [next]
+     * sounds, and the device with it. `aside` (0..0.8): the part of the whole that is kept for what comes in at `out`; the rest get so much less.
+     * @param {{ on?: boolean, volume?: number, dull?: number, aside?: number }} [next]
      */
-    set({ on: next, volume: v, dull: d } = {}) {
+    set({ on: next, volume: v, dull: d, aside: a } = {}) {
+      if (a !== undefined) aside = number("aside", a, 0, 0.8);
       if (v !== undefined) volume = number("volume", v, 0, 1);
       if (d !== undefined && d !== under) { under = number("dull", d, 0, 1); cover(); }
       if (v === undefined && next === undefined) return sound;

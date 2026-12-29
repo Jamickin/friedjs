@@ -552,6 +552,59 @@ test("sound: `from` leaves the beginning out softly, and a hush takes only the r
   const bare = createSound({ context: () => offline() }).wake(); assert.throws(() => bare.play("pop", { from: -1 }), /from is a number from 0 up/);
 });
 
+/** A player with a click, and what it renders: `does` is a list of `[second, (sound) => ...]`. */
+async function clicked(sec, does, { sounds = {}, ...more } = {}) {
+  const rate = 24000, ctx = offline({ rate }), sound = createSound({ context: () => ctx, rest: 0, volume: 1, ...more, sounds: { click: { samples: Float32Array.from({ length: 24 }, (_, i) => 1 - i / 24), rate }, hum: { parts: [{ wave: "sine", freq: 300, dur: 2, attack: 1.9 }] }, ...sounds } }).wake(), out = new Float32Array(sec * rate), left = [...does]; await 0; await 0;
+  for (let i = 0; i < out.length; i = ctx.render(out, i)) while (left.length && left[0][0] <= i / rate) left.shift()[1](sound);
+  const on = []; for (let j = 1; j < out.length; j++) if (Math.abs(out[j]) > 0.01 && Math.abs(out[j]) - Math.abs(out[j - 1]) > 0.008) on.push(j); return { out, on, sound, ctx, rate };
+}
+
+test("sound: a clock, and what is played `at` a moment begins on that very sample", async () => {
+  const times = [0.25, 0.3337, 0.5], { on, sound, ctx } = await clicked(0.8, [[0, (s) => { for (const at of times) assert.equal(s.play("click", { at, volume: 0.2 }), true); }]]);
+  assert.deepEqual(on, times.map((t) => Math.ceil(t * 24000 - 1e-6))); assert.equal(sound.time, ctx.currentTime);
+  assert.throws(() => sound.play("click", { at: 2, wait: 1 }), /`wait` or `at`, not both/); assert.throws(() => sound.hush({ at: 2, wait: 1 }), /not both/); assert.throws(() => sound.play("click", { at: NaN }), /at is a number/); assert.equal(sound.play("click", { at: 0.1 }), false, "what is past isn't played");
+  const bare = createSound(); assert.equal(bare.time, 0); assert.equal(bare.out, null); assert.equal(bare.cut(), bare); bare.keep()();
+  const drip = createSound({ context: () => ctx, rest: 0 }).wake(); await 0; await 0; const t = drip.time; assert.ok(drip.play("drip", { at: t + 1 })); assert.equal(drip.play("drip", { at: t + 0.95 }), false, "its gap holds both ways"); assert.ok(drip.play("drip", { at: t + 0.5 }));
+});
+
+test("sound: what is planned takes room only while it sounds, and keeps the room it was given", async () => {
+  // (Sixteen taps a tenth of a second from each other: with `wait` the first four took it all.)
+  const got = []; await clicked(0.1, [[0, (s) => { for (let i = 0; i < 16; i++) got.push(s.play("tap", { at: 0.5 + i * 0.1 }), s.sounding); }]]); assert.ok(got.every((v, i) => (i % 2 ? v === 0 : v === true)), `${got}`);
+  const sounds = { full: { samples: new Float32Array(4800).fill(1), rate: 24000 } }, both = async (first, then) => (await clicked(0.6, [[0, (s) => { s.play("full", first); s.play("full", then); }]], { sounds })).out;
+  for (const [a, b] of [[{ at: 0.1 }, { at: 0.2 }], [{ at: 0.2 }, { at: 0.1 }], [{ at: 0.2 }, {}], [{}, { at: 0.1 }]]) { const out = await both(a, b); assert.ok(peak(out) < 0.95, `${JSON.stringify([a, b])}: ${peak(out)}`); }
+  const ends = await both({ at: 0.1 }, { at: 0.31 }); assert.ok(Math.abs(ends[Math.round(0.15 * 24000)] - ends[Math.round(0.4 * 24000)]) < 0.01, "one after the other, as loud as each other");
+  let n = 0; await clicked(0.1, [[0, (s) => { for (let i = 0; i < 6; i++) n += s.play("hum", { at: 0.5, volume: 0.05 }); assert.ok(s.play("click", { at: 3 })); assert.ok(s.play("pop")); }]], { voices: 4 }); assert.equal(n, 4, "no more together than there are voices");
+});
+
+test("sound: `long` lets go, and `cut` takes back what a group has planned", async () => {
+  const flat = { flat: { samples: Float32Array.from({ length: 24000 }, (_, i) => Math.sin(i / 12)), rate: 24000 } }, at = (o, a, b) => loudOf(o, a * 24000, b * 24000);
+  const { out, on } = await clicked(1.2, [[0, (s) => { s.play("flat", { at: 0.1, long: 0.3, volume: 0.5 }); }]], { sounds: flat }); assert.ok(at(out, 0.2, 0.4) > -15 && at(out, 0.46, 0.6) < -80); let jump = 0; for (let i = 0.35 * 24000; i < 0.5 * 24000; i++) jump = Math.max(jump, Math.abs(out[i + 1] - out[i])); assert.ok(jump < 0.045, `without a click: ${jump}`);
+  const plan = (s) => { for (const t of [0.3, 0.5, 0.7]) { s.play("click", { at: t, volume: 0.2, group: "a" }); s.play("click", { at: t + 0.1, volume: 0.2, group: "b" }); } }, when = (r) => r.on.map((j) => Math.round((j / 24000) * 100) / 100);
+  assert.deepEqual(when(await clicked(1, [[0, plan], [0.2, (s) => s.cut({ group: "a", at: 0.5 })]])), [0.3, 0.4, 0.6, 0.8]); assert.deepEqual(when(await clicked(1, [[0, plan], [0.45, (s) => s.cut()]])), [0.3, 0.4]);
+  const go = async (o) => (await clicked(1, [[0, (s) => s.play("flat", { volume: 0.5 })], [0.3, (s) => s.cut(o)]], { sounds: flat })).out, now = await go({}), later = await go({ at: 0.6 }), rings = await go({ ringing: false }), other = await go({ group: "x" });
+  assert.ok(at(now, 0.4, 0.6) < -80); assert.ok(at(later, 0.4, 0.6) > -15 && at(later, 0.7, 0.8) < -80); for (const o of [rings, other]) assert.ok(at(o, 0.7, 0.8) > -15); assert.ok(on.length > 0);
+});
+
+test("sound: samples of your own play once, in stereo too, made when they're first wanted", async () => {
+  let made = 0; const rate = 24000, wide = { rate, takes: 2, samples: (take) => { made++; return [new Float32Array(2400).fill(0.5 + take * 0), new Float32Array(2400).fill(0.25)]; } };
+  const ear = async (side) => { const ctx = offline({ rate }), old = ctx.createBuffer; ctx.createBuffer = (n, len, r) => { const d = Array.from({ length: n }, () => new Float32Array(len)), b = old(n, len, r); b.getChannelData = (c = Math.min(side, n - 1)) => d[c]; b.numberOfChannels = n; return b; }; const sound = createSound({ context: () => ctx, rest: 0, volume: 1, sounds: { wide } }).wake(), out = new Float32Array(1200); await sound.ready("wide"); assert.equal(sound.play("wide", { volume: 0.4 }), true); for (let i = 0; i < out.length; ) i = ctx.render(out, i); return out[600]; };
+  const [l, r] = [await ear(0), await ear(1)]; assert.ok(Math.abs(l / r - 2) < 0.02 && Math.abs(l - 0.2) < 0.005, `${l} ${r}`); assert.equal(made, 4, "each take once for each player");
+  const loud = await clicked(0.2, [[0, (s) => s.play("over", { volume: 0.5 })]], { sounds: { over: { samples: [0, 4, 4, 4], rate: 24000 } } }); assert.ok(Math.abs(peak(loud.out) - 0.5) < 0.01, "over the top is brought down to it");
+  for (const samples of [[], [[1, 2], [1]], [[1], [1], [1]], null, () => undefined]) { const s = createSound({ context: () => offline(), sounds: { bad: { samples } } }).wake(); await 0; await 0; assert.throws(() => s.play("bad"), /the samples of "bad"/); }
+});
+
+test("sound: what comes in at `out` goes by the volume, the hush, the dull and on and off, and has its part of the whole", async () => {
+  const rate = 24000, run = async (does, more) => { const ctx = offline({ rate }), sound = createSound({ context: () => ctx, rest: 0, volume: 1, ...more }).wake(), out = new Float32Array(rate); await 0; await 0; const o = ctx.createOscillator(); o.frequency.value = 5000; const g = ctx.createGain(); g.gain.value = 0.4; o.connect(g); g.connect(sound.out); assert.equal(sound.out, sound.out); o.start(0); let i = 0; while (i < 0.5 * rate) i = ctx.render(out, i); does(sound); while (i < rate) i = ctx.render(out, i); return [loudOf(out, 0.2 * rate, 0.4 * rate), loudOf(out, 0.65 * rate, 0.75 * rate), loudOf(out, 0.9 * rate, rate)]; };
+  const [a, b] = await run(() => {}); assert.ok(Math.abs(a - b) < 0.1 && Math.abs(a - 20 * Math.log10(0.4 / Math.SQRT2)) < 0.3); const quiet = (r, i, by) => assert.ok(r[i] < r[0] - by, `${r}`);
+  quiet(await run((s) => s.set({ volume: 0.1 })), 1, 18); quiet(await run((s) => s.set({ on: false })), 1, 60); quiet(await run((s) => s.set({ dull: 0.8 })), 1, 20); const hushed = await run((s) => s.hush({ at: s.time + 0.1, long: 0.2, back: 0.05 })); quiet(hushed, 1, 40); assert.ok(Math.abs(hushed[2] - hushed[0]) < 0.5);
+  const louds = async (aside) => { const sounds = { full: { samples: new Float32Array(4800).fill(1), rate } }; return peak((await clicked(0.2, [[0, (s) => { s.set({ aside }); s.play("full"); }]], { sounds })).out); }; assert.ok(Math.abs((await louds(0.4)) / (await louds(0)) - 0.6) < 0.02); assert.throws(() => createSound().set({ aside: 1 }), /aside is a number from 0 to 0.8/);
+});
+
+test("sound: `keep` holds the device awake until it's given back, and a voice's part can't silently be given another wave", async () => {
+  const ctx = offline(); let slept = 0; ctx.suspend = async () => { slept++; }; const sound = createSound({ context: () => ctx, rest: 0.02 }).wake(); await 0; await 0; const back = sound.keep(); sound.play("tap"); await new Promise((ok) => setTimeout(ok, 60)); assert.equal(slept, 0); back(); back(); await new Promise((ok) => setTimeout(ok, 60)); assert.equal(slept, 1); sound.close();
+  const wave = { samples: new Float32Array(64), rate: 8000 }, v = createSound().voice({ parts: { a: { wave } } }); v.set({ parts: { a: { wave, vol: 0.5 } } }); assert.throws(() => v.set({ parts: { a: { wave: { ...wave } } } }), /keeps the wave it was made with/);
+});
+
 test("sound: `dull` takes the top off all of it at once, and all is as it was when it's taken back", async () => {
   const rate = 24000, run = async (steps) => { const ctx = offline({ rate }), sound = createSound({ context: () => ctx, rest: 0, volume: 1 }).wake(), low = sound.voice({ freq: 200, parts: { a: { wave: "sine" } } }, { volume: 0.4 }), high = sound.voice({ freq: 6000, parts: { a: { wave: "sine" } } }, { volume: 0.4 }), out = new Float32Array(1.5 * rate); let i = 0;
     for (const [until, dull] of steps) { if (dull !== null) sound.set({ dull }); while (i < until * rate) i = ctx.render(out, i); } low.set({}); high.set({}); return { out, sound }; };
