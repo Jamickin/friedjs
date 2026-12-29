@@ -45,7 +45,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | **Those who decide for themselves** | |
 | `fried-minds.js` | anything with a mind: traits from a seed, whose turn it is to think |
 | `fried-drivers.js` | cars in a game that follow, stop, give way, change lane, get fed up and hear a hoot |
-| `fried-body.js` | things with weight: they fall, bounce, roll, slide, stick, squash, are hit and knock into each other |
+| `fried-body.js` | things with weight: they fall, bounce, roll, slide, stick, squash, fly as a disc or a glider does, are hit and knock into each other |
 | **Text, sites and records** | |
 | `fried-epub.js` | reading an EPUB book as plain paragraphs |
 | `fried-lexicon.js` | names in a text that can be tapped, a note for each |
@@ -2295,14 +2295,16 @@ is no number as the normal one, so no upgrade breaks it.
 | `grip` | hold on the ground, as a share of what presses it down | 0.6 |
 | `roll` | what going along the ground costs, same share | 0.02 |
 | `stick` | m/s: a bounce slower than this stays, a faster one gets away with less; it hangs on walls too, with enough grip | 0 |
-| `drag` | 0.47 a ball, 0.05 a drop, 1.2 a parachute | 0.47 |
-| `lift` | how much the air holds it up while it flies, whichever way | 0 |
+| `drag` | 0.47 a ball, 0.05 a drop, 1.2 a parachute; or a function, see "What flies" | 0.47 |
+| `lift` | how much the air holds it up while it flies, whichever way; or a function | 0 |
 | `curl` | how much spin bends its flight | 0 |
 | `float` | how much of what it pushes aside carries it: 1 as in life | 0 |
 | `pull` | gravity times this | 1 |
 | `soft`, `wobble`, `settle` | how much of its squash shows; swings a second (low: looser and flatter); how soon that dies | 0, 3, 0.25 |
 | `forceX`, `forceY`, `twist` | N, N and N·m for as long as they are set | 0 |
 | `held` | the rules leave it alone | false |
+| `tail`, `trim` | how firmly the air turns its nose to `trim` radians above its way; below 0 it turns itself across the air, as a plate does | 0, 0 |
+| `whirl`, `fades` | radians a second of a spin out of the picture, a disc's: it holds how it lies; seconds until a third of it is left | 0, 8 |
 | `push`, `brake` | N along its nose (`angle`), from above | 0 |
 | `wheels`, `side` | from above: it rolls along its nose and holds across it, `side` times as hard | false, 1 |
 
@@ -2349,6 +2351,7 @@ step it is flattest after a blow: how wide it is then, against a wall how tall; 
   What it is put on is moved aside, not hit. Its speed stays.
 - What pushes for as long as it lasts goes into `forceX` and `forceY`, or a kick at every step. The same push given in one
   kick a picture makes a heap tremble (measured: 6 times as much at two steps a picture, 13 at four), as each kick is a small blow.
+- `bodies.carries(body)`: how much of its weight the air could hold now, at the best angle its lift has: 1 is all of it.
 - `bodies.energy(body)`: joules. `slowed(v, by)`: `v` with `by` taken off,
   never past 0: what a brake or a tyre does.
 
@@ -2365,6 +2368,40 @@ change: `{ ...HITTERS.bat, mass: 1.4 }`. A bat and a hammer are swung; the other
 
 On 65 kg the bat gives 0.8 m/s and springs back at 19; the car gives 18 and drives on at 13.
 
+**What flies.** For a disc, a glider, or anything whose way depends on how it lies, `lift` and `drag` take a function
+`(tilt, speed, body)` in place of a number. `tilt` is how far its nose (`angle`) is above the way it goes through the air, from
+-π to π; `speed` is m/s through the air. `wing(shape)` makes both, with a stall, and asks your object every time, so an upgrade
+changes a number in it; `FLYERS` has a `disc` (175 g) and a `glider` (50 g) in real weights:
+
+```js
+import { createBodies, wing, FLYERS } from "./addons/fried-body.js";
+
+const bodies = createBodies();
+const disc = bodies.add({ ...FLYERS.disc, y: 1.5, vx: 20, vy: 2.8, angle: 0.19 });      // 40 m; with `whirl: 0` it tumbles down after 9
+const ears = { most: 1.2, stall: 0.5, drag: 0.05, cost: 0.08 };
+const flyer = bodies.add({ mass: 0.2, radius: 0.2, y: 3, vx: 9, ...wing(ears), tail: 0.4, trim: 0.15 });
+bodies.step(); ears.most += 0.1;                                                        // longer ears
+if (bodies.carries(flyer) > 1) { /* fast enough for the air to hold it */ }
+```
+
+- A `shape`: `most`, the lift at the best angle; `stall`, that angle, past which the air lets go; `bulge`, the angle's worth of lift it has
+  lying flat; `drag` edge on; `cost`, what lift costs, times lift squared; `broad`, its drag across the air. Area is that of its circle.
+- Something has to turn it. `tail` above 0 holds its nose at `trim` above its way: a glider then finds its own speed, swoops, and
+  loops when it is thrown hard. Below 0 the air turns it over, and a `whirl` keeps it from that: 50 is 8 turns a second. `twist` turns it by hand,
+  slowly while it whirls. For a finger that says where the nose is, write `angle` at each step and leave `tail` at 0.
+- Whether a glide is one at all: `carries` over 1 for 0.12 s and it is, under 0.8 for 0.2 s and it is over. So it doesn't flicker.
+- What is up as it sets out is its top until it touches something or is put somewhere with `place`, whichever way its nose looks: thrown to the left it has an `angle` near
+  π. Lift from a function is towards the top, so it can turn a loop; a plain number always lifts up.
+- Whatever a function says, in still air it gains nothing: lift only turns its way, drag only slows it, and the turning by a tail is paid for out of its
+  speed. What is no number counts as the normal one. Wind does give: who finds one that goes up stays up, so let the wings tire.
+- For the same path on every machine a function of your own may use plus, minus, times, divide and `Math.sqrt`, and no `Math.sin`. It is called once a step: make
+  nothing in it and change nothing of the body.
+- Real: the shape of the lift and its stall, drag that goes with lift squared, weights, sizes, how far a disc flies. Simplified: a real disc that is
+  turned over leans to the side, out of the picture, and curves; here it tips slowly in the picture and flies straight. The air doesn't slow
+  the whirl more when it is fast, the ground doesn't carry what flies low, and for the ground a wing or a disc is as round as a ball: it rolls.
+
+`examples/glide/` has a brick, a ball, a disc and a glider to throw.
+
 **A car or cart** (`view: "top"`, `wheels: true`): set `push`, `brake` and
 `spin`, and it slides out when a turn asks more than its tyres have. Tyres,
 weight and hills come to the same numbers as the rules of the taxi game it grew from.
@@ -2372,7 +2409,7 @@ weight and hills come to the same numbers as the rules of the taxi game it grew 
 The same start and calls give the same path at any frame rate and in any
 browser: only plus, minus, times, divide and the square root are used. A body
 is a plain object: `JSON` puts it away, `add` takes it back and it goes on as
-it would have (`surface` and `rim: Infinity` aside). A step takes 0.0003 ms for
+it would have (`surface`, `rim: Infinity` and functions for `lift` and `drag` aside: hand those in again). A step takes 0.0003 ms for
 one body and 0.011 for 36 (Node 22, a cloud machine, no phone); `meetAll` adds 0.001 for 40
 that lie touching and 0.004 for 40 that fly about.
 
@@ -2380,13 +2417,14 @@ that lie touching and 0.004 for 40 that fly about.
 flattest a few pictures after it touched, when it is on its way up again. So the pancake hangs in the air, unless its
 foot comes from `bodies.foot(body, alpha)`: that stays on what it landed on until it is flattest, 0.15 s at most, and
 lets go over 0.1 s; a `shove`, a `hit` or a `dent` ends the wait at once. For drawing only: nothing of the body changes, and a stiff one is never held.
+It lets go only while `step()` runs: a game that moves the body itself after its last step calls `place()` first, or its foot stays behind.
 
 **Not in it**: boxes that tumble on their corners, towers that bear weight, joints, ropes. A dozen round things in a heap lie
 still; forty sink into each other by up to a tenth and still stir a little. A blow goes down a tight row by one or more of them a step. Every
 body is round, and touches the ground straight below its middle: so make walls
 boxes, and not steps in `height`, or it goes in up to its middle. A ridge
 narrower than its radius can be jumped at more than 32 radii a step, but it
-never ends up in the ground. Air slows its flight and not its spin. No engine,
+never ends up in the ground. Air slows its flight, and its spin only where it has a `tail`. No engine,
 gears or steering. `examples/body/` is one to hit. Types are in
 `addons/fried-body.d.ts`.
 

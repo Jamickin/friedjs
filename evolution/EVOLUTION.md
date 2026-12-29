@@ -1154,3 +1154,21 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - the rat game, the slime and Spellcraft tried the first version on copies and said yes. Not checked: the games with the rows as they are now, a real browser or phone.
 - tests: 2 more in `tests/fried-backing.test.js`.
 - gates run: see the pull request.
+
+## 107. Things that fly by how they lie (unreleased)
+- id: 107 (99 to 106 are taken by open drafts)
+- date: 2026-12-29
+- friction evidence: the batting game with a flat, long-eared thing in it. fried-body took lift as one number and nothing steadied a disc, so the game worked both out beside it and wrote them into the body before every step: `u * (3 - u * u) / 2` up to the stall and 0.55 of it past that, and a disc that lies as it was thrown while its spin lasts.
+- change, `addons/fried-body.js`: a function for `lift` and `drag`; `wing(shape)` is that game's own rule, tested against it number for number in the range it uses, and carried on all the way round (nothing left across the air, backwards as well as forwards); `FLYERS`, a disc and a glider in real weights.
+- the limits hold for any function: lift only turns the way (at most 44 degrees a step, as before), drag only slows it, what is no number is the normal one. 400 throws with functions that say a billion, noise or nothing, in air and in water: nothing gained in still air.
+- not asked for and needed: `tail`. A spin that holds a lie has nothing to hold against unless the air turns the thing. Below 0 it is a plate that turns across the air. The turning is worked out as if it knew where it will be, so that a tail of 1000 doesn't swing past; what it takes is paid for out of the speed.
+- `whirl`: first as a real top gives way, by its turning force over its spin. In life that is a lean to the side, out of the picture, and the lie in the picture hardly changes; in the picture the disc had turned over after 10 m. So it holds 8 times as firmly, and thrown at 20 m/s with 8 turns a second it goes 40 m in 3.4 s, about what a good throw does. Without whirl it tumbles down after 9.
+- what is up is decided as it sets out and stays until it touches something. First it went by the side it flew to, as the plain number does: a glider thrown hard stood in the air on its tail, because past the upright its lift turned round. Seen in a picture of the page, by no test. Now it loops, and there is a test.
+- own arc tangent: `Math.atan2` isn't promised to be the same everywhere. A guess by three products, put right once by sine and cosine of its own.
+- `carries`: the test for a glide, with the game's own times and limits in the docs. (Over 1 rather than its 0.74: here it is the whole weight.)
+- results as before: 270,000 steps with 5,500 meetings the same to the last bit as 0.65.0, and as fast; a disc takes twice to three times as long as a ball.
+- the page, `examples/glide/`: a window shows from close by how it lies to the air, as on the field it is three characters thick. Looked at as pictures drawn from its grids at 280, 360, 390, 740 by 360 and 1280.
+- the line on `foot()`: it lets go only while `step()` runs.
+- not checked: a real browser or phone, Safari, Firefox, and the game with it.
+- tests: 12 more in `tests/fried-body.test.js` (47).
+- gates run: see the pull request.

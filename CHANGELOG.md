@@ -7,6 +7,17 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [Unreleased]
+
+### Added
+- `fried-body`: `lift` and `drag` take a function of how a body lies to the air and how fast it is, in place of a number. `wing(shape)` makes both, with a
+  stall; `FLYERS` has a disc and a glider ready to throw.
+- `fried-body`: `tail` and `trim`, for what the air turns by itself; `whirl` and `fades`, the spin of a disc out of the picture, which holds it as it was thrown.
+- `fried-body`: `carries(body)`, how much of its weight the air can hold: whether a glide is one at all.
+- `examples/glide/`: a brick, a ball, a disc and a glider to throw.
+
+Everything that uses none of them gives the same results.
+
 ## [0.65.0] - 2026-12-29
 
 ### Added

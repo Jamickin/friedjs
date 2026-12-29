@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { BODY, HITTERS, createBodies, slowed } from "../addons/fried-body.js";
+import { BODY, FLYERS, HITTERS, createBodies, slowed, wing } from "../addons/fried-body.js";
 import { createLoop } from "../addons/fried-loop.js";
 
 const near = (a, b, by, what = "") => assert.ok(Math.abs(a - b) <= by, `${what} ${a}, wanted ${b} within ${by}`);
@@ -258,6 +258,59 @@ test("seen from above: a crate slides alike every way, wheels hold across and ro
   w = createBodies({ view: "top" }); b = w.add({ twist: 0.05, mass: 1, grip: 0 }); run(w, 1); near(b.spin, 0.05 / (0.4 * 0.25), 1e-9, "a turning force");
 });
 
+const thrown = (o, { step = 1 / 120, seconds = 60, each = null, ...world } = {}) => {
+  const w = createBodies({ step, ...world }), b = w.add({ y: 1.5, ...o }), seen = { b, w, t: 0, high: b.y, low: Infinity, most: -Infinity, gained: 0 }; let E = w.energy(b);
+  while (seen.t < seconds && !b.landed) { w.step(); seen.t += step; const e = w.energy(b); seen.gained = Math.max(seen.gained, (e - E) / E); E = e; seen.high = Math.max(seen.high, b.y); seen.low = Math.min(seen.low, b.angle); seen.most = Math.max(seen.most, b.angle); each?.(seen); } return seen;
+};
+const level = (v, up = 0.12, lies = up + 0.05) => ({ vx: v * Math.cos(up), vy: v * Math.sin(up), angle: lies });
+
+test("a wing: the lift and the drag of the rule it was asked for, a stall, and nothing left across the air or backwards", () => {
+  const shape = { most: 2.3, stall: 0.42, bulge: 0.1, drag: 0.075, cost: 0.075, broad: 1.1 }, { lift, drag } = wing(shape), ease = (t) => t * t * (3 - 2 * t);
+  for (let u = -1.5; u <= 1.5; u += 0.01) { const a = Math.abs(u), cl = 2.3 * Math.sign(u) * (a <= 1 ? (a * (3 - a * a)) / 2 : 1 - 0.45 * ease((a - 1) / 0.5)), t = u * 0.42 - 0.1; near(lift(t), cl, 1e-9, `lift at ${u}`); near(drag(t), 0.075 + 0.075 * cl * cl + 1.1 * Math.max(0, a - 1), 1e-9, `drag at ${u}`); near(lift(t + Math.PI), -lift(-t), 1e-9, "backwards, with the same side up"); }
+  near(lift(Math.PI / 2), 0, 1e-9); near(lift(-Math.PI / 2), 0, 1e-9); near(drag(Math.PI / 2), 1.175, 1e-9); shape.most = 3; near(lift(0.32), 3, 1e-9, "an upgrade counts at once");
+  for (const odd of [{}, undefined, { most: NaN, stall: 0, drag: -5, broad: Infinity }, { stall: 9, bulge: 9, cost: "a" }]) for (let t = -3.2; t < 3.2; t += 0.1) { const q = wing(odd); assert.ok(Number.isFinite(q.lift(t)) && q.drag(t) >= 0); }
+});
+
+test("a function for lift and drag is told how it lies and how fast it is, whichever way it flies, and a plain number is the same number from a function", () => {
+  const told = [], tell = (t, v) => { told.push([t, v]); return 0; }, lies = (vx, vy, angle, more) => { told.length = 0; const w = createBodies({ gravity: 0, ground: false, ...more }); w.add({ vx, vy, angle, lift: tell }); w.step(); return told[0]; };
+  for (const a of [-1.2, -0.3, 0, 0.2, 1, 1.5]) for (const way of [-1, 0, 0.7]) { if (Math.abs(way + a) > 1.5) continue; const [t, v] = lies(12 * Math.cos(way), 12 * Math.sin(way), way + a); near(t, a, 1e-12, "tilt"); near(v, 12, 1e-12); near(lies(-12 * Math.cos(way), 12 * Math.sin(way), Math.PI - way - a)[0], a, 1e-12, "to the left"); near(lies(12 * Math.cos(way), 12 * Math.sin(way), way + a + 20 * Math.PI)[0], a, 1e-9, "after ten turns"); }
+  near(lies(5, 0, 0, { windX: -7 })[1], 12, 1e-12, "against the wind"); for (let a = -3.1; a < 3.1; a += 0.05) near(lies(Math.cos(a), Math.sin(a), 0)[0], -a, 1e-12, "all the way round");
+  const path = (o, more) => { const w = createBodies(more), b = w.add({ y: 9, vx: 20, vy: 6, spin: 3, curl: 0.4, ...o }); run(w, 4); return [b.x, b.y, b.vx, b.vy, b.angle, b.spin]; };
+  assert.deepEqual(path({ lift: () => 0.05, drag: () => 0.3 }, { ground: false }), path({ lift: 0.05, drag: 0.3 }, { ground: false })); for (const wheels of [false, true]) assert.deepEqual(path({ drag: () => 0.3, wheels }, { view: "top" }), path({ drag: 0.3, wheels }, { view: "top" }));
+  assert.deepEqual(path({ lift: () => NaN, drag: () => "much" }), path({}), "what is no number counts as the normal one");
+});
+
+test("a disc: its whirl holds it as it was thrown and it carries; without one it tumbles and drops", () => {
+  for (const v of [14, 20, 28]) { const held = thrown({ ...FLYERS.disc, ...level(v), whirl: v * 6 }), loose = thrown({ ...FLYERS.disc, ...level(v), whirl: 0 }); assert.ok(held.b.x > 1.8 * loose.b.x, `${v} m/s: ${held.b.x} and ${loose.b.x} m`); assert.ok(held.most - held.low < 0.6, `held within ${held.most - held.low}`); assert.ok(loose.most - loose.low > 2, `tumbles by ${loose.most - loose.low}`); }
+  const { b, t } = thrown({ ...FLYERS.disc, ...level(20) }); assert.ok(b.x > 30 && b.x < 45 && t > 2.5 && t < 4.5, `a good throw: ${b.x} m in ${t} s`);
+  let w = createBodies({ gravity: 0, ground: false, air: 0 }), d = w.add({ whirl: 60, fades: 3, spin: 2 }); run(w, 3); near(d.whirl, 60 / Math.E, 0.1, "a third left"); near(d.spin, 0, 1e-9, "held where nothing blows as well"); w = createBodies({ air: 0 }); d = w.add({ y: 0.5, whirl: 60, vx: 3 }); run(w, 4); assert.equal(d.whirl, 0, "scraped off on the ground");
+});
+
+test("a tail: it comes round to its trim, doesn't swing past however stiff, to the left as to the right, and a glider finds its own way", () => {
+  for (const tail of [0.3, 5, 1000]) for (const trim of [-0.3, 0, 0.2]) { const w = createBodies({ gravity: 0, ground: false }), b = w.add({ vx: 30, angle: 1, tail, trim, drag: 0, mass: 50 }), c = w.add({ vx: -30, angle: Math.PI - 1, tail, trim, drag: 0, mass: 50 }); run(w, 40); near(b.angle, trim, 0.01, `tail ${tail}`); near(c.angle, Math.PI - trim, 0.01, "to the left"); }
+  const { b, high, gained } = thrown({ ...FLYERS.glider, ...level(5, 0, 0.1) }); assert.ok(b.x > 8 * 1.4, `glides ${b.x} m from 1.5 m`); assert.ok(high < 1.8 && gained <= 1e-12);
+  const swoops = thrown({ ...FLYERS.glider, ...level(8, 0.2), y: 6 }); assert.ok(swoops.high > 7.5 && swoops.b.x > 20); const again = thrown({ ...FLYERS.glider, ...level(8, 0.2), y: 6 }, { step: 1 / 960 }); near(swoops.b.x, again.b.x, 1, "with steps an eighth as long");
+  // Fast enough it loops, over the top and round again: what was its top as it set out stays its top. And thrown to the left it does the same.
+  const loops = thrown({ ...FLYERS.glider, ...level(20, 0) }); assert.ok(loops.most > 2 * Math.PI && loops.b.x > 15, `${loops.most}`); const left = thrown({ ...FLYERS.glider, vx: -20, angle: Math.PI - 0.05 }); near(left.b.x, -loops.b.x, 1e-6); near(left.t, loops.t, 1e-9);
+});
+
+test("nothing gains energy in still air, whatever a function says, however stiff the tail, and it stays numbers", () => {
+  const rnd = dice(91), wild = [() => 1e9, () => -1e9, () => (rnd() - 0.5) * 100, (t) => t * 50, () => NaN, () => undefined, (t, v) => v * v, () => Infinity], any = (l) => l[Math.floor(rnd() * l.length)];
+  for (let k = 0; k < 400; k++) {
+    const calm = k % 4 > 0, b = { y: 4 + rnd() * 50, vx: (rnd() - 0.5) * 10 ** (1 + rnd() * 4), vy: (rnd() - 0.5) * 100, angle: rnd() * 9, spin: (rnd() - 0.5) * 100, mass: 10 ** (rnd() * 5 - 2), radius: 10 ** (rnd() * 2 - 1.5), lift: rnd() < 0.7 ? any(wild) : rnd() * 9, drag: rnd() < 0.7 ? any(wild) : 0, tail: (rnd() - 0.5) * 10 ** (rnd() * 4), trim: rnd() - 0.5, whirl: rnd() < 0.5 ? (rnd() - 0.5) * 300 : 0 };
+    const { gained, b: q } = thrown(b, { seconds: 4, air: rnd() < 0.2 ? 1000 : 1.2, ...(calm ? {} : { windX: 40, windY: 9 }) }); if (calm) assert.ok(gained <= 1e-9, `${k}: ${gained}`); for (const key of ["x", "y", "vx", "vy", "angle", "spin", "whirl"]) assert.ok(Number.isFinite(q[key]), `${key} is ${q[key]}`); assert.ok(q.y >= q.radius - 1e-9);
+  }
+  for (const key of ["tail", "trim", "whirl", "fades"]) for (const v of [NaN, Infinity, -Infinity, 1e30, "a", null]) { const w = createBodies(), b = w.add({ ...FLYERS.disc, ...level(20) }); b[key] = v; run(w, 2); assert.ok(Number.isFinite(b.x + b.angle + b.whirl), `${key} ${v}`); }
+});
+
+test("carries: whether the air can hold it, and whether it glides at all", () => {
+  // At the best angle, flying level, what is over 1 lifts it, by just so much.
+  for (const v of [3, 4.2, 6, 12]) { const w = createBodies(), b = w.add({ ...FLYERS.glider, tail: 0, y: 50, vx: v, angle: 0.3 }), c = w.carries(b); w.step(); near(b.vy, (c - 1) * 9.81 * w.stepTime, 9.81 * w.stepTime * 0.03 * Math.max(1, c), `${v} m/s: ${c}`); }
+  const w = createBodies(), brick = w.add({ mass: 2.5, radius: 0.1, vx: 20 }), ball = w.add({ lift: 0.5, vx: 20, mass: 3 }); assert.equal(w.carries(brick), 0); near(w.carries(ball), (0.6 * Math.PI * 0.25 * 0.5 * 400) / 3 / 9.81, 1e-12); ball.pull = 0; assert.equal(w.carries(ball), Infinity); ball.pull = 1; w.air = 0; assert.equal(w.carries(ball), 0);
+  // The rule with it: over 1 for 0.12 s it glides, under 0.8 for 0.2 s it doesn't. A disc that slows down says so once and not in flickers.
+  let glides = false, waits = 0, turned = 0; const long = thrown({ ...FLYERS.disc, ...level(20), y: 30 }, { each: ({ b, w }) => { const c = w.carries(b); waits = glides ? (c < 0.8 ? waits + w.stepTime : 0) : c > 1 ? waits + w.stepTime : 0; if (waits > (glides ? 0.2 : 0.12)) { glides = !glides; waits = 0; turned++; } } }); assert.ok(turned >= 1 && turned <= 4, `${turned} in ${long.t} s`);
+});
+
 test("mistakes are told: a name it doesn't know, what isn't a number, a view there isn't, a step of nothing", () => {
   const w = createBodies(); assert.throws(() => w.add({ weight: 3 }), /no weight; it has .*mass/); assert.throws(() => w.add({ mass: "3" }), /mass is "3"; it is a number, normally 1/); assert.throws(() => w.add({ x: NaN }), /x is/); assert.throws(() => createBodies({ view: "front" }), /"side".*"top"/); assert.throws(() => createBodies({ step: 0 }), /1 \/ 120/);
   assert.equal(slowed(3, 5), 0); assert.equal(slowed(-3, 1), -2); assert.equal(w.list.length, 0); const b = w.add(); assert.ok(w.remove(b)); assert.equal(w.remove(b), false);
@@ -276,13 +329,13 @@ test("its types: a consumer written in TypeScript compiles, and what is wrong in
   const r = spawnSync(tsc, ["--noEmit", "--strict", "--target", "es2022", "--module", "esnext", "--moduleResolution", "bundler", fileURLToPath(new URL("types/body.ts", import.meta.url))], { encoding: "utf8" }); assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
-// ---- the page
-const { createApp, PICKS, SLIDERS } = await import("../examples/body/app.js");
+// ---- the pages
+const { createApp, PICKS, SLIDERS } = await import("../examples/body/app.js"), glide = await import("../examples/glide/app.js");
 const { createMouse } = await import("../addons/fried-probe.js");
-function page(w, h) {
+function page(w, h, make = createApp) {
   const none = () => {}, ctx = new Proxy({ createImageData: (width, height) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }), getImageData: (x, y, cw, ch) => ({ data: new Uint8ClampedArray(cw * ch * 4).fill(255) }) }, { get: (o, k) => o[k] ?? none, set: () => true });
   const canvas = () => { const c = { width: 0, height: 0, style: {}, getContext: () => ctx, getBoundingClientRect: () => ({ left: parseFloat(c.style.left) || 0, top: parseFloat(c.style.top) || 0, width: parseFloat(c.style.width), height: parseFloat(c.style.height) }), setPointerCapture: none, releasePointerCapture: none, addEventListener: none, removeEventListener: none }; return c; };
-  const over = canvas(); let ms = 0; const app = createApp({ canvas: canvas(), over, size: () => ({ w, h, dpr: 1 }), clock: () => ms, loopOptions: { raf: () => 0, caf: none }, rendererOptions: { fonts: null, makeCanvas: canvas } });
+  const over = canvas(); let ms = 0; const app = make({ canvas: canvas(), over, size: () => ({ w, h, dpr: 1 }), clock: () => ms, loopOptions: { raf: () => 0, caf: none }, rendererOptions: { fonts: null, makeCanvas: canvas } });
   const run = (s) => { for (let i = 0; i < Math.round(s * 20); i++) app.loop.tick((ms += 50)); }, line = (y) => String.fromCodePoint(...Array.from(app.hud.ch.subarray(y * app.hud.cols, (y + 1) * app.hud.cols), (c) => c || 32)), mouse = createMouse(app.ptr.props, { target: over, type: "touch" });
   const spot = (x, y) => { const r = over.getBoundingClientRect(); return [r.left + ((x + 0.5) * r.width) / app.hud.cols, r.top + ((y + 0.5) * r.height) / app.hud.rows]; };
   const find = (name) => { for (let y = name.startsWith("sound") ? 0 : app.hud.rows - app.foot; y < app.hud.rows; y++) { const x = line(y).indexOf(name); if (x >= 0) return [x, y]; } assert.fail(`no ${name}`); };
@@ -305,4 +358,16 @@ for (const [w, h] of [[280, 653], [360, 740], [390, 844], [1280, 800]]) test(`fr
 test("fried-body's page: over every kind of ground, with anything on the sliders, it stays in the picture", () => {
   const p = page(360, 740), { app } = p, rnd = dice(3), names = new Set(); p.run(0.1); for (let k = 0; k < 60; k++) { app.choose(PICKS[k % 5]); for (const s of SLIDERS) app.set[s.id] = s.from + (s.to - s.from) * rnd(); app.start(); app.mine[0].x = 340 * rnd(); app.mine[0].y = 12; p.press("HIT IT"); p.run(1.5); names.add(p.line(0).trim().split("  ")[0]); const b = app.mine[0]; assert.ok(Number.isFinite(b.x + b.y)); assert.ok([...app.grid.bg].some((c) => c === 0xfff8ea || c === 0x2a1208) || b.radius < 0.45 || app.zoom > 1, "its face can be seen"); }
   assert.equal(names.size, 7, [...names].join());
+});
+
+for (const [w, h] of [[280, 653], [280, 560], [360, 740], [390, 844], [740, 360], [1280, 800]]) test(`the page with four things to throw at ${w} x ${h}: sliders and buttons whole, each does its work, and every throw stays in the picture`, () => {
+  const p = page(w, h, glide.createApp), { app } = p; p.run(0.3); const near0 = app.zoom, r = p.over.getBoundingClientRect(); assert.ok(r.left >= 0 && r.left + r.width <= w && (3 * r.height) / app.hud.rows >= 40); assert.ok(app.grid.n <= 20000, `${app.grid.n} characters`); assert.match(p.line(2), /tap the field to throw it/);
+  for (const t of glide.THINGS) {
+    p.press(t.id); assert.equal(app.pick, t);
+    for (const s of glide.SLIDERS) { const [x, y] = p.find(s.id), start = app.sets[t.id][s.id]; for (const [to, v] of [[99, s.to], [-99, s.from]]) { p.mouse.drag([p.spot(x + 3, y), p.spot(x + 5, y + 1), p.spot(x + to, y + 1)]); p.run(0.1); assert.equal(app.sets[t.id][s.id], v, `${t.id} ${s.id}`); assert.match(p.line(y), new RegExp(`(^| )${s.id} +${s.say(v).replace("+", "\\+")}( |$)`)); } app.sets[t.id][s.id] = start; }
+    p.press("THROW IT"); p.run(0.5); assert.match(p.line(2), t.id === "brick" || t.id === "ball" ? /air holds none/ : /air holds \d+%/); p.run(12); assert.ok(app.now.down && !app.now.b, "it comes to rest"); assert.match(p.line(1), / [\d.]+ m /); assert.match(p.line(2), t.id === "brick" || t.id === "ball" ? /it only fell/ : /it glided/);
+  }
+  const far = Object.fromEntries(app.throws.map((n) => [n.thing.id, n.far])); assert.ok(far.disc > far.ball && far.ball > far.brick && far.glider > 12, JSON.stringify(far)); p.press("clear"); assert.equal(app.throws.length, 0); assert.equal(app.zoom, near0);
+  p.mouse.click(p.spot(app.hud.cols >> 1, 8)); assert.equal(app.throws.length, 1, "a tap on the field throws too"); const rnd = dice(5);
+  for (let k = 0; k < 24; k++) { const t = glide.THINGS[k % 4]; p.press(t.id); for (const s of glide.SLIDERS) app.sets[t.id][s.id] = s.from + (s.to - s.from) * rnd(); p.press("THROW IT"); for (let i = 0; i < 12; i++) { p.run(0.5); const at = app.where(); assert.ok(at.x > 0 && at.x < app.grid.cols && at.y > 0 && at.y < app.grid.rows, `${t.id} at ${JSON.stringify(at)}`); } for (let y = 0; y < app.hud.rows; y++) assert.equal(p.line(y).length, app.hud.cols); assert.ok(app.throws.length <= 5); }
 });
