@@ -1172,3 +1172,21 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-maps.test.js` (17).
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 108. A figure seen from the side, made round (unreleased)
+- id: 108 (104 to 107 are the drafts before it)
+- date: 2026-12-29
+- friction evidence: James, in the rat game's channel: "needs fried depth too for slime to properly show it", and of Bat That Ori: "make sure frieds physics and depth and next udpates go with it". That game tried `fried-light` 0.65.0 on its round cat and wrote what it lacks (bat-engine/for-fried/light-from-the-side.md), and made a light.js of its own meanwhile.
+- checked first, each of its points: a sprite has no heights, true. `normals()` takes the air beside an outline for a cliff: on a disc of 191 characters 21 come out steeper than 70 degrees, on a robin 22 to 26 of 320; here none. `point()` gives 0.35 of itself to a side turned right away, true, and `daylight()` leans only toward lower cells, so a ball has a lit rim and a flat middle, true.
+- change: a module of its own, `addons/fried-relief.js` (11 KB), and not four options in `fried-light` (74 KB): a game seen from the side needs none of the sweeps, the day or the kept lamps, and a sprite none of the sheets. It imports nothing. `fried-light` gets one thing, `front` in `sceneLight`, since a sun belongs to all of a game: a map's sun always comes from the picture's upper half, which from the side is from behind.
+- the outline blown up is the game's idea, and a good one: a skin over a hoop has u = r^2 - d^2 over a circle, whose root is a ball. Its figures fitted one size (26 sweeps, 1.78 too far each time); how far to overshoot and how often follow from the size now, and any shape of character will do. On a disc the normals are 2 to 7 degrees off a ball's in the mean.
+- words: `steps`, `sun`, `ambient`, `col`, `dir` as `fried-mesh` and `fried-maps` have them, `strength` and `keep` as in `paint`, lamps as `relight` takes them. Its `soft` for how far in a thing bends is `rim` here, since `soft` is a shadow's edge in `fried-shadows`.
+- steps are of how much light a side gets, not of the colours, so a slow sun moves the edges between tones and leaves the tones.
+- left out on purpose. Colours that don't go wrong in the shade (its 6): what may not go olive or purple is the game's taste; `pick` gives it the last word, once for each colour. The shadow under somebody in the air (its 8): that is drawn on a ground, whose rows and slope only the game knows, and no light goes into it. Shadows of one part on another: at 20 characters across there is no room for them. A floor under `point()`'s dark side (its 5) isn't taken out: every desk and map lit by lamps would change; here a far side is dark from the start.
+- not changed: `fried-light` for who uses it today (`sceneLight` compared in 11,520 lights, none differ; no other line of it was touched).
+- what it costs (Node 22, a cloud machine): 206 characters 0.06 ms once for the outline, 0.02 a sun, 0.03 with a fire; the same light again 0.002. 16 bytes a character where a sheet of `createLighting` has 32 and more.
+- checked: the page's grids drawn at 280, 360, 390 and 1280 wide and looked at: morning, afternoon, night with a fire, tumbling, in steps and smooth, in ink alone.
+- not checked: a real browser or phone, Safari, Firefox, and the game itself with it.
+- tests: `tests/fried-relief.test.js` (20).
+- gates run: see the pull request.
+- consumers migrated: none.
