@@ -3,7 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFile } from "node:fs/promises";
 import { createBacking, BARE, FILL, DENSE } from "../addons/fried-backing.js";
-import { createGrid, luma, SMALL, TRANSPARENT } from "../addons/fried-grid.js";
+import { createGrid, luma, scaleColor, SMALL, TRANSPARENT } from "../addons/fried-grid.js";
 import { createLook, pixelsToCells, paintCells, LOOKS } from "../addons/fried-look.js";
 import { createMesh, createMeshRenderer } from "../addons/fried-mesh.js";
 import { createMarcher, ellipsoid } from "../addons/fried-march.js";
@@ -430,6 +430,49 @@ test("fried-backing: a stronger look without colours: clouds, stars, lines, gras
   // Grass: more of its hue, and a thing's settings leave it alone without it.
   assert.ok(hue(ink(one({ vivid: true }, "area", grass))) > hue(ink(one({}, "area", grass))) * 1.2);
   assert.equal(ink(one({ bright: 0.5 }, "area", grass)), ink(one({}, "area", grass)));
+});
+
+test("fried-backing: whole: a hill in bands has no line inside it, keeps its rim, and its texture gives way", () => {
+  const C = 24, R = 12, paper = 0xf4e4c4, night = 0x14161c;
+  const hill = (flat, o, as) => {
+    const g = createGrid(C, R).clear(" ", flat, flat), dark = flat === night ? 0.6 : 1;
+    for (let y = 1; y < 11; y++) for (let x = 2; x < 22; x++) { const c = scaleColor(y < 6 ? 0xe07850 : 0x803c28, dark); g.set(x, y, x % 5 === 2 ? "-" : " ", scaleColor(c, 0.75), c); }
+    g.set(9, 3, "H", 0x5a3020, scaleColor(0xe07850, dark)); g.set(12, 8, "o", 0xffffff, scaleColor(0x803c28, dark));
+    return createBacking({ own: true, on: false, flat, ...o }).apply(g, { as });
+  };
+  for (const flat of [paper, night]) for (const as of ["far", "area"]) {
+    const was = hill(flat, {}, as), now = hill(flat, { whole: true }, as), rims = (g, y) => row(g, y, 3, 18).split("-").length - 1;
+    // (FILL has a "=" of its own, so the dashes are counted.)
+    assert.ok(rims(was, 5) + rims(was, 6) > 8, "a rim across the hill where its shades meet");
+    for (let y = 2; y < 10; y++) assert.equal(rims(now, y), 0, `${as}, row ${y}: ${row(now, y)}`);
+    for (const y of [1, 10]) assert.equal(row(now, y, 3, 18), row(was, y, 3, 18), "its own top and foot are as they were");
+    assert.equal(row(now, 3, 9, 1), "H"); assert.equal(row(now, 8, 12, 1), "o", "a capital and a light line stay");
+  }
+  // A thing and a plain picture have no use for it.
+  for (const as of ["thing", "plain", "scene"]) same(hill(paper, { whole: true, full: true }, as), hill(paper, {}, as));
+});
+
+test("fried-backing: full: more ink in ground, in hills and in things at night, and none in a row of one's own", () => {
+  const paper = 0xf4e4c4, night = 0x14161c, W = " .,:-+=xo%0&8#", weight = (g) => { let k = 0; for (const c of g.ch) k += W.indexOf(String.fromCodePoint(c)); return k; };
+  const one = (o, as, c, flat) => { const g = createGrid(40, 20).clear(" ", c, c); return createBacking({ own: true, on: false, flat, ...o }).apply(g, { as }); };
+  for (const [as, flat, c] of [["area", paper, 0x78b850], ["area", paper, 0xd8a868], ["area", paper, 0x4898d0], ["area", night, 0x36532a], ["thing", night, 0x2c5a1e], ["thing", night, 0x981418], ["far", paper, 0x8a6a58], ["far", paper, 0xd06848], ["far", night, 0x5a4a40], ["far", night, 0x3a5058], ["far", night, 0xc8a030]])
+    assert.ok(weight(one({ full: true }, as, c, flat)) > weight(one({}, as, c, flat)) * 1.15, `${as}, ${c.toString(16)}`);
+  // Ground that is hardly there: bare on paper, still a field at night.
+  assert.equal(weight(one({ full: true }, "area", 0xf0e2c6, paper)), 0);
+  assert.equal(weight(one({ full: true }, "area", 0xfbe6b8, 0xe6f2dc)), 0, "a cream wall");
+  // A house front at night in two near shades is one wall: no step of more than a character between them.
+  const row0 = one({ full: true, whole: true }, "far", 0x44585e, night), row1 = one({ full: true, whole: true }, "far", 0x4a6066, night), steps = " :+xxoo%%0", mid = (g) => steps.indexOf(String.fromCodePoint(g.ch[10 * 40 + 20]));
+  assert.ok(mid(row0) > 0 && mid(row1) >= mid(row0) && mid(row1) - mid(row0) <= 1);
+  assert.ok(weight(one({ full: true }, "area", 0x2c3034, night)) > 0);
+  // A thing on paper, the plain and the scene, and a row of the game's own, are left alone.
+  same(one({ full: true }, "thing", 0x78b850, paper), one({}, "thing", 0x78b850, paper));
+  same(one({ full: true }, "plain", 0x5a4a40, night), one({}, "plain", 0x5a4a40, night));
+  same(one({ full: true }, "scene", 0x5a4a40, night), one({}, "scene", 0x5a4a40, night));
+  for (const as of ["area", "thing", "far"]) same(one({ full: true, ramp: [" ", "a", "b"] }, as, 0x4898d0, night), one({ ramp: [" ", "a", "b"] }, as, 0x4898d0, night));
+  // Heard at once.
+  const b = createBacking({ own: true, on: false, flat: paper }); assert.deepEqual([b.whole, b.full], [false, false]);
+  b.set({ whole: true, full: true }); assert.deepEqual([b.whole, b.full], [true, true]);
+  const g = createGrid(40, 20).clear(" ", 0x78b850, 0x78b850); same(b.apply(g, { as: "area" }), one({ whole: true, full: true }, "area", 0x78b850, paper));
 });
 
 test("fried-backing: those five change nothing left out, are heard at once when set, and say what they take", () => {

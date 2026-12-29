@@ -1093,4 +1093,36 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tried: Spellcraft and the slime each ran a copy with the draft and want it in; the last touch, `dent`, came after. Spellcraft found that a heap settles otherwise by `meetAll` than by its own loop, as the pairs are taken left to right; the docs say so.
 - not checked: a real phone, Safari, Firefox, and the two games with the last touch.
 - tests: 5 more in `tests/fried-body.test.js` (35).
+
+## 96. Warm ground that never cooled (0.64.0)
+- id: 96
+- date: 2026-12-28
+- friction evidence: Spellcraft, on 0.61.0: a page that writes 0.5 into `hot` and rests while `calm` is true keeps that warmth for ever.
+- reproduced first: a test that failed with 0 steps. It was worse than told: what a fire that had gone out left warm was kept too, so the next one ran through it sooner; and 0.61.0 had a test that said this was right.
+- change: `addons/fried-elements.js`: `calm` is false while any `hot` is over 0. It needs no flag for `warm` any more, and says what it promises: a step would change nothing. The other way, to tell a page's warmth from a flame's leavings, would have kept the second fault.
+- a game notices: after a fire has gone out `calm` turns true up to 4 seconds later (a quarter cools a second).
+- not changed: compared with 0.61.0 over 4.1 million values (40 worlds: burn, wet, fuel, light, characters, colours; 20 fires), all but `calm` itself: none differ. `calm` takes 9 microseconds at 45 x 46 where it took 13.
+- tests: one more in `tests/fried-elements.test.js`, and one of 0.61.0's says the opposite now.
+- gates run: see the pull request.
+
+## 97. Heat that goes by distance alone (0.64.0)
+- id: 97
+- date: 2026-12-28
+- friction evidence: Spellcraft: at its `ragged` of 0.9 some bit of straw near a stone is alight in 0.9 s however weak its flow is, so the flow can't be the player's to set.
+- so: `ragged` gives each character 0.19 to 1.81 times its time, and near a stone of three rows there is always one of 0.2.
+- change: `warm(..., { even: true })` leaves `ragged` out, for this warmth only; flames still run raggedly from there. Off unless asked.
+- tests: one more in `tests/fried-elements.test.js`.
+
+## 98. Hills with no lines inside, and fuller ground (0.64.0)
+- id: 98
+- date: 2026-12-28
+- friction evidence: the rat game, on 0.61.0 with its five settings: by day it still needed three rows of characters of its own (ground, things at night, hills), and had to read its hills as a `"thing"`, because `"far"` drew a dark line wherever two shades of one hill met. The slime, apart from it: wide ground on light paper is paler than its own.
+- change: `addons/fried-backing.js`: `whole`, the wish as told, and for an `"area"` as well, where the same lines run between two rows of grass or tiles; `full`, those rows in one setting, near to the rat game's.
+- not new defaults: the taxi and the village said yes to the look as it is.
+- after the two games had tried it (they said yes, by scene), `full` changed: a `"far"` sheet at night has a row of its own as well. The one the rat game sent helped, but jumps from `:` to `x`, and a tower's wall came out with loose crosses in it; a row in smaller steps gives an even wall, lit windows and a volcano that is one hill. Drawn on the slime's own towers, pillars and volcano, made with its own shapes. On paper ground has a fourth blank, so a cream wall stays bare and its pattern shows, and reaches its `o` sooner. Dropped: a heavier row for hills by day. It made mushrooms speckled with two characters and a volcano darker than either game's own.
+- found by looking, not by figures: the first `full` had a field at night quite bare, since its row begins with blanks; on a dark ground it now gets at least its thinnest character.
+- not changed: with neither set, compared with 0.61.0 on 5.4 million cells (three grounds, three values of `least`, flat colours and a shade for every cell, each `as`, colours guessed), and with the five set on 2.7 million more: none differ. No slower with both (70 x 60: 0.2 ms).
+- checked: a hill, a house with a tiled roof, a tower in stripes, clouds, grass, sand, water, a tiled floor and a round face, on two papers and at night, drawn on a real canvas (Skia) beside 0.61.0 and beside the way the rat game reads its own today, and looked at.
+- the rat game, the slime and Spellcraft tried the first version on copies and said yes. Not checked: the games with the rows as they are now, a real browser or phone.
+- tests: 2 more in `tests/fried-backing.test.js`.
 - gates run: see the pull request.
