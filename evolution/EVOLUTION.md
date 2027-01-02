@@ -1904,6 +1904,26 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - gates run: see the pull request.
 - consumers migrated: none.
 
+## 166. A camera of fried's own (0.110.0)
+- id: 166
+- date: 2027-01-02
+- friction evidence: James: "I'd also love fried to have a stronger zoom capability by itself, the fried.camera,and have smooth non snap camera, close and not too far, but alot of functionality offered". Six examples and What Floats each had a camera of their own: a pinch that forgot where the fingers were, three fixed zooms that it snapped to, and a tilt by two fingers written by hand twice.
+- change: new addons `fried-camera` (where the eye is), `fried-camera-hands` (fingers, mouse, keys), the door `fried.camera`; `fried-pointer` says where the two fingers of a pinch are, when it begins and ends, and can let the finger that stays go on; `examples/camera/`.
+- why two files: a cut scene, a gun camera or a game with a pad wants the eye without the hands. All the geometry is in the eye (`grab`, `pull`, `drop`), so a game with a pointer of its own can have the same feel.
+- why what is held is a spot of the world and not a movement of the screen: added up movement drifts, and with a tilted camera a pixel at the top is further than one at the foot. So the spot under the fingers is remembered, and in every picture the eye is put where that spot lies under them.
+- why time and not pictures: each move is a sum of the time that has passed (nearer by a share of what is left, or a way of so many seconds), so 20 and 144 pictures a second agree to a millionth.
+- why smooth from the start, where the rest of fried starts at 8-bit: he asked for that in so many words. `smooth` takes a fried-smooth setting for who wants the steps.
+- a zoom doesn't run on when it is let go, a pull does: fingers that lift from a pinch never lift together, and what they did last says nothing.
+- a long way is flown higher up and down again, by the shortest way between two views (van Wijk and Nuij, 2003), eased at both ends.
+- found on the way: a zoom to a ship went to the water behind her, so `pick` says what the picture itself has there; and two fingers that are read one event at a time look like a pinch when they slide together, so they are read once a picture.
+- found by James on his phone, the same evening: "Sail with her drag and hold causes camera stutter". With a camera that turns with a ship, each word from the finger set the turn back to where it was when she was taken hold of, and the step after it added all that she had turned since, once more each time: up to 18 degrees to and fro at 90 pictures a second. The test had a ship that stood still while she was pulled. Found beside it: a shiver of one or two pixels where the game goes sixty times a second and the screen ninety, and a jump when a finger comes down while the camera is still on its way.
+- left out: walls between the eye and what it looks at, rolling the picture, two cameras in one, a path of many places.
+- measured: in Node on a cloud machine, see the docs.
+- not checked: a real browser on a computer, the graphics card, a touchpad, Safari, Firefox, What Floats on it.
+- tests: `tests/fried-camera.test.js`, `tests/camera-page.test.js`, `tests/types/camera.ts`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
 ## 172. The same pictures for less (0.107.0)
 - id: 172
 - date: 2027-01-02
@@ -1968,7 +1988,7 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - gates run: see the pull request.
 - consumers migrated: none.
 
-## 176. The scene's order on the card (unreleased)
+## 176. The scene's order on the card (0.111.0)
 - id: 176
 - date: 2027-01-02
 - friction evidence: on James's phone half the sand of What Floats turned to foam for about 33 ms, several times a second, only with the graphics card. The game's channel rebuilt it: the sea is laid anew every 0.2 s, comes to rest for three pictures at 90 a second, and is kept then.

@@ -78,12 +78,12 @@ and timers are plain JavaScript. Everything else is optional, in `addons/`:
 - **Engines by one name**, each a door to a few of the parts below: `fried.band.js`
   (sound), `fried.fall.js` (physics), `fried.flow.js` (water), `fried.burn.js` (fire),
   `fried.drive.js` (cars), `fried.land.js` (maps), `fried.glow.js` (light),
-  `fried.clay.js` (3D models). "The names" in `docs/framework-api.md`.
+  `fried.clay.js` (3D models), `fried.camera.js` (where a game is seen from: use it, don't write another). "The names" in `docs/framework-api.md`.
 - **Screens made of characters** (a game, a visualisation, anything that
   moves every frame): `fried-grid.js`, `fried-loop.js`, `fried-pointer.js`,
   `fried-grid-ui.js`, `fried-raster.js`, `fried-light.js`, `fried-relief.js`, `fried-look.js`, `fried-backing.js`, `fried-smooth.js` (from 8-bit to smooth),
   `fried-cycle.js`, `fried-fire.js`, `fried-burst.js`, `fried-fluid.js`, `fried-swell.js`, `fried-elements.js`, `fried-sound.js`, `fried-engine.js`, `fried-foley.js`, `fried-comic.js` (physics' sounds as words, BOOM and SPLASH), `fried-pops.js`, `fried-board.js`, `fried-rings.js` (round what is chosen), `fried-riff.js`, `fried-terrain.js`, `fried-atlas.js`, `fried-atlas-looks.js`, `fried-minimap.js`, `fried-atlas-tilt.js`, `fried-ornate.js`, `fried-gilt.js`, `fried-march.js`,
-  `fried-mesh.js`, `fried-maps.js`, `fried-shadows.js`, `fried-reflections.js`, `fried-far.js`, `fried-fine.js`, `fried-card.js`, `fried-painter.js`, `fried-layer.js`, `fried-shutter.js`, `fried-reel.js`, `fried-tape.js`, `fried-front.js` (settings for a person, and versions of their own; `fried.fall.front.js` is the one for physics), `fried-panel.js` (for testing any of these), `fried-peek.js`, `fried-day.js`. Use `fried-look.js` for any new one
+  `fried-mesh.js`, `fried-maps.js`, `fried-shadows.js`, `fried-reflections.js`, `fried-far.js`, `fried-fine.js`, `fried-card.js`, `fried-painter.js`, `fried-camera.js` and `fried-camera-hands.js` (an eye that glides, and the fingers, mouse and keys for it), `fried-layer.js`, `fried-shutter.js`, `fried-reel.js`, `fried-tape.js`, `fried-front.js` (settings for a person, and versions of their own; `fried.fall.front.js` is the one for physics), `fried-panel.js` (for testing any of these), `fried-peek.js`, `fried-day.js`. Use `fried-look.js` for any new one
   unless the owner asks for another style.
 - **Rules of a game, no pictures**: `fried-body.js` (weight, bounce, grip, air),
   `fried-solid.js` (crates, planks, hulls with corners),

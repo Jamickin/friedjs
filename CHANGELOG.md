@@ -7,11 +7,23 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
-## [Unreleased]
+## [0.111.0] - 2027-01-02
 
 ### Fixed
 - `fried-card`: of two faces that lie at the same depth, the scene's first model shows, as in `fried-mesh`, whether the card has kept it or gets it anew. What was kept used to be drawn first, so a sea that came to rest for a few pictures took the place of the sand over it, and gave it back. Costs at most one more call for each model or row of models that moves; models that move and stand together in the list, last of all, cost none.
 - `fried-card`, `fried-reflections`: depth is written as the fourth root of nearness, from a number of fried's own. On a card that holds depth in 24 bits the far parts of a wide view are told apart some 60 times finer. Pictures are the same.
+
+## [0.110.0] - 2027-01-02
+
+### Added
+- `fried-camera`: where a game is seen from, in 3D or on a flat map. Every move glides and is the same at any number of pictures a second, and what is asked for on the way is taken up at the speed it has. A zoom goes to what lies under it and stays where it was left, with soft ends near and far.
+  A game calls `go`, `follow`, `frame`, `room` (for a panel), `shake`, `back`, `steer`. It stays over its map and above the land, says how much detail is due (`stage`), and works nothing out while it rests. 8-bit steps and less motion are settings.
+- `fried-camera-hands`: fingers, mouse and keys for it. Two fingers zoom, turn and pull at once; two that slide up or down together tilt; two quick taps go closer, and a second that stays slides the zoom with one thumb.
+- `fried.camera`: both by one name.
+- `fried-pointer`: `onPinch` is also handed where the two fingers are; `onPinchStart` and `onPinchEnd`; `pinchToDrag`, so that the finger that stays down goes on.
+- `examples/camera/`: a bay with seven ships, an island and a cat, to try it in.
+
+Nothing that was there works otherwise, and no game loads any of it unless it asks.
 
 ## [0.109.0] - 2027-01-02
 
