@@ -48,6 +48,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-minds.js` | anything with a mind: traits from a seed, whose turn it is to think |
 | `fried-drivers.js` | cars in a game that follow, stop, give way, change lane, get fed up and hear a hoot |
 | `fried-body.js` | things with weight: they fall, bounce, roll, slide, stick, squash, are hit and knock into each other |
+| `fried-float.js` | what the water does to things: they float, tilt, drift, fill by a hole and sink |
 | **Text, sites and records** | |
 | `fried-epub.js` | reading an EPUB book as plain paragraphs |
 | `fried-lexicon.js` | names in a text that can be tapped, a note for each |
@@ -2498,6 +2499,46 @@ narrower than its radius can be jumped at more than 32 radii a step, but it
 never ends up in the ground. Air slows its flight and not its spin. No engine,
 gears or steering. `examples/body/` is one to hit. Types are in
 `addons/fried-body.d.ts`.
+
+## fried-float.js — optional buoyancy: what the water does to things, and to a hull with a hole in it
+
+Reach for it when things have to float, drift, tilt with their load, fill and sink. Rules only: `fried-fluid` draws water,
+this says what it does to what lies in it. It works on `fried-solid`'s things and on any object with the same few fields.
+
+```js
+import { createFloat, SEA } from "./addons/fried-float.js";
+
+const sea = createFloat({ level: (x) => 0.2 * Math.sin(x), flow: (x, y, out) => { out.x = 0.5; out.y = 0; } }), dt = 1 / 60;
+// A box of wood, 4 m long, 1 m high and hollow, that weighs 1200 kg: with fried-solid `solids.add` makes one, here it is made by hand.
+const plank = (x0, y0, x1, y1) => ({ points: [x0, y0, x1, y0, x1, y1, x0, y1], deep: 2 });
+const hull = { x: 0, y: 1, angle: 0, vx: 0, vy: 0, spin: 0, mass: 1200, turns: 2400, cx: 0, cy: 0.3, shapes: [plank(-2, 0, 2, 0.2), plank(-2, 0.2, -1.8, 1), plank(1.8, 0.2, 2, 1)], rooms: [{ ...plank(-1.8, 0.2, 1.8, 1), water: 0, gaps: [] }] };
+sea.hole(hull.rooms[0], 1, 0.2, 0.3);                                  // 0.3 m wide, in her bottom
+for (let i = 0; i < 600; i++) {
+  sea.push([hull], dt);                                                // with fried-solid: sea.push(solids.list, solids.stepTime); solids.step();
+  if (!hull.borne) hull.vy -= SEA.gravity * dt; hull.borne = false;
+  hull.x += hull.vx * dt; hull.y += hull.vy * dt; hull.angle += hull.spin * dt;
+}
+hull.inside;                                                          // kg of water in her
+```
+
+**How it works.** A bath that is full to the brim runs over when you get in, by as much as you are big. Water pushes up with the weight of what ran over, and that is all there is to it: a thing goes down until what it
+pushes aside weighs as much as it does. So each part is cut off at the waterline, and what lies under it is pushed up at its own middle: that is why a hull tilts with its load, a plank lies flat, and a square beam half as heavy as water lies on its corner (real ones do).
+A hull is mostly air, so it pushes aside much more than it weighs. Let the sea into that air and it no longer does.
+
+- `createFloat({ level, flow, ... })`. `level`: how high the water stands, a number or a function of x, so waves are yours to choose (`fried-fluid`'s swell, two sines, a tide). `flow(x, y, out)`: how it goes, m/s (`fried-current`'s `at`). All can be changed at any time.
+- `SEA` has the other settings and what is normal: `thick` 1000 kg/m³ (1025 for the sea, 1400 for honey), `gravity`, `front` 1 and `back` 0.3 (what a face that goes through the water costs, before it and behind it), `skin` 0.02 (along it), `ripple` 0.25 (what bobs sends waves out and comes to rest),
+  `along` 0.5 (water that has to move with it), `leak` 0.6 (how much of the water that could come in by a hole does).
+- `sea.push(solids.list, dt)` before every step. What sleeps is left out: after the water has risen call `solids.wake()`. Afterwards each thing has `wet` (0 to 1) and `wasWet` (a splash: the first step over 0), and `inside`, kg of water in its rooms.
+- **Rooms**: `rooms` on a thing are its hollow places: `{ points, deep, water, gaps }`, `water` in m³, which a pump may take out. `gaps` are where there is no wall: `{ x0, y0, x1, y1, deep, to }` in the thing's own coordinates; `to` is the number of the room behind it, or the sea.
+  Water comes in as fast as the height of the sea over the hole sends it, runs level in there however the hull lies, and weighs where it is. `fried-break` finds the gaps of a broken hull by itself.
+- `sea.hole(room, x, y, long, deep)` -> a gap, there. `sea.air(body)` -> m³ of air left. `sea.at(x)` -> how high the water stands. `sea.lies(density)` -> how much of such a thing is under water; over 1 it goes down.
+
+**Without `fried-solid`** a thing needs `x`, `y`, `angle`, `vx`, `vy`, `spin`, `mass`, `turns`, `cx`, `cy` (the middle of its weight in its own coordinates) and `shapes` with `points` and `deep`. Where `borne` is true after `push`, its weight is in its speed already: add no gravity in that step, and set it to false.
+
+**What is real**: what floats lies within a millimetre of where the sum says, and water comes in by a hole as in the school book (Torricelli, times `leak`). **Simplified**: the sea doesn't feel the ship, so no wake; air never stays caught in a room, so a diving bell fills; water in a room is always level and never sloshes;
+the faces of the parts are all there is, so a hull that isn't smooth in the picture isn't smooth in the water either. From above a ship is always in the water: give her a drag of her own there. 3D would need the same cuts through a solid, by a plane in place of a line.
+
+**What it costs** (Node 22, a cloud machine, no phone): 0.005 ms a step for 12 things in waves, 0.02 for 50, 0.08 for 200. Types are in `addons/fried-float.d.ts`.
 
 ## fried-epub.js — optional: an EPUB book read into plain paragraphs
 

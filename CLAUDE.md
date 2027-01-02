@@ -82,6 +82,7 @@ and timers are plain JavaScript. Everything else is optional, in `addons/`:
   `fried-mesh.js`, `fried-far.js`, `fried-fine.js`, `fried-card.js`, `fried-layer.js`, `fried-shutter.js`, `fried-reel.js`, `fried-tape.js`, `fried-panel.js` (for testing any of these). Use `fried-look.js` for any new one
   unless the owner asks for another style.
 - **Rules of a game, no pictures**: `fried-body.js` (weight, bounce, grip, air),
+  `fried-float.js` (what floats, fills and sinks),
   `fried-minds.js` and `fried-drivers.js` (those who decide for themselves).
 - **Text, sites, records**: `fried-epub.js`, `fried-lexicon.js`,
   `fried-forge.js`, `fried-brain.js`.
