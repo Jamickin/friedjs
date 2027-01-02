@@ -69,6 +69,9 @@ function exportsOf(rel) {
       for (const s of node.specifiers) names.add(s.exported.name);
     } else if (node.type === "ExportDefaultDeclaration") {
       names.add("default");
+    } else if (node.type === "ExportAllDeclaration" && !node.exported) {
+      // (A door, such as fried.band.js: what its parts export.)
+      for (const n of exportsOf(path.posix.join(path.posix.dirname(rel), node.source.value))) if (n !== "default") names.add(n);
     }
   }
   return names;
@@ -235,7 +238,7 @@ let nth = 0;
 function asFile(code, name = `${nth++}.mjs`) {
   const file = path.join(tmp, name);
   fs.mkdirSync(path.dirname(file), { recursive: true });
-  fs.writeFileSync(file, code.replace(/(from ")\.\/((?:addons\/|fried\.js)[^"]*")/g, (_, a, b) => a + pathToFileURL(ROOT).href + "/" + b));
+  fs.writeFileSync(file, code.replace(/(from "|import\(")\.\/((?:addons\/|fried\.js)[^"]*")/g, (_, a, b) => a + pathToFileURL(ROOT).href + "/" + b));
   return file;
 }
 const run = (code) => import(pathToFileURL(asFile(code)).href);

@@ -7,6 +7,14 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [Unreleased]
+
+### Added
+- Names for fried's engines, one import for each: `fried.band` (sound), `fried.fall` (physics), `fried.flow` (water), `fried.burn` (fire), `fried.drive` (cars), `fried.land` (maps and ground),
+  `fried.glow` (light) and `fried.clay` (3D models). Each is a file, `addons/fried.band.js` and so on, that hands on what its parts export. "The names" in `docs/framework-api.md` says what is behind which.
+
+Nothing was moved or renamed: every part goes on working by its own file, and a game that doesn't ask for a name has nothing of it.
+
 ## [0.86.0] - 2027-01-02
 
 ### Added

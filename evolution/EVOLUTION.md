@@ -1558,3 +1558,21 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-atlas.test.js` (19) and a consumer in `tests/types/atlas.ts`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 141. Names for the engines (unreleased)
+- id: 141
+- date: 2027-01-02
+- friction evidence: James wants fried more modular, with a name for each engine that a game imports as it needs it: band, fall, flow, burn, drive, and, agreed on 2 January, land, glow and clay. Forty-odd files in `addons/` say what each does, and not which belong together.
+- change: eight files, `addons/fried.band.js` and so on, each nothing but `export * from` its parts, with types where the parts have them. No part moved, so every app and its copies go on as they are.
+- what stands behind a door is what nearly everybody who wants the name uses. With everything that belongs to it `fried.glow` would weigh 88 KB packed in place of 36, and `fried.clay` 116 in place of 62. A part can come in later, but never go out again.
+- not one list of all names, loaded by a function of fried's: tried in a scratch copy, a bundler stops at the first name an app hasn't copied, and with a path put together while running it packs them all. The browser's own `import()` does it, and asked twice it fetches once.
+- not `import "fried.band"`: neither Node nor a bundler finds it without settings of the app's own.
+- `export *` drops a word that two parts share, without a sound. `BODY`, `stepAngle`, `slugify` and `createRelief` are each in two files of fried's today, none behind one door. A test watches it, and that no part imports a door.
+- `fried-riff` was going to be `fried-band`, one sign away from the door. It was called something else before it came in.
+- measured for one thing out of each name, by its part's own file and by the door (`esbuild`, minified, packed; start-up cold in Node): 0 to 1.5 KB more in a built page (2.8 KB for all eight, on 70), and 0 to 3 ms (1.3 ms for all eight, on 22). `esbuild` leaves out what isn't used, but not the tables that are made as a file starts.
+- measured on 24 of fried's own example pages, built with every import that could go through a door going through it: all build, 0 to 4% heavier, `examples/traffic` 9%, as it takes drivers and gets the engine.
+- files served as they are cost more: everything behind the door, and one more trip, 0.07 to 0.5 s on a slow line (150 ms there and back, 200 KB a second), worked out. Hence the advice to take a part's own file where kilobytes count.
+- not checked: a real browser or phone.
+- tests: `tests/fried-names.test.js` (5), a consumer in `tests/types/names.ts`; `tests/docs-truth.test.js` follows `export *`, `tests/fried-sync.test.js` copies each name with `needs`, and three tests that no module knows of `fried-engine`, `fried-far` and `fried-shadows` leave the doors out: they look at who would bring them unasked.
+- gates run: see the pull request.
+- consumers migrated: none.

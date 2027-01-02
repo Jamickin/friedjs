@@ -387,7 +387,7 @@ test("engine: it goes into fried-sound as it is, and its one-offs are sounds lik
 
 test("engine: it needs no other module, and none knows of it", () => {
   assert.ok(!/^import /m.test(readFileSync(new URL("../addons/fried-engine.js", import.meta.url), "utf8")));
-  for (const f of ["../fried.js", ...readdirSync(new URL("../addons", import.meta.url)).filter((f) => f.endsWith(".js") && f !== "fried-engine.js").map((f) => "../addons/" + f)]) assert.ok(!/from "[^"]*fried-engine/.test(readFileSync(new URL(f, import.meta.url), "utf8")), f);
+  for (const f of ["../fried.js", ...readdirSync(new URL("../addons", import.meta.url)).filter((f) => f.startsWith("fried-") && f.endsWith(".js") && f !== "fried-engine.js").map((f) => "../addons/" + f)]) assert.ok(!/from "[^"]*fried-engine/.test(readFileSync(new URL(f, import.meta.url), "utf8")), f);
 });
 
 // ---- the page (examples/engines), run whole on a canvas that isn't there

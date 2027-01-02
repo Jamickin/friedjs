@@ -104,7 +104,7 @@ test("fried-shadows: a model with maps goes dark the same, its highlights too, a
 });
 
 test("fried-shadows: no other module imports it, and a plain word where something is not what it should be", () => {
-  for (const f of ["../fried.js", ...readdirSync(new URL("../addons", import.meta.url)).filter((f) => f.endsWith(".js") && f !== "fried-shadows.js").map((f) => "../addons/" + f)]) assert.ok(!/from "[^"]*fried-shadows\.js"/.test(readFileSync(new URL(f, import.meta.url), "utf8")), f);
+  for (const f of ["../fried.js", ...readdirSync(new URL("../addons", import.meta.url)).filter((f) => f.startsWith("fried-") && f.endsWith(".js") && f !== "fried-shadows.js").map((f) => "../addons/" + f)]) assert.ok(!/from "[^"]*fried-shadows\.js"/.test(readFileSync(new URL(f, import.meta.url), "utf8")), f);
   assert.ok(!/^import/m.test(readFileSync(new URL("../addons/fried-shadows.js", import.meta.url), "utf8")), "it needs none itself"); assert.throws(() => createShadows(/** @type {any} */ ({ softness: 1 })), /there is no softness\. There are on, sun, lamps/); assert.throws(() => draw([ground], { shadows: { soft: 1 } }), /shadows come from fried-shadows/);
 });
 

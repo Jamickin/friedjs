@@ -326,7 +326,7 @@ test('needs: two files for one place, a missing one and a wrong value are refuse
 test("needs: every one of fried's own files can be copied by its name alone, and opens", async t => {
   const f = await fixture(t), root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
   await writeFile(path.join(f.consumer, 'package.json'), '{"type":"module"}');
-  const list = (await readdir(path.join(root, 'addons'))).filter(n => /^fried-.*\.(js|d\.ts)$/.test(n));
+  const list = (await readdir(path.join(root, 'addons'))).filter(n => /^fried[-.].*\.(js|d\.ts)$/.test(n));
   for (const n of list) {
     const spec = { dest: n.replace(/\W/g, '_'), needs: true, files: [`addons/${n}`] };
     await writeFile(path.join(f.consumer, 'fried.json'), JSON.stringify(spec)); await rm(path.join(f.consumer, 'fried.lock.json'), { force: true });
