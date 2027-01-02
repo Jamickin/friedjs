@@ -285,20 +285,24 @@ export function createGridUi(theme = {}) {
     return value && at >= v0 && at < v0 + len(value) / 2 ? -1 : 1;
   };
 
-  // A slider: [====----]. Returns the new value (0..1). opts: { fg, bg, label }.
+  // A slider: [====----]. Returns the new value (0..1). opts: { h, fg, bg, label }.
+  // h: how many rows take a finger (1; a thumb wants about 44 CSS pixels, so 3 of
+  // 16). The bar is in the middle one, and a knob stands through all of them.
   ui.slider = (id, x, y, w, value, opts = {}) => {
     let v = Math.max(0, Math.min(1, value));
-    const t = ui.theme, r = ui.region(id, x, y, w, 1, { label: opts.label === undefined ? String(id) : opts.label, role: "slider", now: Math.round(v * 100), most: 100 }), inner = Math.max(0, w - 2);
+    const t = ui.theme, h = Math.max(1, Math.round(opts.h || 1)), r = ui.region(id, x, y, w, h, { label: opts.label === undefined ? String(id) : opts.label, role: "slider", now: Math.round(v * 100), most: 100 }), inner = Math.max(0, w - 2);
     // (A tap's own place: a finger has left by the time the frame runs. And a
     // press moves the slider only if it began on it, not one swiping past; it
     // goes on moving it when the finger strays off the row, as one row is
     // thinner than any finger.)
-    const own = last(), held = own.live && ptr.down && press && inside({ x, y, w, h: 1 }, press.x, press.y);
+    const own = last(), held = own.live && ptr.down && press && inside({ x, y, w, h }, press.x, press.y);
     if (left(r) || held) v = Math.max(0, Math.min(1, ((left(r) && r.tap ? r.tap.x : ptr.x) - x - 1) / Math.max(1, inner - 1)));
     v = Math.max(0, Math.min(1, v + (r.wheel ? -Math.sign(r.wheel) * 0.05 : 0)));
     own.now = Math.round(v * 100);
-    const k = Math.round(v * inner);
-    grid.put(x, y, "[" + "=".repeat(k) + "-".repeat(inner - k) + "]", r.hot ? t.accent : (opts.fg === undefined ? t.dim : opts.fg), opts.bg, opts.bg !== undefined);
+    const k = Math.round(v * inner), fg = r.hot ? t.accent : (opts.fg === undefined ? t.dim : opts.fg);
+    if (h > 1 && opts.bg !== undefined) grid.fill(x, y, w, h, " ", fg, opts.bg);
+    grid.put(x, y + ((h - 1) >> 1), "[" + "=".repeat(k) + "-".repeat(inner - k) + "]", fg, opts.bg, opts.bg !== undefined);
+    if (h > 1 && inner > 0) for (let row = 0; row < h; row++) grid.put(x + 1 + Math.round(v * (inner - 1)), y + row, "|", fg, opts.bg, opts.bg !== undefined);
     return v;
   };
 

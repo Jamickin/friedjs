@@ -13,9 +13,18 @@ type Alone<K extends Kind> = { [k in Exclude<Kind, K>]?: undefined };
 type Only<K extends Kind> = Alone<K> & { unset?: undefined };
 export interface Switch extends Common, Only<"switch"> { switch: string; get(): boolean; set(on: boolean): void; /** What it costs, in ms a picture, where the game counts that itself. */ cost?(): number; /** The timing button tries it the other way round. */ time?: boolean }
 export interface Choice<T = any> extends Common, Only<"choice"> { choice: string; of: readonly (readonly [T, string] | T)[]; get(): T; set(value: T): void; /** The timing button tries every other one, or these. */ time?: boolean | readonly T[] }
-export interface Slider extends Common, Only<"slider"> { slider: string; min: number; max: number; step?: number; get(): number; set(value: number): void; /** How a value is written. */ say?(value: number): string; /** What it comes to after everything else has worked on it. */ real?(): number; time?: readonly number[] }
+/** What any slider may have besides. */
+interface Along {
+  /** Moved to see what it does to the scene: the panel fades while it is in the hand, all but this one. */
+  look?: boolean;
+  /** Values with a word to press, under it: [[6, "dawn"], [12, "noon"]]. */
+  stops?: readonly (readonly [number, string])[];
+  /** The colour of the line at that value, 0xRRGGBB. */
+  tint?(value: number): number;
+}
+export interface Slider extends Common, Along, Only<"slider"> { slider: string; min: number; max: number; step?: number; get(): number; set(value: number): void; /** How a value is written. */ say?(value: number): string; /** What it comes to after everything else has worked on it. */ real?(): number; time?: readonly number[] }
 /** A slider that may also be left alone: `unset` is what that is called ("its own"). `get` gives null while it is, and `set(null)` leaves it alone again. */
-export interface FreeSlider extends Common, Alone<"slider"> { slider: string; min: number; max: number; step?: number; unset: string; get(): number | null; set(value: number | null): void; say?(value: number): string; real?(): number; time?: readonly (number | null)[] }
+export interface FreeSlider extends Common, Along, Alone<"slider"> { slider: string; min: number; max: number; step?: number; unset: string; get(): number | null; set(value: number | null): void; say?(value: number): string; real?(): number; time?: readonly (number | null)[] }
 export interface NumberField extends Common, Only<"number"> { number: string; min?: number; max?: number; step?: number; get(): number; /** Called when the typing is done. */ set(value: number): void; say?(value: number): string; real?(): number; time?: readonly number[] }
 export interface Button extends Common, Only<"button"> { button: string; press(): void }
 export interface Figure extends Only<"figure"> { figure: string; get(): string | number }
@@ -56,6 +65,12 @@ export interface PanelOptions {
   /** A fried-backing setting, or anything with `on`. */
   backing?: { on: boolean } | null;
   fine?: Omit<Slider, "slider"> & { slider?: string } | null;
+  /** The hour of the day in the game, 0 to 24: a slider for it (see fried-day.js). Left out, there is none. */
+  hour?: Partial<Omit<Slider, "get" | "set">> & { get(): number; set(hour: number): void } | null;
+  /** How things move, from in steps (0, 8-bit) to smooth (1): anything with a `value`, or a slider's `get` and `set`. Left out, there is none. */
+  smooth?: { value: number } | Partial<Omit<Slider, "get" | "set">> & { get(): number; set(value: number): void } | null;
+  /** How the panel fades for a slider with `look`: see fried-peek.js. */
+  peek?: { least?: number; steps?: number | (() => number); time?: number; glance?: number; reducedMotion?: boolean | (() => boolean) | null };
   /** How many pictures were really drawn so far, for a game that draws only when something changed. */
   pictures?: (() => number) | null;
   figures?: (() => Record<string, string | number>) | null;

@@ -1,7 +1,7 @@
 // Blows by plain numbers, to listen to: a light, a heavy and a perfect hit with all their layers, and each layer alone.
-// And what comes after a hit: a splash, a roll over ground after ground, a combo that climbs, and all of it under water.
+// And what comes after a hit: a splash, a roll over ground after ground, a combo that climbs, and all of it under water. And what blows up, near and far.
 // Everything on the screen is one fried-grid. The sliders say what the bat (or whatever splashes and rolls) weighs and how fast it comes.
-import { createFoley, FOLEY, GROUNDS } from "../../addons/fried-foley.js";
+import { BOOMS, createFoley, FOLEY, GROUNDS } from "../../addons/fried-foley.js";
 import { createGrid, createGridRenderer } from "../../addons/fried-grid.js";
 import { createGridUi, wrapText } from "../../addons/fried-grid-ui.js";
 import { createLook } from "../../addons/fried-look.js";
@@ -27,17 +27,19 @@ const LAYERS = {
 };
 /** What comes after the hit. */
 const MORE = ["splash", "roll", "combo", "lost"];
+/** How far off it blows up, in metres, one press after another. */
+export const FARS = [0, 40, 150, 500];
 const RANKS = 6, MARKS = { grass: "\"", sand: ".", snow: ":", earth: "-", wood: "=", tiles: "#", stone: "o", gravel: "%", metal: "=", ice: "_" };
 /** How slow the slow motion is. */
 const SLOW = 0.3;
 
 /** The page on a canvas: `size()` says how big it may be (tests give their own). */
 export function createApp({ canvas, size, loopOptions = {}, pointerOptions = {}, rendererOptions = {}, soundOptions = {} }) {
-  const renderer = createGridRenderer({ canvas, pixels: true, ...rendererOptions }), gui = createGridUi(look.ui), sound = createSound({ ...soundOptions, sounds: { ...FOLEY } });
+  const renderer = createGridRenderer({ canvas, pixels: true, ...rendererOptions }), gui = createGridUi(look.ui), sound = createSound({ ...soundOptions, sounds: { ...FOLEY, ...BOOMS } });
   const foley = createFoley(sound), wind = soundWind(sound, { volume: 0.8, gusts: 0.1 }), values = { weight: 0.5, speed: 0.8 };
   let grid = null, held = null, dirty = true, says = "press a hit: all of it at once", windy = false, slow = false, last = "", perfect = false;
   const roller = foley.roll(), places = Object.keys(GROUNDS);
-  let ground = -1, rank = -1, rolls = 0, fell = 9, under = false;           // which ground it rolled on last, how high the combo is, seconds left to roll, seconds since it fell in
+  let ground = -1, rank = -1, rolls = 0, fell = 9, under = false, blown = 9, off = -1;           // which ground it rolled on last, how high the combo is, seconds left to roll, seconds since it fell in, seconds since it blew up and how far off
   let t = 9, lands = 0, whole = false, felt = null;                        // seconds of the game's time since the swing began, when it hits, and whether it does
   sound.ready();
 
@@ -48,9 +50,13 @@ export function createApp({ canvas, size, loopOptions = {}, pointerOptions = {},
     if (name === "wind") { windy = !windy; dirty = true; return; }
     if (name === "slow") { slow = !slow; loop.speed = slow ? SLOW : 1; dirty = true; return; }
     if (name === "under") { under = !under; sound.set({ dull: under ? 0.8 : 0 }); says = under ? "under water: the top is off all of it" : "above water again"; dirty = true; return; }
+    if (name === "boom") {
+      off = (off + 1) % FARS.length; last = name; whole = false; t = 9; rolls = 0; fell = 9; blown = 0; dirty = true; foley.boom({ size: values.weight, far: FARS[off], wet: under ? 1 : 0 });
+      says = under ? `boom: under water, ${FARS[off]} m off. No crack, but its bubble falls shut` : off ? `boom: ${FARS[off]} m off, so later and duller. Press again for further` : "boom: right here. Press again for further off"; return;
+    }
     const o2 = { size: values.weight, weight: values.weight, speed: values.speed };
     if (MORE.includes(name)) {
-      last = name; dirty = true; whole = false; t = 9; if (name !== "roll") rolls = 0;
+      last = name; dirty = true; whole = false; t = 9; blown = 9; if (name !== "roll") rolls = 0;
       if (name === "splash") { fell = 0; foley.splash(o2); says = "splash: as big as the weight says, and drops after it"; }
       if (name === "roll") { ground = (ground + 1) % places.length; rolls = 3; says = `roll: over ${places[ground]}. Press again for the next ground`; }
       if (name === "combo") { rank = Math.min(RANKS - 1, rank + 1); foley.combo({ step: rank }); says = `combo: x${2 ** rank}${rank === RANKS - 1 ? ", the top: an octave up" : ". Press again to climb"}`; }
@@ -101,6 +107,12 @@ export function createApp({ canvas, size, loopOptions = {}, pointerOptions = {},
       for (let k = -far; k <= far; k += 2) { const s = fell / (0.7 + 0.4 * values.weight), h = Math.round(up * (1 - Math.abs(k) / (far + 2)) * 4 * s * (1 - s)); if (s < 1 && h > 0 && floor - h >= top) grid.put(at + Math.round(k * (0.5 + s)), floor - h, k % 4 ? "'" : "o", theme.accent); }
       return;
     }
+    if (last === "boom" && blown < 3) {
+      // (Seen at once, heard later; the further off the smaller. Its edge in few steps, and the middle goes out first.)
+      const at = cols >> 1, wide = (3 + values.weight * 9) / (1 + FARS[Math.max(0, off)] / 120), r = wide * Math.min(1, 0.35 + blown * 3), age = blown / (0.6 + 0.5 * values.weight), y0 = under ? (top + floor) >> 1 : floor - 1;
+      if (age < 1) for (let dy = -Math.ceil(r / 2); dy <= (under ? Math.ceil(r / 2) : 0); dy++) for (let dx = -Math.ceil(r); dx <= r; dx++) { const d = Math.hypot(dx, dy * 2) / r; if (d <= 1 && d >= age * 1.1 - 0.15 && y0 + dy >= top && y0 + dy < floor) grid.put(at + dx, y0 + dy, age < 0.12 ? "@" : d > 0.75 ? (dx + dy) % 2 ? "*" : "'" : age < 0.4 ? "%" : "+", age < 0.12 ? theme.ink : d > 0.6 || age > 0.5 ? theme.dim : theme.accent); }
+      return;
+    }
     const gone = whole && t < 5 ? t - lands : -1, far = Math.max(0, gone) * (20 + 60 * values.speed), x = Math.round(x0 + far), y = Math.round(mid - Math.max(0, gone) * 14 * values.speed);
     if (x < cols + 2 && y >= top) for (const [k, c] of [...(gone > 0 && gone < 0.12 ? ")|(" : "(o)")].entries()) grid.put(x - 1 + k, y, c, theme.ink);
     // (Behind its back, through the place where it hits at the moment it hits, and on.)
@@ -120,7 +132,7 @@ export function createApp({ canvas, size, loopOptions = {}, pointerOptions = {},
     wrapText(says, cols - 9).slice(0, 3).forEach((l, k) => gui.text(1, k, l, theme.ink));
     for (const s of sliders()) { gui.text(s.x, s.y, `${s.id} ${Math.round(values[s.id] * 100)}%`, theme.ink); gui.slider(s.id, s.x, s.y + 1, s.w, values[s.id], { label: s.id, fg: theme.accent }); }
     const hits = Object.keys(HITS).map((id) => ({ id, on: last === id, go: () => press(id) })), alone = Object.keys(LAYERS).map((id) => ({ id, on: last === id, go: () => press(id) }));
-    const flips = [["wind", windy], ["slow", slow], ["under", under]].map(([id, on]) => ({ id, on, go: () => press(id) }));
+    const flips = [["boom", last === "boom"], ["wind", windy], ["slow", slow], ["under", under]].map(([id, on]) => ({ id, on, go: () => press(id) }));
     const more = MORE.map((id) => ({ id, on: last === id && id !== "lost", go: () => press(id) }));
     const lines = wide() ? [[...hits, ...flips], [...alone, ...more]] : [hits, alone, more, flips];
     let pressed = false;
@@ -150,6 +162,7 @@ export function createApp({ canvas, size, loopOptions = {}, pointerOptions = {},
       }
       if (rolls > 0) { rolls = Math.max(0, rolls - dt); dirty = true; }
       if (fell < 3) { fell += dt; dirty = true; }
+      if (blown < 3) { blown += dt; dirty = true; }
       roller.update({ speed: rolls > 0 ? values.speed : 0, weight: values.weight, ground: places[Math.max(0, ground)] }, dt);
       wind.update({ speed: windy ? 0.75 : 0 }, dt);
     },
@@ -164,7 +177,7 @@ export function createApp({ canvas, size, loopOptions = {}, pointerOptions = {},
   fit();
   widgets();
   const detach = canvas.ownerDocument ? gui.attach(canvas, () => { dirty = true; }) : () => {};
-  return { fit, loop, ptr, gui, sound, foley, detach, press, values, get windy() { return windy; }, get slow() { return slow; }, get under() { return under; }, get rank() { return rank; }, get ground() { return places[ground]; }, roller, get last() { return last; }, get grid() { return grid; } };
+  return { fit, loop, ptr, gui, sound, foley, detach, press, values, get windy() { return windy; }, get slow() { return slow; }, get under() { return under; }, get rank() { return rank; }, get ground() { return places[ground]; }, get far() { return FARS[off]; }, roller, get last() { return last; }, get grid() { return grid; } };
 }
 
 /** Puts the page on its canvas in a browser. */

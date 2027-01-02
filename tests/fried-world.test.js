@@ -5,6 +5,9 @@ import { checkMap, createWorld, way } from "../addons/fried-world.js";
 import { createZones } from "../addons/fried-zones.js";
 import { createMesh } from "../addons/fried-mesh.js";
 import { block, cone, createModels, roof } from "../addons/fried-world-mesh.js";
+import { createAtlas, createMapView, SORT_NAMES } from "../addons/fried-atlas.js";
+import { createMinimap } from "../addons/fried-minimap.js";
+import { createGrid } from "../addons/fried-grid.js";
 import { applyDiff, createEdit, diffMaps, emptyStretches, fromText, joinFaults, toText } from "../addons/fried-world-edit.js";
 
 const KINDS = { tree: { w: 4, h: 6 }, bush: { w: 2, h: 1 }, house: { w: 12, d: 8, h: 5 }, lamp: { w: 0.4, h: 5 }, gate: { w: 3, d: 0.3, h: 2 }, eagle: { w: 3, h: 1 } };
@@ -215,4 +218,31 @@ test("zones: a spot that is one of a few places, and what comes may be no thing 
   const where = (spot, count, form = "side") => { const q = createZones([{ id: "a", when: "start", holds: "dog", count, spot, box: form === "land" ? [0, 0, 9, 9] : [0, 9] }], { seed: 3, form }); return q.step(0, { x: 0, y: 0 }).filter((e) => e.type === "come").map((e) => [e.x, e.y, e.up]); };
   assert.equal(new Set(where({ at: [1, 2, 3, 4] }, 4).map(String)).size, 4, "none twice while another is free"); assert.equal(where({ at: [1, 2] }, 5).length, 5); assert.deepEqual(where({ at: [[5, 0, 60]] }, 1), [[5, 0, 60]]); assert.deepEqual(where({ at: [[5, 7]], up: 20 }, 1, "land"), [[5, 7, 20]]);
   const say = (spot, form = "side") => checkMap({ fried: "map 1", form, size: form === "side" ? [0, 9] : [0, 0, 9, 9], zones: [{ id: "a", r: 2, at: [3, 3], spot }] }).join(); assert.equal(say({ at: [3] }), ""); assert.match(say({ at: 3 }), /list of places/); assert.match(say({ at: [3] }, "land"), /\[x, y\]/); assert.match(say("midle"), /spot has to be one of any, middle/); assert.match(say({ were: "any" }), /nothing reads were/);
+});
+
+// fried-atlas.test.js draws a stand-in of a world; this is the real one, so that neither file can change away from the other.
+const BARE = { ground: 0, ink: 0xffffff, cell(c) { c.ch = 48 + c.sort; } }, AS = { as: { eagle: "thing", gate: "wall" } };
+test("world: fried-atlas draws what the world says is there, rules, real data, endless ground and edits too", () => {
+  const map = { ...LAND, areas: [{ id: "pond", stuff: "water", at: [-60, -60], r: 25 }], locked: { real: { areas: [{ id: "wood", stuff: "forest", box: [60, -90, 120, -40] }], props: [{ id: "r1", kind: "house", x: -90, y: 60 }] } }, endless: { on: true } };
+  const w = createWorld(map), a = createAtlas(w, { look: BARE, ...AS }), g = createGrid(100, 40), sorts = { grass: "grass", water: "water", forest: "trees", street: "road" }; let seen = 0, off = 0; const met = new Set();
+  for (const [x, y, turn] of [[0, 0, 0], [-60, -50, 30], [90, -60, 200], [-90, 50, 90], [300, 20, 0]]) {
+    const v = createMapView({ cols: 100, rows: 40, unit: 0.5, turn, x, y }); a.draw(g, v);
+    for (let i = 0; i < g.n; i += 3) {
+      const [p, q] = v.at(i % 100 + 0.5, Math.floor(i / 100) + 0.5), stuff = w.stuff(p, q), near = w.between(p - 15, p + 15, { y0: q - 15, y1: q + 15 }).some((t) => Math.hypot(p - t.x, q - t.y) < Math.hypot(t.w, t.d) / 2 + 1.5); if (near) continue;
+      seen++; met.add(stuff); if (SORT_NAMES[g.ch[i] - 48] !== sorts[stuff]) off++;
+    }
+  }
+  // (At an edge the middle of a character and what fills most of it may differ.)
+  assert.ok(seen > 2000 && off / seen < 0.01, `${off} of ${seen}`); for (const k of Object.keys(sorts)) assert.ok(met.has(k), k);
+  const there = (x, y) => { const v = createMapView({ cols: 100, rows: 40, unit: 0.5, x, y }); a.draw(g, v); const [cx, cy] = v.to(x, y); return SORT_NAMES[g.ch[Math.floor(cy) * 100 + Math.floor(cx)] - 48]; };
+  assert.equal(there(40, 40), "building"); assert.equal(there(-90, 60), "building", "real data's"); const tree = all(w).find((t) => t.by === "rule" && t.kind === "tree"); assert.equal(there(tree.x, tree.y), "trees", "what a rule put down");
+  const far = w.between(260, 420, { y0: -60, y1: 60 }).find((t) => t.kind === "tree"); assert.ok(far); assert.equal(there(far.x, far.y), "trees", "past the map's end");
+  const edit = createEdit(map, { world: w }); assert.notEqual(there(-20, 70), "building"); edit.place("house", { x: -20, y: 70 }); assert.equal(there(-20, 70), "building", "an edit shows at the next picture");
+  const m = createMinimap(a, { cols: 21, rows: 11, unit: 1 }), s = createGrid(21, 11); m.at(40, 40); m.draw(s, 0, 0, { marks: [] }); assert.ok([...s.ch].some((c) => SORT_NAMES[c - 48] === "building"));
+});
+
+test("world: fried-atlas draws a map from the side as the world has it", () => {
+  const w = createWorld({ ...SIDE, high: 60, ground: { stuff: "tar", ...SIDE.ground }, areas: [{ id: "pool", stuff: "water", box: [600, 660], deep: 8, level: 0 }] }), a = createAtlas(w, { look: BARE, ...AS }), g = createGrid(200, 40);
+  const at = (x, up) => { const v = createMapView({ box: a.box, cols: 200, rows: 40, unit: 1, x, y: 20 }); a.draw(g, v); const [cx, cy] = v.to(x, up); return SORT_NAMES[g.ch[Math.floor(cy) * 200 + Math.floor(cx)] - 48]; };
+  assert.equal(at(250, w.height(250) + 2), "building"); assert.equal(at(630, -3), "water"); assert.equal(at(630, 30), "sky"); assert.equal(at(330, w.height(330) + 30), "sky"); const t = all(w).find((q) => q.kind === "tree"); assert.equal(at(t.x, w.height(t.x) + 2), "trees");
 });

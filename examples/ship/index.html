@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>What floats</title>
+  <meta name="claude:search" content="A small ship on a sea, sawn open and drawn in text characters. Tap to fire a cannon at her, blow her up or load her with crates, barrels and gold; she takes on water through the holes, tilts, breaks and sinks, and what is lighter than water floats off with the current. Switches for the current, a whirl, the waves and a new ship.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+  <style>
+    html, body { margin: 0; height: 100%; background: #070605; overflow: hidden; }
+    #stage { position: fixed; inset: 0; overflow: hidden; }
+    #stage canvas { position: absolute; }
+    #words { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  </style>
+</head>
+<body>
+  <div id="stage"><canvas id="picture" role="img" aria-label="A ship on the sea, sawn open, with everything that came off her, drawn in characters."></canvas><canvas id="words" role="img" aria-label="How much floats and how much water is in her, with buttons for the cannon, powder, cargo, the current, the waves and a new ship."></canvas></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Reflections, in characters</title>
+  <meta name="claude:search" content="A street corner in the rain, drawn in text characters: puddles, shop windows, a taxi with its lights on. The rain, the hour and the water can be changed.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+  <style>
+    html, body { margin: 0; height: 100%; background: #070605; overflow: hidden; }
+    #stage { position: fixed; inset: 0; overflow: hidden; }
+    #stage canvas { position: absolute; }
+    #words { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  </style>
+</head>
+<body>
+  <div id="stage"><canvas id="picture" role="img" aria-label="A street corner drawn in characters: a wet road with puddles, a brick house with shop windows and a neon sign, two cars, a basin of water and somebody walking."></canvas><canvas id="card" role="img" aria-label="The same street, drawn by the graphics card."></canvas><canvas id="words" role="img" aria-label="Switches for the shadows and the lamp, and sliders for the sun, the edge and the characters."></canvas></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
