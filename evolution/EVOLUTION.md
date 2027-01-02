@@ -1199,6 +1199,22 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - gates run: see the pull request.
 - consumers migrated: none.
 
+## 101. A blow that is felt (0.69.0)
+- id: 101 (99 and 100 are left to the wind and the hit sounds)
+- date: 2026-12-29
+- friction evidence: James, in the slime game: "also also, hitstop and slowmo built and from fried to give the bats more oompf". `examples/body` had a hold of its own that counted updates down; nothing slowed, and its dust went on by itself.
+- checked first: `loop.speed` can stand still, but a game that sets it to 0 and back by hand does so at the next picture, up to 33 ms late and by another amount at each number of pictures a second, and takes away what a pause or the panel has set there.
+- change: `addons/fried-loop.js`: `impact`, `now`, `pace`, `IMPACTS`. In the loop and not beside it, since only the loop knows how much of a picture's time was left when the blow fell.
+- how it stays the same at any number of pictures a second: how much of the game's time has passed so many seconds after the blow is one formula and not a sum over pictures, and the blow is dated back to where in the frame its update fell due. The same to 0.000001 s at 30, 60, 72, 90, 120, 144 and 240, also with five blows on top of each other.
+- the picture that stands: with the next update a whole step away `alpha` is 0, which draws the moment before the blow: the bat half a metre from the ball, for 0.15 s. So the next update is made all but due: `alpha` is 1, and it comes as soon as time goes on.
+- which of two wins: no strength to give. What each still has to hold back is compared, so nothing is ever cut short and a stronger one always gets through.
+- `speed` plays the blow as well: a pause in the middle of one keeps the rest of it, and slowed on the panel all of it can be looked at.
+- less motion: nothing stands still. It could be argued that a stop is less motion; but shake and flash hang on it, and one answer for all of them is easier to keep to.
+- not changed: a loop without a blow compared with 0.65.0 over 300 loops with stalls, clocks that go back, updates that throw or stop it and changes of speed (1.1 million values): none differ.
+- checked: `examples/impact` in a real browser (Chromium 158, headless) by touch at 280, 360 and 390 and by mouse at 1280, and looked at; a press while it stood still; asked for less motion.
+- not checked: a real phone, Safari, Firefox, how it feels to a hand, and the slime with it.
+- tests: 7 more in `tests/fried-loop.test.js`, one in `tests/fried-panel.test.js`, and a consumer in `tests/types/probe.ts`.
+
 ## 102. A scene drawn by the graphics card (0.66.0)
 - id: 102
 - date: 2026-12-28
