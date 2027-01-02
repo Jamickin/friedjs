@@ -30,7 +30,13 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-fire.js` | fire, sparks, embers, smoke |
 | `fried-fluid.js` | water you can stir: currents, waves, ink, a sea |
 | `fried-elements.js` | fire, water and light that act on each other: a candle, a spill, a burning floor, walls |
+| `fried-foley.js` | the sounds of things that hit, by weight and speed: swing, hush, thud, slap, splash, roll, and combo steps |
 | `fried-sound.js` | sounds: short ones, ones that last and bend, heard near or far and behind walls; no files |
+| `fried-world.js` | maps as plain data, from the side, from above and in 3D: placed by hand, filled in by rules, endless if you like |
+| `fried-zones.js` | places where something can happen: an eagle when somebody comes near |
+| `fried-world-edit.js` | changing a map: place, move, undo, as text, what differs |
+| `fried-world-mesh.js` | a `fried-world` in 3D, with anybody's models in it |
+| `fried-shape.js` | where something is, as plain data, and dice that always fall the same way |
 | `fried-terrain.js` | ground with height, known only in places: a map to uncover, hills to tilt and turn |
 | `fried-ornate.js` | worked metal: an old game's frame, scrolls, studs and rings, lit from one side |
 | `fried-gilt.js` | fried's own look for a UI: frames, bars, marks, names and a wall of knotwork, in characters |
@@ -694,11 +700,11 @@ integers.
 ## fried-loop.js — optional frame loop with a fixed simulation step
 
 ```js
-import { createLoop } from "./addons/fried-loop.js";
+import { createLoop, IMPACTS } from "./addons/fried-loop.js";
 ```
 
-- `createLoop({ update, render, step = 1/60, maxSteps = 5 })` -> `{ start,
-  stop, tick, once, speed, time, frame, stats, running }`. `update(dt, time)` is the
+- `createLoop({ update, render, step = 1/60, maxSteps = 5, reducedMotion })` -> `{ start,
+  stop, tick, once, impact, speed, pace, time, now, frame, stats, running, reducedMotion }`. `update(dt, time)` is the
   simulation: it is always called with the same `dt`, zero or more times
   per animation frame, so it behaves the same at 30, 60 or 144 Hz.
   `render(alpha, frameDt)` runs once per animation frame. The loop pauses
@@ -715,6 +721,40 @@ more of them a second, so the rules do what they did, sooner or later.
 `loop.once(n = 1)` is that many updates at the next frame, also while it stands
 still. What goes by another clock (a sound, `setTimeout`, `performance.now()`)
 isn't slowed.
+
+**Hit stop and slow motion**, for a blow that is felt:
+
+```js
+const { createLoop, IMPACTS } = await addon("fried-loop.js");
+let hits = 0;
+const loop = createLoop({ reducedMotion: false, update() { if (++hits === 1) loop.impact(IMPACTS.heavy); } });   // where the bat meets the ball
+loop.tick(17);
+loop.pace;                                  // 0: time stands still
+loop.impact({ still: 0.12, slow: 0.25, hold: 0.2, back: 0.4, steps: 4 });
+```
+
+- `loop.impact({ still, slow, hold, back, steps })` -> whether it took hold. The game's time
+  stands still for `still` seconds of the wall clock, goes on at the speed `slow` (0 to 1) for `hold`
+  seconds and is back at full speed after `back` more, in `steps` jumps (8-bit) or, with 0, smoothly.
+  `impact(null)` ends it. Call it for a blow, not for every touch: each one holds the game back.
+- `IMPACTS`: `light` (0.05 s still), `heavy` and `perfect`, to use or to copy and change.
+- The updates are the same ones, only later: a ball lands where it would have. When each comes is worked out from the
+  clock, so it is the same at 30, 60 and 144 Hz. The picture that stands is the one of the blow (`alpha` is 1).
+- While one runs, a new one takes over only if it holds back more than the running one still has to: a stronger
+  one always does, a weaker one cuts nothing short.
+- `loop.now`: the game's time in this picture, between two updates as well. Whatever is stepped to a time goes by it and
+  stands still with the rest: `sparks.update(loop.now)`, `fire.update(loop.now)`, `cycle.apply(grid, loop.now)`.
+- `loop.pace`: how fast time goes just now, `speed` and the blow together, for what has a clock of its own:
+  `engine.set({ pitch: 0.4 + 0.6 * loop.pace })`, or a shutter's `amount`.
+- `loop.speed` plays all of it: at 0.25 the blow is four times as long as well, and a pause in the middle of one keeps the rest of it. `once()` steps
+  while it stands still.
+- What is pressed meanwhile arrives as ever. A handler that sets something for `update` has it read at the next one, so keep
+  the press itself (`want = "swing"`) and not only whether the key is down.
+- Where the device asks for less motion nothing stands still and `impact` returns false: hang the shake and the flash on
+  its answer. `reducedMotion: true` or `false`, or `loop.reducedMotion` later (a game's own setting), decides it instead.
+
+`examples/impact/` has a light, a heavy and a perfect blow, and a switch to feel them without. Types are in
+`addons/fried-loop.d.ts`.
 
 Everything `update` and `render` do happens inside one animation-frame
 callback, and FriedJS flushes its render in the microtask right after it,
@@ -1694,7 +1734,7 @@ floor to play on: drag the candle, pour, light, lay straw, build. Types are in
 ## fried-sound.js — optional sounds made in code, heard from a place
 
 ```js
-import { createSound, createHearing, soundElements, renderSound, SOUNDS, HEARING_RULES, ELEMENT_SOUNDS } from "./addons/fried-sound.js";
+import { createSound, createHearing, soundElements, soundWind, renderSound, SOUNDS, HEARING_RULES, ELEMENT_SOUNDS, WIND } from "./addons/fried-sound.js";
 ```
 
 No sound files. A sound is a short list of parts (a wave or noise, its pitch, how long), worked
@@ -1734,13 +1774,17 @@ back. While the page is hidden it is silent. An iPhone's mute switch silences it
   from), `takes` (how many different ones are made), `gap` (least seconds between two), `loop`.
 - `renderSound(sound, { rate, hold, bits, frame, seed })` -> its samples, a `Float32Array` whose loudest
   is 1. A part: `wave` (`"sine"`, `"triangle"`, `"saw"`, `"square"`, `"noise"`), `freq`, `to`, `dur`,
-  `at`, `vol`, `attack`, `low`, `flutter`. `hold` and `bits` are the grain: 1 and 16 for none.
+  `at`, `vol`, `attack`, `low`, `flutter` (0..1, how unevenly a loop holds: a new level every six `frame`s, a tenth of a second unless you say, at once), `drift` (seconds
+  from one such level to the next, eased, for what swells and doesn't crackle). `hold` and `bits` are the grain: 1 and 16 for none.
 
 A player has:
 
 - To wake it and to stop: `attach(target)`, `wake()` (what `attach` calls at a tap), `set({ on, volume })`, `close()`; `on`, `volume`, `awake` (would a sound be
   heard now), `sounding` (how many), `level` (how much of the whole is taken, 0..1), `names`.
-- Once: `play(name, { volume, pitch, wait, x, y, dull, pan })`. True if it was started.
+- Once: `play(name, { volume, pitch, wait, x, y, dull, pan, over })`. True if it was started.
+- All of it dull at once: `set({ dull })`, 0..1, as under water or behind a door. `sound.dull` says how much.
+- A moment of quiet: `hush({ wait, long, deep, back })`. All goes down by `deep` (0..1, 1) for `long` seconds (0.08), and comes back over `back` (0.25), but for what is played with `over: true` (or a share of it: 0.5).
+- One that is said too late: `play(name, { from })` leaves so many seconds of its beginning out, and comes up without a click.
 - Beforehand: `ready(names?)`. A sound is worked out when it's first played, and a long one takes 3 to 15 ms on a cloud
   machine and more on a phone: a picture lost, on the very blow it goes with. `ready` does it one take at a time in the
   page's idle moments, all of them or those you name, also before the first tap. It answers a promise that is kept when they're
@@ -1816,10 +1860,75 @@ function frame(time) { const steps = world.update(time); if (steps) heard.update
 frame(0); frame(0.1);
 ```
 
-`examples/elements/` is heard from where its candle stands: drag it to the fire, or build a wall
+### The wind past something fast
+
+```js
+import { createSound, soundWind } from "./addons/fried-sound.js";
+
+const sound = createSound(), wind = soundWind(sound, { full: 460 });          // 460 of the game's own units a second is as fast as it gets
+wind.update({ speed: 210 }, 1 / 60);                                          // every frame; speed 0 once it lies still
+```
+
+- `soundWind(sound, opts?)` -> low soft noise that gets louder and fuller with the speed, and hardly higher. `update({ speed, volume, pan, dull, x, y }, seconds)`
+  every frame, with `speed: 0` when it has landed: it dies away by itself, and then costs nothing. `stop()` ends it for good, `set(rules)` changes
+  it while it sounds. `speed` 0..1 is what is heard now, `sounding`, `rules`.
+- `WIND` -> its settings: `volume`, `full` (the speed at which it's as loud as it gets, in the game's measure, 1), `rise` (how steeply it gets there,
+  1.2; 2 is as in the open air, which leaves half the speed 12 dB quieter), `tone` (how high all of it lies, 0.8, which is deep; 1 is lighter, 1.3 for something small; under 0.7 a phone's loudspeaker loses a good part of it), `gusts` (0..1, how far it
+  drops now and then, 0.25), `flutter` (0..1, how it beats against the ears, 0.3), `swell` and `fade` (seconds to come up, 0.15, and to die away, 0.25).
+
+Why it doesn't whine: a wind made of one noise whose pitch climbs with the speed is a narrow band that slides up, and an ear hears a tone in it. At an ear in moving air
+the noise is about level up to 300 Hz and falls steeply above (26 dB an octave, measured at hearing aids), gets 12 dB louder each time the speed doubles, and reaches further up
+as it does. So this is three noises, each let through from the bottom up to a place that stays where it is (240, 600 and 1,300 Hz, times `tone`); the speed only says how much there is of each. They're of
+different lengths, so they don't come round together.
+
+`examples/wind/` has a slider for the speed, a whole flight, and a wind of the other kind beside it. `examples/elements/` is heard from where its candle stands: drag it to the fire, or build a wall
 between. What it costs, on a desktop's kind of processor: half a millisecond a step with a whole phone's
 screen on fire, far less for one fire; a lasting voice of five parts, changed every frame, 0.03 ms a frame and
 about 1.5% of one core's audio. Types are in `addons/fried-sound.d.ts`.
+
+## fried-foley.js — optional sounds of things that hit, by plain numbers
+
+```js
+import { createFoley, FOLEY, FOLEY_RULES, GROUNDS } from "./addons/fried-foley.js";
+import { createSound } from "./addons/fried-sound.js";
+
+const sound = createSound({ sounds: { ...FOLEY } });                             // recipes like any other: your own go beside them
+sound.ready();
+const foley = createFoley(sound, { heavy: 12, fast: 40 });                       // what is heavy and what is fast here, in the game's own measure
+foley.swing({ weight: 4, speed: 30, wait: 0.12 });                               // the bat passes in 0.12 seconds
+foley.hit({ weight: 4, speed: 30, wet: 1, wait: 0.12 });                         // and there it hits
+```
+
+A game knows what a thing weighs and how fast it comes, and says that. All calls take `weight`, `speed` (as above; left out, half of `heavy` and all of `fast`), `wait`
+(seconds of the game's time until it happens), `volume`, and `x`, `y`, `pan`, `dull` as for `sound.play`. True if it's heard.
+
+- `createFoley(sound, rules?)` -> what makes them, on a player of `fried-sound` that knows the `FOLEY`:
+  - `hit({ …, wet, perfect, still })` -> a whole blow. First a hush: all that sounds drops for some hundredths of a second, longer and deeper before a hard blow. Then the thud, with a wet slap on it
+    by `wet` (0..1). `perfect`: a longer hush, a deeper thud, and a ring. `still`: the real seconds that the game holds still for it, which stay quiet but for the blow.
+    A blow that is said beforehand (`wait`) has its hush before it. One that isn't sounds at once, and the rest is quiet under it: it's never late for the hush.
+  - `thud`, `slap`, `ring` -> each layer alone. A thud is deeper and longer by weight (from about 180 Hz to 65, from 0.1 seconds to 0.3), louder by speed.
+  - `swing({ weight, speed, wait })` -> loudest at the moment it passes. Faster is louder, shorter and a little higher, heavier is lower and longer. It has a start before that: `lead({ weight, speed })`
+    says how many seconds. Said later than that it begins in its middle, and still is loudest as it passes. Without `wait` all of it is heard, from now on. A hush leaves half of it (`through`).
+  - `hush({ wait, long, deep, still })` -> the quiet alone.
+  - `splash({ size, speed, wait })` -> into water: a smack, spray, the hole as it closes, and drops that fall back after it. Bigger is lower and longer with more drops (4 to 20, up to
+    1.7 seconds in all). `size` is measured by the rule `big`.
+  - `roll()` -> something that rolls or slides, for as long as it does. Every frame `roll.update({ speed, weight, ground, slide }, dt)`, with `speed: 0` in the air or at rest: it dies away in a
+    tenth of a second and then costs nothing. `ground` is a name of `GROUNDS` or `{ hard, rough }`, `slide` 0..1 how much of it slides and doesn't turn. `roll.stop()` ends it for good.
+  - `combo({ step })` -> a row of good things: each step (0, 1, 2 ...) is one note up. For a multiplier that doubles that's `step: Math.log2(times)`: x1 is a D and x32 the D above it (past the 15th step it stays there). With
+    `lost: true` it falls from that step to the first. It comes 0.09 seconds after the call (`wait`), so that a blow at that moment isn't in its way. Slow motion leaves it in tune.
+  - `time` -> how fast the game's time goes. Set it every frame if the game has slow motion: `foley.time = loop.speed`. What begins then is deeper and longer, half as far as a tape would be
+    (`slow`). At 0, while a game holds still for a blow, the blow sounds as it is.
+- `FOLEY_RULES` -> its settings: `volume`, `heavy`, `fast`, `hush` (0.07 seconds; 0 for none; never more than the last third of `wait`), `deep` (0.85), `through` (0.5, how much of a swing is heard through it), `back` (seconds until all else is as loud as before, 0.25), `slow` (0.5), `big` (1, for `splash`), `key` (293.66 Hz, the first step of a combo). `set(rules)` changes them.
+- `FOLEY` -> the recipes: five thuds, three slaps, three swings, a ring, four splashes, six kinds of drops, two notes. What lies between two weights is the nearer one, bent. Render them beforehand with `sound.ready()`.
+
+The hush is `fried-sound`'s own, for any sound of yours: `sound.hush({ wait, long, deep, back })`, and `sound.play(name, { over: true })` for what it isn't to touch. What is `over` gets the
+room that the others left, so a blow is louder after a hush than over a full wind: that's what the hush is for.
+
+- `GROUNDS` -> grass, sand, snow, earth, wood, tiles, stone, gravel, metal, ice: `hard` (0..1, how bright a knock on it is) and `rough` (0..1, how big its bumps are). Soft ones rustle, hard ones knock.
+
+Under water: `sound.set({ dull: 0.8 })` when the ear goes under and `dull: 0` when it comes up. That's `fried-sound`'s, and takes in all there is, music and wind too.
+
+`examples/foley/` has a light, a heavy and a perfect hit, each layer alone, what comes after a hit, wind behind it all, and slow motion.
 
 ## fried-terrain.js — optional ground with height, in character cells
 
@@ -2702,6 +2811,201 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
 (`samples.js`), or an STL you open, turned in steps by a button or a drag,
 in any look. `node examples/mesh-viewer/build.mjs` makes it one HTML file,
 in its own `dist` folder (or at a path you give it).
+
+## fried-world.js — optional maps: a map as plain data, and the world made of it
+
+A map is JSON that a person, an editor or an AI can write; `createWorld` turns it into a world that answers questions. Five small files:
+
+- `fried-world.js`: ground, things, streets, filling in, real data that stays as it is, endless ground.
+- `fried-zones.js`: who is in which zone, and what happens there and when.
+- `fried-world-edit.js`: place, move, take away, undo, text, differences.
+- `fried-world-mesh.js`: the same world as models for `fried-mesh`, `fried-far` and `fried-card`.
+- `fried-shape.js`: the shapes and the dice the others stand on.
+
+Nothing here draws, keeps time or asks `Math.random`. (Not `fried-maps`: pictures on models.)
+
+### One way of measuring for 2D and 3D
+- `x` runs along (east), `y` runs away from you (north), `up` is the height above the ground. Turns are in degrees, 0 looks along x, and they go round to the left.
+- From the side you look along `y`: x across, up upwards, and `y` says how far back something stands (0: in the row where the game is played).
+- From above: x across, y up the screen. In fried-mesh's space a spot is `[x, height + up, -y]`.
+- The unit is the game's own (`unit` is only for people): metres, characters, a quarter of a metre.
+- `form: "side"` is a map that is a line: ground, filling in and endless ground go along x only. `form: "land"` has both ways.
+
+### A map
+All of it is JSON. Only `fried` is needed; what is left out is empty or off.
+
+| part | what |
+|---|---|
+| `fried: "map 1"` | the format's number |
+| `name`, `unit`, `form`, `seed` | the same data and the same seed always give the same world, in whatever order it is looked at |
+| `size` | what is made: `[x0, y0, x1, y1]`, from the side `[x0, x1]`. Past it is nothing, or endless ground |
+| `high` | how high the sky goes, in the same unit. `world.high` |
+| `kinds` | `{ tree: { w, d, h, keep } }`: how big each kind is, and how much is kept free round it. How it looks is the game's: `createWorld(map, { kinds })` |
+| `ground` | `{ stuff, base, hills: [[high, long]], waves: [[high, long]], points: [[x, h]], grid: [x0, y0, nx, ny, step], h: [..], mounds: [{ at, r, high }] }`: added together. `points` is a side map's own line (the curve never goes over or under them), `hills` are never twice the same, `waves` always are, `grid` measured heights from the south (`times: 0.01` and `steps: true` if each is in cm and the step from the one before) |
+| `areas` | `[{ id, stuff, SHAPE, level, soft, deep, shore }]`: other ground (grass, tar, water). With `level` the ground is brought to that height there, over `soft` round it. With `deep` it is water: `height` is the water's own, `world.floor(x)` what lies under it. What else you write on an area stays on it, so a `surface` for `fried-body` can stand there: `world.on(x).surface`. The last one wins |
+| `lines` | `[{ id, kind, name, wide, keep, points: [[x, y], ..] }]`: streets, rivers, fences. `keep`: how much beside them stays free (a verge) |
+| `layers` | `[{ id: "hills", depth: 0.25 }, { id: "front", depth: 1.8 }]`: what stands behind and before, going by at a quarter of the speed or faster than the road. A thing or a rule goes there with `layer: "front"`, its x in that layer's own lengths |
+| `props` | `[{ id, kind, x, y, up, turn, size, keep, .. }]`: placed by hand. `keep`: nothing is filled in within so much of it. Whatever else you write on one stays on it |
+| `zones` | see below |
+| `rules` | how the rest is filled in, see below |
+| `without` | `["trees:12:5"]`: filled-in things taken away by hand |
+| `locked` | `{ streets: { covers: SHAPE, ground, areas, lines, props } }`: data from outside. Nothing in fried changes it |
+| `endless` | `{ on: false, needs, rules, roads }`, see below |
+
+**SHAPE** is one of these, written straight into the area, zone or rule. `up: [lo, hi]` can go with any of them: a band of heights.
+- `at: [x, y], r`: round. `at: [x, y, up], r`: a ball in the air. From the side `at: [x], r` or `at: [x, 0, up], r`
+- `box: [x0, y0, x1, y1]`, with `turn` if it stands at an angle. From the side `box: [x0, x1]`
+- `x: [from, to]`, `y: [from, to]`, or both: a stretch
+- `poly: [[x, y], ..]`: drawn with a finger. From the side the points are `[x, up]`
+- `along: "church-street", from, to, wide`: a stretch of a line
+- nothing of these: everywhere
+
+#### Who wins
+Locked data, then what was placed by hand, then the rules in the order they stand. What comes later keeps clear of all that came before. Moving one thing by hand changes only what is close by.
+
+#### `rules`: filling in
+`{ id, kind, every }` is enough: one `kind` for every `every` by `every` of ground (from the side: every `every`). `kind` can be a choice with weights, `[["tree", 3], ["bush", 1]]`.
+
+| option | what |
+|---|---|
+| `in`, `not` | a SHAPE, or the id of an area or zone; a list means any of them |
+| `on` | the ground it takes: `["grass"]` |
+| `odds` | how many of the spots are used, 0 to 1 |
+| `keep` | how much is kept free round it, more than its size |
+| `stray` | how far from its even spot it may stand, 0 (a row) to 1. 0.9, beside a street 0 |
+| `layer`, `data` | the layer it belongs to; whatever the game wants to find on each |
+| `apart` | at least that far from its own kind |
+| `beside` | `{ line: "street", from, to }`: along streets of that kind, so far from the kerb, one each `every`, on both sides (`side: "left"`), turned to the street. Lamps, houses, walls. Or `{ kind: "roof", from }`: one by each such thing that real data or a hand put there, on the side where the street is: gates |
+| `y`, `up`, `turn`, `size` | a number, or `[from, to]`. `turn: "any"` |
+| `zone` | in place of `kind`: lays zones and not things, so that endless ground has them too |
+
+#### `zones`: where something can happen
+fried says that it happens; the game does it.
+
+| option | what |
+|---|---|
+| `id`, SHAPE | |
+| `holds` | `"eagle"`, or `[["eagle", 1], ["hadeda", 3]]`. Left out: it only tells you who comes in and goes out |
+| `when` | `"start"`: made with the map, in the same spots each time. `"arrive"`: when the player comes in |
+| `odds` | the chance each time, 0 to 1 |
+| `count` | how many at a time: `1`, or `[1, 3]` |
+| `most` | how many of its things there may be at once. `zones.done(id)` frees a place |
+| `total` | how many in one run |
+| `props` | things with a spot of their own that come when it fires: the washing on its line |
+| `every` | while the player stays: again after so many seconds |
+| `rest` | after they have left: so many seconds before it can happen again |
+| `edge` | how far out they have to be to count as gone, so standing on the edge does not set it off again and again |
+| `leave` | `"stay"`, or `"go"`: what came is taken back when they leave |
+| `needs` | a fact that has to be true first: `"met-the-chief"` |
+| `spot` | where in the zone: `"any"`, `"middle"`, `"player"`, `"ahead"` of them. Or `{ where: "ahead", up: [60, 90] }`: higher than the zone itself |
+
+Every throw belongs to the seed, the zone's id, the number of the visit and the run. One more zone changes no other.
+
+#### `endless`: off at the start
+`{ "on": true, "needs": "streets-loaded", "rules": ["trees"], "roads": { "kind": "street", "wide": 7, "every": 120, "wander": 25, "odds": 0.8 } }`
+
+Past `size` the ground goes on by the map's own hills and rules (those without an `in`, or the ones you list). `needs` is the second setting: nothing grows until that fact is true. `roads` lets streets grow too, from the ends of those there are. It comes and goes in pieces round the player. What was placed stays as it is, and when real data for a spot turns up (`world.lock(id, data)`), it takes the place of what had grown there.
+
+### In a game
+
+```js
+import { createWorld } from "./addons/fried-world.js";
+import { createZones } from "./addons/fried-zones.js";
+const world = createWorld(map, { kinds: { taxi: { draw: drawTaxi } } });      // your own looks, by name: a drawing, a model, an STL
+world.problems;                                    // plain sentences: a kind that isn't there, two things in one place, a zone nobody can reach
+world.height(x);  world.slope(x, 0, out);  world.floor(x);  world.stuff(x);  world.on(x);      // for the rules, the picture and the shadows alike
+world.between(x0, x1);                             // things from left to right: { id, kind, x, y, up, ground, w, h, by: "real" | "hand" | "rule" }; the same list each time
+world.between(x0, x1, { layer: "front" });
+
+const zones = createZones(world, { odds: (zone) => (zone.id === "tower-eagle" && justBought ? 1 : undefined) });      // undefined: what the zone says
+for (const e of zones.step(dt, { x, up })) {       // { type: "in" | "come" | "gone" | "out", zone, kind, x, y, up, id }
+  if (e.type === "come" && e.kind === "eagle") fly(e);
+}
+zones.done(id);                                    // that eagle is dealt with: there is room for another
+zones.run();                                       // the next flight: nothing has come yet, limits count from 0. run(3): flight 3, always the same
+zones.save();  zones.load(data);
+
+const walk = world.walker({ reach: 400, most: 2 });      // for big or endless maps: the pieces round the player
+const { came, went } = walk.move(x, y);                  // { props, parts (of streets), zones }, no more than `most` made in one go
+world.facts.add("streets-loaded");                       // what `needs` asks for
+world.lock("streets", data);                             // real data that turned up later
+```
+
+In 3D:
+
+```js
+import { createModels, block, roof, cone } from "./addons/fried-world-mesh.js";
+const models = createModels(world, { stuff: { grass: { color: 0x6a9a48 }, street: { color: 0x6c6e74, dashes: { color: 0xe8e2cc, every: 7, long: 3, wide: 0.45 }, edge: { color: 0xa8a294, wide: 0.5 } } }, step: 8, lift: 1 });
+world.use("tree", { model: readStl(bytes), fit: true });      // anybody's model, by name, made to fit that kind's size. Without one: a box
+world.use("roof", { model: [{ mesh: walls, color: [0xe6d7b8, 0xd9c7a0] }, { mesh: tiles, color: 0xc8603c }] });      // several colours: each thing has one of them, always the same one
+models.piece(p).meshes;                            // for fried-mesh, and as a piece for fried-far and fried-card: ground, streets and things, one mesh for each look
+models.thing(t);  models.spot(x, y, up);           // one thing alone; a spot as fried-mesh has it: [x, height + up, -y]
+models.hit(eye.pos, eye.ray(cx, cy));              // the spot on the ground under a finger: { x, y }
+```
+
+`step: 0` makes no ground, for a game that draws its own; `height: (x, y) => ..` says how high things stand then. `lift: 2` draws hills twice as steep.
+
+For an editor, a script or an AI:
+
+```js
+import { createEdit, toText, fromText, diffMaps, applyDiff, joinFaults, emptyStretches } from "./addons/fried-world-edit.js";
+const edit = createEdit(map, { world });
+const id = edit.place("taxi", { x: 700 });  edit.move(id, { x: 720 });  edit.take(id);  edit.undo();  edit.redo();
+edit.zone({ at: [860, 0, 190], r: 90, holds: "eagle" });
+edit.begin();  edit.end();                         // a finger that drags is one step back
+toText(edit.map);  fromText(text);                 // one thing on each line; { map, problems }
+joinFaults(street, market);                        // "The ground ends at 3 and goes on at 0."
+emptyStretches(world, 300);                        // "There is nothing from 256 to 1000."
+```
+
+### A whole map, from the side
+
+```json
+{
+  "fried": "map 1", "name": "Church Street", "unit": "a quarter of a metre", "form": "side", "seed": 7,
+  "size": [520, 1280],
+  "kinds": {
+    "church": { "w": 74, "h": 132 }, "taxi": { "w": 58, "h": 28 }, "skateboard": { "w": 26, "h": 8 }, "bin": { "w": 18, "h": 26 },
+    "hydrant": { "w": 14, "h": 18 }, "robot": { "w": 10, "h": 62 }, "cones": { "w": 30, "h": 14 }, "house": { "w": 60, "h": 54 },
+    "crumb": { "w": 14, "h": 14 }, "hadeda": { "w": 32, "h": 16 }, "eagle": { "w": 44, "h": 20 }
+  },
+  "ground": { "stuff": "tar", "points": [[520, 0], [640, 4], [760, 12], [800, 0], [920, 0], [1010, 10], [1120, 3], [1280, 0]] },
+  "areas": [{ "id": "zebra", "stuff": "zebra", "box": [968, 1000] }],
+  "props": [
+    { "id": "church", "kind": "church", "x": 860 },
+    { "id": "taxi-1", "kind": "taxi", "x": 660 }, { "id": "taxi-2", "kind": "taxi", "x": 734 },
+    { "id": "bin-1", "kind": "bin", "x": 786 }, { "id": "hydrant", "kind": "hydrant", "x": 940 },
+    { "id": "robot", "kind": "robot", "x": 1006 }, { "id": "cones", "kind": "cones", "x": 1070 },
+    { "id": "board", "kind": "skateboard", "x": 1130 }, { "id": "taxi-3", "kind": "taxi", "x": 1200 }
+  ],
+  "zones": [
+    { "id": "tower-eagle", "at": [860, 0, 190], "r": 90, "holds": "eagle", "when": "arrive", "odds": 0.6, "most": 1, "rest": 20, "edge": 30, "spot": "ahead" },
+    { "id": "wires", "box": [600, 1240], "up": [90, 160], "holds": "hadeda", "when": "start", "count": [2, 4] },
+    { "id": "church-door", "at": [860], "r": 40, "up": [0, 30] }
+  ],
+  "rules": [
+    { "id": "houses", "kind": "house", "every": 90, "y": [30, 40], "odds": 0.8 },
+    { "id": "crumbs", "kind": "crumb", "every": 70, "up": [16, 120], "odds": 0.7 }
+  ],
+  "endless": { "on": false }
+}
+```
+
+### What it costs, ms (Node 22, a cloud machine)
+| | |
+|---|---|
+| `height`, from the side / with measured ground | 0.00003 / 0.0002 |
+| `between`, `zones.step` with 3 zones | 0.0004 each |
+| one piece of 64 x 64 m, about 45 things, made for the first time | 0.8, and 0.4 more as models |
+| the page on a phone, one picture: above, side, 3D | 1.8, 2.4, 1.4 (endless 1.7, 2.5, 2.1; the worst 14) |
+| the page on a desk, 1280 wide: above, side, 3D | 1.1, 4.5, 2.7 |
+| one thing put down, the whole picture made anew | 15 |
+
+`world.change(map)` (every edit) makes all pieces anew when they are asked for: show a thing that is being dragged by itself, and change the map when the finger lets go, as the page does.
+
+`examples/map-maker/` is a page to make a map on with a finger: one village from above, from the side and in 3D, zones to draw and to walk into (`node examples/map-maker/build.mjs` makes it one HTML file). Types are in `addons/fried-world.d.ts`, `addons/fried-zones.d.ts`, `addons/fried-world-edit.d.ts`, `addons/fried-world-mesh.d.ts` and `addons/fried-shape.d.ts`.
+
+Not checked: a real phone, Safari, Firefox, a whole game with it.
 
 ## fried-far.js — optional far view for a big fried-mesh scene
 
@@ -4133,7 +4437,8 @@ fails, and records the version, the commit and each file's hash in
 the consumer's lock file (fried.lock.json). It warns when a copied file imports one that isn't in the
 list (`fried-grid-ui`, `fried-look`, `fried-cycle`, `fried-fire`, `fried-fluid` and
 `fried-march` need `fried-grid`; `fried-elements` needs grid, fire, fluid and light; `fried-mesh` needs grid, look, raster and
-march, `fried-far` needs `fried-mesh`, and `fried-fine` needs `fried-grid`; `fried-drivers` needs `fried-minds`, `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
+march, `fried-far` needs `fried-mesh`, and `fried-fine` needs `fried-grid`; `fried-drivers` needs `fried-minds`, `fried-world` and `fried-zones` need `fried-shape`, `fried-world-edit` needs `fried-world`,
+`fried-world-mesh` needs shape and mesh, `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
 stops, names the file and the command that shows the change, and writes
 nothing. Make the change here and sync again, or pass `--overwrite` to drop
 it. Also `--dry-run`, `--no-test` and `--force` (keep the new files even when

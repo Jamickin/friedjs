@@ -45,3 +45,10 @@ const world = createWorld(street, { kinds: { taxi: { draw: () => 1 } } }), edits
 const pieces: Piece[] = world.walker({ reach: 9 }).move(3).came, high: number = world.height(3) + world.between(0, 9)[0].ground;
 for (const e of zoned.step(0.1, { x: 1 })) if (e.type === "come") zoned.done(e.id ?? "");
 void [pieces, high, edits.place("taxi", { x: 9 }), fromText(toText(edits.map)).problems];
+// fried-loop: a blow
+import { createLoop, IMPACTS, type Impact, type Loop } from "../../addons/fried-loop.js";
+const blow: Impact = { ...IMPACTS.heavy, still: 0.14 };
+const looped: Loop = createLoop({ step: 1 / 60, reducedMotion: false, update(dt, time) { if (time > 1 && dt > 0) looped.impact(blow); }, render(alpha, frameDt) { alpha.toFixed(frameDt); } });
+const felt: boolean = looped.start().once(2).impact(null) || looped.impact(); looped.now.toFixed(looped.pace); void felt;
+// @ts-expect-error a name that isn't one
+looped.impact({ stil: 1 });
