@@ -38,7 +38,7 @@ L.paint(cells, { day: { ...dayAt(18), high: 0.3 } });
 L.slide(2, 0).paint(cells, { inset: [0, 0] });
 void [same, red, L.daylight({ ...dayAt(6), view: [0, 0, 9, 4] }).cells, L.day?.r[0]];
 
-const R = createRelief({ ...cells, filled: new Uint8Array(8) }, { rim: 3 }), shone = R.light({ ...sceneLight(9, { front: true }), steps: 0, tones: [0.5, [1, 1, 0.9]], lamps: [{ x: 1, y: 1 }, { dir: [0, 1, 0], color: 0xff7020 }], pick: (c, light, tone, lit) => (tone > 0.5 ? lit : c + light[0]) });
+const R = createRelief({ ...cells, filled: new Uint8Array(8) }, { rim: 3 }), shone = R.light({ ...sceneLight(9, { front: true, glow: 1 }), steps: 0, tones: [0.5, [1, 1, 0.9], { to: 0xffffff, much: 0.35 }], lamps: [{ x: 1, y: 1 }, { dir: [0, 1, 0], color: 0xff7020 }], pick: (c, light, tone, lit) => (tone > 0.5 ? lit : c + light[0]) });
 const own: boolean = shone.mine;
 R.into(L, 1, 0).point({ x: 0, y: 0 });
 void [own, shone.bg[0], R.update().own[0]];

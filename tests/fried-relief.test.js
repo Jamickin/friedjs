@@ -139,6 +139,22 @@ test("fried-relief: after its few sweeps the skin lies near where it would come 
   for (const g of [cat, paintRobin(createGrid(69, 37), 22, 1)]) { const a = createRelief(g), b = createRelief(g, { sweeps: 2000 }); let off = 0, n = 0; for (let i = 0; i < a.n; i++) if (a.own[i]) { let d = 0; for (let k = 0; k < 3; k++) d += a.normals[i * 3 + k] * b.normals[i * 3 + k]; off += Math.acos(Math.min(1, d / 127 / 127)); n++; } assert.ok(off / n * 57.3 < 2.5, `${off / n * 57.3} degrees`); }
 });
 
+test("fried-relief: a tone may mix toward a colour, beside tones that only leave so much", () => {
+  const g = disc(14), R = createRelief(g), sun = SUN(0.6, 0.6, 0.5), of = (o) => { const lit = R.light({ sun, hue: 0, ...o }); return new Set([...lit.bg].filter((_, i) => R.own[i])); }, to = (t, m) => (Math.floor(0x80 + (t[0] - 0x80) * m) << 16) | (Math.floor(0xc0 + (t[1] - 0xc0) * m) << 8) | Math.floor(0xa0 + (t[2] - 0xa0) * m);
+  const plain = of({ tones: [0.5, 1, 1] }), lit = of({ tones: [0.5, 1, { to: 0xffffff, much: 0.35 }] }); assert.ok(lit.has(BODY)); assert.ok(lit.has(to([255, 255, 255], 0.35)), [...lit].map((c) => c.toString(16)).join()); assert.equal(lit.size, 3); assert.equal(plain.size, 2);
+  assert.ok(of({ tones: [{ to: 0x102030, much: 1 }, 1] }).has(0x102030)); assert.ok(of({ tones: [0.5, { to: [1, 1, 1], much: 0.5, of: [0.5, 0.5, 0.5] }] }).has(0x9faFa7)); assert.ok(of({ tones: [0.5, 1, { to: 0xffffff, much: 0.6 }], steps: 0 }).size > 12, "smooth goes there by degrees");
+  const was = R.light({ sun, tones: [1, { to: 0xff0000, much: 0.5 }] }).bg.slice(); assert.notDeepEqual(R.light({ sun, tones: [1, { to: 0x00ff00, much: 0.5 }] }).bg, was, "another colour is another light");
+  let told = 0; R.light({ sun, hue: 0, tones: [1, { to: 0xffffff, much: 1 }], pick: (c, l, t, w) => { if (w === 0xffffff) told++; return w; } }); assert.ok(told > 20, "pick is told what came of it");
+});
+
+test("fried-light: glow brings a low sun's light round to the far side, and nobody gets it unasked", () => {
+  const lum = ([r, g, b]) => r * 0.3 + g * 0.59 + b * 0.11, all = (o) => o.ambient.map((v, k) => v + o.sun.col[k] * o.sun.power);
+  for (let h = 0; h < 24; h += 0.1) { const a = sceneLight(h, { front: true }), b = sceneLight(h, { front: true, glow: 0 }), c = sceneLight(h, { front: true, glow: 1 }); assert.deepEqual(a, b); assert.deepEqual(c.sun.dir, a.sun.dir); all(c).forEach((v, k) => assert.ok(Math.abs(v - all(a)[k]) < 1e-9, "the lit side is as bright as it was")); assert.ok(lum(c.ambient) >= lum(a.ambient) - 1e-9); }
+  const gain = (h, glow = 1) => lum(sceneLight(h, { front: true, glow }).ambient) / lum(sceneLight(h, { front: true }).ambient); assert.ok(gain(18) > 1.4, `${gain(18)}`); assert.ok(gain(18, 0.5) > 1.2 && gain(18, 0.5) < gain(18)); assert.equal(gain(12.5), 1); assert.equal(gain(23), 1); assert.ok(gain(19.6) < 1.01);
+  const mint = (glow) => rgb(shades(MINT, sceneLight(18, { front: true, glow }))[0]); assert.ok(mint(1)[1] > mint(0)[1] * 1.3 && mint(1)[1] > mint(1)[2], `${mint(0)} ${mint(1)}`);
+  assert.deepEqual(sceneLight({ sky: 0x808080, sun: 0xff8040, high: 0.3 }, { glow: 1 }).ambient.map((v) => v > 0.5), [true, true, true]);
+});
+
 // ---- the page
 function page(w, h, options = {}) {
   const none = () => {}, ctx = new Proxy({ createImageData: (width, height) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) }), getImageData: (x, y, cw, ch) => ({ data: new Uint8ClampedArray(cw * ch * 4).fill(255) }) }, { get: (o, k) => o[k] ?? none, set: () => true });

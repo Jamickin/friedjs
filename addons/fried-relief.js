@@ -30,7 +30,7 @@ const NOON = { dir: [0.5, -0.65, -0.57], col: [0.5, 0.47, 0.4], power: Math.SQRT
 const OVER = 1.5;
 let U = new Float32Array(0), D = new Int32Array(0);
 // Colours already lit, for all pictures together: what colour, in what light, in which call, and what came of it. (A picture has some thirty colours and a thousand characters.)
-const KNOWN = 1024, inkOf = new Uint32Array(KNOWN), lightOf = new Uint32Array(KNOWN), callOf = new Uint32Array(KNOWN), litOf = new Uint32Array(KNOWN);
+const KNOWN = 1024, inkOf = new Uint32Array(KNOWN), lightOf = new Uint32Array(KNOWN), callOf = new Uint32Array(KNOWN), mixOf = new Uint16Array(KNOWN), litOf = new Uint32Array(KNOWN);
 let call = 0;
 const lum = (r, g, b) => r * 0.3 + g * 0.59 + b * 0.11, some = (v) => (v <= 0 ? 0 : v >= 1 ? 1 : v);
 
@@ -86,7 +86,7 @@ export function createRelief(picture, { filled = null, flat = -1, rim = 0, aspec
     light({ sun = NOON, ambient = SKY, lamps = null, steps = 3, wrap = 0.35, strength = 1, hue = 1, tones = null, keep = null, pick = null, stamp = 0, to = null } = {}) {
       const made = to || out, a = tint(ambient), S = sun ? toward(sun.dir) : null, col = sun ? tint(sun.col) : WHITE, power = sun && sun.power !== undefined ? sun.power : 1;
       if (to && to.fg.length !== n) { warn("to", `light writes into a grid of the picture's size, ${cols} x ${rows}: left as it was`); return to; }
-      let name = `${S} ${col} ${power} ${a} ${steps} ${wrap} ${strength} ${hue} ${stamp} ${tones && tones.join("|")}`;
+      let name = `${S} ${col} ${power} ${a} ${steps} ${wrap} ${strength} ${hue} ${stamp} ${tones && (tones.some((t) => t && t.to !== undefined) ? JSON.stringify(tones) : tones.join("|"))}`;
       const near = [];
       if (lamps) for (const q of lamps) {
         const c = tint(q.color), p = q.power === undefined ? 1 : q.power, T = q.dir ? toward(q.dir) : null, r = q.radius === undefined ? 20 : q.radius, h = q.h === undefined ? 6 : q.h;
@@ -95,7 +95,11 @@ export function createRelief(picture, { filled = null, flat = -1, rim = 0, aspec
       }
       if (name === key && made === known && keep === held && pick === chose) return made;
       key = name; known = made; held = keep; chose = pick;
-      const { fg, bg } = src, soft = wrap > 0 ? wrap : 0, open = 1 / (1 + soft), last = tones ? tones.length - 1 : 0, shades = tones && tones.map((t) => (typeof t === "number" && t <= 4 ? [t, t, t] : tint(t)));
+      const { fg, bg } = src, soft = wrap > 0 ? wrap : 0, open = 1 / (1 + soft), last = tones ? tones.length - 1 : 0, leaves = (t) => (typeof t === "number" && t <= 4 ? [t, t, t] : tint(t)), shades = tones && tones.map((t) => leaves(t && t.to !== undefined ? t.of : t));
+      // A tone may mix what it leaves toward a colour: { to, much, of }. What is mixed in where: between two tones, a part of each.
+      const mixes = tones && tones.some((t) => t && t.to !== undefined) ? tones.map((t) => (t && t.to !== undefined ? { to: tint(t.to), much: some(t.much ?? 0.5) } : null)) : null, blends = mixes ? [null] : null;
+      const mixAt = (tone) => { const at = Math.round(tone * last * 32); return 1 + at; };
+      if (mixes) for (let n = 0; n <= last * 32; n++) { const k = Math.min(last, Math.floor(n / 32)), m = n / 32 - k, p = mixes[k], q = mixes[Math.min(last, k + 1)], a = p ? p.much * (1 - m) : 0, b = q ? q.much * m : 0, w = a + b; blends.push(w > 0 ? [0, 1, 2].map((j) => ((p ? p.to[j] * a : 0) + (q ? q.to[j] * b : 0)) / w * 255).concat(w) : null); }
       const by = tones && steps > 0 ? last : steps, lift = 1 - strength;
       // How much of a light a side gets: all of it where it looks into the light, none on the far side. (wrap: how far round it reaches.)
       const whole = by > 0, share = (d, z, most) => { if (lift) d = d * strength + z * lift; d = (d + soft) * open; d = (d <= 0 ? 0 : d >= 1 ? 1 : d) * most; return whole ? ((d * by + 0.5) | 0) / by : d; };
@@ -120,10 +124,10 @@ export function createRelief(picture, { filled = null, flat = -1, rim = 0, aspec
         for (let m = 0, lf = made.fg, lb = made.bg; m < count; m++) {
           const i = mine[m], j = i * 3; if (keep && keep[i]) continue;
           let t = (normals[j] * kx + normals[j + 1] * ky + normals[j + 2] * kz + k0) | 0; if (t < 0) t = 0; else if (t > by) t = by;
-          const f = fg[i], b = bg[i], L = table[t];
+          const f = fg[i], b = bg[i], L = table[t], M = mixes ? mixAt(t / by) : 0;
           // (Its neighbour is often of the same colours.)
           if (t !== t0) { f0 = b0 = -1; t0 = t; }
-          if (f !== f0) { f0 = f; f1 = f > 0xffffff ? f : shade(f, L); } if (b !== b0) { b0 = b; b1 = b > 0xffffff ? b : shade(b, L); }
+          if (f !== f0) { f0 = f; f1 = f > 0xffffff ? f : shade(f, L, M); } if (b !== b0) { b0 = b; b1 = b > 0xffffff ? b : shade(b, L, M); }
           lf[i] = f1; lb[i] = b1;
         }
         return made;
@@ -146,17 +150,19 @@ export function createRelief(picture, { filled = null, flat = -1, rim = 0, aspec
           }
           L = code(r, g, b) | free << 30;
         }
-        const f = fg[i], b = bg[i];
-        if (f <= 0xffffff) made.fg[i] = pick ? ask(f, L, tone, i, true) : shade(f, L);
-        if (b <= 0xffffff) made.bg[i] = pick ? ask(b, L, tone, i, false) : shade(b, L);
+        const f = fg[i], b = bg[i], M = mixes ? mixAt(tone) : 0;
+        if (f <= 0xffffff) made.fg[i] = pick ? ask(f, L, tone, i, true, M) : shade(f, L, M);
+        if (b <= 0xffffff) made.bg[i] = pick ? ask(b, L, tone, i, false, M) : shade(b, L, M);
       }
       return made;
 
-      function ask(c, L, tone, i, ink) { light[0] = (L & 1023) / 32; light[1] = (L >> 10 & 1023) / 32; light[2] = (L >>> 20 & 1023) / 32; return pick(c, light, tone, shade(c, L), i, ink); }
-      function shade(c, L) {
-        const k = (Math.imul(c ^ Math.imul(L, 0x2c1b3c6d), 0x5bd1e995) >>> 22);
-        if (callOf[k] === call && inkOf[k] === c && lightOf[k] === L >>> 0) return litOf[k];
-        callOf[k] = call; inkOf[k] = c; lightOf[k] = L; return (litOf[k] = litColor(c, (L & 1023) / 32, (L >> 10 & 1023) / 32, (L >>> 20 & 1023) / 32, full, L & 0x40000000 ? 0 : hue, rich));
+      function ask(c, L, tone, i, ink, M) { light[0] = (L & 1023) / 32; light[1] = (L >> 10 & 1023) / 32; light[2] = (L >>> 20 & 1023) / 32; return pick(c, light, tone, shade(c, L, M), i, ink); }
+      function shade(c, L, M) {
+        const k = (Math.imul(c ^ Math.imul(L + M, 0x2c1b3c6d), 0x5bd1e995) >>> 22);
+        if (callOf[k] === call && inkOf[k] === c && lightOf[k] === L >>> 0 && mixOf[k] === M) return litOf[k];
+        callOf[k] = call; inkOf[k] = c; lightOf[k] = L; mixOf[k] = M; let w = litColor(c, (L & 1023) / 32, (L >> 10 & 1023) / 32, (L >>> 20 & 1023) / 32, full, L & 0x40000000 ? 0 : hue, rich);
+        const t = M ? blends[M] : null; if (t) { const k = t[3], j = 1 - k; w = ((w >> 16 & 255) * j + t[0] * k) << 16 | ((w >> 8 & 255) * j + t[1] * k) << 8 | ((w & 255) * j + t[2] * k); }
+        return (litOf[k] = w);
       }
     },
     /** Puts it into a sheet of fried-light with its left top corner at (x, y): heights, and normals that know their outline. Then L.point(lamp), not L.normals(). */

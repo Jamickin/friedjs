@@ -21,6 +21,8 @@ export interface ReliefOptions {
 export interface ReliefSun { dir: ArrayLike<number>; col?: LightColor; power?: number }
 /** A lamp in fried-light's words: x, y in characters of the picture (y down), h (6) in rows towards us, radius (20) in rows. Or one with a dir and no place. */
 export interface ReliefLamp { x?: number; y?: number; h?: number; radius?: number; dir?: ArrayLike<number>; color?: LightColor; power?: number }
+/** A tone that mixes toward a colour: `much` of `to` (0.5), over what `of` leaves (all of it). */
+export interface ReliefMix { to: LightColor; much?: number; of?: number | LightColor }
 export interface ReliefLight {
   /** null: none. Left out: noon, from the upper left. */
   sun?: ReliefSun | null;
@@ -35,8 +37,8 @@ export interface ReliefLight {
   strength?: number;
   /** How far a thing keeps its own hue in the shade (1): cream stays cream under a blue sky, and nothing turns purple. 0: colours are multiplied by the light and no more. */
   hue?: number;
-  /** The game's own tones in place of sun and ambient, the dark side first: what each leaves of a colour, a number or [r, g, b]. */
-  tones?: readonly (number | LightColor)[] | null;
+  /** The game's own tones in place of sun and ambient, the dark side first: what each leaves of a colour, a number or [r, g, b], or a colour it mixes toward. */
+  tones?: readonly (number | LightColor | ReliefMix)[] | null;
   /** One number a character; not 0 leaves it alone. */
   keep?: ArrayLike<number> | null;
   /** The last word on a colour: its own, the light on it (one array, used again), how much of the sun it gets (0 to 1), what it would be, which character (its place in the picture's arrays), and whether it is that one's ink or its ground. */

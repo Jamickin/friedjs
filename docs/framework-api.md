@@ -1078,6 +1078,8 @@ const lit = round.light({ ...sceneLight(9, { front: true }) });      // { cols, 
   leaves the picture as it was. What it returns is written over by the next call. The same light again is the same object and no work.
   `sun` and `ambient` are `fried-mesh`'s: `{ dir, col, power }`, `dir` the way the light goes, `[x, y, z]`, y up and z towards us. `sceneLight(hour, { front: true })` gives both,
   the very sun a map has at that hour, brought to our side; `sun: null` is none.
+  When the sun is low most of what one sees of a figure lies in the shade: `sceneLight(hour, { front: true, glow: 1 })` brings half of a low sun's light round to the
+  far side (0, as it comes: none), the lit side stays as it is. At noon and by night it does nothing.
   `steps` (3) is how many steps a light takes from none to all, so 3 makes four flat tones; 0 is smooth. From one setting `v` between 8-bit (0) and smooth (1):
   `steps: v < 1 ? Math.round(3 / (1 - v)) : 0`.
   `wrap` (0.35) is how far round a light reaches; 0 is the hard edge of a place without air. The far side gets `ambient` and nothing else.
@@ -1087,7 +1089,8 @@ const lit = round.light({ ...sceneLight(9, { front: true }) });      // { cols, 
   no colour gets more purple than it was painted. Snow, painted bluish, stays bluish. A blue lamp is still blue. 0 multiplies and no more.
 - Lamps are `relight`'s, `{ x, y, h, radius, color, power }`, in characters of this picture: take off where it stands. Or `{ dir, color, power }`, a light with no place:
   lava below is `{ dir: [0, 1, 0], color: 0xff7020 }`. They throw no shadows here.
-- A game's own tones, `tones: [[0.5, 0.64, 0.65], [0.76, 0.87, 0.86], 1, 1.2]`, the dark side first, in place of sun and ambient: what each leaves of a colour. And
+- A game's own tones, `tones: [[0.5, 0.64, 0.65], [0.76, 0.87, 0.86], 1, 1.2]`, the dark side first, in place of sun and ambient: what each leaves of a colour. A tone can mix toward
+  a colour too: `{ to: 0xffffff, much: 0.35 }`, over what `of` leaves of it (`of: 1.1`, all of it if left out); eyes that should stay black go in `keep`. And
   `pick(color, light, tone, lit, i, ink)` has the last word, asked for the ink and the ground of each character, `i` its place in the picture's arrays. Eyes that shine by
   night: `(c, light, tone, lit, i) => (night && c === EYE && round.normals[i * 3 + 2] > 84 ? 0xf8f0a0 : lit)`. A `pick` made once and kept costs least.
   `keep` leaves characters alone (eyes, a lit window). `stamp`: another number when colours, or `keep`, have changed in the arrays they are in.
