@@ -7,6 +7,12 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [Unreleased]
+
+### Fixed
+- `fried-card`: of two faces that lie at the same depth, the scene's first model shows, as in `fried-mesh`, whether the card has kept it or gets it anew. What was kept used to be drawn first, so a sea that came to rest for a few pictures took the place of the sand over it, and gave it back. Costs at most one more call for each model or row of models that moves; models that move and stand together in the list, last of all, cost none.
+- `fried-card`, `fried-reflections`: depth is written as the fourth root of nearness, from a number of fried's own. On a card that holds depth in 24 bits the far parts of a wide view are told apart some 60 times finer. Pictures are the same.
+
 ## [0.109.0] - 2027-01-02
 
 ### Changed

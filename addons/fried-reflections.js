@@ -290,18 +290,18 @@ function glance(hx, hy, hz, nx, ny, nz, sharp) {
 const FACES = [`
 layout(location = 0) in vec3 at; layout(location = 1) in vec3 facing; layout(location = 2) in uvec3 who;
 uniform vec3 eye, ahead, right, up, lens, glassUp;
-flat out vec3 normal; flat out uvec3 what;
+flat out vec3 normal; flat out uvec3 what; out float far;
 void main() {
-  vec3 d = at - eye; float z = dot(d, ahead); bool back = dot(facing, d) > 0.;
+  vec3 d = at - eye; float z = dot(d, ahead); bool back = dot(facing, d) > 0.; far = z;
   gl_Position = facing == vec3(0.) || (back && dot(facing, glassUp) > .3) ? vec4(2., 2., 2., 1.) : vec4(dot(d, right) * lens.x, -dot(d, up) * lens.y, z - 2. * lens.z, z);
   normal = back ? -facing : facing; what = who;
 }`, `
-flat in vec3 normal; flat in uvec3 what; uniform vec3 lens, floor_; uniform vec2 middle;
+flat in vec3 normal; flat in uvec3 what; in float far; uniform vec3 lens, floor_; uniform vec2 middle;
 layout(location = 0) out uvec4 face; layout(location = 1) out uvec4 id;
 void main() {
-  if (gl_FragCoord.w >= dot(floor_, vec3(gl_FragCoord.xy - middle, 1.))) discard;
-  gl_FragDepth = gl_FragCoord.w * lens.z;
-  face = uvec4(floatBitsToUint(normal), floatBitsToUint(1. / gl_FragCoord.w)); id = uvec4(what, 1u);
+  if (1. / far >= dot(floor_, vec3(gl_FragCoord.xy - middle, 1.))) discard;
+  gl_FragDepth = sqrt(sqrt(lens.z / far));
+  face = uvec4(floatBitsToUint(normal), floatBitsToUint(far)); id = uvec4(what, 1u);
 }`];
 const SKY = `
 uniform vec4 skyOver, skyFar;

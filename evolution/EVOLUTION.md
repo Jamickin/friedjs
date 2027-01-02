@@ -1967,3 +1967,18 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-same-water.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 176. The scene's order on the card (unreleased)
+- id: 176
+- date: 2027-01-02
+- friction evidence: on James's phone half the sand of What Floats turned to foam for about 33 ms, several times a second, only with the graphics card. The game's channel rebuilt it: the sea is laid anew every 0.2 s, comes to rest for three pictures at 90 a second, and is kept then.
+- change: `fried-card` `gather` and `faces` go through the models in the scene's order, in runs of what is kept and what goes over; `fried-card` and `fried-reflections` write depth from a varying of their own, as `sqrt(sqrt(near / z))`.
+- why the order: what was kept was drawn first. Of two faces that the depth can't tell apart the first one drawn shows, so which one that was changed with what was kept.
+- why the fourth root: nearness alone uses a thousandth of the range at the place that is looked at, and less beyond. Held in 24 whole steps that is 13 bits at 5 km, with the root it is 19. In a 32 bit float both are finer than the corners are.
+- why not `gl_FragCoord.w`: nothing promises how exact it is for this. The distance that the light step works with comes from the same number now.
+- left alone: what throws shadows is drawn by kind as before, since the strongest counts there and not the first.
+- measured: in Node on Mesa's software card. 400 models of which every other one moves: 400 calls for 201, 1.3 ms for 1.1. With 40 that move: 81 for 42, 0.95 for 0.87. All still: the same.
+- not checked: James's phone, a real graphics card, a browser. What his phone's card does with either number isn't known yet; a page measures it.
+- tests: `tests/fried-card.test.js` (the order of the draws, and sand and sea in one plane, where either stands first).
+- gates run: see the pull request.
+- consumers migrated: none.

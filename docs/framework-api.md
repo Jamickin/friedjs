@@ -4973,6 +4973,7 @@ function createView(cardCanvas, canvas) {
   hundreds of models: 460 took 0.17 ms with the look and 0.04 without. **A stamped mesh has to get another stamp whenever its corners change**, or
   the card goes on showing the old ones. Give one to what never changes, and to a model of which you move only a few corners.
   Another `color`, `ramp`, `id` or `emit` on a model that is kept is written into its place at once (one that gets another in every picture is sent with the picture).
+  Of two faces at the same depth the first model of `meshes` shows, kept or not, as in `fried-mesh`. Put what moves together at the end of the list: each row of moving models among still ones is a call more.
 - options: `look` (always), `backing`, `ground`, `cull` and `fade` as `fried-mesh`'s, and
   - `small: { per, from, to, more, outline, creases }`: `per` x `per` small characters where a thing
     is at least `from` and at most `to` off; `more` is the tone of the characters, times that (the ground
