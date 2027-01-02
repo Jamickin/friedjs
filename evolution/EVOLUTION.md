@@ -1754,3 +1754,22 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-materials.test.js`, `tests/materials-page.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 158. A sea that is drawn and ridden by the same sum (unreleased)
+- id: 158
+- date: 2027-01-02
+- friction evidence: James, for What Floats: "We want to try and find a way to use Fried to always have it very performant and optimized. The 3D element, the camera that moves, the flotsam, debris, collision, destructibility, the waves, the currents [...] everything." Second on that game's list of needs, after the materials: one `level(x, z)` for the drawn sheet and for the force that floats a hull. Its own trial had two sines, as fast as the game liked.
+- change: `addons/fried-sea.js`, `addons/fried-sea-mesh.js`, `examples/sea/`; `fried.flow` hands on the first.
+- why a sum of waves and not a simulation: it can be asked anywhere, at any moment, by anybody, at the same cost, and two players get the same answer. A sheet that is worked out step by step (`fried-fluid`) has an edge, a size and a past.
+- why corners don't move sideways (Gerstner): then the height at (x, z) is no longer one sum but a search, and hull and picture would differ by what the search misses. Crests are sharpened by a second wave of half the length instead, as Stokes worked it out.
+- why two files: a game that only reckons, or a server, needs no camera. `fried-sea` imports nothing.
+- why its own sine, powers and logarithm: browsers differ in the last digit, and after an hour so would two seas.
+- why the waves of a wind sit at fixed paces: then a rising wind makes the same waves grow, and a slider of winds needs no more than two or three extra ones at a time.
+- found on the way: water worked out by depth under the surface as it stands now doesn't carry anything along. Measured from the longer waves that each one rides on, a leaf goes round and a little forward, as real ones do.
+- found on the way: with light as steep as the real slopes the sea looked like a floor. `relief` 2 tilts it for the light alone.
+- numbers: heights after JONSWAP (Hasselmann 1973), shape after Bretschneider, foam after Monahan and O'Muircheartaigh (1980); checked against the Met Office's Beaufort table.
+- limits asked for, a picture: 0.8 ms on a phone, 0.2 on a PC. Measured in Node on a cloud machine: 0.16 to 0.2 for a phone's picture, 0.33 for 256 x 100 characters. Taken times five for a phone that is 0.8 to 1.
+- not checked: a real browser, a real phone, the graphics card, Safari, Firefox, any game with it.
+- tests: `tests/fried-sea.test.js`, `tests/sea-page.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.

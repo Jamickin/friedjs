@@ -7,6 +7,17 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [Unreleased]
+
+### Added
+- `fried-sea`: an open sea in 3D as one sum of waves that everything asks: `level(x, z)`, `up`, `at` (which way it faces, whether it foams), `moves` (how the water goes, deep down too), and `line` for many spots in a row.
+  `blown(9)` is the sea that 9 m/s of wind makes; `set(blown(20), 30)` lets it blow up over half a minute. Long waves run faster than short ones, and its water weighs what `fried-materials` says. `createFloat(sea.slice())` puts `fried-float`'s things on it.
+- `fried-sea-mesh`: draws it for `fried-mesh` and `fried-card`: fine near the eye, coarse far off, coloured by height, with foam.
+- `examples/sea/`: a raft, crates, casks, a buoy, ice and a cannon on it, from calm to hurricane, with a button that measures it on the screen it is open on.
+- `fried.flow` hands on `fried-sea` too; `fried-sea-mesh` stands beside that door, by its own file.
+
+Nothing that was there changes.
+
 ## [0.98.0] - 2027-01-02
 
 ### Added

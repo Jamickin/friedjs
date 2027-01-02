@@ -7,9 +7,9 @@ later();
 const lift: Flow = (tilt, speed, who) => tilt * speed * who.mass, stream: WaterFlow = (x, y, out) => { out.x = x; out.y = y; return out; };
 ball.lift = lift; createFloat({ flow: stream }); createSolids(); createBreaks; createBlasts(createBodies());
 const stuff = createMaterials(), oak: Material = stuff.get("oak"); createBodies().add(stuff.body("rubber", 0.1)); oak.density.toFixed();
-import { createCurrent } from "../../addons/fried.flow.js";
+import { createCurrent, createSea, blown, type Sea } from "../../addons/fried.flow.js";
 import { createBursts } from "../../addons/fried.burn.js";
 import { createWorld, createZones, createEdit, createShape } from "../../addons/fried.land.js";
-createBursts(); [createCurrent, createWorld, createZones, createEdit, createShape].length.toFixed();
+const sea: Sea = createSea(blown(8)); sea.level(1, 2).toFixed(); createBursts(); [createCurrent, createWorld, createZones, createEdit, createShape].length.toFixed();
 // @ts-expect-error
 ball.weight = 3;

@@ -74,6 +74,8 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-break.js` | things that come apart where they are hit, into pieces with their own weight |
 | `fried-blast.js` | something goes off: a push that falls off with distance, and barrels that set each other off |
 | `fried-float.js` | what the water does to things: they float, tilt, drift, fill by a hole and sink |
+| `fried-sea.js` | an open sea in 3D: one sum of waves that the picture, a hull and a splash all ask, from a wind or by hand |
+| `fried-sea-mesh.js` | drawing it: fine near the eye, coarse far off, as models for fried-mesh and fried-card |
 | `fried-current.js` | water or air that goes somewhere: streams, swirls, tides |
 | **Text, sites and records** | |
 | `fried-epub.js` | reading an EPUB book as plain paragraphs |
@@ -563,7 +565,7 @@ own file, in the same game too, so nothing has to be changed for the names.
 | --- | --- | --- | --- |
 | `fried.band` | sound | `fried-sound`, `fried-foley`, `fried-riff` | |
 | `fried.fall` | physics | `fried-body`, `fried-solid`, `fried-float`, `fried-break`, `fried-blast`, `fried-materials` | `fried-materials-facts` |
-| `fried.flow` | water | `fried-fluid`, `fried-swell`, `fried-current` | |
+| `fried.flow` | water | `fried-fluid`, `fried-swell`, `fried-current`, `fried-sea` | `fried-sea-mesh` |
 | `fried.burn` | fire, sparks, smoke | `fried-fire`, `fried-burst` | |
 | `fried.drive` | cars | `fried-drivers`, `fried-minds`, `fried-engine` | |
 | `fried.land` | maps and ground | `fried-atlas`, `fried-atlas-looks`, `fried-minimap`, `fried-world`, `fried-zones`, `fried-shape`, `fried-world-edit` | `fried-terrain`, `fried-atlas-tilt`, `fried-world-mesh` |
@@ -1916,7 +1918,7 @@ water come of the flow itself, and the ground is uneven, so there is always some
 water beside slow. `calm` turns true once it rests, and false as soon as gravity
 changes. Leave `current` at 0 with it: that is a course of its own, laid over the rest.
 
-A sea seen from the side needs no sheet of water: that is `fried-swell.js`, below.
+A sea seen from the side needs no sheet of water: that is `fried-swell.js`, below. An open one in 3D is `fried-sea.js`.
 
 Types for TypeScript consumers are in `addons/fried-fluid.d.ts`.
 
@@ -3447,6 +3449,76 @@ A hull is mostly air, so it pushes aside much more than it weighs. Let the sea i
 the faces of the parts are all there is, so a hull that isn't smooth in the picture isn't smooth in the water either. From above a ship is always in the water: give her a drag of her own there. 3D would need the same cuts through a solid, by a plane in place of a line.
 
 **What it costs** (Node 22, a cloud machine, no phone): 0.005 ms a step for 12 things in waves, 0.02 for 50, 0.08 for 200. Types are in `addons/fried-float.d.ts`.
+
+## fried-sea.js — optional: a sea in three dimensions, one sum that everything asks
+
+Reach for it when something sails, swims or splashes in an open sea seen in 3D. Think of a tablecloth that one hand shakes: whoever puts a cup on it and
+whoever paints it look at the same cloth. Here the picture, the hull, the shot and the swimmer all ask one function how high the water stands, so nothing rides a wave
+that isn't there. Rules only; `fried-sea-mesh` draws it.
+
+```js
+import { blown, createSea, waveSpeed } from "./addons/fried-sea.js";
+import { createFloat } from "./addons/fried-float.js";
+import { MATERIALS } from "./addons/fried-materials.js";
+
+const sea = createSea({ ...blown(9, { toward: 30 }), water: MATERIALS["sea water"] });   // what 9 m/s of wind makes, running 30 degrees off x
+for (let i = 0; i < 60; i++) sea.step(1 / 60);
+const high = sea.level(12, -40), rising = sea.up(12, -40);                               // m, and m/s
+const spot = sea.at(12, -40), drift = sea.moves(12, high - 2, -40);                      // which way it faces and if it foams; how the water goes two metres down
+sea.set(blown(20), 30);                                                                  // it blows up, over half a minute
+createFloat(sea.slice(0)).at(12);                                                        // fried-float, which is seen from the side, rides the same sea
+waveSpeed(24);                                                                           // 6.1 m/s
+const bay = createSea({ waves: [{ long: 24, high: 0.8, toward: 15 }, { long: 9, high: 0.2, toward: 60 }], depth: 6, tide: 0.5 });
+```
+
+Metres, seconds, y up. `toward` is degrees on the ground: 0 is where x grows, 90 where z grows.
+
+- `createSea({ waves, white, tide, depth, gravity, sharp, water, flow })`. `waves`: up to 32 of `{ long, high, toward, at }`, metres from crest to crest and from trough to crest, `at` 0 to 1 how far on it starts. `white`: the share of foam.
+  `tide` 0: how high it stands without waves. `depth` Infinity: metres to the ground. `gravity` 9.81. `sharp` 1: crests sharper than troughs, as they are; 0 for plain sines. `water`: a material of `fried-materials`, or `{ density }`. `flow(x, z, out)`: a current, `fried-current`'s `at` seen from above.
+- `blown(wind, { toward, fetch, many, spread, depth, gravity })` -> `{ waves, white }`: the sea that so many m/s of wind make. `fetch` 300,000: metres of open water it has blown over; 2,000 for a lake. `many` 8: how many waves; 5 are enough on a slow phone. `spread` 30: degrees to either side of the wind.
+- `sea.level(x, z, fine)`: how high it stands. With `x` alone it is what `fried-float` asks for. `sea.up(x, z)`: how fast it rises. `sea.at(x, z, out)`: `y`, `up`, `nx`, `ny`, `nz`, `white` in one go.
+- `sea.line(x, z, dx, dz, many, y, fine, white)`: the heights of a row of spots, in a quarter of the time for each. For a hull with hundreds of points, and for the drawing.
+- The last thing `level`, `up`, `at` and `line` take is `fine`, metres: leave out the waves shorter than this, gently from twice that on. A long ship hardly feels the ripples, and `sea.level(x, z, 5)` is quicker. Whatever is small and near should ride them all.
+- `sea.moves(x, y, z, out)`: how the water itself goes, m/s, at any depth: in circles under the waves, smaller the deeper, and with the current. It is what drag is measured against, and it carries flotsam slowly the way the waves run.
+- `sea.step(dt)`. `sea.time` can be set as well: the sea of any moment, at once. Two players with the same waves and the same `time` have the same sea, to the last digit: it uses no browser's sine.
+- `sea.set(next, seconds)` changes any option. With `seconds` the old waves go and the new ones come little by little, and nothing jumps, also when a slider is dragged.
+- `sea.slice(z)`: for `createFloat`. Also: `sea.waves` (with the `speed` of each), `sea.high` (the mean of the highest third, as sailors say it), `sea.most` (it never stands further from the tide), `sea.tide`, `sea.depth`, `sea.gravity`, `sea.sharp`, `sea.white`, `sea.thick` (kg/m³), `sea.changing`, `sea.version`.
+- `waveSpeed(long, { depth, gravity })`: m/s.
+
+**What is real**: long waves run faster than short ones, and all of them slower over shallow ground; a wave steeper than one in seven falls over, so there are none; the waves of a wind are as high as was measured in the North Sea (JONSWAP), within a quarter of the Beaufort table from 3 to 31 m/s; 1% of it is white at 10 m/s, 9% at 19.
+**What is simplified**: waves pass through each other and round nothing: behind an island it is as rough as before it; no surf on a beach, no crest that tips over, no wake, and nothing that falls in makes rings. A hull pushes no water aside for the next one.
+
+**What it costs** (Node 22, a cloud machine, no phone): with 8 waves `level` 0.00014 ms, `up` 0.0002, `at` 0.0004, `moves` 0.0007, `line` 0.00004 a spot; with 5 a third less. So 1000 heights in a row take 0.04 ms. Types are in `addons/fried-sea.d.ts`.
+
+## fried-sea-mesh.js — optional: draws a fried-sea, for fried-mesh and fried-card
+
+A cloth of triangles round the eye: fine close by, twice as coarse at every ring further out, flat to the horizon behind that. Its corners are asked of the sea itself.
+It is a handful of ordinary models, so light, looks, reflections and the graphics card take it like any other. It stands beside `fried.flow`, since it needs `fried-march`.
+
+```js
+import { createGrid } from "./addons/fried-grid.js";
+import { sceneLight } from "./addons/fried-light.js";
+import { createMeshRenderer } from "./addons/fried-mesh.js";
+import { blown, createSea } from "./addons/fried-sea.js";
+import { createSeaMesh } from "./addons/fried-sea-mesh.js";
+
+const sea = createSea(blown(9)), grid = createGrid(90, 40), renderer = createMeshRenderer(), ships = [];
+const cloth = createSeaMesh(sea, { colors: [0x14677f, 0x1b7f97, 0x2497ab, 0x4db9bf], foam: 0xe9fbff });
+const camera = { pos: [0, 4, 14], look: [0, 0, 0], fov: 50 };
+// each picture
+cloth.draw(camera, { cols: grid.cols, rows: grid.rows, aspect: 2 });
+renderer.render(grid.clear(), { camera, meshes: [...cloth.meshes, ...ships], ...sceneLight(10) }, { aspect: 2 });
+```
+
+- `createSeaMesh(sea, { colors, foam, cells, near, far, span, relief, skip, id, ... })`. `colors`: from the troughs to the crests, as many as you like. `foam`: null for none. `cells` 12: how fine; 16 to 24 for a large screen of small characters. `near` 1: metres, the triangles' sides close by. `far` 1000: up to where there are waves at most.
+  `span`: metres from the first colour to the last; by itself as high as the sea goes. `relief` 2: how much steeper than they are the waves take the light, since characters can't show a real sea's glitter; 1 is as they are. `skip(x, z)`: true where no water is to be drawn, inside an open hull. What else you say (`reflect`, `ripple`, `ramp`, `shadow`) goes to its models.
+- `cloth.draw(camera, { cols, rows, aspect, time })` before each picture -> false if nothing has changed. Only what the eye sees is worked out; without `cols` and `rows` all round it, for a mirror or a second eye. `time`: another moment than `sea.time`, in between two steps for a smooth picture or held back for one in steps: the sea itself stays as it is.
+- `cloth.meshes`: always the same list. `cloth.triangles`. `cloth.skip`, `cloth.span`, `cloth.relief`, `cloth.near` and `cloth.far` can be changed at any time.
+- The corners stay where they are in the world as the eye goes by. What is further off leaves out the waves too small to show there.
+- For the 8-bit look lay it fifteen times a second, and for smooth in every picture.
+
+**What it costs** (Node 22, a cloud machine, no phone), ms: 0.2 a picture of 72 x 74 characters with 8 waves, 0.16 with 5; 0.33 for 256 x 100; with `cells: 20` twice that. Drawing those characters is `fried-mesh`'s work, about 1 and 4.7. `examples/sea/` has a raft, casks, ice and a cannon on it, the wind from calm to hurricane, and a button that
+measures it on the screen it is open on; `node examples/sea/build.mjs` makes it one HTML file. Types are in `addons/fried-sea-mesh.d.ts`.
 
 ## fried-current.js — optional currents: water or air that goes somewhere
 
