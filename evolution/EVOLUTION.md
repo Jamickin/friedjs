@@ -1471,6 +1471,47 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - gates run: see the pull request.
 - consumers migrated: none.
 
+## 107. Things that fly by how they lie (0.82.0)
+- id: 107 (99 to 106 are taken by open drafts)
+- date: 2026-12-29
+- friction evidence: the batting game with a flat, long-eared thing in it. fried-body took lift as one number and nothing steadied a disc, so the game worked both out beside it and wrote them into the body before every step: `u * (3 - u * u) / 2` up to the stall and 0.55 of it past that, and a disc that lies as it was thrown while its spin lasts.
+- change, `addons/fried-body.js`: a function for `lift` and `drag`; `wing(shape)` is that game's own rule, tested against it number for number in the range it uses, and carried on all the way round (nothing left across the air, backwards as well as forwards); `FLYERS`, a disc and a glider in real weights.
+- the limits hold for any function: lift only turns the way (at most 44 degrees a step, as before), drag only slows it, what is no number is the normal one. 400 throws with functions that say a billion, noise or nothing, in air and in water: nothing gained in still air.
+- not asked for and needed: `tail`. A spin that holds a lie has nothing to hold against unless the air turns the thing. Below 0 it is a plate that turns across the air. The turning is worked out as if it knew where it will be, so that a tail of 1000 doesn't swing past; what it takes is paid for out of the speed.
+- `whirl`: first as a real top gives way, by its turning force over its spin. In life that is a lean to the side, out of the picture, and the lie in the picture hardly changes; in the picture the disc had turned over after 10 m. So it holds 8 times as firmly, and thrown at 20 m/s with 8 turns a second it goes 40 m in 3.4 s, about what a good throw does. Without whirl it tumbles down after 9.
+- what is up is decided as it sets out and stays until it touches something. First it went by the side it flew to, as the plain number does: a glider thrown hard stood in the air on its tail, because past the upright its lift turned round. Seen in a picture of the page, by no test. Now it loops, and there is a test.
+- own arc tangent: `Math.atan2` isn't promised to be the same everywhere. A guess by three products, put right once by sine and cosine of its own.
+- `carries`: the test for a glide, with the game's own times and limits in the docs. (Over 1 rather than its 0.74: here it is the whole weight.)
+- results as before: 270,000 steps with 5,500 meetings the same to the last bit as 0.65.0, and as fast; a disc takes twice to three times as long as a ball.
+- the page, `examples/glide/`: a window shows from close by how it lies to the air, as on the field it is three characters thick. Looked at as pictures drawn from its grids at 280, 360, 390, 740 by 360 and 1280.
+- the line on `foot()`: it lets go only while `step()` runs.
+- not checked: a real browser or phone, Safari, Firefox, and the game with it.
+- 2 Jan, tried by the batting game. It took the rest and kept its own glide, and found two faults, both repeated first. Lift from a function went by the side the nose was on: a thing with its `angle` at 0 thrown to the left was pulled down. It is towards its top now, also tail first, and `wing` with it. And `body.drag += 0.1` on what `wing` made is a string, which counted as the normal number without a word: it is said now.
+- why it kept its own: a nose took 9.2 radii of way to come round, however stiff the tail, as the air that slows the turning grew with the tail. Now a stiff one is slowed no more than keeps it from swinging past. What the turning needs comes out of the way, and a tail of 1000 used up all of it, so it turns no faster than a tenth of that is enough for. The disc and the glider fly as before, to the last bit.
+- tests: 13 more in `tests/fried-body.test.js` (48).
+- gates run: see the pull request.
+
+## 113. Things that lie still, stick and float (0.83.0)
+- id: 113 (108 to 112 are taken by open drafts)
+- date: 2026-12-29
+- friction evidence: a batting game used fried-body hard and wrote down 15 things; 1 to 11 are about the rules. It froze and woke bodies by hand (a new body each time), added a stickiness of its own to every body on sticky ground, held things at the water's top because they trembled there, and kept a map from bodies to what they are.
+- change, `addons/fried-body.js`: `rest` and `wake()`, a surface's `tack`, water with a level from `place`, a push from `place`, `data`, `sides`, `share` in what `hit` says, the speed of a box said of the box itself.
+- all of it off unless asked for: 270,000 steps with 5,500 meetings are the same to the last bit as 0.65.0.
+- sleep: still is a place left by less than a fiftieth of a radius, not a speed: with a limit on speed no heap ever slept, as round things in one stir for good. A blow used to wake a whole heap, link by link; now who is woken by a neighbour that was still itself starts half way to sleep again. What lay on something that went away is woken with it, so nothing is left hanging.
+- 12 lying still, `meetAll` included, Node 22 on a cloud machine: 0.0029 ms a step before, 0.0029 with sleep off, 0.00016 asleep and apart, 0.00027 asleep and touching. 36 that move: 0.007 to 0.009 before and after.
+- water: the first try let the push jump from nothing to all at the top, which is the trembling. It goes by the share of the ball that is under, and the step looks at where the body will be, so a thing comes to rest.
+- `crosses` keeps what a game wrote into `out`: the docs promise that, and the games lean on it. So it isn't wiped; a box says its own speed, and that is taken off again.
+- `sides` stayed small, as the ground alone knows of them. Two crates that touch by their corners would be another kind of meeting, by faces and edges, for every pair: not in it.
+- lines in the docs for the rest: no joining or removing inside `each`, a trampoline is `strike`, `meet` across two worlds; and a warning for tyres seen from the side.
+- known: a light thing held down in the water by a heavy one doesn't sleep, nor does the one on it. 40 piled deep in a pit go on stirring and most stay awake.
+- 2 Jan, tried by the batting game, which takes it for all that lies about. Two faults, both repeated first. A ball wedged on two others never slept: it was asked to be held from below by more than half; held by both at a slant counts now. And `glue` was a mark that game already had on its mud, so it stuck twice, unasked: it is `tack`, and the changelog says which names are new. What `place` says of `water` counts only as a number, for the same reason.
+- looked at over a hundred heaps then: most that stayed awake only turned on the spot, one against the other, for ever. Under 2 radians a second that is still now, and in a heap 3 hundredths of a radius is, not 2. Left awake after 40 s, 15 on the flat: 59 of 300 before, 4 now; 40 on the flat: 632 of 800 before, 20 now. With 5 hundredths nearly all slept, but some in mid roll: woken, they went on by up to two radii.
+- its wishes: `sleep()`, for the thirteenth that moves; what has sides comes round on top of the water, which no step did as nothing there turns it; `lies`, the angle at which a long thing drawn upright lies. All small, and off.
+- the page, `examples/pond/`. Looked at as pictures drawn from its grids at 280, 360, 390, 740 by 360 and 1280. The first time two crates lay on each other on their corners: something with sides now lies down on what it lies on, not only on the ground.
+- not checked: a real browser or phone, Safari, Firefox, and the game with it.
+- tests: 18 more in `tests/fried-body.test.js` (66).
+- gates run: see the pull request.
+
 ## 140. A blast, near and far (unreleased)
 - id: 140
 - date: 2027-01-02

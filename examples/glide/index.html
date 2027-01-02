@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Four things to throw</title>
+  <meta name="claude:search" content="A brick, a ball, a flying disc and a paper glider to throw over a field, drawn in text characters. Sliders for how fast, how steep, how it lies and how much it spins. A disc without spin tumbles, with spin it carries; a glider finds its own way and swoops. It says how much of its weight the air holds. A physics toy.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+  <style>
+    html, body { margin: 0; height: 100%; background: #070605; overflow: hidden; }
+    #stage { position: fixed; inset: 0; overflow: hidden; }
+    #stage canvas { position: absolute; }
+    #words { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  </style>
+</head>
+<body>
+  <div id="stage"><canvas id="picture" role="img" aria-label="A field with somebody who throws, and the ways of the last throws, drawn in characters."></canvas><canvas id="words" role="img" aria-label="How far it went, with buttons for what to throw and sliders for how."></canvas></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

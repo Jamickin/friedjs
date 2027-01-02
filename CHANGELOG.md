@@ -16,6 +16,30 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 
 Without it every sound is what it was, to the last sample.
 
+## [0.83.0] - 2027-01-02
+
+### Added
+- `fried-body`: `createBodies({ rest })`, seconds of lying still until a body falls asleep and is left out of the steps; `asleep`, `wake()`, and `sleep()` for one the game wants to stop. It wakes as the same body.
+- `fried-body`: `tack`, for ground that is sticky by itself. `water`, `thick`, `flowX` and `flowY` from `place`, for water with a level: things lie in it as deep as they are heavy; `wet`.
+- `fried-body`: `forceX` and `forceY` from `place`, a push; `data`, a game's own mark on a body; `sides` and `lies`, for crates and planks that tumble, lie down, and come round in water; `share` in what `hit` says of the bat;
+  `vx`, `vy` and `mass` of a box, which `crosses` hands on to `strike` and takes off again.
+- `fried-body`: a warning, once a world, for `wheels`, `push`, `brake` and `side` seen from the side, and `tail` and `whirl` seen from above, which do nothing there.
+- `examples/pond/`: mud, a pond and grass, and things to drop on them.
+
+Everything that uses none of them gives the same results. A game that puts marks of its own on things now has new names to keep clear of: `tack` on a surface, and `water`, `thick`,
+`flowX`, `flowY`, `forceX`, `forceY` on what `place` says.
+
+## [0.82.0] - 2027-01-02
+
+### Added
+- `fried-body`: `lift` and `drag` take a function of how a body lies to the air and how fast it is, in place of a number. `wing(shape)` makes both, with a
+  stall; `FLYERS` has a disc and a glider ready to throw.
+- `fried-body`: `tail` and `trim`, for what the air turns by itself, the stiffer the quicker; `whirl` and `fades`, the spin of a disc out of the picture, which holds it as it was thrown.
+- `fried-body`: `carries(body)`, how much of its weight the air can hold: whether a glide is one at all.
+- `examples/glide/`: a brick, a ball, a disc and a glider to throw.
+
+Everything that uses none of them gives the same results.
+
 ## [0.81.0] - 2027-01-02
 
 ### Added
