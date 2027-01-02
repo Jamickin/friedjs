@@ -3522,7 +3522,7 @@ renderer.render(grid.clear(), { camera, meshes: [...cloth.meshes, ...ships], ...
 - From far up small waves are gone and large ones stay: a light wind seen from 160 m is flat, a gale isn't.
 - For the 8-bit look lay it fifteen times a second, and for smooth in every picture.
 
-**What it costs** (Node 22, a cloud machine, no phone), ms: about 0.2 a picture of 72 x 50 characters, 0.3 in a storm seen from low down; 0.3 to 0.7 for 320 x 90; from straight above the same. Fewer colours, fewer waves or a larger `grain` cost less. Drawing those characters is `fried-mesh`'s work, about 1 and 7. `examples/sea/` has a raft, casks, ice and a cannon on it, the wind from calm to hurricane, and a button that
+**What it costs** (Node 22, a cloud machine, no phone), ms: about 0.2 a picture of 72 x 50 characters, 0.3 in a storm seen from low down; 0.5 to 0.7 for 320 x 90; from straight above the same. Fewer colours, fewer waves or a larger `grain` cost less. Drawing those characters is `fried-mesh`'s work, about 1 and 7. `examples/sea/` has a raft, casks, ice and a cannon on it, the wind from calm to hurricane, and a button that
 measures it on the screen it is open on; `node examples/sea/build.mjs` makes it one HTML file. Types are in `addons/fried-sea-mesh.d.ts`.
 
 ## fried-current.js — optional currents: water or air that goes somewhere
