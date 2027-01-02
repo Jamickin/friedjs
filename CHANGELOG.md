@@ -7,6 +7,14 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.89.0] - 2027-01-02
+
+### Added
+- `fried-float`: what the water does to things. `createFloat({ level, flow }).push(list, dt)` before every step: each part is held up by what it pushes aside, so a plank lies flat and a hull tilts with its load. `rooms` with `gaps` fill, run into each
+  other, and take a hull down.
+
+Nothing that was there changes.
+
 ## [0.88.0] - 2027-01-02
 
 ### Added

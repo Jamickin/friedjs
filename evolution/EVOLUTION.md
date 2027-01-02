@@ -1589,3 +1589,17 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-solid.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 146. What floats (0.89.0)
+- id: 146
+- date: 2027-01-02
+- friction evidence: the same words of James (entry 145). `fried-body`'s water (0.83.0) carries a ball by how deep it lies; a ship has a length, a list and an inside.
+- change: `addons/fried-float.js`. It needs nothing of `fried-solid`: any object with a shape and a weight will do, and its test has one of its own.
+- why all forces go into one small sum (three by three) solved at once: pushed by what was true before the step, a light box on water jumps off it, and the more so the larger the step. As it is, 1 kg/m³ stays down at 10 steps a second.
+- why it takes gravity over (`borne`): what floats has to move water as well as itself. Gravity added for the thing alone, a slice of the step at a time, left it with a speed of 6 cm/s in its numbers while it lay still, and half a centimetre off.
+- why what bobs sends out waves (`ripple`): drag goes with the square of the speed, so a small bob would never end.
+- measured: draught within a millimetre of what Archimedes says, a beam half as heavy as water on its corner at 45 degrees, water through a hole as Torricelli has it.
+- not checked: a real phone, Safari, Firefox, any game with it.
+- tests: `tests/fried-float.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.

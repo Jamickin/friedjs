@@ -83,6 +83,7 @@ and timers are plain JavaScript. Everything else is optional, in `addons/`:
   unless the owner asks for another style.
 - **Rules of a game, no pictures**: `fried-body.js` (weight, bounce, grip, air),
   `fried-solid.js` (crates, planks, hulls with corners),
+  `fried-float.js` (what floats, fills and sinks),
   `fried-minds.js` and `fried-drivers.js` (those who decide for themselves).
 - **Text, sites, records**: `fried-epub.js`, `fried-lexicon.js`,
   `fried-forge.js`, `fried-brain.js`.
