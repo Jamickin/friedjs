@@ -25,12 +25,16 @@
 import { createGrid, createGridRenderer, TRANSPARENT } from "./fried-grid.js";
 import { createGridUi, wrapText } from "./fried-grid-ui.js";
 import { createPointer } from "./fried-pointer.js";
+import { dayControl } from "./fried-day.js";
+import { createPeek } from "./fried-peek.js";
 
 const KINDS = ["switch", "choice", "slider", "number", "button", "figure"], HEAD = 3, MARK = "fried-panel 1";
 const MANY = 40, LONG = 400, LATE = 50, WINDOW = 10000;             // pictures, and ms, that are timed at most; ms of a gap that shows; ms of gaps that are kept
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v)), part = (a, p) => (a.length ? a[Math.min(a.length - 1, Math.floor(a.length * p))] : 0);
 const ms = (v) => (v < 0.095 ? v.toFixed(2) : v < 99.5 ? v.toFixed(1) : String(Math.round(v))), why = (e) => String((e && e.message) || e).slice(0, 200);
 const thousands = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
+// How things move, in words: fried-smooth's setting says how many pictures a second it asks for.
+const paceOf = (v, pictures = 0) => (v <= 0 ? "8-bit" : v >= 1 ? "smooth" : pictures > 0 && pictures < Infinity ? `${Math.round(pictures)} a second` : `${Math.round(v * 100)}% smooth`);
 const pairs = (list) => (list || []).map((q) => (Array.isArray(q) ? q : [q, String(q)]));
 
 /**
@@ -67,7 +71,7 @@ function unpack(text) {
  * @param {any} [options]
  */
 export function createPanel({
-  name = "", version = "", theme = null, font = null, loop = null, speed = null, backing = null, fine = null, pictures = null, figures = null, timing = {}, save = null, last = null, groups = {}, changed = () => {}, into = null, side = "right",
+  name = "", version = "", theme = null, font = null, loop = null, speed = null, backing = null, fine = null, hour = null, smooth = null, peek = {}, pictures = null, figures = null, timing = {}, save = null, last = null, groups = {}, changed = () => {}, into = null, side = "right",
   size = null, clock = () => performance.now(), raf = (fn) => requestAnimationFrame(fn), caf = (id) => cancelAnimationFrame(id), makeCanvas = () => document.createElement("canvas"), rendererOptions = {}, pointerOptions = {}, wait: waits = undefined,
 } = /** @type {any} */ ({})) {
   const gui = createGridUi(theme || {}); if (!(gui.theme.ground >= 0 && gui.theme.ground < TRANSPARENT)) gui.theme.ground = 0x0b0908;
@@ -76,7 +80,7 @@ export function createPanel({
   const own = [], added = [], typed = new Map(), sliders = new Map(), gaps = [];
   let shown = "no", dialog = null, canvas = null, sheet = null, renderer = null, grid = null, ptr = null, handle = 0, detach = null, off = [], cols = 0, placed = "";
   /** @type {any} */ let job = null;
-  let dirty = false, drawn = 0, was = 0, mark = null, rate = 0, cost = 0, told = "", until = 0, grab = null, mine = null, table = null, asked = [], redo = false, tall = false, unfolded = null, before = "open", awake = null, asking = false;
+  let dirty = false, drawn = 0, was = 0, mark = null, rate = 0, cost = 0, told = "", until = 0, grab = null, mine = null, table = null, asked = [], redo = false, looking = null, veil = null, tall = false, unfolded = null, before = "open", awake = null, asking = false;
 
   // -- the controls: fried's own are made as a game's are ----------------------------------------------------------
   const kindOf = (c) => KINDS.find((k) => c && c[k] !== undefined);
@@ -89,6 +93,10 @@ export function createPanel({
   if (!speed && loop && "speed" in loop) speed = { list: [[0, "pause"], [0.25, "slow"], [1, "x1"], [4, "x4"]], get: () => loop.speed, set: (v) => { loop.speed = v; }, step: () => loop.once() };
   const paces = speed ? pairs(speed.list) : [], stopped = paces.find((q) => +q[0] === 0), usual = paces.find((q) => +q[0] === 1) || paces.find((q) => +q[0] !== 0);
   if (speed) own.push(check({ choice: "Speed of time", of: paces, get: speed.get, set: speed.set, bare: true, step: speed.step, hold: false }, ""));
+  if (hour) own.push(check(dayControl(hour), ""));
+  // (How smoothly things move, from in steps as on an old machine to every picture its own. One sees it only in the scene.)
+  if (smooth && !smooth.get) { const its = smooth; smooth = { get: () => its.value, set: (v) => { its.value = v; }, say: (v) => paceOf(v, v === its.value ? its.pictures : 0) }; }
+  if (smooth) own.push(check({ slider: "Movement", min: 0, max: 1, step: 0.05, look: true, stops: [[0, "8-bit"], [1, "smooth"]], say: paceOf, ...smooth }, ""));
   if (backing) own.push(check({ switch: "Background colours", get: () => !!backing.on, set: (v) => { backing.on = v; }, time: true }, ""));
   if (fine) own.push(check({ slider: "Finer characters", ...fine }, ""));
   /** More controls under a heading. Returns the function that takes them away. */
@@ -226,7 +234,7 @@ export function createPanel({
   /** What a picture costs, or with `smooth` how the game runs. Returns a promise of the rows. */
   function measure({ smooth = false } = {}) {
     if (shown === "no") open();
-    if (!job) { before = shown; asking = false; closeSheet(); job = timed(smooth); shown = "line"; dirty = true; try { const w = typeof navigator !== "undefined" && /** @type {any} */ (navigator).wakeLock; awake = w ? w.request("screen").catch(() => null) : null; } catch { awake = null; } }
+    if (!job) { before = shown; asking = false; closeSheet(); looking = null; veil.end(); job = timed(smooth); shown = "line"; dirty = true; try { const w = typeof navigator !== "undefined" && /** @type {any} */ (navigator).wakeLock; awake = w ? w.request("screen").catch(() => null) : null; } catch { awake = null; } }
     return new Promise((ok, no) => { asked.push([ok, no]); });
   }
   function over(e = null) {
@@ -258,7 +266,7 @@ export function createPanel({
       onDown() { dirty = true; }, onMove() { dirty = true; }, onUp() { dirty = true; }, onLeave() { dirty = true; },
       onTap(p) { const at = gui.nearest(Math.floor(p.x), Math.floor(p.y), { rows: 1, cols: 1 }); gui.tap(at.x, at.y); draw(); },          // (at once: a page may only copy while the tap is being handled)
       // Sideways on a slider moves it; up and down pulls the list.
-      onDragStart(p, press) { for (const [key, b] of sliders) if (p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h && Math.abs(press.cx - press.px) > Math.abs(press.cy - press.py)) grab = key; },
+      onDragStart(p, press) { for (const [key, b] of sliders) if (p.x >= b.x && p.x < b.x + b.w && p.y >= b.y && p.y < b.y + b.h && Math.abs(press.cx - press.px) > Math.abs(press.cy - press.py)) { grab = key; look(key); } },
       onDragEnd() { grab = null; }, onWheel(p, dy, e) { if (e && e.preventDefault) e.preventDefault(); wheel(p.x, p.y, dy); dirty = true; },
     });
     const listen = (el, type, fn, how) => { el.addEventListener(type, fn, how); off.push(() => el.removeEventListener(type, fn, how)); };
@@ -268,11 +276,16 @@ export function createPanel({
     const moved = () => { dirty = true; }; if (typeof window !== "undefined") { listen(window, "resize", moved); if (window.visualViewport) for (const t of ["resize", "scroll"]) listen(window.visualViewport, t, moved); }
     listen(doc, "visibilitychange", () => { was = 0; mark = null; if (doc.hidden) stopTiming("the page was hidden"); });
     detach = gui.attach(canvas, () => { dirty = true; }); placed = "";
+    veil = createPeek(dialog, { steps: () => (smooth && smooth.get() >= 1 ? Infinity : 4), ...peek, glance: 0, clock, raf: null });
   }
   // The arrow keys on a slider come as a turn of the wheel on it; the wheel itself is the list's.
   const wheel = gui.wheel; gui.wheel = (x, y, dy) => { for (const [key, b] of sliders) if (b.x === x && b.y === y) { const c = every().find((q) => q.key === key); if (c) { const v = c.get(); slide(c, (alone(c, v) ? (c.real ? c.real() : c.min) : v) - Math.sign(dy) * stepOf(c)); } return; } wheel(x, y, dy); };
   const stepOf = (c) => c.step || (c.max - c.min) / 20;
-  function slide(c, v) { const s = stepOf(c), to = clamp(+(c.min + Math.round((v - c.min) / s) * s).toFixed(6), c.min, c.max); if (to !== c.get()) act(c, () => c.set(to)); }
+  function slide(c, v) { const s = stepOf(c), to = clamp(+(c.min + Math.round((v - c.min) / s) * s).toFixed(6), c.min, c.max); if (to !== c.get()) { act(c, () => c.set(to)); if (grab !== c.key) look(c.key); } }
+  // A slider with `look` is moved to see what it does: while it is in the hand all of the panel fades but that one. After a tap or a key,
+  // for a moment. (Found by its key: the controls are the game's, and may have been taken away.)
+  function look(key) { const c = every().find((q) => q.key === key); if (!c || !c.look || job || sheet) return; looking = { key, until: clock() + 1000 * (peek.glance ?? 0.9) }; dirty = true; }
+  const seen = (t) => { if (looking && grab !== looking.key && t >= looking.until) { looking = null; veil.let(); } if (veil.on) veil.step(t); };
 
   function open() { if (shown === "no") { build(); was = 0; mark = null; gaps.length = 0; handle = raf(frame); } shown = "open"; asking = false; dirty = true; draw(); }
   function fold(on = true) { if (shown === "no") open(); shown = on ? "line" : "open"; asking = false; closeSheet(); dirty = true; draw(); }
@@ -288,13 +301,13 @@ export function createPanel({
   function shut() {
     if (shown === "no") return; shown = "no"; asking = false; if (handle) caf(handle); handle = 0;
     if (speed && stopped && usual && speed.get() === stopped[0]) act(null, () => speed.set(usual[0]));
-    detach(); for (const f of off.splice(0)) f(); renderer.destroy(); dialog.remove(); dialog = canvas = renderer = grid = ptr = detach = null; grab = null; told = ""; gui.focus = null; typed.clear();
+    detach(); for (const f of off.splice(0)) f(); renderer.destroy(); veil.end(); looking = null; dialog.remove(); dialog = veil = canvas = renderer = grid = ptr = detach = null; grab = null; told = ""; gui.focus = null; typed.clear();
   }
   const toggle = () => { if (shown === "no") open(); else close(); };
 
   function frame(t) {
     if (shown === "no") return; handle = raf(frame);
-    const now = clock(); drawn++;
+    const now = clock(); drawn++; seen(now);
     if (job) { step(); if (dirty) draw(); return; }
     if (was) { gaps.push([now, now - was]); while (gaps.length && now - gaps[0][0] > WINDOW) gaps.shift(); }
     was = now; pace(now); if (told && now > until) { told = ""; dirty = true; }
@@ -343,8 +356,9 @@ export function createPanel({
         sliders.set(c.key, { x, y: y + 1, w: W, h: 3 }); if (q !== null) { slide(c, c.min + clamp((q - x - 2) / (long - 1), 0, 1) * (c.max - c.min)); if (r.clicked) redo = true; }
         if (none && gui.button(c.key + ":unset", x + W + 1, y + 1, none, { w: more, h: 3, box: true, on: alone(c, c.get()), edge: T.faint, label: `${c.words}: ${c.unset}` }) && !job) { if (!alone(c, c.get())) act(c, () => c.set(null)); redo = true; }
         const at = place(c.get()), spot = at < 0 ? -1 : Math.round(at * (long - 1)), edge = r.hot || grab === c.key ? T.accent : T.faint;
-        gui.box(x, y + 1, W, 3, { fg: edge }); for (let k = 0; k < long; k++) grid.set(x + 2 + k, y + 2, k === spot ? "█" : k < spot ? "━" : "─", k <= spot ? T.accent : T.faint);
+        gui.box(x, y + 1, W, 3, { fg: edge }); for (let k = 0; k < long; k++) grid.set(x + 2 + k, y + 2, k === spot ? "█" : c.tint || k < spot ? "━" : "─", k === spot ? T.accent : c.tint ? c.tint(c.min + (k / (long - 1)) * (c.max - c.min)) : k < spot ? T.accent : T.faint);
       } });
+      if (c.stops) out.push(...buttons(pairs(c.stops).map(([v, text]) => ({ id: `${c.key}:${text}`, text, label: `${c.words}: ${text}`, on: v === value, go: () => { if (v !== c.get()) act(c, () => c.set(v)); if (c.look) look(c.key); } })), w));
     } else if (c.kind === "number") {
       const to = (v) => { const n = clamp(c.step && c.step % 1 ? v : Math.round(v), c.min ?? -Infinity, c.max ?? Infinity); if (Number.isFinite(n) && n !== c.get()) act(c, () => c.set(n)); };
       out.push(...lines(c.words, w, T.ink), { h: 3, key: c.key, draw(x, y) {
@@ -357,6 +371,7 @@ export function createPanel({
       } });
     }
     let about = [c.real ? `Really ${c.say ? c.say(c.real()) : c.real()}.` : "", c.about].filter(Boolean).join(" "); if (c.cost && (c.kind !== "switch" || value)) try { about += `${about ? " " : ""}${ms(+c.cost())} ms a picture.`; } catch { /* it has none now */ }
+    for (const it of out) it.of = c.key;
     if (about) out.push(...lines(about, w)); out.noted = !!about;
     return out;
   }
@@ -414,6 +429,7 @@ export function createPanel({
     const now = clock(), c = columns(), w = c - 3, items = shown === "open" && !sheet ? list(w) : []; let total = 1; for (const it of items) { it.y = total - 1; total += it.h; }
     redo = false; fit(total); sliders.clear(); grid.clear(" ", T.ink, T.ground);
     gui.begin(grid, ptr.inside && ptr.at ? { x: Math.floor(ptr.at.x), y: Math.floor(ptr.at.y), down: ptr.presses.size > 0 } : { x: -1, y: -1, down: false }, now / 1000);
+    if (looking && !items.length) { looking = null; veil.end(); }
     // The line at the top comes first, so that it is what a tap on it means; what runs by under it is drawn over again.
     const line = shown === "line";
     if (mine === null) asking = false; const ask = asking, wide = ask ? 22 : 12;
@@ -431,6 +447,11 @@ export function createPanel({
       if (toTimes || goTo) { const it = items.find((q) => q.key === (toTimes ? "times" : goTo)); if (it) { gui.scrollTo("list", it.y); redo = true; } toTimes = false; goTo = ""; }
       if (tall) { const it = items.find((q) => q.key === gui.focus); if (it) gui.scrollTo("list", it.y); }
       if (job) gui.mute(true); for (const it of items) { const y = HEAD + it.y - at; if (y + it.h > HEAD && y < grid.rows) it.draw(1, y); } gui.mute(false);
+      if (looking) {
+        // What stays: that control's own rows, as far as they are in sight.
+        const its = items.filter((q) => q.of === looking.key), y0 = its.length ? Math.max(HEAD, HEAD + its[0].y - at) : 0, y1 = its.length ? Math.min(grid.rows, HEAD + its[its.length - 1].y + its[its.length - 1].h - at) : 0, tallness = renderer.cell ? renderer.cell.h : 16;
+        veil.hold(y1 > y0 ? { x: 0, y: (canvas.offsetTop || 0) + y0 * tallness, w: dialog.offsetWidth || cols * 8, h: (y1 - y0) * tallness } : null);
+      }
       top.forEach((a, k) => [grid.ch, grid.fg, grid.bg][k].set(a));
     }
     // (Taller while something is typed, from the next picture on: a tap means what lay there when it came.)

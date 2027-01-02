@@ -7,6 +7,20 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.70.0] - 2027-01-02
+
+### Added
+- `fried-panel`: the time of day. `hour: { get, set }`, one number from 0 to 24 (what `fried-light`'s `dayAt` takes), is a slider with the
+  day's colours along it and dawn, noon, dusk and night to press. A game that hands over none has none.
+- `fried-panel`: a slider with `look: true` is one to look at the scene with. While it is in the hand the panel fades, all of it but
+  that slider, and comes back when it is let go; a tap or a key shows the scene for a moment. The hour is one.
+- `fried-panel`: `stops` (values with a word to press) and `tint` (colours along the line) for any slider, and `smooth`, the game's one
+  setting for how things move, from 8-bit to smooth. It is a slider with a game that hands one over, and nothing without.
+- `fried-peek`: that fading for a menu of the game's own, HTML or canvas: `createPeek(menu).watch(slider, row)`.
+- `fried-day`: the hour in words (`partOfDay`), on a clock (`clockOf`), as a colour (`dayColor`) and as a slider (`dayControl`); and
+  `createDay`: the hour that is drawn jumps to the one that is chosen, or glides there, by that same setting.
+- `examples/panel/`: the road has a day from dawn to night, and a player's menu to choose it in.
+
 ## [0.69.0] - 2027-01-02
 
 ### Added
