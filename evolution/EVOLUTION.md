@@ -1754,3 +1754,34 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-materials.test.js`, `tests/materials-page.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 156. A map to its edges (0.98.1)
+- id: 156
+- date: 2027-01-02
+- friction evidence: the village, when it took up 0.97.0: a map of 720 by 720 in 56 x 22 characters, fitted, left the top 16 out, and a button that greys out at `unit >= most` never did.
+- two faults in one. The distance at which all of a map is in view is hardly ever one of the steps, and the nearest step may be closer. And a picture begins at a whole character, so even at the right distance it may lie half a row off: with the village's map that didn't show, with one that begins at -360 and 23 rows it did.
+- change, `createMapView`: `most` is the last step itself and takes the place of one that lies close to it, so no press of a button does next to nothing. `whole` keeps one character free only where the picture would be off. `fit` of a part of a map goes a step further out until all of it is in view.
+- tried at random: 40,000 maps, sizes and turns, each fitted, zoomed out and fitted to a part. Before, nearly all lost some of an edge somewhere (a sliver counted); now none.
+- not changed: a map pulled to its edge may still have up to half a character of it outside, as the picture moves by whole ones.
+- `fried-minimap` had the second half of it (its `most` was never reached) and has the mend by itself.
+- `fried-smooth`'s example called `slider` with a lowest and a highest, which it doesn't take; no other call in the docs or examples does.
+- tests: one in `tests/fried-atlas.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 157. The first front (0.99.0)
+- id: 157
+- date: 2027-01-02
+- friction evidence: James wants two faces for fried: the back, pre-built parts that an AI uses, and a front that a person uses. Until now each engine had a page to try things on, made by hand, and nothing set there could be kept.
+- change: `addons/fried-front.js` (a front's numbers, its versions and its page), `addons/fried.fall.front.js` (physics: a list and a scene), `settings` in `tooling/fried-custom.mjs`, `examples/fall-front/`.
+- a front is a list and a scene, so the next one is a file of data and a picture, and not another page. The list is written as the Forge writes settings, so that the Forge can show it one day.
+- what is saved is only what isn't fried's own. When fried's own gets better, a version gets that too.
+- the game's file is a cover (`export * from` the main one), and not a changed copy: nothing has to be joined when fried is updated.
+- `float` is 1 in the game's file and in the scene. `fried-body` begins at 0, where everything sinks, and then the weight would say nothing in water.
+- all on three canvases of characters, in the look of `fried-ornate`. Not `fried-gilt`'s pictures for CSS: then it could only be looked at in a browser, and a drawn picture of every size was wanted.
+- found on the way: two sliders do nothing until there is squish, and two nothing where there's no air. They say so when they're turned.
+- measured: a picture 0.2 ms, 0.8 with a slider in the hand, 13 to lay out the page anew (Node, 390 x 844 at three pixels to one; the canvas itself isn't in it). The page is 87 KB packed.
+- not checked: a real browser, a real phone, a screen reader, how it sounds, any game with such a file.
+- tests: `tests/fried-front.test.js`: every control pressed at twelve sizes; one more in `tests/fried-custom.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.

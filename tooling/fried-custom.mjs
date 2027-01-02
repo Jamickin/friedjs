@@ -9,6 +9,7 @@
 //   node tooling/fried-custom.mjs why ../game bouncy-fall "A broom to hit with."
 //   node tooling/fried-custom.mjs list ../game
 //   node tooling/fried-custom.mjs update ../game          after a sync brought a newer fried
+//   node tooling/fried-custom.mjs settings ../game '{"front":"fried.fall", ...}'      what somebody set on an engine's front
 //
 // An update joins the main file's changes to the app's own, line by line. Where
 // both changed the same lines the copy stays as it was, on its old version, and
@@ -118,6 +119,43 @@ export async function make(appDir, file, name, { cover = false, why = '', now = 
   return { name, file: target, main, changed };
 }
 
+/** The front of an engine (fried.fall.front.js for "fried.fall"), as FriedJS has it. */
+async function frontOf(root, text) {
+  let id; try { id = (typeof text === 'string' ? JSON.parse(text) : text).front; } catch { throw new Error('that isn\'t a saved version: it\'s the line a front\'s "copy" gives, and begins with {"front"'); }
+  if (!/^fried\.[a-z]+$/.test(id ?? '')) throw new Error(`there is no front called ${JSON.stringify(id)}`);
+  const file = path.join(root, 'addons', `${id}.front.js`);
+  if (await textAt(file) === null) throw new Error(`${id} has no front yet: there is no addons/${id}.front.js`);
+  const def = Object.values(await import(pathToFileURL(file).href)).find(o => o && o.of === id && typeof o.file === 'function');
+  if (!def) throw new Error(`addons/${id}.front.js says nothing of what a game gets`);
+  const { createFront, readFront, fileName } = await import(pathToFileURL(path.join(root, 'addons', 'fried-front.js')).href);
+  return { def, fileName, version: readFront(def, text), says: set => createFront(def).says(set) };
+}
+/** Where the last sync put one of fried's files in an app, or null. */
+async function placeIn(at, rel) {
+  const spec = at.spec ?? {}, targets = [...(spec.files || !spec.targets ? [spec] : []), ...(spec.targets ?? [])];
+  for (const t of targets) { const p = path.posix.join(t.dest ?? '.', t.flat ? path.posix.basename(rel) : rel); if (Object.hasOwn(at.lock.files, rel) && await textAt(path.join(at.app, p)) !== null) return p; }
+  return null;
+}
+
+/**
+ * Makes custom/<name>.js of what was set on an engine's front: `text` is the line its "copy" gives. The file hands on all of the engine and
+ * begins as set there. Done again under the same name, it takes the place of the one before, unless that was changed by hand.
+ */
+export async function settings(appDir, text, { name = '', why = '', friedRoot = defaultRoot, now = new Date() } = {}) {
+  const at = await open(appDir), front = await frontOf(friedRoot, text), { set } = front.version, title = name || front.version.name, word = front.fileName(title);
+  if (!word) throw new Error('this version has no name: give one after the line');
+  const of = `addons/${front.def.of}.js`, main = await placeIn(at, of), file = `${FOLDER}/${word}.js`, was = Object.hasOwn(at.book, word) ? at.book[word] : null, there = await textAt(path.join(at.app, file));
+  if (!main) throw new Error(`this app has no ${of}. Put it among the files in its fried.json, with "needs": true, and run fried-sync`);
+  if (was ? was.kind !== 'settings' || was.of !== of : there !== null) throw new Error(`there is a "${word}" already, which isn't one of ${front.def.of}'s versions`);
+  if (was && there !== null && hash(there) !== was.made) throw new Error(`${file} was changed by hand, and that would be lost. Give this version another name`);
+  const day = now.toISOString().slice(0, 10), made = front.def.file({ name: title, set, main: slashed(path.posix.relative(FOLDER, main)).replace(/^(?!\.)/, './'), on: day, fried: at.lock.version });
+  await fs.mkdir(path.join(at.app, FOLDER), { recursive: true }); await fs.writeFile(path.join(at.app, file), made);
+  const says = front.says(set) || 'nothing changed';
+  at.book[word] = { of, kind: 'settings', file, beside: main, version: at.lock.version, commit: at.lock.commit ?? null, main: at.lock.files[of], made: hash(made), title, set, changes: [...(was?.changes ?? []), { on: day, why: `${why ? `${why} ` : ''}Set on the front: ${says}.` }] };
+  await save(at, at.book);
+  return { name: word, file, main, says, again: !!was };
+}
+
 /** Writes down why a copy was changed. */
 export async function why(appDir, name, line, { now = new Date() } = {}) {
   const at = await open(appDir), c = entry(at, name);
@@ -203,12 +241,14 @@ const USAGE = `Usage: node tooling/fried-custom.mjs <what> <app> ...
                begins custom/<name>.js from it; --cover: only "export * from", for putting one thing in place of the main one's
   why <app> <name> "why"     writes down a change
   list <app>                 every changed copy, what was changed and why
+  settings <app> <the line an engine's front copies, or a file that holds it> [name] ["why"]
+               makes custom/<name>.js of it: import that in place of the engine, and it begins as set
   update <app> [name] [--no-test]
                after a sync: joins fried's own changes to them, and runs the app's test`;
 
 async function main() {
   const args = process.argv.slice(2), flags = args.filter(a => a.startsWith('--')), [what, app, ...rest] = args.filter(a => !a.startsWith('--'));
-  const allowed = { make: ['--cover'], why: [], list: [], update: ['--no-test'] }, count = { make: [2, 3], why: [2, 2], list: [0, 0], update: [0, 1] };
+  const allowed = { make: ['--cover'], why: [], list: [], settings: [], update: ['--no-test'] }, count = { make: [2, 3], why: [2, 2], list: [0, 0], settings: [1, 3], update: [0, 1] };
   if (!Object.hasOwn(allowed, what ?? '') || !app || flags.some(f => !allowed[what].includes(f)) || rest.length < count[what][0] || rest.length > count[what][1]) { console.error(USAGE); process.exitCode = 2; return; }
   const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
   if (what === 'make') {
@@ -218,11 +258,15 @@ async function main() {
     console.log(`made ${made.file}: import it in place of ${made.main} where you want it`);
     if (made.changed) console.log(`${made.main} had been changed here, and those changes are in the copy now. Once nothing needs them there, fried-sync --overwrite puts fried's own back.`);
   } else if (what === 'why') { await why(app, rest[0], rest[1]); console.log('written down'); }
-  else if (what === 'list') {
+  else if (what === 'settings') {
+    const text = rest[0].trim().startsWith('{') ? rest[0] : await textAt(path.resolve(rest[0])); if (text === null) throw new Error(`there is no ${rest[0]}`);
+    const made = await settings(app, text, { name: rest[1], why: rest[2] });
+    console.log(`${made.again ? 'renewed' : 'made'} ${made.file}: ${made.says}. Import it in place of ${made.main} where you want it`);
+  } else if (what === 'list') {
     const rows = await list(app);
     if (!rows.length) console.log('no changed copies');
     for (const r of rows) {
-      const size = r.missing ? `${r.file} is missing` : r.problem ? r.problem : r.kind === 'cover' ? 'a cover' : r.differ.places ? `changed in ${plural(r.differ.places, 'place')}, +${r.differ.added} -${r.differ.gone} lines` : 'not changed yet';
+      const size = r.missing ? `${r.file} is missing` : r.problem ? r.problem : r.kind === 'cover' ? 'a cover' : r.kind === 'settings' ? 'set on its front' : r.differ.places ? `changed in ${plural(r.differ.places, 'place')}, +${r.differ.added} -${r.differ.gone} lines` : 'not changed yet';
       console.log(`${r.name}: ${r.of} ${r.version}, ${size}${r.behind ? `. The app has fried ${r.behind}: ${r.clash ? `choose in ${r.file}.clash, then update` : 'update joins them'}` : ''}`);
       for (const c of r.changes) console.log(`  ${c.on}  ${c.why}`);
       if (!r.changes.length && !r.missing) console.log('  nobody has written down why');
