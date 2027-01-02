@@ -11,7 +11,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 
 ### Added
 - `fried-blast`: something goes off among the bodies of `fried-body`. A push that falls off as one over the distance, near things first, as strong as in life or stronger; armed things
-  that go off when something reaches them, in chains that always end; `onReach`, where a game says what breaks; `felt`, for the hit stop.
+  that go off when something reaches them, in chains that always end; `onReach`, where a game says what breaks; things with corners (`fried-solid`) pushed part by part; `felt`, for the hit stop.
 - `fried-burst`: what that looks like: a ball of fire, sparks, smoke, a glow, a burnt patch, and fuel for `fried-fire` where the grass goes on burning. 8-bit, or smooth if asked. Never more than two flashes in a second.
 - `examples/blast/`: crates, barrels and balls to blow about.
 

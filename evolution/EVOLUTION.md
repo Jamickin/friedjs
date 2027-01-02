@@ -1249,8 +1249,10 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - the kick goes by the area turned to it, so four pieces of half the radius get together what the whole one would have. What breaks is not decided here: `onReach` tells of each thing before it is pushed, and what it adds is pushed in the same step.
 - a chain is a list of fuses, each taken off as it is lit, so it can't go round. With 40 barrels on the page it ends.
 - `felt` remembers for a second, or a chain of twenty stops the game twenty times.
+- tried with the drafts for ships (`fried-solid`, `fried-break`). A flat hull 9 m long was taken for a ball of 130 m² and flew off at 5 m/s. Where a world says with `facing` how much a thing turns to a point, that is taken, part by part, and the distance is to its side and not to the circle round it.
+- trying it showed three more. The biggest piece of what broke got the push of the whole ship: 565 m/s. It is measured again now. What came apart in a crash while the front was still on its way was pushed afresh at every step: 1,038 m/s, 450 now. And without the false size a ship hardly broke, as the kick on a whole ship is little work: `hit.energy` adds up what each part gets.
 - not in it: walls that throw it back, the pull after the push, blasts under water.
-- tests: `tests/fried-blast.test.js` (11).
+- tests: `tests/fried-blast.test.js` (14, one of them only where `fried-solid` and `fried-break` are there too).
 - gates run: see the pull request.
 
 ## 117. What an explosion looks like (unreleased)

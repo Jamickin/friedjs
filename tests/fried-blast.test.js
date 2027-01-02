@@ -70,6 +70,40 @@ test("mistakes are told, and clear forgets all of it", () => {
   const b = w.add({ x: 2 }); q.arm(b); q.set({ wait: 0.1 }); q.set(); q.clear(); go(w, q, 1); assert.equal(b.vx, 0); assert.equal(q.isArmed(b), false); assert.equal(q.set().over, false);
 });
 
+// A world of things with corners, as little of one as a blast asks for. `fried-solid` is the whole of it.
+const box = (w, h, x = 0, y = 0) => [x - w / 2, y - h / 2, x + w / 2, y - h / 2, x + w / 2, y + h / 2, x - w / 2, y + h / 2];
+function cornered(things) {
+  const list = things.map((t) => ({ x: 0, y: 0, angle: 0, vx: 0, vy: 0, spin: 0, cx: 0, cy: 0, mass: 1000, turns: 5000, radius: 4.6, held: false, ...t })), turn = (b, x, y, way) => [x * Math.cos(b.angle) - way * y * Math.sin(b.angle), way * x * Math.sin(b.angle) + y * Math.cos(b.angle)];
+  const w = { list, stepTime: 1 / 60, remove: (b) => list.splice(list.indexOf(b), 1), shove: (b, jx, jy) => { b.vx += jx / b.mass; b.vy += jy / b.mass; },
+    spot: (b, x, y, out = {}) => { const [p, q] = turn(b, x - b.cx, y - b.cy, 1); out.x = b.x + p; out.y = b.y + q; return out; }, back: (b, x, y, out = {}) => { const [p, q] = turn(b, x - b.x, y - b.y, -1); out.x = b.cx + p; out.y = b.cy + q; return out; },
+    facing(b, x, y) { const L = Math.hypot(b.x - x, b.y - y) || 1, nx = -(b.y - y) / L, ny = (b.x - x) / L, at = b.shapes.flatMap((s) => { const a = []; for (let i = 0; i < s.points.length; i += 2) { const p = w.spot(b, s.points[i], s.points[i + 1]); a.push(p.x * nx + p.y * ny); } return a; }); return (Math.max(...at) - Math.min(...at)) * b.shapes[0].deep; } };
+  return w;
+}
+const planks = (n = 9, deep = 2) => Array.from({ length: n }, (_, i) => ({ points: box(1, 0.3, i - (n - 1) / 2), deep, density: 600, radius: 0, x: 0, y: 0 }));
+
+test("a thing with corners: by what it turns to the blast, from where it is nearest, and a bomb under one end lifts that end", () => {
+  const kick = (x, y, more = {}, angle = 0) => { const w = cornered([{ shapes: planks(), angle, ...more }]), said = []; const q = createBlasts(w, { up: 0, twirl: 0, onReach: (h) => { said.push({ ...h }); } }); q.set({ x, y, reach: 1000, speed: 1e6 }); q.step(); return [w.list[0], said[0]]; };
+  const [flat, under] = kick(0, -10); near(under.far, 9.85, 1e-9, "its bottom, and not the circle round it"); near(under.x, 0, 1e-9); near(under.y, -0.15, 1e-9); near(under.kick, (600 / 10.3) * 18, 25, "9 m by 2 m, and its ends are further off"); assert.ok(flat.vy > 0 && Math.abs(flat.vx) < 1e-9 && Math.abs(flat.spin) < 1e-9);
+  const [, end] = kick(-14.5, 0); near(end.far, 10, 1e-9); assert.ok(end.kick < under.kick / 10, "end on it is hardly hit: " + end.kick); near(end.nx, 1, 1e-9);
+  const [stands, side] = kick(10, 0, {}, Math.PI / 2); near(side.kick, under.kick, 1e-6, "turned, and from the side, it is the same"); near(stands.vx, -flat.vy, 1e-9);
+  const [bow, low] = kick(4, -1); assert.ok(bow.vy > 0 && bow.spin > 0.01, `${bow.spin}`); near(low.x, 4, 1e-9); const [stern] = kick(-4, -1); near(stern.spin, -bow.spin, 1e-9);
+  const [within, inside] = kick(0.2, 0.05); assert.equal(inside.far, 0); near(inside.x, 0.2, 1e-9); assert.ok(inside.energy > (within.vx ** 2 + within.vy ** 2) * 500, "what pulls it both ways tears at it, though it hardly goes"); const ball = cornered([{ x: 3, mass: 50, turns: 2, radius: 0.5, shapes: [{ radius: 0.5, x: 0, y: 0, deep: 1, density: 60, points: null }] }]); ball.facing = () => 1; createBlasts(ball, { up: 0, twirl: 0 }).set({ speed: 1e6, reach: 1000 }); const q = createBlasts(ball, { up: 0, twirl: 0 }); q.set({ speed: 1e6, reach: 1000 }); q.step(); near(ball.list[0].vx, 240 / 50, 1e-9, "a ball among them");
+});
+
+test("it breaks as it is reached: what is left of it gets its own push, and nothing gets the same blast twice", () => {
+  const w = cornered([{ shapes: planks() }]), ship = w.list[0]; let whole = 0; const q = createBlasts(w, { up: 0, twirl: 0, onReach: (h) => { if (h.body !== ship) return; whole = h.kick; const S = ship.shapes; Object.assign(ship, { shapes: S.slice(0, 1), mass: 100, turns: 9, radius: 0.6, cx: -4, x: ship.x - 4 }); for (let i = 1; i < 9; i++) w.list.push({ ...ship, shapes: [S[i]], cx: i - 4, x: ship.x + 4 + i - 4 }); return true; } });
+  q.set({ y: -3, reach: 1000 }); q.step(); const all = w.list.reduce((s, b) => s + 100 * Math.hypot(b.vx, b.vy), 0); assert.equal(w.list.length, 9); near(all, whole, whole * 0.15, "together what the whole would have had"); const fast = w.list.map((b) => Math.hypot(b.vx, b.vy)); assert.ok(fast[0] < fast[4], "the one that was the ship is no faster than the nearest");
+  const late = { ...ship, x: 1, vx: 0, vy: 0 }, ahead = { ...ship, x: 9, vx: 0, vy: 0 }; w.list.push(late, ahead); q.step(); q.step(); assert.equal(late.vx, 0, "it came apart after the front had gone by"); assert.ok(ahead.vx > 0, "and this one is still before it");
+  const b = space(), p = createBlasts(b, { up: 0, twirl: 0, onReach: (h) => { h.body.mass = 2; h.body.radius = 0.25; } }), ball = b.add({ x: 5.5, mass: 20, radius: 0.5 }); p.set({ reach: 1000 }); go(b, p, 0.1); near(ball.vx, (600 / 5.25) * Math.PI * 0.0625 / 2, 1e-9, "round ones too");
+});
+
+const ships = ["solid", "break"].map((name) => fileURLToPath(new URL(`../addons/fried-${name}.js`, import.meta.url)));
+test("with fried-solid and fried-break: a wall is blown to pieces that fly no faster than the front", { skip: !ships.every(existsSync) && "they aren't here yet" }, async () => {
+  const [{ createSolids }, { createBreaks, TOUGH }] = await Promise.all(ships.map((f) => import(f))), run = (power) => { const w = createSolids({ gravity: 0 }), cracks = createBreaks(w, { seed: 7 }), shapes = []; for (let y = 0; y < 6; y++) for (let x = 0; x < 4; x++) shapes.push({ points: box(0.5, 0.25, x * 0.5, y * 0.25), density: 2000, deep: 0.3, tough: TOUGH.stone }); const wall = w.add({ shapes });
+    w.meet = cracks.meet; const q = createBlasts(w, { onReach: (h) => { if (h.body === wall) cracks.hit(h.body, { x: h.x, y: h.y, energy: h.energy, reach: 1.5 }); } }); q.set({ x: -2, y: 0, power }); for (let i = 0; i < 6; i++) { w.step(); cracks.step(); q.step(); } return w.list; };
+  assert.equal(run(1).length, 1, "a little one doesn't break it"); const list = run(3000); assert.ok(list.length > 3, `${list.length}`); for (const b of list) assert.ok(Math.hypot(b.vx, b.vy) < BLAST.speed * 1.2 && Number.isFinite(b.spin)); assert.deepEqual(run(3000).map((b) => b.x), list.map((b) => b.x));
+});
+
 const tsc = fileURLToPath(new URL("../node_modules/.bin/tsc", import.meta.url));
 test("its types, and fried-burst's: a consumer written in TypeScript compiles, and what is wrong in it is found", { skip: !existsSync(tsc) && "tsc not installed" }, () => {
   const r = spawnSync(tsc, ["--noEmit", "--strict", "--target", "es2022", "--module", "esnext", "--moduleResolution", "bundler", fileURLToPath(new URL("types/blast.ts", import.meta.url))], { encoding: "utf8" }); assert.equal(r.status, 0, r.stdout + r.stderr);

@@ -2537,21 +2537,30 @@ distance, and to nothing over the last half of its reach. The front takes its ti
 - `blasts.arm(body, { from, wait, data, ... })`: it goes off by itself once at least `from` comes by it, in the measure of `power`, after `wait` seconds
   (between 0.05 and 0.15 if left out), where it is by then, and is taken out of `bodies`. Each goes off once, so a chain always ends. Armed again the last counts; `null` disarms it.
   `light(body, wait)` sets one off by hand, `isArmed(body)` and `isLit(body)` (its fuse burns) say how it is.
-- `onReach(hit)`: each thing as the front gets to it, before it is pushed: `body`, `blast`, `kick` (N·s), `hard` (m/s it gains), `x`, `y` (where it is caught), `nx`, `ny` (the way it is pushed), `far`.
+- `onReach(hit)`: each thing as the front gets to it, before it is pushed: `body`, `blast`, `kick` (N·s), `hard` (m/s it gains), `x`, `y` (where it is caught), `nx`, `ny` (the way it is pushed), `far`,
+  and `energy` (J), the work it does to the thing's parts, for what breaks.
   One object, used again for the next. Return false and it isn't pushed. **What breaks** is the game's to say here, by `kick`: take the body out, add its
   pieces where it was, and they are pushed in the same step, each by its own size. Four pieces of half the radius get together what the whole one would have.
+  If the thing itself stays and is only smaller now, go on without returning false: it is measured again and gets what is its own.
+  Pieces that come about later, behind the front, aren't pushed: they had their push as a whole.
 - `onBlast(blast)`: as one goes off, for its picture and sound.
 - `shields(x0, y0, x1, y1, body)` -> 0 to 1: how much gets past what stands between. Without it nothing shields.
 - `blasts.felt(x, y)`, after `step`: what came by there in that step, in the measure of `power`, and 0 if nothing did. For the hit stop, the shake and the game's hero:
   `if (blasts.felt(me.x, me.y) > 200) loop.impact(IMPACTS.heavy)`. In a chain it tells only of what is harder than what came in the last `lull` seconds (1), so twenty barrels don't stop the game twenty times.
 - `blasts.level(blast, far)`: what it would be at so many metres. `blasts.list`, `blasts.clear()`.
 
+**Things with corners** (`fried-solid`'s `createSolids`) go in just as bodies do: `createBlasts(solids, { shields: solids.shields, onReach })`. Where a world has `facing`, `spot` and `back`, a thing is pushed part by part:
+each by how near and how broad it is, and together no more than what the whole thing turns to the blast. So a flat hull isn't taken for a ball as big as she is long, and a bomb under her bow lifts her bow. Seen from above set `up: 0`.
+What breaks by `fried-break` is one line in `onReach`. **Don't return false after it**: the pieces are in the world by then, and the biggest is the same object as before.
+`onReach: (hit) => { breaks.hit(hit.body, { x: hit.x, y: hit.y, energy: hit.energy, reach: 1.5 }); }`
+Take `energy`, not `kick`: a kick on the whole of a heavy ship is little work, and the planks that caught it get it all. A wooden ship of 24 t holds at 600 a few metres off, gets a hole at ten times that close by and can break up at twenty.
+
 It uses `shove`, so what sticks comes loose, and what is `held` stays. Which way things spin and how long a fuse burns comes from `seed`: the same calls give the same path.
 
 **What is real**: for a kilogram of TNT on the ground the kick on a wall, times its distance, was measured between 580 and 625 N·s for a m² from 5 to 15 m (Rigby and others, 2014), which is one over the distance, and `power: 600`.
-Times eight in weight is times four in `power`. Simplified: closer than that a real one is harder, nothing is sucked back after it, walls throw nothing back unless `shields` says so, and every body is round.
+Times eight in weight is times four in `power`. Simplified: closer than that a real one is harder, nothing is sucked back after it, walls throw nothing back unless `shields` says so, and every body of `fried-body` is round; under water it is as in air.
 
-A whole blast takes 0.003 ms with one thing and 0.011 with 40 (Node 22, a cloud machine, no phone). `examples/blast/` has crates, barrels and a chain. Types are in `addons/fried-blast.d.ts`.
+A whole blast takes 0.003 ms with one thing, 0.011 with 40 and 0.015 with 40 crates; a ship of 30 parts 0.003 (Node 22, a cloud machine, no phone). `examples/blast/` has crates, barrels and a chain. Types are in `addons/fried-blast.d.ts`.
 
 ## fried-burst.js — optional: what an explosion looks like, in characters
 
