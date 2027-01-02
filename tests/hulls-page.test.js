@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { createApp } from "../examples/hulls/app.js";
 import { createFlakes } from "../examples/hulls/flakes.js";
 import { createMouse } from "../addons/fried-probe.js";
+import { createCamera } from "../addons/fried-march.js";
 
 const none = () => {}, ctx = new Proxy({}, { get: (t, k) => (k in t ? t[k] : k === "measureText" ? () => ({ width: 8, actualBoundingBoxAscent: 10, actualBoundingBoxDescent: 3 }) : k === "createImageData" || k === "getImageData" ? (a, b, c, d) => ({ width: c ?? a, height: d ?? b, data: new Uint8ClampedArray(Math.max(4, (c ?? a) * (d ?? b) * 4)) }) : none), set: (t, k, v) => ((t[k] = v), true) });
 function page(w, h, makeCard = null, still = false) {
@@ -40,4 +41,16 @@ test("the hulls' page: who asks for less motion gets a ship that waits, and no f
 test("the hulls' page: two minutes of everything at once, at every size of character, and its numbers hold", () => {
   const p = page(280, 653), { app } = p; p.bar("wind", 0.9); let n = 11; const r = () => (n = (n * 16807) % 2147483647) / 2147483647, names = ["fire", "fire", "fire", "powder", "new ship"];
   for (let i = 0; i < 120; i++) { const name = names[Math.floor(r() * 5)]; if (i % 4 === 0) p.press(name); app.tap(r(), r()); if (i % 17 === 0) p.press(app.set.view); if (i % 23 === 0) p.press(app.set.moored ? "open sea" : "wharf"); if (i % 29 === 0) p.press(app.set.arcade ? "arcade" : "real"); if (i % 31 === 0) p.bar("width", r()); p.run(0.5); for (let b = 0; b < app.hulls.on.length; b++) if (app.hulls.on[b]) assert.ok(Number.isFinite(app.hulls.pos[b * 3 + 1]) && app.hulls.pos[b * 3 + 1] < 70); assert.ok(app.eye.pos.every(Number.isFinite)); assert.ok(app.hulls.count <= 100 && app.wood.triangles < 8000); }
+});
+
+test("the hulls' page: on her deck some of her is always in the picture, whichever way one looks", () => {
+  for (const [w, h] of [[280, 653], [360, 740], [390, 844], [740, 360], [1280, 800]]) {
+    const { app, press, run } = page(w, h); app.set.yaw = 2.6; press("beside"); press("above"); assert.equal(app.set.view, "on deck"); assert.equal(app.set.yaw, 0.75, "it begins with a look ahead");
+    for (let k = 0; k < 12; k++) for (const pitch of [0.04, 0.24, 1.35]) {
+      app.set.yaw = 0.75 + (k * Math.PI) / 6; app.set.pitch = pitch; run(0.2); const { eye, grid, hulls } = app, cam = createCamera(eye, { cols: grid.cols, rows: grid.rows, aspect: 2 }), [a, b, c] = eye.pos, f = cam.fw; let hers = 0;
+      for (let y = 0.5; y < 20; y++) for (let x = 0.5; x < 16; x++) { const q = cam.unproject((x / 16) * grid.cols, (y / 20) * grid.rows, { n: f, offset: f[0] * (a + f[0] * 10) + f[1] * (b + f[1] * 10) + f[2] * (c + f[2] * 10) }), met = hulls.meet(a, b, c, (q[0] - a) * 4, (q[1] - b) * 4, (q[2] - c) * 4); if (met && hulls.ship[met.body] === 0) hers++; }
+      assert.ok(hers / 320 > 0.15, `${w} x ${h}, turned ${k * 30}: ${hers / 3.2} in a hundred`);
+    }
+    app.set.yaw = 1; press("on deck"); assert.equal(app.set.yaw, 2.6, "and beside her it looks from where it did");
+  }
 });

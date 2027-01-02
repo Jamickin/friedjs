@@ -73,7 +73,8 @@ export function createApp({ canvas, cardCanvas = null, over, size, loopOptions =
   // ---- the picture
   function aim() {
     const p = where() || eye.at, tall = grid.rows * 2 > grid.cols * 1.05, s = Math.sin(set.yaw), c = Math.cos(set.yaw); for (let k = 0; k < 3; k++) { const to = k === 1 ? Math.max(1.5, p[1] + 2.5) : p[k]; eye.at[k] += (to - eye.at[k]) * 0.12; } const [x, y, z] = eye.at; eye.fov = tall ? 58 : 44;
-    if (set.view === "on deck" && ship.hull >= 0) { const a = hulls.spot(ship, 1.9, 4.3, 1.5), b = hulls.spot(ship, 13, 3.3, 1), e = set.yaw - 0.75, dx = b.x - a.x, dz = b.z - a.z; eye.pos = [a.x, Math.max(a.y, sea.level(a.x, a.z) + 0.6), a.z]; eye.look = [a.x + dx * Math.cos(e) - dz * Math.sin(e), b.y - (set.pitch - 0.24) * 9, a.z + dx * Math.sin(e) + dz * Math.cos(e)]; eye.fov = tall ? 74 : 60; return; }
+    // (Her eye stands across the deck from where it looks, so that there is always some of her before it.)
+    if (set.view === "on deck" && ship.hull >= 0) { const e = set.yaw - 0.75, co = Math.cos(e), si = Math.sin(e), a = hulls.spot(ship, 8 - 6.1 * co, 4.3, 1.5 * co - 1.7 * si), b = hulls.spot(ship, 8 + 5 * co, 3.3, 1.5 * co - 1.7 * si + 11.1 * si - 0.5 * co); eye.pos = [a.x, Math.max(a.y, sea.level(a.x, a.z) + 0.6), a.z]; eye.look = [b.x, b.y - (set.pitch - 0.24) * 9, b.z]; eye.fov = tall ? 74 : 60; return; }
     const pitch = set.view === "above" ? Math.max(set.pitch, 1.1) : set.pitch, far = (tall ? 25 : 22) * set.far * (set.view === "above" ? 1.25 : 1), q = Math.cos(pitch) * far; eye.look = [x, y + (set.view === "above" ? -2 : 1.2), z]; eye.pos = [x + s * q, eye.look[1] + Math.sin(pitch) * far, z + c * q]; eye.pos[1] = Math.max(eye.pos[1], sea.level(eye.pos[0], eye.pos[2]) + 0.9);
   }
   const three = (c) => [c >> 16 & 255, c >> 8 & 255, c & 255];
