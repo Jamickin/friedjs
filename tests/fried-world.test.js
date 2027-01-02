@@ -3,6 +3,8 @@ import assert from "node:assert/strict";
 import { code, cos, createShape, dice, roll, shapeFault, sin } from "../addons/fried-shape.js";
 import { checkMap, createWorld, way } from "../addons/fried-world.js";
 import { createZones } from "../addons/fried-zones.js";
+import { createMesh } from "../addons/fried-mesh.js";
+import { block, cone, createModels, roof } from "../addons/fried-world-mesh.js";
 import { applyDiff, createEdit, diffMaps, emptyStretches, fromText, joinFaults, toText } from "../addons/fried-world-edit.js";
 
 const KINDS = { tree: { w: 4, h: 6 }, bush: { w: 2, h: 1 }, house: { w: 12, d: 8, h: 5 }, lamp: { w: 0.4, h: 5 }, gate: { w: 3, d: 0.3, h: 2 }, eagle: { w: 3, h: 1 } };
@@ -140,4 +142,14 @@ test("edit: as text and back, differences, joins and empty stretches", () => {
   const e = createEdit(LAND); e.place("tree", { x: 1, y: 90 }); e.move("h1", { x: 50 }); e.set({ seed: 9 }); const d = diffMaps(LAND, e.map); assert.deepEqual(d.map((c) => c.id ?? c.part).sort(), ["h1", "seed", "tree-1"]); assert.deepEqual(diffMaps(applyDiff(LAND, d), e.map), []); assert.deepEqual(diffMaps(applyDiff(e.map, diffMaps(e.map, LAND)), LAND), []);
   const a = createWorld(SIDE); assert.deepEqual(joinFaults(a, a), []); assert.match(joinFaults(a, createWorld({ ...SIDE, ground: { base: 9 } })).join(), /ends at 0 and goes on at 9/);
   assert.deepEqual(emptyStretches(a, 100), []); assert.match(emptyStretches(createWorld({ ...SIDE, rules: [] }), 300).join(), /nothing from 256 to 1000/);
+});
+
+test("mesh: a piece is a few meshes, things stand on the ground and face their way, streets have no gaps", () => {
+  const w = createWorld({ ...LAND, kinds: { ...KINDS, arrow: { w: 2, d: 1, h: 1 } }, props: [{ id: "a", kind: "arrow", x: 10, y: 70, turn: 90 }] }), m = createModels(w, { stuff: { grass: { color: 1 }, street: { color: 2, dashes: { color: 3 } } } });
+  const p = m.piece(w.at(0, 1)); assert.ok(p.meshes.length >= 2 && p.meshes.length < 12); for (const q of p.meshes) { assert.ok(q.mesh.positions.every(Number.isFinite)); }
+  const nose = createMesh([1, 0, 0, 0, 0, 0.1, 0, 0, -0.1]); w.use("arrow", { model: nose }); const t = m.thing(w.thing("a"))[0].mesh.positions; assert.ok(Math.abs(t[0] - 10) < 1e-4 && Math.abs(t[2] + 71) < 1e-4, "turned to the left it looks along y, which is -z"); assert.ok(Math.abs(t[1] - w.height(10, 70)) < 1e-4);
+  w.use("arrow", { model: block(40, 90, 10, 7), fit: true }); const f = m.thing(w.thing("a"))[0].mesh; assert.ok(Math.abs(f.min[1] - w.height(10, 70)) < 1e-4 && f.max[1] - f.min[1] <= 1.0001, "an STL of any size is made to fit");
+  const road = m.piece(w.at(0, 0)).meshes.find((q) => q.color === 2).mesh; assert.ok(road.triangles > 20); for (let i = 0; i < road.triangles; i++) if (Math.abs(road.normals[i * 3 + 1]) > 0) assert.ok(road.normals[i * 3 + 1] > 0, "streets face up"); const g = m.piece(w.at(0, 1)).meshes.find((q) => q.color === 1).mesh; for (let i = 0; i < g.triangles; i++) assert.ok(g.normals[i * 3 + 1] > 0);
+  const eye = [0, 60, 0], h = m.hit(eye, [0.3, -1, -0.4]); assert.ok(h && Math.abs(w.height(h.x, h.y) - (60 - Math.hypot(h.x, h.y) / 0.5)) < 0.01); assert.equal(m.hit(eye, [0, 1, 0]), null);
+  for (const q of [block(1, 2), roof(3, 1, 2), roof(2, 1, 3, 0, 0.4), cone(1, 2), cone(1, 2, { top: 0.5 })]) { const c = [0, 1, 2].map((k) => (q.min[k] + q.max[k]) / 2); let out = 0; for (let i = 0; i < q.triangles; i++) { const o = i * 9, v = [0, 1, 2].map((k) => (q.positions[o + k] + q.positions[o + 3 + k] + q.positions[o + 6 + k]) / 3 - c[k]); if (v[0] * q.normals[i * 3] + v[1] * q.normals[i * 3 + 1] + v[2] * q.normals[i * 3 + 2] > -1e-6) out++; } assert.equal(out, q.triangles, "every face looks outwards"); }
 });
