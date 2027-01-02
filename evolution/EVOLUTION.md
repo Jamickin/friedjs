@@ -1904,7 +1904,7 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - gates run: see the pull request.
 - consumers migrated: none.
 
-## 173. Ground that keeps still under a drifting camera (unreleased)
+## 173. Ground that keeps still under a drifting camera (0.106.0)
 - id: 173
 - date: 2027-01-02
 - friction evidence: James saw the sand flicker in the battle of What Floats on his phone, with the graphics card and not with the processor. The game found the line: one flat square from 207.99 m and again from 208.01 m, and 88.9 % of the characters had other grain. It also counted 16 to 29 changes of way by `fried-painter` in 9,000 pictures at 28 to 60 ms.
