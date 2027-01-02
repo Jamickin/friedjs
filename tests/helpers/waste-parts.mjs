@@ -20,10 +20,10 @@ const work = {
   mirror: () => { for (const on of [g, small]) renderer.render(on, wet, { look, reflections, time: t / 60 }); },
   coloured: () => { renderer.render(g, dry, { look, backing }); },
 };
-const told = {}, half = [];
+const told = {}, half = [];                                    // (the middle one of fifteen rounds: the engine may still be settling in the first few)
 for (const name in work) {
-  const f = work[name]; for (let i = 0; i < 300; i++, t++) f(); half.length = 0;
-  for (let round = 0; round < 5; round++) { globalThis.gc(); const before = process.memoryUsage().heapUsed; for (let i = 0; i < 4; i++, t++) f(); half.push((process.memoryUsage().heapUsed - before) / 4096); }
-  told[name] = Math.round(half.sort((a, b) => a - b)[2]);
+  const f = work[name]; for (let i = 0; i < 400; i++, t++) f(); half.length = 0;
+  for (let round = 0; round < 15; round++) { globalThis.gc(); const before = process.memoryUsage().heapUsed; for (let i = 0; i < 4; i++, t++) f(); half.push((process.memoryUsage().heapUsed - before) / 4096); }
+  told[name] = Math.round(half.sort((a, b) => a - b)[7]);
 }
 console.log(JSON.stringify(told));
