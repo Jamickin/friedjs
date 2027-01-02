@@ -1239,7 +1239,178 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - gates run: see the pull request.
 - consumers migrated: none.
 
-## 111. Engines, from their numbers (unreleased)
+## 110. A menu that makes way (0.70.0)
+- id: 110
+- date: 2026-12-29
+- friction evidence: James, in the taxi's channel: "time of day picker in fried tools and here to slect time of day which fades menu so you can see outside". A panel along the bottom of a phone hides the road that its sliders change.
+- change: `addons/fried-panel.js`: `hour`, one number from 0 to 24, and `smooth`, a place for how things move; on any slider `look`, `stops`, `tint`. Two small addons that it uses and a game can use alone: `addons/fried-peek.js` (the fading) and `addons/fried-day.js` (the hour's words, clock, colours).
+- a mask, not `opacity`: what stays stays inside the menu, so nothing is moved or drawn twice, and the menu still gets every press while it can't be seen. All of it goes, since a dark menu left at a tenth would dim the very light that is being chosen.
+- it begins when the slider moves, not when it is touched: a finger that starts on a slider may be pulling the list. A tap or a key shows the scene for 0.9 seconds.
+- in four steps, 8-bit; one with reduced motion; smoothly where `smooth` is at 1.
+- the hour glides: a slider in quarters of an hour moves the light in jumps, right at 8-bit. `createDay` in `fried-day` goes there evenly when the game's `smooth` is above 0. Neither file imports the setting: anything with a `value` will do, so this and that one can go in in either order.
+- a new light only when there is one: `update` says so, and it asks for no more pictures a second than the setting.
+- not changed: a panel with neither `hour` nor `smooth` nor a slider marked `look` has the same rows as in 0.65.0. The far road and all else that draws it keep their light (`scene.light` has the numbers it had).
+- checked: Chromium at 280, 360 and 390 wide by touch and 1280 by mouse and arrow key: dragged, let go, tapped, put back, reduced motion, the player's menu; looked at. With the draft of `fried-smooth` in one copy as well. Not checked: a real phone, Safari, Firefox; the taxi with it.
+- tests: `tests/fried-peek.test.js` (6), 2 more in `tests/fried-panel.test.js`.
+- gates run: see the pull request.
+
+## 121. A card that is taken away for a moment (0.71.0)
+- id: 121 (103 to 120 are drafts beside it)
+- date: 2027-01-02
+- friction evidence: James, in his notes, of the taxi: "Swapping to GPU got message Graphics card gave up." The taxi says that one sentence for three different things, and why it was stood in the console alone.
+- looked for it in the files the taxi carries, on Mesa's software card with a browser's rules laid on top (pictures a step, numbers, corners past the end of a buffer, things used after they were thrown away, an error asked for after each call): eight mixes of shadows, wet roads and maps, each with a switch from the processor, and 100 changes at random on the road. None failed. What can't be run here is the compiler for Direct3D, which a browser on Windows hands the card's steps to.
+- found on the way: a browser can take a card away in the middle of a picture and says so only after it. Until then `fenceSync` gives null, and asking about null throws; the page took that for the end. Made up in a test (`fried-card: a card that goes away in the middle of a picture`), at the first step, at the last and while it draws: the old file throws in the picture after it, this one misses pictures until the card is back. Whether that is what James met isn't known.
+- change, `addons/fried-card.js`: every picture goes through `one`, which asks first whether the card is there, takes what breaks off while it is going for a picture missed, and puts the card's settings back in order after one that broke off. `card.trouble` and what is thrown say why, in a sentence and in lines to copy.
+- asked again after a new step or another size (`getError`): a refusal there left the page dark and nobody was told. Not at every picture, because asking holds the page up.
+- a step refused without a word of why is a card that is going, so the next picture tries it again; with a word of why it is thrown at once.
+- not changed: the pictures, the steps themselves and how often the card is asked in a game that runs.
+- not checked: a real card that is taken away; Windows; Safari, Firefox.
+- tests: two more in `tests/fried-card.test.js`, and more in the one on mistakes in a game's own lines.
+- gates run: see the pull request.
+- consumers migrated: `examples/graphics-card`.
+
+## 112. Maps on models (0.72.0)
+- id: 112 (103 to 120 are drafts beside it)
+- date: 2026-12-29
+- friction evidence: James, in the taxi's channel: "fried addition: able to stick normal maps, light maps and rough maps etc on top of the fried models very easily, fried allows this and thus one can find maps and make the game look like they want it to look like fairly easily. still fried, still ai first, jsut additionally."
+- checked first: `fried-mesh` gives every triangle one colour and one brightness, and hands `pick` nothing that says where on it a character lies. A game that wants bricks has to work that out for itself, for each character.
+- change, `addons/fried-maps.js`: `createMaps`. `fried-mesh` asks it for the spot of one character, on models that have maps, and knows nothing else of it; the file isn't imported there.
+- laid along the axes, since an STL file has no coordinates and most of fried's models are made in code. `rest` for what moves: the first idea, coordinates kept with each model, had to be carried through every place that puts a model somewhere; the unmoved mesh is there already.
+- what a map has to do at this size: change the character and not only its colour. So the light and dark in the colour picture count as light; the bumps are given back what averaging takes (1.7 times), and a slope sees less of the world than a top does, or a wall lit from the front was flat with its normal map alone.
+- the four pictures lie woven together, so one look-up finds all that is known of a spot; powers by squaring. The first version took 37 ms for 34,000 characters where no maps take 8 (the picture sent to James), this one 14.
+- averaged down: colours by their squares, directions as arrows, whose lost length turns into roughness. A wall 60 off, walked past: 2% of its characters change a picture, 40% without.
+- not changed: with no maps in the scene, compared with 0.65.0 on 1.3 million characters (a street, four looks, colours behind on and off, with and without a lamp and a sun of its own): none differ, and it takes as long.
+- `steps`: how finely light is stepped, 10 shades where there are maps, 0 for smooth, so that the setting from 8-bit to smooth has something to turn. `maps.out` has a place for how much of the sun and of each lamp reaches a spot: shadows, when they come, need no other way in.
+- left out on purpose: shadows, reflections, volumetric light (each its own module, later); the pattern blended where two axes meet on a round thing (three look-ups for one); textures from GLB files. The graphics card's part comes on top of its own draft.
+- not checked: a real browser or phone; a real downloaded set (its names were, from the sites' own lists, and pictures made in code); Safari, Firefox, Windows.
+- tests: `tests/fried-maps.test.js` (17).
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 104. Maps on the graphics card (0.73.0)
+- id: 104
+- date: 2026-12-29
+- friction evidence: the taxi, for which James asked for maps, draws on the card (102), and 103 knew only today's way. James: "remember: modularity and performance."
+- change: `fried-card` draws a model's `maps`. The sums in the card's language stand in `fried-maps.js` beside the same sums in JavaScript, and `fried-card` takes them from the maps object it is given: neither file imports the other, and a page without maps ships none of it.
+- a longer step only where it is needed: the step that lights characters is made a second time with maps in it when the first model with maps comes. Left in one step behind a switch, every scene would pay for it. Without maps, timed against 102 on Mesa's software card: the same.
+- the pictures lie on one list of sheets, three to a set, a smaller set beginning at a smaller size of it. One texture for each picture would have been simpler and runs out: a card promises sixteen at a time, and a street has more kinds of wall than that.
+- how pictures lie on a triangle is worked out in the card from its facing where they are laid along the axes, so nothing more goes over for most models. What moves or has coordinates of its own sends eight numbers a triangle.
+- compared both ways, ten scenes with maps (every kind of map, sets of 32 to 128, one twice as wide as high, by the axes, by coordinates, by `rest`, lamps, small characters by 2 and 3, a game's rules, paper, a layer): 97.7% to 99.3% of the characters the same to the bit, at least 99.75% the same or one step of a colour off. Lower than without maps, since many more colours lie near the border of two steps.
+- measured, `examples/maps`, 1280 x 800 in 4 x 8, without and with maps: today 8.8 and 17.7 ms, Mesa's software card 7.5 and 9.2. The page's TIME BOTH gives the figures of the screen it is on.
+- not checked: a real card or browser with maps on it; Windows, Safari, Firefox.
+- tests: two more in `tests/fried-card.test.js`, one in `tests/fried-maps.test.js`, ten scenes in `tests/helpers/card-compare.mjs`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 105. Shadows that models throw (0.74.0)
+- id: 105
+- date: 2026-12-29
+- friction evidence: James: "remember: modularity and performance. also remember shadow engine or lighting engine and all the other stuff." Nothing in `fried-mesh` stood in anything's light; `fried-light` throws shadows on maps seen from above, `fried-march` in scenes of formulas.
+- change, `addons/fried-shadows.js`: `createShadows`. `fried-mesh` asks it once a picture which light gets to which character, `fried-card` takes its lines in the card's language, and neither imports it.
+- how, and why not the usual way: a picture of depth as the light sees it needs a size, and with it come blocks that crawl, stripes, and gaps at the foot of things, each with a number to turn that is wrong somewhere else. A picture here has some ten to fifty thousand characters. That is few enough to ask the triangles themselves, one line from each character to each light.
+- today's way: the spots are sorted into bins as the light sees them (narrow ones near the eye, where most spots are; for a lamp six pictures, as on a die), and a triangle asks only in the bins it could cover. On the card: the wedge behind each triangle is drawn onto the picture of faces, and each character in it asks the same question. The two came out the same at the first try and in all twelve scenes compared.
+- soft edges: more lines to a light with a width, always to the same places on it. Scattering them anew for each character would need fewer, and swarms.
+- which lamps: `shadows: true` on a light, as `fried-march` has it.
+- measured, today's way: about 1.6 ms for the sun at 11,700 characters in the example (1,300 triangles), 2.6 in a road of 13,000; a lamp about 2; four lines about four times that. First tries that didn't help: finer bins for lamps.
+- checked: every character of three scenes against every triangle asked one by one, 0.1% may differ and none did in the sun; half an hour of sun in 60 steps, at 12, 6, 4 and 3 pixels a character: 0.02% at most changed more than twice; without shadows 1.3 million characters the same as in 0.65.0, in the same time.
+- costs: on the card 24 corners for each triangle and line. Mesa's software card takes ten times as long with them in the road; what a real one takes isn't known yet, the example's TIME BOTH says it.
+- a game's own `pick` on the card is told the sun's share of a spot (`sunned`): the taxi read it out of the shadows' own text, since its wet roads change the light. Nothing more is worked out for it.
+- not checked: a real card or browser; Windows, Safari, Firefox; the taxi's scene.
+- tests: `tests/fried-shadows.test.js` (8), one more in `tests/fried-card.test.js`, fourteen scenes in `tests/helpers/card-compare.mjs`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 106. Reflections: wet ground, water, windows, polished things (0.75.0)
+- id: 106
+- date: 2026-12-29
+- friction evidence: James, on maps for models: "its the next big step, then reflections, volumetric lighting and other post processing to bring this into somehting it can be, but doent always have to be."
+- change, `addons/fried-reflections.js`: `createReflections`. `fried-mesh` hands it each character that a wet or smooth model shows, `fried-card` takes its lines in the card's language, and neither imports it. `fried-maps` now says how smooth a spot is and which way it faces.
+- three ways weighed. The picture itself, looked up along the reflected line: cheapest, but what isn't in the picture isn't there, and in a puddle that is most of a house; it comes and goes as one looks up. Only the sky and the lamps: cheap and steady, and no house at all. A view from behind the mirror: one more drawing of the models, exact for flat things and steady while the eye moves. The third, with the second wherever it has nothing to say, and as the cheap way for phones.
+- what isn't flat looks into the same view: from its spot along its own reflected line to about where the view has something, twice. That gave hills, car bodies and a steel ball for the price of the ground.
+- the first picture was a true mirror and didn't read as wet: a puddle was as bright as the wall in it. What says "wet" is what a mirror doesn't do: darker, paler, weak where one looks down and strong far off, a rim, rows shifted by whole characters, and at night long broken streaks under the lamps, which come from the lamps and not from the view.
+- the tone of a reflected character goes in steps, its colour doesn't: with both in steps characters jumped to and fro between two of them while one walked.
+- measured, today's way at 11,700 characters: the street 4.5 ms without, 9.3 in the rain without a mirror, 13 with three; a hilly road of 36,000 triangles 3.1, 7.0, 11.
+- checked: a mirror against the same model made upside down, each character; both ways in ten scenes, 99.7% or more about the same; walking in the rain fewer than 1 character in 1,000 jumps there and back from one picture to the next; without reflections 1.4 million characters the same as before, in the same time.
+- costs: on Mesa's software card, 11,700 characters: 7.5 ms without, 17 with three mirrors, 21 with shadows, 33 with both. What a real card takes isn't known yet, the example's TIME BOTH says it.
+- from the taxi's first wet drive: sixteen `glows` picked anew in every picture make streaks pop, so the docs say how to fade them. That stays the game's: only it knows its lamps and its reach.
+- not checked: a real card, browser or phone; Windows, Safari, Firefox; the taxi's scene.
+- tests: `tests/fried-reflections.test.js` (9), one more in `tests/fried-card.test.js`, ten scenes in `tests/helpers/card-compare.mjs`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 127. The same picture from shorter steps for the card (0.76.0)
+- date: 2027-01-02
+- friction evidence: James, of the taxi: "Swapping to GPU got message Graphics card gave up", and then asked for research on "optimized ways of browser performance" and that fried follows it.
+- read: a browser on Windows turns each step into Direct3D's own instructions with a compiler that writes a part out at every place that calls it and writes loops of a known length out too. Others measured its time growing with the square of the length (0.1 s at 158 lines, 5.3 s at 4,171, 64 s at 9,671), early ways out making it far worse, and steps that draw on two pictures being made a second time at the first draw. A browser takes the card away when its own process stands still for about 10 s.
+- measured, every call written out: the light on the scene was 2,589 operations with nothing on and 4,211 with shadows, wet roads and maps, and the game's own `pick` was in it twice, a tone's colour six times.
+- change, `addons/fried-card.js`: `pick`, the lines along edges, the ground behind a character and its brightness each stand once in the step; a tone's colour twice; the four looks around one become a loop to a number the step is given, so that it isn't written out; one way out of each part; the kind of look is written into the step; a character is two whole numbers in one picture (`RG32UI`) in place of four bytes in each of two.
+- result: 1,527 operations with nothing on (41% fewer), 3,149 with everything (25% fewer), 16 early ways out in place of 58. First two pictures of `examples/reflections` on Mesa with its own store of steps off, middle of five: 743 to 463 ms dry, 859 to 573 ms with shadows, 1,433 to 1,123 ms wet with both. A picture after that: the same or 2% sooner.
+- the same picture: 71 pictures of `card-compare.mjs` byte for byte.
+- not checked: Windows, where the time is lost. The card test page times both there.
+- tests: one more in `tests/fried-card.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none needed.
+
+## 109. A figure seen from the side, made round (0.77.0)
+- id: 109
+- date: 2026-12-29
+- friction evidence: James, in the rat game's channel: "needs fried depth too for slime to properly show it", and of Bat That Ori: "make sure frieds physics and depth and next udpates go with it". That game tried `fried-light` 0.65.0 on its round cat and wrote what it lacks (bat-engine/for-fried/light-from-the-side.md), and made a light.js of its own meanwhile.
+- checked first, each of its points: a sprite has no heights, true. `normals()` takes the air beside an outline for a cliff: on a disc of 191 characters 21 come out steeper than 70 degrees, on a robin 22 to 26 of 320; here none. `point()` gives 0.35 of itself to a side turned right away, true, and `daylight()` leans only toward lower cells, so a ball has a lit rim and a flat middle, true.
+- change: a module of its own, `addons/fried-relief.js` (17 KB, half of it words), and not four options in `fried-light` (74 KB): a game seen from the side needs none of the sweeps, the day or the kept lamps, and a sprite none of the sheets. It imports nothing. `fried-light` gets one thing, `front` in `sceneLight`, since a sun belongs to all of a game: a map's sun always comes from the picture's upper half, which from the side is from behind.
+- the outline blown up is the game's idea, and a good one: a skin over a hoop has u = r^2 - d^2 over a circle, whose root is a ball. Its figures fitted one size (26 sweeps, 1.78 too far each time); how far to overshoot and how often follow from the size now, and any shape of character will do. On a disc the normals are 2 to 7 degrees off a ball's in the mean.
+- words: `steps`, `sun`, `ambient`, `col`, `dir` as `fried-mesh` and `fried-maps` have them, `strength` and `keep` as in `paint`, lamps as `relight` takes them. Its `soft` for how far in a thing bends is `rim` here, since `soft` is a shadow's edge in `fried-shadows`.
+- steps are of how much light a side gets, not of the colours, so a slow sun moves the edges between tones and leaves the tones.
+- left out on purpose. The shadow under somebody in the air (its 8): that is drawn on a ground, whose rows and slope only the game knows, and no light goes into it. Shadows of one part on another: at 20 characters across there is no room for them. A floor under `point()`'s dark side (its 5) isn't taken out: every desk and map lit by lamps would change; here a far side is dark from the start.
+- not changed: `fried-light` for who uses it today (`sceneLight` compared in 11,520 lights, none differ; no other line of it was touched).
+- 2 January, after that game tried it and kept its own light (bat-engine/for-fried/ori-trial.md): its cream belly went slate at noon and lilac in the evening, its mint grey. That was this module's fault and not a matter of taste, as the first round had it: half of a figure gets only the sky, the sky is blue, and a red sun on top makes lilac. `hue` (1, 0 is the old way): what is warm keeps its warmth, what is pale stays paler in the shade, colours stay as strong there, green is not blue by night, and of red and blue over green the one it wasn't painted with gives way. Painted snow stays bluish; a blue lamp is blue where it falls. Seen in five sets of colours in eight lights, before and after.
+- the same game's second look: on a beach at six its mint was a dark grey. That is what light from the side does, so it stays; `glow` in `sceneLight` (0) moves up to half of a low sun's light to the far side, and the lit side keeps its brightness. And a tone may mix toward a colour (`{ to, much, of }`), for a lit side that bleaches. Who asks for neither gets what he got: 9,600 lights and 1,350,000 colours compared, none differ.
+- `pick` is told which character it is and whether it is its ink, for eyes that shine by night. So it is asked for each and not once for each colour.
+- faster: how far it is to the outline on one side times how far on the other is r^2 - d^2 for a circle, across and down alike, so the skin begins as a ball and 16 sweeps do for any size (they were up to 90): 1.1 degrees from rest in the mean on a cat of 1,500 characters. Colours in a light are kept in a small table for the length of a call, and a sun in steps has a loop of its own. A test holds the quick way against the long one.
+- what it costs (Node 22, a cloud machine): 206 characters 0.04 ms once for the outline (0.06 before), 0.01 a sun (0.02), 0.03 with a fire; 2,700 characters 0.7 (2.4), 0.07 (0.18) and 0.27 (0.32); the same light again 0.002. 16 bytes a character where a sheet of `createLighting` has 32 and more.
+- checked: the page's grids drawn at 280, 360, 390 and 1280 wide and looked at: morning, afternoon, night with a fire, tumbling, in steps and smooth, in ink alone.
+- not checked: a real browser or phone, Safari, Firefox, and the game itself with it.
+- tests: `tests/fried-relief.test.js` (27).
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 103. One setting from 8-bit to smooth (0.78.0)
+- id: 103 (99 to 102 are left to the four drafts that were open: wind, blows, hit stop, time of day)
+- date: 2026-12-29
+- friction evidence: James: "to recieve ability and send to all tools in game, to step up stepping from 8-bit, slideer to smooth, if the game wants it, then there should be a setting for it. building this fframework into a corner isnt good".
+- looked first: every place in fried that steps or holds. Three kinds: rules (drivers, minds, the loop), which keep their step; things that glide already (bodies, shutter, layers, places of sparks); and drawings of the last step, held until the next: fire, water, elements, colour cycles, `stepAngle`. The last kind is what this changes. The 15 degree steps of `stepAngle(target)` and `createUpright` in fried-fire and `snap` in fried-grid's `spriteView` are the game's own numbers: `step(size)` makes them smaller. A far model changing for a plainer one needs a fade with both drawn. fried-sound's sixtieths are how it sounds: left alone.
+- change: `addons/fried-smooth.js`, one number from 0 to 1 that says how many pictures a second there are at most (20, 30, 60, then every frame). An app hands the same one to its tools, as with fried-backing, so all of them draw in the same frames. No tool imports it, and each works without.
+- why not more steps a second: a fire that takes 60 steps where it took 24 burns, leans and goes out otherwise, and a game would play differently for whoever moved the slider. So the rules keep their steps, and a tool remembers what the last one began with and draws between the two. The price is that everything is seen up to a step later. Guessing ahead instead would show flames that then don't come.
+- blended before the characters are chosen, not after: the heat, the ink, the height and the speed of the water lie between two steps, and glyphs and colours are picked from that. So a glyph changes when its cell has come that far, each in its own time. A finished picture faded into the next would have changed them all at once.
+- a sea needed more than that: its shade is a sum of rounded numbers (face, height, speed), and with only the fields blended it still went in jumps. With `smooth` nothing is rounded before the colour.
+- lamps in fried-elements: each goes by where it stands, so one that moves on goes out there and comes up here, and neither has its shadows worked out twice.
+- light: James again, the same day: "remember: modularity and performance. also remember shadow engine or lighting engine and all the other stuff". Lamps and the hour glide already if the game lets them. What stepped was `paint`'s 1/32 and the shadow of a walker, a cell at a time: 56 of 255 from one frame to the next with six walking (95 frames of 100 change less), 14 at 1. A walker between two cells stands in both, by the root of how much of them is there; straight, the shadow is a third thinner half way and throbs, and full in both it still jumps.
+- `moved` is new, beside what `update` returns: a page that draws when steps were taken would draw only those. A part of a step as the answer of `update` was tried on paper and dropped: `happened` would have been read twice.
+- `calm` in fried-elements waits until the picture has caught up, or a page that rests on it would stop on half a flame.
+- the same rules: elements, four kinds of water, a fire, a flame and a cycle for 5 to 20 seconds at 0, 0.25, 0.5 and 1 beside 0.65.0: every reading the same. Without the option, and at 0, every picture the same to the last cell.
+- how even it is, at 72 x 68, as the largest change from one frame to the next (95 of 100 are smaller): fire 2.65 at 8-bit, 1.08 at 1; a sea 33.7 and 8.8; a cycle 32.4 and 8.0; elements 2.2 and 0.64.
+- cost: a picture costs what it did, so it goes by how many there are; at 8-bit nothing is kept and nothing is slower. Figures in docs/framework-api.md.
+- reduced motion wins over it: it says how a thing moves, never whether. With the time standing still no picture changes at any value (a test).
+- checked by looking: pictures between two steps of a fire, a sea with a rock, and a burning trail with water and a wall; eight in a row, a thirtieth apart, of the example at 0, 0.5 and 1; the example at 280, 360, 390 and 1280 wide. On a canvas in Node (Skia), not in a browser.
+- not checked: a real browser, a real phone, the games.
+- tests: `tests/fried-smooth.test.js`, 20.
+- gates run: see the pull request.
+- after Bat That Ori had tried it: `update` answers the steps taken, 0 for a picture between two of them, so a page that drew only on a step stood still at smooth; the docs say it where `update` is told. And `gui.slider` takes `h`, as `button` does: one row is 16 px on a phone, a finger wants 44. With it a knob is drawn through all its rows; without it every slider is as it was. The page's own slider uses it in place of its trick with the rows beside it.
+- found while it was tried with Pivot's whirls: at any setting above 8-bit all thin foam on a sea went out together and came back, every three steps, 0 to 500 flecks of it. Each fleck was given its own time to change so that they wouldn't, but by the same number that says when it is its turn, so they did. Its time goes by another number now; 8-bit never had it.
+
+## 108. A sea from the side, a fire on light paper, and hot air (0.79.0)
+- id: 108
+- date: 2026-12-29
+- friction evidence: Bat That Ori, on 0.65.0: its sea is seen from the side, but the least `createFluid` takes is four rows, so three quarters of the work was thrown away, on every step of a phone; `flow` made an object at each call; its vents laid their colours behind the fire by hand, from `heat`, since on light paper the characters alone nearly vanish; and its creatures had to guess how hard a fire lifts them.
+- change: `createSwell` in `addons/fried-swell.js`, a file and a line of its own and not a mode of the sheet: the sheet has eddies, ink, rocks and walls that a line has none of, and every one of them would have had to ask whether there is a second row. `flow` takes an object to fill. `backs` in `addons/fried-fire.js`, by heat like `colors`; null is the paper. `lift`, a plain number and no force: what it weighs is the page's to say, and `fried-body` needn't know of fires.
+- after the game had tried it: the swell moved out of `fried-fluid.js`, since a page with no other water carried 89 KB of sheet for 8 of line. `fried-fluid` doesn't pass it on: no version ever had it there, and it would then need a second file in every copy.
+- and `lift` as a push held its creature over the fire for ever. Repeated: 70 kg and 0.05 kg, three strengths, all still up after 60 s. The cure the game wished for, a push that fades with the speed of the rise, was tried and holds them just the same: what hangs doesn't rise. What works is in the docs with its code: as wind (70 kg is down in 4.5 s, 0.05 kg hangs) or for so many seconds a fire (all down within 10 s). `lift` stays the plain number it was.
+- why `lift` is added up and not guessed from `height`: it goes with the flames as they are, so a fire that is dying lets go. Asked at a height it counts what burns under a width that grows with it, and fades from one flame up to three.
+- measured (Node 22, 192 wide, the game's settings): the sheet of four rows 77 to 91 microseconds a step, the line 1.6 to 1.9 for the same tenth of a second and 1.2 at 60 steps a second. The same drop runs out much alike in both: 87 characters in 1.2 s on the line and 94 on the sheet, 0.21 and 0.25 high. `lift` 6 microseconds a step of the fire with 12 asking.
+- not changed: fires, flames, water and elements without any of it, compared with 0.65.0 on 2.1 million cells and 10,560 numbers: none differ.
+- tests: `tests/fried-swell.test.js`.
+- gates run: see the pull request.
+
+## 111. Engines, from their numbers (0.80.0)
 - id: 111
 - date: 2026-12-27
 - friction evidence: the owner (2026-12-27), about his taxi game, passed on by its session: "have it create profile for engines or the like, and do deep research on how an engine works, why it works, what sounds it makes because of its mechanics", "digitise the sounds even if none found, from all evidence and understanding", "we use it and create workeable templates from whichwe and eventually many others will use". The game had one engine, drawn by hand in code (`motor.js`), with nothing in it to change for another car.

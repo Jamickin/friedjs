@@ -38,15 +38,15 @@ const clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
 
 /**
  * @typedef {{ name: string, triangles: number, positions: Float32Array, normals: Float32Array,
- *   min: number[], max: number[] }} Mesh
+ *   min: number[], max: number[], uv?: ArrayLike<number> }} Mesh
  */
 
 /**
  * A mesh from a flat list of triangle corners (nine numbers a triangle: x, y, z three times), already Y up.
  * Each triangle's normal is worked out from its corners (files often leave theirs at zero); a triangle with
- * no area gets a zero normal and is never drawn.
+ * no area gets a zero normal and is never drawn. `uv`: where each corner lies in a picture, two numbers a corner, for fried-maps.
  * @param {ArrayLike<number>} positions
- * @param {{ name?: string }} [options]
+ * @param {{ name?: string, uv?: ArrayLike<number> | null }} [options]
  * @returns {Mesh}
  */
 export function createMesh(positions, options = {}) {
@@ -63,7 +63,7 @@ export function createMesh(positions, options = {}) {
     if (l > 0) { normals[t * 3] = nx / l; normals[t * 3 + 1] = ny / l; normals[t * 3 + 2] = nz / l; }
   }
   if (!triangles) { min.fill(0); max.fill(0); }
-  return { name: options.name || "", triangles, positions: p, normals, min, max };
+  return { name: options.name || "", triangles, positions: p, normals, min, max, ...(options.uv ? { uv: options.uv } : null) };
 }
 
 /**
@@ -224,13 +224,14 @@ export function meshInfo(mesh) {
 
 /**
  * The angle a model has turned to after `seconds`, in whole steps: `step` degrees, `fps` steps a second. fried
- * turns things the way an old machine would, a jump at a time, never smoothly.
+ * turns things the way an old machine would, a jump at a time. With `smooth` (fried-smooth's setting) it is on its way
+ * from one to the next, as fast round as before.
  * @param {number} seconds
- * @param {{ step?: number, fps?: number }} [options]
+ * @param {{ step?: number, fps?: number, smooth?: { value: number, steps(time: number, rate: number): number } | null }} [options]
  */
 export function stepAngle(seconds, options = {}) {
   const step = options.step || 15, fps = options.fps || 4;
-  return (Math.floor(Math.max(0, seconds) * fps) * step) % 360;
+  return ((options.smooth && options.smooth.value > 0 ? options.smooth.steps(Math.max(0, seconds), fps) : Math.floor(Math.max(0, seconds) * fps)) * step) % 360;
 }
 
 /**
@@ -256,6 +257,10 @@ export function orbitCamera(info, options = {}) {
 
 const edgeLit = (fg, albedo, fade) => mixColor(fg, scaleColor(mixColor(albedo, 0xffffff, 0.25), Math.max(0.15, fade)), 0.55);
 const grainOf = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+
+// For a picture seen from behind a mirror: how near its glass lies at each character (three numbers: 1/depth is even across the screen), and the
+// way it faces. What lies before the glass isn't in it, nor the back of what faces its way (the ground, from below).
+let FLOOR = null;
 
 // One triangle of model m, its corners on the screen and 1/depth at each (in ON): onto the characters whose middles it covers, nearest kept.
 function lay(m, t, inv, tri, mid, W, H, cull) {
@@ -291,6 +296,7 @@ function lay(m, t, inv, tri, mid, W, H, cull) {
       if (w2 < 0) continue;
       const z = (w0 * i0 + w1 * i1 + w2 * i2) / area;
       if (z <= inv[i]) continue;
+      if (FLOOR && z >= FLOOR[0] * px + FLOOR[1] * py + FLOOR[2]) continue;
       inv[i] = z; tri[i] = t; mid[i] = m;
     }
   }
@@ -307,6 +313,7 @@ function place(m, mesh, E, { depth: inv, tri, mid }, W, H, cull, wanted) {
   const P = mesh.positions, N = mesh.normals, n = mesh.triangles, edge = W - 0.5, under = H - 0.5;
   for (let t = 0, o = 0; t < n; t++, o += 9) {
     if (N[t * 3] === 0 && N[t * 3 + 1] === 0 && N[t * 3 + 2] === 0) continue;
+    if (FLOOR && N[t * 3] * FLOOR[3] + N[t * 3 + 1] * FLOOR[4] + N[t * 3 + 2] * FLOOR[5] > 0.3 && N[t * 3] * (P[o] - px0) + N[t * 3 + 1] * (P[o + 1] - py0) + N[t * 3 + 2] * (P[o + 2] - pz0) > 0) continue;
     const ax = P[o] - px0, ay = P[o + 1] - py0, az = P[o + 2] - pz0, bx = P[o + 3] - px0, by = P[o + 4] - py0, bz = P[o + 5] - pz0, cx = P[o + 6] - px0, cy = P[o + 7] - py0, cz = P[o + 8] - pz0;
     const za = ax * fx + ay * fy + az * fz, zb = bx * fx + by * fy + bz * fz, zc = cx * fx + cy * fy + cz * fz;
     if (za > 1e-6 && zb > 1e-6 && zc > 1e-6) {
@@ -365,9 +372,9 @@ function corner(k, j, E) {
 }
 
 // Lights each character by the face it shows and has `pick` choose its glyph and ink.
-function shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick, grain, only, offX, offY, backing }) {
+function shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick, grain, only, offX, offY, backing, steps, bare, cast, re }) {
   const { depth, ids, tri, mid, glyph, ink, alb, shine, nrm, cell, light, paper } = B, inv = depth, px0 = E[0], py0 = E[1], pz0 = E[2], focal = E[12], aspect = E[15];
-  alb.fill(0); shine.fill(0);
+  alb.fill(0, 0, W * H); shine.fill(0, 0, W * H);
   // (An id may be a name, "lid": the lines and `ids` work on numbers, so a name is given one.)
   const names = [], idOf = (id, m) => { if (typeof id === "number") return id; if (id === undefined) return m + 1; let k = names.indexOf(id); if (k < 0) k = names.push(id) - 1; return (1 << 20) + k; };
   // (Which triangles show, one byte for each in the scene. `first`: where each model's begin.)
@@ -377,10 +384,15 @@ function shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick,
   if (!B.first || B.first.length < meshes.length) B.first = new Int32Array(meshes.length * 2);
   const shows = B.shows, first = B.first;
   for (let m = 0, at = 0; m < meshes.length; m++) { first[m] = at; at += meshes[m].mesh.triangles; }
-  const power = sun.power === undefined ? 1 : sun.power, sees = lights.length > 0;
-  let hits = 0, count = 0;
+  const power = sun.power === undefined ? 1 : sun.power, sees = lights.length > 0, finely = steps === undefined ? 10 : steps;
+  // (Shadows: how much of light j gets to character i, 0 the sun and 1 the first lamp, is much[j][mask[i] >> from[j] & with_[j]]. A mask of 0: all of all.)
+  const mask = cast ? cast.mask : null, from = cast ? cast.first : null, with_ = cast ? cast.last : null, much = cast ? cast.much : null;
+  for (const e of meshes) if (e.maps && typeof e.maps.ready !== "function") throw new TypeError("fried-mesh: a model's maps come from fried-maps: { mesh, maps: createMaps({ color, normal, rough, size: 2 }) }");
+  // (Reflections: which models have any, `re.has[m]`, and what they make of a character, by the numbers in `re.out`.)
+  const RO = re ? re.out : null;
+  let hits = 0, count = 0, wet = false, fine = finely, shades = steps;
   // The model and the triangle of the character before, and what holds for all of it: most of a row is a few triangles.
-  let wasM = -1, wasT = -1, entry = null, id = 0, albedo = 0, nx = 0, ny = 0, nz = 0, r0 = 0, g0 = 0, b0 = 0, tone = -1;
+  let wasM = -1, wasT = -1, entry = null, maps = null, id = 0, albedo = 0, nx = 0, ny = 0, nz = 0, r0 = 0, g0 = 0, b0 = 0, tone = -1, bits = 0;
   for (let cy = 0, i = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++, i++) {
     const t = tri[i];
     glyph[i] = BLANK; ink[i] = ground;
@@ -388,7 +400,7 @@ function shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick,
     hits++;
     const m = mid[i], zz = 1 / inv[i];
     if (m !== wasM || t !== wasT) {
-      if (m !== wasM) { entry = meshes[m]; id = idOf(entry.id, m); albedo = entry.color === undefined ? 0xb8b0a0 : entry.color; }
+      if (m !== wasM) { entry = meshes[m]; id = idOf(entry.id, m); albedo = entry.color === undefined ? 0xb8b0a0 : entry.color; maps = entry.maps && !bare && !entry.emit && entry.maps.ready() ? entry.maps : null; if (maps && !mask) maps.out.fill(1, 2, 35); if (re) { wet = re.has[m] > 0; fine = wet ? 0 : finely; shades = wet ? 0 : steps; } }
       wasM = m; wasT = t;
       if (!shows[first[m] + t]) { shows[first[m] + t] = 1; count++; }
       const N = entry.mesh.normals, P = entry.mesh.positions;
@@ -396,13 +408,28 @@ function shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick,
       if (nx * (P[t * 9] - px0) + ny * (P[t * 9 + 1] - py0) + nz * (P[t * 9 + 2] - pz0) > 0) { nx = -nx; ny = -ny; nz = -nz; }
       const sk = Math.max(0, -(nx * sun.dir[0] + ny * sun.dir[1] + nz * sun.dir[2])) * power;
       tone = -1; r0 = amb[0] + sun.col[0] * sk; g0 = amb[1] + sun.col[1] * sk; b0 = amb[2] + sun.col[2] * sk;
+      if (maps) maps.face(entry, t, nx, ny, nz, E);
     }
     depth[i] = zz;
     ids[i] = id;
     nrm[i * 3] = nx; nrm[i * 3 + 1] = ny; nrm[i * 3 + 2] = nz;
     if (only && !only[i]) continue;                         // (not asked for: it only stands in the way of others)
     if (entry.emit) { glyph[i] = (typeof entry.emit === "object" && entry.emit.ch ? cp(entry.emit.ch) : 0x2a); ink[i] = look ? look.shine(albedo) : albedo; shine[i] = 1; if (backing) paper[i] = backing.behind(look && look.mono ? ink[i] : albedo, 0.6); continue; }
+    if (mask) bits = mask[i];
+    if (maps) {
+      if (mask) { maps.out[2] = much[0][bits >> from[0] & with_[0]]; for (let k = 0; k < lights.length && k < 32; k++) maps.out[3 + k] = much[k + 1][bits >> from[k + 1] & with_[k + 1]]; }
+      // A model with pictures on it: what they say of this very spot (fried-maps). Its characters come from the light alone, unless the
+      // page brings a grain of its own: the usual one would hide what the pictures show.
+      maps.out[1] = zz; const c = maps.spot(cx, cy, E, amb, sun, power, lights, fade, albedo, fine, light);
+      let c2 = c; if (wet) { const M = maps.out; RO[0] = M[0]; RO[1] = zz; RO[2] = nx; RO[3] = ny; RO[4] = nz; RO[5] = M[36]; RO[6] = M[37]; RO[7] = M[38]; RO[8] = M[35]; if (mask) for (let k = 0; k <= lights.length && k < 33; k++) RO[10 + k] = M[2 + k]; RO[43] = finely; c2 = re.spot(m, cx, cy, c, light); M[0] = RO[0]; }
+      cell.x = cx; cell.y = cy; cell.tone = maps.out[0]; cell.light = light; cell.albedo = c2; cell.ramp = entry.ramp || RAMPS.dense; cell.ch = 0; cell.emit = 0; cell.own = 0; cell.fade = fade; cell.grain = grain === grainOf ? 0.5 : grain(cx, cy);
+      const r = pick(cell);
+      glyph[i] = cp(r.ch) || BLANK; ink[i] = r.fg; alb[i] = maps.mean || albedo;
+      if (backing) paper[i] = r.bg !== undefined ? r.bg : look && look.mono ? backing.behind(r.fg, cell.tone) : backing.behind(cell.albedo, cell.tone, cell.light);
+      continue;
+    }
     let lr = r0, lg = g0, lb = b0;
+    if (bits) { const s = much[0][bits >> from[0] & with_[0]]; lr = amb[0] + (r0 - amb[0]) * s; lg = amb[1] + (g0 - amb[1]) * s; lb = amb[2] + (b0 - amb[2]) * s; }
     if (sees) {
       // (The way a ray goes through this character's middle, as the camera's `ray` has it.)
       const sx = cx + 0.5 - E[13], sy = (E[14] - (cy + 0.5)) * aspect;
@@ -413,15 +440,20 @@ function shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick,
         const L = lights[k], vx = L.p[0] - x, vy = L.p[1] - y, vz = L.p[2] - z, dist = Math.sqrt(vx * vx + vy * vy + vz * vz) || 1e-6;
         const nd = Math.max(0, (nx * vx + ny * vy + nz * vz) / dist);
         if (nd <= 0) continue;
-        const f = L.power * nd / (1 + (dist / L.r) * (dist / L.r) * 4);
+        let f = L.power * nd / (1 + (dist / L.r) * (dist / L.r) * 4); if (bits && k < 32) f *= much[k + 1][bits >> from[k + 1] & with_[k + 1]];
         lr += L.col[0] * f; lg += L.col[1] * f; lb += L.col[2] * f;
       }
     }
     lr *= fade; lg *= fade; lb *= fade;
     // (Without lamps a face is as bright all over: its tone is worked out once.)
-    if (sees || tone < 0) { const lum = lr * 0.3 + lg * 0.59 + lb * 0.11; tone = lum <= 0 ? 0 : 1 - Math.exp(-lum * 1.85); }
+    let t0 = tone; if (sees || bits || tone < 0) { const lum = lr * 0.3 + lg * 0.59 + lb * 0.11; t0 = lum <= 0 ? 0 : 1 - Math.exp(-lum * 1.85); if (shades > 0) t0 = Math.round(t0 * shades) / shades; if (!bits) tone = t0; }
+    let own = albedo, rough = 1; light[0] = lr; light[1] = lg; light[2] = lb;
+    if (wet) {
+      RO[0] = t0; RO[1] = zz; RO[2] = RO[5] = nx; RO[3] = RO[6] = ny; RO[4] = RO[7] = nz; RO[8] = -1; if (mask) for (let k = 0; k <= lights.length && k < 33; k++) RO[10 + k] = much[k][bits >> from[k] & with_[k]];
+      RO[43] = steps || 0; own = re.spot(m, cx, cy, albedo, light); t0 = RO[0]; rough = RO[9];
+    }
     // (Every field, each time: a pick may have written to any of them, or put a list of its own in `light`'s place.)
-    cell.x = cx; cell.y = cy; cell.tone = tone; cell.light = light; light[0] = lr; light[1] = lg; light[2] = lb; cell.albedo = albedo; cell.ramp = entry.ramp || RAMPS.dense; cell.ch = 0; cell.emit = 0; cell.own = 0; cell.fade = fade; cell.grain = grain(cx, cy);
+    cell.x = cx; cell.y = cy; cell.tone = t0; cell.light = light; cell.albedo = own; cell.ramp = entry.ramp || RAMPS.dense; cell.ch = 0; cell.emit = 0; cell.own = 0; cell.fade = fade; cell.grain = rough === 1 ? grain(cx, cy) : 0.5 + (grain(cx, cy) - 0.5) * rough;
     const r = pick(cell);
     glyph[i] = cp(r.ch) || BLANK; ink[i] = r.fg; alb[i] = albedo;
     // (By the tone and the light as `pick` left them: evening air and headlights lie on the ground colour too.)
@@ -476,11 +508,20 @@ function rule(B, W, H, E, angle, ends, only) {
   }
 }
 
+// A list of numbers for each of a picture's n characters, all empty, and with room for `most`.
+function roomFor(B, n, most) {
+  if (!B.depth || B.depth.length !== most) {
+    B.depth = new Float32Array(most); B.ids = new Int32Array(most); B.tri = new Int32Array(most); B.mid = new Int32Array(most);
+    B.glyph = new Uint32Array(most); B.ink = new Uint32Array(most); B.alb = new Uint32Array(most); B.shine = new Uint8Array(most); B.nrm = new Float32Array(most * 3); B.mark = new Uint32Array(most);
+  }
+  B.depth.fill(0, 0, n); B.tri.fill(-1, 0, n); B.mid.fill(-1, 0, n); B.ids.fill(0, 0, n);
+}
+
 /**
  * @typedef {{ top?: number, rows?: number, aspect?: number, look?: any, pick?: (cell: any) => { ch: number|string, fg: number, bg?: number },
  *   backing?: { on: boolean, behind: (albedo: number, tone?: number, light?: number[] | null) => number } | null,
  *   edgeInk?: (fg: number, albedo: number, fade: number) => number, ground?: number, grain?: (x: number, y: number) => number,
- *   cull?: boolean, fade?: number, part?: { x: number, y: number, cols: number, rows: number } | null, only?: ArrayLike<number> | null, before?: ArrayLike<number> | null }} MeshOptions
+ *   cull?: boolean, fade?: number, maps?: boolean, steps?: number, shadows?: any, reflections?: any, part?: { x: number, y: number, cols: number, rows: number } | null, only?: ArrayLike<number> | null, before?: ArrayLike<number> | null }} MeshOptions
  */
 /** @param {MeshOptions} [defaults] options every render starts from */
 export function createMeshRenderer(defaults = {}) {
@@ -493,7 +534,7 @@ export function createMeshRenderer(defaults = {}) {
   /**
    * Draws `scene` into rows [top, top + rows) of `grid`. Returns `{ cells, hits, triangles }` (triangles: how many
    * show in at least one character).
-   * scene: { camera: { pos, look, fov }, meshes: [{ mesh, color?, ramp?, id?, emit? }], sun?, lights?, ambient?,
+   * scene: { camera: { pos, look, fov }, meshes: [{ mesh, color?, ramp?, id?, emit?, maps?, rest?, shadow?, reflect?, ripple? }], sun?, lights?, ambient?,
    *   outline? (true), creases? (40: degrees between two faces that makes an edge a line; 0 for none) }.
    * before: the `depth` of a whole picture seen by the same camera, another renderer's: only what is nearer than that is drawn,
    *   and every other character is left empty and TRANSPARENT. For models on a layer of their own, a car that stays sharp while
@@ -510,12 +551,8 @@ export function createMeshRenderer(defaults = {}) {
     // (fried-backing: with it on, each character stands on some of its surface's own colour. Off, or not given, on `ground`.)
     const backing = o.backing && o.backing.on ? o.backing : null;
     const n = W * H;
-    if (!B.depth || B.depth.length !== n) {
-      B.depth = new Float32Array(n); B.ids = new Int32Array(n); B.tri = new Int32Array(n); B.mid = new Int32Array(n);
-      B.glyph = new Uint32Array(n); B.ink = new Uint32Array(n); B.alb = new Uint32Array(n); B.shine = new Uint8Array(n); B.nrm = new Float32Array(n * 3); B.mark = new Uint32Array(n);
-    }
+    roomFor(B, n, n);
     if (backing) { if (!B.paper || B.paper.length !== n) B.paper = new Uint32Array(n); }
-    B.depth.fill(0); B.tri.fill(-1); B.mid.fill(-1); B.ids.fill(0);
     // (The grid may show a part of a picture that is larger: the camera is the whole picture's, and only its corner lies elsewhere.)
     const part = o.part || null, wideW = part ? part.cols : W, tallH = part ? part.rows : H, offX = part ? part.x : 0, offY = part ? part.y : 0, only = o.only || null;
     const cam = createCamera(scene.camera, { cols: wideW, rows: tallH, aspect });
@@ -532,7 +569,18 @@ export function createMeshRenderer(defaults = {}) {
     //    model built of flat faces). Both sides of a face are lit, so a model wound the wrong way still shows.
     const amb = scene.ambient || [0.14, 0.14, 0.15], lights = (scene.lights || []).map(lightOf);
     const sun = scene.sun ? { ...scene.sun, col: tint(scene.sun.col) } : { dir: norm([rt[0] * 0.55 - up[0] * 0.75 + fw[0] * 0.4, rt[1] * 0.55 - up[1] * 0.75 + fw[1] * 0.4, rt[2] * 0.55 - up[2] * 0.75 + fw[2] * 0.4]), col: [1, 0.97, 0.92], power: 1.05 };
-    const tally = shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick, grain, only, offX, offY, backing });
+    // (What a light doesn't reach, because something stands in the way: fried-shadows says it, once for the whole picture.)
+    const shadows = o.shadows || null; if (shadows && typeof shadows.cast !== "function") throw new TypeError("fried-mesh: shadows come from fried-shadows: render(grid, scene, { shadows: createShadows() })");
+    // (What shines shows what is round it: fried-reflections asks for the same models seen from behind the mirror, before this picture itself is lit.)
+    const reflections = o.reflections || null; if (reflections && typeof reflections.cast !== "function") throw new TypeError("fried-mesh: reflections come from fried-reflections: render(grid, scene, { reflections: createReflections() })");
+    const re = reflections ? reflections.cast(B, W, H, E, { meshes, amb, sun, lights, fade, maps: o.maps !== false, only }, (R, w, h, most, eye, floor, also, take) => {
+      const all = also && also.length ? meshes.concat(also) : meshes, S = reflections.shadows ? shadows : null; roomFor(R, w * h, most); if (!R.shows) { R.shows = new Uint8Array(0); R.light = [0, 0, 0]; R.cell = { ...B.cell }; }
+      FLOOR = floor; try { for (let m = 0; m < all.length; m++) place(m, all[m].mesh, eye, R, w, h, false, null); } finally { FLOOR = null; }
+      shade(R, w, h, eye, { meshes: all, amb, sun, lights, fade, look: null, ground, pick: take, grain, only: null, offX: 0, offY: 0, backing: null, steps: 0, bare: o.maps === false, cast: S ? S.cast(R, w, h, eye, all, scene.sun ? sun : null, lights, null) : null, re: null });
+      return all;
+    }) : null;
+    const cast = shadows ? shadows.cast(B, W, H, E, meshes, scene.sun ? sun : null, lights, only) : null;
+    const tally = shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick, grain, only, offX, offY, backing, steps: o.steps, bare: o.maps === false, cast, re });
     // 3. Lines: where a model stands in front of something farther off (or of nothing), and along a fold sharper
     //    than `creases` degrees, which way the line runs picked as fried-raster picks an edge's glyph.
     if (scene.outline !== false) {
