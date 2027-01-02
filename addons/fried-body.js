@@ -26,6 +26,10 @@
 // turns it, and after each step nothing may have more energy than before.
 // Nothing is left behind to be cleared away. Runs in Node.
 //
+// What flies by how it lies, a disc or a wing, has a function for `lift` and `drag`
+// (`wing` makes them, `FLYERS` has two ready), a `tail` that turns it and a `whirl`
+// that holds it. The same limits hold for whatever such a function says.
+//
 // Draw a body from its foot, `seen.y - radius` up, and not round its middle: it
 // is flattest a few pictures after it touched, when it is on its way up again.
 // `bodies.foot(ball, alpha)` keeps that foot on the ground until then.
@@ -37,6 +41,7 @@ export const BODY = {
   drag: [0.47, 0, 1000], lift: [0, -1000, 1000], curl: [0, -1000, 1000], float: [0, 0, 1000], pull: [1, -1000, 1000],
   soft: [0, 0, 1], wobble: [3, 0.05, 60], settle: [0.25, 0, 10],
   forceX: [0, -1e9, 1e9], forceY: [0, -1e9, 1e9], twist: [0, -1e9, 1e9], push: [0, -1e9, 1e9], brake: [0, 0, 1e9], side: [1, 0, 100],
+  tail: [0, -1000, 1000], trim: [0, -1.5, 1.5], whirl: [0, -1e5, 1e5], fades: [8, 0.01, Infinity],
 };
 /**
  * What a thing can be hit with, in real weights and speeds. Copy one and change it: `{ ...HITTERS.bat, mass: 1.4 }`.
@@ -67,15 +72,47 @@ function turnTo(a) {
   const k = ((q % 4) + 4) % 4; WAY.sin = k === 0 ? s : k === 1 ? c : k === 2 ? -s : -c; WAY.cos = k === 0 ? c : k === 1 ? -s : k === 2 ? -c : s;
 }
 
+/** The angle of (x, y), a way of length 1: a guess, and what it is off by. (Math.atan2 isn't the same everywhere either) */
+function angleOf(y, x) {
+  const ax = Math.abs(x), ay = Math.abs(y), big = ax > ay ? ax : ay; if (!(big > 0)) return 0;
+  const t = (ax > ay ? ay : ax) / big; let a = t * (0.7853981633974483 + 0.273 * (1 - t));
+  if (ay > ax) a = 1.5707963267948966 - a; if (x < 0) a = 3.141592653589793 - a; if (y < 0) a = -a;
+  turnTo(a); const d = y * WAY.cos - x * WAY.sin; return a + d + (d * d * d) / 6;
+}
+
+const WING = { most: [1.1, 0, 1000], stall: [0.3, 0.05, 1], bulge: [0, -0.5, 0.5], drag: [0.04, 0, 1000], cost: [0.06, 0, 1000], broad: [1.1, 0, 1000] }, QUARTER = 1.5707963267948966;
+/**
+ * Lift and drag that go by how it lies to the air, for `add`: `const ears = { most: 1.2 }; bodies.add({ ...wing(ears), tail: 0.5, trim: 0.1 })`.
+ * Your object is asked every time, so an upgrade is `ears.most += 0.1`. most: the lift at the best angle; stall: that angle, past it the air lets go;
+ * bulge: lift that it has lying flat, as an angle; drag: what it costs edge on; cost: what lift costs, times lift squared; broad: what it costs across the air.
+ */
+export function wing(shape = /** @type {any} */ ({})) {
+  const of = (k) => read(shape[k], WING[k]), flat = (t) => (t > QUARTER ? t - 2 * QUARTER : t < -QUARTER ? t + 2 * QUARTER : t), bent = (t) => (Math.abs(t) > QUARTER ? -1 : 1) * of("bulge");        // (backwards it flies as well as forwards, with the same side up)
+  const lift = (tilt) => {
+    const t = flat(tilt), e = (t + bent(tilt)) / of("stall"), a = Math.abs(e), past = a < 1.5 ? (a - 1) * 2 : 1, edge = (QUARTER - Math.abs(t)) / 0.4;
+    return of("most") * (e < 0 === Math.abs(tilt) > QUARTER ? 1 : -1) * (a <= 1 ? (a * (3 - a * a)) / 2 : 1 - 0.45 * past * past * (3 - 2 * past)) * (edge < 1 ? edge : 1);
+  };
+  return {
+    lift,
+    drag: (tilt) => { const c = lift(tilt), past = Math.abs((flat(tilt) + bent(tilt)) / of("stall")) - 1; return of("drag") + of("cost") * c * c + of("broad") * (past > 0 ? (past < 1 ? past : 1) : 0); },
+  };
+}
+/** Things that fly, in real weights and sizes, for `add`: `bodies.add({ ...FLYERS.disc, y: 1.2, vx: 14 })`. A `disc` with no `whirl` tumbles; a `glider` finds its own way. For a shape of your own: `wing`. */
+export const FLYERS = Object.freeze({
+  disc: Object.freeze({ mass: 0.175, radius: 0.137, rim: 0.27, bounce: 0.3, grip: 0.4, roll: 0.05, ...wing(Object.freeze({ most: 0.85, stall: 0.7, bulge: 0.09, drag: 0.08, cost: 0.7, broad: 1.1 })), tail: -0.26, trim: 0.15, whirl: 50, fades: 12 }),
+  glider: Object.freeze({ mass: 0.05, radius: 0.126, rim: 0.5, bounce: 0.2, grip: 0.4, roll: 0.05, ...wing(Object.freeze({ most: 1.1, stall: 0.3, bulge: 0, drag: 0.04, cost: 0.06, broad: 1.1 })), tail: 0.5, trim: 0.13 }),
+});
+
 const PUSH = 0.4;          // two that lie in each other are taken so much of the way out of each other in a step: all at once a heap would tremble
+const HOLDS = 8;           // how firmly a whirl keeps a disc from tipping: with 50 radians a second a thrown one tips by a hand's breadth on its way
 const FREE = 0, GROUND = 1, STUCK = 2;       // what it touches: nothing, the ground, a wall or a thing it sticks to
 /** @returns {any} */
 const blank = () => ({
   x: 0, y: 0, vx: 0, vy: 0, angle: 0, spin: 0,
   mass: 1, radius: 0.5, rim: 0.4, bounce: 0.5, grip: 0.6, roll: 0.02, stick: 0, drag: 0.47, lift: 0, curl: 0, float: 0, pull: 1,
-  soft: 0, wobble: 3, settle: 0.25, forceX: 0, forceY: 0, twist: 0, push: 0, brake: 0, side: 1, wheels: false, held: false,
+  soft: 0, wobble: 3, settle: 0.25, forceX: 0, forceY: 0, twist: 0, push: 0, brake: 0, side: 1, wheels: false, held: false, tail: 0, trim: 0, whirl: 0, fades: 8,
   wasX: 0, wasY: 0, wasAngle: 0, on: false, landed: 0, slip: 0, surface: null, wide: 1, tall: 1, slant: 0, flattest: 0,
-  endX: 0, endY: 0, endAngle: 0, wasWide: 1, wasSlant: 0, owed: 0, touch: FREE, wallX: 0, wallY: 1, flat: 0, flatV: 0, skew: 0, skewV: 0, struck: 0, struckX: 1, struckY: 0, stay: 0, wasStay: 0, waits: 0, base: 0,
+  endX: 0, endY: 0, endAngle: 0, wasWide: 1, wasSlant: 0, owed: 0, touch: FREE, wallX: 0, wallY: 1, flat: 0, flatV: 0, skew: 0, skewV: 0, struck: 0, struckX: 1, struckY: 0, stay: 0, wasStay: 0, waits: 0, base: 0, face: 0,
 });
 /** @type {any} */ const KNOWN = blank(), PLAIN = Object.freeze({});
 const SPOT = ["x", "y", "vx", "vy", "angle", "spin"];
@@ -86,7 +123,7 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
   if (!(dt > 0 && dt <= 1)) throw new RangeError(`createBodies: step is ${dt}; it is how many seconds one step covers: 1 / 120`);
   const top = view === "top", heightOf = ground && ground.height, slopeOf = ground && ground.slope, surfaceOf = ground && ground.surface, none = ground === false;
   /** @type {any[]} */ const list = [], /** @type {any[]} */ row = [], told = {}; let edges = new Float64Array(64);        // row: the same ones from left to right
-  let steps = 0;
+  let steps = 0, warned = false;
 
   // ---- the ground
   // (not a number, or minus infinity: there is none here, a hole)
@@ -99,7 +136,7 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
 
   // ---- the body in hand, read once a step
   // (numbers in one object are written over in place; as variables of their own each would leave something behind)
-  const me = { m: 1.5, r: 0.5, spins: 2.5, g: 0.5, rho: 0.5, wx: 0.5, wy: 0.5, bounce: 0.5, grip: 0.5, roll: 0.5, stick: 0.5, area: 0.5, away: 0.5 }; let belted = false;   // spins: how readily it turns, 0 it never does; g: its pull down here; rho: the air here
+  const me = { m: 1.5, r: 0.5, spins: 2.5, g: 0.5, rho: 0.5, wx: 0.5, wy: 0.5, bounce: 0.5, grip: 0.5, roll: 0.5, stick: 0.5, area: 0.5, away: 0.5, lift: 0.5, drag: 0.5, u: 0.5, sin: 0.5, cos: 0.5, face: 0.5 }; let belted = false;   // spins: how readily it turns, 0 it never does; g: its pull down here; rho: the air here
   function take(b) {
     me.m = read(b.mass, B.mass); me.r = read(b.radius, B.radius); const k = read(b.rim, B.rim); me.spins = k < 1e8 ? 1 / k : 0;
     me.bounce = read(b.bounce, B.bounce); me.grip = read(b.grip, B.grip); me.roll = read(b.roll, B.roll); me.stick = read(b.stick, B.stick); me.area = 3.141592653589793 * me.r * me.r;
@@ -166,6 +203,34 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
   // How much of its spin takes hold of the air: m/s at the rim, but never more than it flies itself.
   const rim = (b, u) => { const w = me.r * b.spin; return w === 0 ? 0 : (w * u) / (u + Math.abs(w)); };
 
+  // ---- how it lies to the air
+  // (tilt: how far its nose, `angle`, is above the way it flies. What is up as it sets out is its top, whichever side its nose is on, and stays its top until it touches something: so it can loop. face: 1, -1 with its nose to the left)
+  function leans(b, ux, uy, u) {
+    turnTo(b.angle); const cos = WAY.cos, sin = WAY.sin; if (!b.face || top) b.face = cos < 0 && !top ? -1 : 1; me.face = b.face; me.u = u;
+    me.sin = u > 0 ? (me.face * (sin * ux - cos * uy)) / u : 0; me.cos = u > 0 ? (cos * ux + sin * uy) / u : 1;
+  }
+  // `b.drag += 0.1` on what `wing` made is a string and `b.lift *= 0.5` is NaN: both count as the normal number, so it has to be said.
+  const odd = (v) => v !== v || (typeof v !== "number" && typeof v !== "function");
+  function tell(b) {
+    if (warned) return; warned = true; const k = odd(b.lift) ? "lift" : "drag";
+    console.warn(`fried-body: ${k} has become ${typeof b[k] === "number" ? "NaN" : "a " + typeof b[k]}, so it counts as ${BODY[k][0]}. To change what wing() made, change the shape you gave it, as in ears.${k === "lift" ? "most" : "drag"} *= 1.1; a function can't be added to.`);
+  }
+  const given = (b, f, of) => (typeof f === "function" ? read(f(angleOf(me.sin, me.cos), me.u, b), of) : read(f, of));
+  // Its tail turns it round to where it lies at `trim`, or, below 0, across the air as a plate turns itself, and its whirl keeps it from turning. What the turning needs is taken out of its way: air gives nothing.
+  function turns(b) {
+    const was = b.spin, holds = Math.abs(read(b.whirl, B.whirl)) * HOLDS * dt, tail = b.touch === GROUND ? 0 : read(b.tail, B.tail); let w = was, slows = 1 + holds;
+    if (tail && me.u > 0) {
+      turnTo(read(b.trim, B.trim)); const per = (me.rho * me.area * me.spins * me.u) / (2 * me.m), K = (per * tail * me.u) / me.r;
+      w -= me.face * K * (K > 0 ? me.sin * WAY.cos - me.cos * WAY.sin : me.cos * (me.sin * WAY.cos - Math.abs(me.cos) * WAY.sin)) * dt; const calms = 4 * per * Math.abs(tail); slows += (K > 0 ? Math.min(calms, 2 * Math.sqrt(K)) : calms) * dt + (K > 0 ? K * dt * dt : 0);        // (as if it knew where it will be: so it doesn't swing past however stiff it is. A stiff one is held back no more than that takes, or it would be as slow as a soft one)
+    }
+    w /= slows;
+    // (a tail makes it turn no faster than a tenth of what it has in its way is enough for: a very stiff one would use up the lot)
+    if (tail > 0 && w * w > was * was) { const ux = b.vx - me.wx, uy = b.vy - me.wy, most = Math.max(was * was, ((ux * ux + uy * uy) * me.spins) / (10 * me.r * me.r)); if (w * w > most) w = Math.sign(w) * Math.sqrt(most); }
+    const took = ((w * w - was * was) * me.r * me.r) / (2 * me.spins);
+    if (took > 0) { const ux = b.vx - me.wx, uy = b.vy - me.wy, E = (ux * ux + uy * uy) / 2, k = took < E ? Math.sqrt(1 - took / E) : 0; if (!k) w = Math.sign(w) * Math.sqrt(was * was + (2 * E * me.spins) / (me.r * me.r)); b.vx = me.wx + ux * k; b.vy = me.wy + uy * k; }
+    b.spin = w;
+  }
+
   // ---- through the air: `T` seconds of the exact curve, up to the ground. -> the seconds left when it lies on it
   const gapAt = (b, t) => b.y + (b.vy - (me.g * t) / 2) * t - me.r - heightAt(b.x + b.vx * t);
   function fly(b, T) {
@@ -196,7 +261,7 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
     const on = (surfaceOf && surfaceOf(b.x, b)) || PLAIN, belt = read(on.vx ?? 0, SPEED), glue = holdsBy(on); if (belt) belted = true; b.surface = on === PLAIN ? b.surface : on;
     const v0 = b.vx * tx + b.vy * ty, vn = b.vy * tx - b.vx * ty, speed = Math.sqrt(b.vx * b.vx + b.vy * b.vy);
     // Does anything lift it? A wing does while it still lies on the ground, and so does whoever set its speed.
-    const wing = (me.rho * me.area * (read(b.lift, B.lift) * speed + (b.vx < 0 ? -1 : 1) * read(b.curl, B.curl) * rim(b, speed)) * speed) / (2 * me.m), off = vn / T - me.g * tx + wing;
+    const wing = (me.rho * me.area * (me.lift * speed + (b.vx < 0 ? -1 : 1) * read(b.curl, B.curl) * rim(b, speed)) * speed) / (2 * me.m), off = vn / T - me.g * tx + wing;
     if (off > glue) { b.touch = FREE; return T; }
     const press = (off < 0 ? -off : 0) + (off < 0 ? glue : glue - off), hold = me.grip * read(on.grip, SURFACE) * press * T, cost = me.roll * read(on.roll, SURFACE) * press * T;
     let v = v0 - me.g * ty * T; const ut = v - belt + (me.spins ? b.spin * me.r : 0); let j = -ut / (1 + me.spins); j = j > hold ? hold : j < -hold ? -hold : j;
@@ -229,15 +294,19 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
       const on = b.surface || PLAIN; if (b.vx * b.vx + b.vy * b.vy === 0 && hangs(b, b.wallX, b.wallY, on)) { const h = heightAt(b.x); if (b.y - me.r < h) b.y = h + me.r; b.on = true; return; }
       b.touch = FREE;
     }
+    if (odd(b.lift) || odd(b.drag)) tell(b);
+    const shaped = typeof b.lift === "function" || typeof b.drag === "function" || b.tail !== 0; me.u = 0; if (!shaped) { me.lift = read(b.lift, B.lift); me.drag = read(b.drag, B.drag); } else me.lift = 0;
     // Air: slows it by exactly what it should in this time, and turns its way without making it faster.
     if (me.rho > 0) {
       let ux = b.vx - me.wx, uy = b.vy - me.wy; const u = Math.sqrt(ux * ux + uy * uy), q = (me.rho * me.area * dt) / (2 * me.m);
       if (u > 0) {
-        const keep = 1 / (1 + q * read(b.drag, B.drag) * u); let k = b.touch === GROUND ? 0 : (q * ((ux < 0 ? -1 : 1) * read(b.lift, B.lift) * u + read(b.curl, B.curl) * rim(b, u))) / 2;
+        if (shaped) { leans(b, ux, uy, u); const l = given(b, b.lift, B.lift); me.drag = given(b, b.drag, B.drag); me.lift = typeof b.lift === "function" ? l * me.face * (me.cos < 0 ? -1 : 1) * (ux < 0 ? -1 : 1) : l; }     // (towards its top, tail first as well)
+        const keep = 1 / (1 + q * me.drag * u); let k = b.touch === GROUND ? 0 : (q * ((ux < 0 ? -1 : 1) * me.lift * u + read(b.curl, B.curl) * rim(b, u))) / 2;
         k = k > 0.4 ? 0.4 : k < -0.4 ? -0.4 : k; const c = ((1 - k * k) / (1 + k * k)) * keep, s = ((2 * k) / (1 + k * k)) * keep, nx = ux * c - uy * s; uy = ux * s + uy * c; ux = nx;
         b.vx = ux + me.wx; b.vy = uy + me.wy;
       }
     }
+    if (me.spins && (b.tail !== 0 || b.whirl !== 0)) turns(b);
     const h = heightAt(b.x); if (b.y - me.r < h) b.y = h + me.r;           // (put into the ground, or the ground came up: on top of it)
     mend(b); belted = false;
     const before = energyOf(b) + me.g * b.y; let T = dt;
@@ -247,12 +316,16 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
     if (!belted) { const now = energyOf(b), over = now + me.g * b.y - before + b.owed; b.owed = 0;
       if (over > 0) { const k = over >= now ? 0 : Math.sqrt(1 - over / now); if (!k) b.owed = over - now; b.vx *= k; b.vy *= k; if (me.spins) b.spin *= k; } }     // (it stands still and hasn't got it: it owes it)
     b.angle += b.spin * dt; b.on = b.touch !== FREE;
+    if (b.face && (b.landed || b.touch !== FREE)) b.face = 0;
+    // (the whirl of a disc fades, and scrapes off where it touches the ground)
+    if (b.whirl !== 0) { const lies = b.landed + (b.touch === GROUND ? Math.max(0, me.g) * dt : 0), w = read(b.whirl, B.whirl) / (1 + dt / read(b.fades, B.fades)); b.whirl = slowed(w, lies ? (4 * me.grip * read((b.surface || PLAIN).grip, SURFACE) * lies) / (3 * me.r) : 0); }
   }
 
   // ---- seen from above: it lies on the ground, its weight presses, and the ground holds it
+  function dragNow(b) { const ux = b.vx - me.wx, uy = b.vy - me.wy; leans(b, ux, uy, Math.sqrt(ux * ux + uy * uy)); return given(b, b.drag, B.drag); }
   function above(b) {
     const w = me.g > 0 ? me.g : 0, on = (surfaceOf && surfaceOf(b.x, b.y, b)) || PLAIN, hill = slopeOf ? slopeOf(b.x, b.y) : null, gx = hill ? read(hill[0], SPEED) : 0, gy = hill ? read(hill[1], SPEED) : 0;
-    const mu = me.grip * read(on.grip, SURFACE), k = (me.rho * me.area * read(b.drag, B.drag)) / 2, push = read(b.push, B.push), stop = read(b.brake, B.brake), rolls = me.roll * read(on.roll, SURFACE);
+    const mu = me.grip * read(on.grip, SURFACE), k = (me.rho * me.area * (typeof b.drag === "function" ? dragNow(b) : read(b.drag, B.drag))) / 2, push = read(b.push, B.push), stop = read(b.brake, B.brake), rolls = me.roll * read(on.roll, SURFACE);
     forced(b);
     turnTo(b.angle); const cos = WAY.cos, sin = WAY.sin; b.surface = on === PLAIN ? b.surface : on;
     if (b.wheels) {
@@ -343,6 +416,7 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
       for (const k of Object.keys(o)) {
         if (!(k in KNOWN)) throw new TypeError(`add: a body has no ${k}; it has ${[...SPOT, ...Object.keys(BODY), "wheels", "held"].join(", ")}`);
         const v = o[k]; if (v === undefined) continue;
+        if (typeof v === "function" && (k === "lift" || k === "drag")) { b[k] = v; continue; }
         if (typeof KNOWN[k] === "number" && (typeof v !== "number" || v !== v)) throw new TypeError(`add: ${k} is ${JSON.stringify(v)}; it is a number${BODY[k] ? `, normally ${BODY[k][0]}` : ""}`);
         b[k] = v;
       }
@@ -354,7 +428,7 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
     /** It is at (x, y) now and came from nowhere: nothing on the way there is met, and nothing is hit by it. `angle` if it is said. Its speed stays. For what a game moves while no steps are made, or puts somewhere else. */
     place(b, x, y, angle = b.angle) {
       mend(b); b.x = b.wasX = b.endX = read(x, [b.x, ANY[1], ANY[2]]); b.y = b.wasY = b.endY = read(y, [b.y, ANY[1], ANY[2]]); b.angle = b.wasAngle = b.endAngle = read(angle, [b.angle, ANY[1], ANY[2]]);
-      b.touch = FREE; b.on = false; b.landed = 0; b.owed = 0; b.stay = b.wasStay = b.waits = 0; return b;
+      b.touch = FREE; b.on = false; b.landed = 0; b.owed = 0; b.stay = b.wasStay = b.waits = 0; b.face = 0; return b;
     },
 
     /** One step for all of them. */
@@ -527,6 +601,18 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
       }
       if (!top) { const h = heightAt(a.x); if (a.y - R < h) a.y = h + R; }
       a.touch = FREE; a.on = a.on || b.on; a.owed = 0; mend(a); bodies.remove(b); return a;
+    },
+
+    /**
+     * How much of its weight the air could hold right now, at the best angle its `lift` has: 1 is all of it, 0 a brick, Infinity where nothing pulls it down.
+     * Whether a glide is one at all: over 1 for 0.12 s it is, under 0.8 for 0.2 s it is over. Asked every step it doesn't flicker then.
+     */
+    carries(b) {
+      take(b); where(b); if (top || !(me.g > 0)) return Infinity;
+      const ux = b.vx - me.wx, uy = b.vy - me.wy, u2 = ux * ux + uy * uy, u = Math.sqrt(u2), f = b.lift; let most = 0, best = 0; if (!(u > 0 && me.rho > 0)) return 0;
+      if (typeof f !== "function") most = Math.max(0, read(f, B.lift));
+      else for (let round = 0; round < 2; round++) { const from = round ? best - QUARTER / 24 : 0, by = round ? QUARTER / 192 : QUARTER / 24; for (let i = 0; i <= (round ? 16 : 24); i++) { const c = read(f(from + i * by, u, b), B.lift); if (c > most) { most = c; if (!round) best = i * by; } } }
+      return (me.rho * me.area * most * u2) / (2 * me.m * me.g);
     },
 
     /** Joules: moving, spinning and being high up (from y = 0). */

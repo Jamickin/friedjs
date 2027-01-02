@@ -1,6 +1,6 @@
 // Types for fried-body.js, for consumers written in TypeScript. Metres, seconds, kilograms, newtons, radians; y runs up, angles anticlockwise.
 export type BodyProperty = "mass" | "radius" | "rim" | "bounce" | "grip" | "roll" | "stick" | "drag" | "lift" | "curl" | "float" | "pull"
-  | "soft" | "wobble" | "settle" | "forceX" | "forceY" | "twist" | "push" | "brake" | "side";
+  | "soft" | "wobble" | "settle" | "forceX" | "forceY" | "twist" | "push" | "brake" | "side" | "tail" | "trim" | "whirl" | "fades";
 /** Every property of a body: [what it normally is, the least, the most]. */
 export const BODY: Record<BodyProperty, [number, number, number]>;
 /** `v` with `by` taken off, never past 0. */
@@ -9,7 +9,12 @@ export function slowed(v: number, by: number): number;
 export interface Surface { bounce?: number; grip?: number; roll?: number; stick?: number; vx?: number; [own: string]: any }
 /** What is missing is the world's. */
 export interface Place { gravity?: number; air?: number; windX?: number; windY?: number; [own: string]: any }
-export type Body = Record<BodyProperty, number> & {
+/** In place of a number for `lift` or `drag`. `tilt`: how far its nose is above the way it flies, -PI to PI; `speed`: m/s through the air. Lift is towards its top. */
+export type Flow = (tilt: number, speed: number, body: Body) => number;
+export type Body = Record<Exclude<BodyProperty, "lift" | "drag">, number> & {
+  /** (reads as a number, so that `body.lift += 0.1` stays what it is; one that was given a function has that) */
+  get lift(): number; set lift(value: number | Flow);
+  get drag(): number; set drag(value: number | Flow);
   x: number; y: number; vx: number; vy: number; angle: number; spin: number; wheels: boolean; held: boolean;
   readonly wasX: number; readonly wasY: number; readonly wasAngle: number;
   readonly on: boolean; readonly landed: number; readonly slip: number; readonly surface: any;
@@ -17,6 +22,14 @@ export type Body = Record<BodyProperty, number> & {
   /** 0, but in the step it is flattest after a blow: how wide it is then. */
   readonly flattest: number;
 };
+/** What `add` takes: any of a body's own. */
+export type BodyStart = Partial<Omit<Body, "lift" | "drag">> & { lift?: number | Flow; drag?: number | Flow };
+/** What a wing is: its lift at the best angle, that angle, the lift it has lying flat (as an angle), its drag edge on, what lift costs, and its drag across the air. */
+export interface WingShape { most?: number; stall?: number; bulge?: number; drag?: number; cost?: number; broad?: number }
+/** Lift and drag by how it lies. The shape is asked every time: an upgrade is `shape.most += 0.1`. */
+export function wing(shape?: WingShape): { lift: (tilt: number) => number; drag: (tilt: number) => number };
+/** Ready to throw: `add({ ...FLYERS.disc, y: 1.5, vx: 20 })`. */
+export const FLYERS: Readonly<Record<"disc" | "glider", Readonly<BodyStart & { mass: number; radius: number }>>>;
 export interface Seen { x: number; y: number; angle: number; wide: number; tall: number; slant: number }
 export interface Bat { mass?: number; length?: number; sweet?: number; bounce?: number; grip?: number; speed?: number }
 /** `speed`: the bat's own where it isn't said. */
@@ -34,7 +47,7 @@ export interface TopGround { slope?(x: number, y: number): ArrayLike<number>; su
 export interface Bodies {
   readonly view: "side" | "top"; gravity: number; air: number; windX: number; windY: number;
   readonly stepTime: number; readonly time: number; readonly list: Body[];
-  add(from?: Partial<Body>): Body;
+  add(from?: BodyStart): Body;
   remove(body: Body): boolean;
   place(body: Body, x: number, y: number, angle?: number): Body;
   step(): void;
@@ -50,6 +63,8 @@ export interface Bodies {
   strike(body: Body, at: Contact, surface?: Surface | null): number;
   split(body: Body, options?: { share?: number; apart?: number; dirX?: number; dirY?: number; size?: boolean }): Body;
   join(body: Body, other: Body, options?: { size?: boolean }): Body;
+  /** How much of its weight the air could hold now at its best angle: 1 is all of it. */
+  carries(body: Body): number;
   energy(body: Body): number;
 }
 interface World { step?: number; gravity?: number; air?: number; windX?: number; windY?: number; place?: ((x: number, y: number, body: Body) => Place | null | undefined) | null }
