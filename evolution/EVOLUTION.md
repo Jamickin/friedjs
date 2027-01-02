@@ -1238,3 +1238,19 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-card.test.js` (16), one more in `tests/fried-far.test.js`, three more in `tests/fried-mesh.test.js`, one line in `tests/fried-look.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 115. Changed copies with a list (unreleased)
+- id: 115
+- date: 2027-01-02
+- friction evidence: James asked for "fried.custom": components or modules that were changed, that deviate from the main one and can be used, without changing the system. Until now an app that changed a copy of fried's got stuck: the sync stops at it, and the only ways on were to change fried for everybody or to drop the change.
+- change, `tooling/fried-custom.mjs`: a file of the app's own in custom/, and a list beside it: what it is a copy of, the version and commit it began from, and why it was changed.
+- what was changed isn't written down by anybody. It is worked out from the main file of that commit, so it can't be wrong. Only the reason is a person's.
+- kept in the app and not in fried: one source of truth, and a change that turns out to be good for all is made in fried, by hand, as ever.
+- an update is a three-way join by lines (`git merge-file`), with the file it began from as the middle. Tried on the real `fried-body`: a changed constant and a new hitter on 0.60.0 were joined to 0.63.0 without help. To draft 73, where new lines stand right beside the constant, they weren't: the copy stayed on 0.63.0 and worked, and both stood side by side.
+- a join without a clash isn't yet a working file, so the app's own test runs on it, and the copy is put back when it fails.
+- `--cover` came out of trying: most of what an app wants different is one function or one list, and `export * from` with an export of the same name beside it is plain JavaScript. It has nothing to join.
+- not done: settings saved as a changed copy (for a front screen), a changed copy that the other modules use too, and types for one.
+- `tooling/fried-sync.mjs` exports `runCommand` for it, and names the copies that wait.
+- tests: `tests/fried-custom.test.js` (11), on a small fried with a history of its own.
+- gates run: see the pull request.
+- consumers migrated: none.

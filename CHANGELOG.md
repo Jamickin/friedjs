@@ -7,6 +7,13 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [Unreleased]
+
+### Added
+- `tooling/fried-custom.mjs`: changed copies of fried's files for one app, beside the main ones, with a list of what was changed and why (`fried.custom.json`). `make`, `why`, `list`,
+  and `update`, which joins a newer fried to the changes line by line, runs the app's test, and overwrites nothing where both changed the same lines. `make --cover` is for one function: the rest always comes from the main file.
+- `tooling/fried-sync.mjs`: after a sync it names the changed copies that wait for an update, and where it stops for a copy that was changed by hand it says how to keep that.
+
 ## [0.69.0] - 2027-01-02
 
 ### Added

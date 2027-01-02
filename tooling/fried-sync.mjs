@@ -127,7 +127,7 @@ export async function sync(consumerDir, options = {}, deps = {}) {
   if (edited.length && !options.overwrite) {
     say(`Error: ${edited.map(shown).join(', ')} ${edited.length > 1 ? 'were' : 'was'} changed here since the last sync, and syncing would lose that. Nothing was written.`);
     for (const f of edited) if (oldLock.commit) say(`  what changed: git -C "${root}" show ${short(oldLock.commit)}:${f.rel} | diff - "${f.target}"`);
-    say('  Make the change in FriedJS and sync again, or drop it with --overwrite.');
+    say('  Make the change in FriedJS and sync again, or drop it with --overwrite. To keep it as a changed copy beside the main one: node tooling/fried-custom.mjs make');
     return { code: 1, edited: edited.map(shown), error: 'copies changed in the consumer' };
   }
   const backups = new Map();
@@ -154,9 +154,16 @@ export async function sync(consumerDir, options = {}, deps = {}) {
       return { code: result.code || 1, testFailed: true, rolledBack: true };
     }
   }
+  // Changed copies of the app's own (tooling/fried-custom.mjs) don't move by themselves.
+  try {
+    const own = JSON.parse(await fs.readFile(path.join(consumer, 'fried.custom.json'), 'utf8'));
+    for (const [name, c] of Object.entries(own)) { const f = files.find(x => x.rel === c?.of); if (f && f.digest !== c.main) say(`${name}, your changed copy of ${c.of}, is still on ${c.version}: node tooling/fried-custom.mjs update "${consumer}"`); }
+  } catch (e) { if (e.code !== 'ENOENT') say(`Warning: fried.custom.json can't be read: ${e.message}`); }
   say('sync complete');
   return { code: 0 };
 }
+
+export { runCommand };
 
 async function main() {
   const args = process.argv.slice(2);

@@ -62,6 +62,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `patcher.js` (Patch API) | a small edit to a file you'd rather not rewrite |
 | `fried-map.mjs` (fried.map) | what a file holds, without reading it all |
 | `fried-sync.mjs` (Copying fried into an app) | an app in another folder needs fried, or a newer one |
+| `fried-custom.mjs` (Changed copies) | one app wants a module to be different, and the others don't |
 | `fried-panel.js` | a game is being made and needs switches, sliders, slow motion and timing that players never see |
 | `fried-probe.js` | testing a grid app with no browser: a mouse, a clock, the screen as text |
 | `tests/helpers/mini-dom.js` (Scoped roots) | testing a `ui(...)` page with no browser |
@@ -4242,6 +4243,34 @@ stops, names the file and the command that shows the change, and writes
 nothing. Make the change here and sync again, or pass `--overwrite` to drop
 it. Also `--dry-run`, `--no-test` and `--force` (keep the new files even when
 the test fails).
+
+## Changed copies (tooling/fried-custom.mjs)
+
+One app wants a module to be different, and the module is right for the others.
+Settings come first: most things are a number the module takes. Where that
+isn't enough the app gets a copy of its own, beside the main one:
+
+```sh
+node tooling/fried-custom.mjs make ../game ../game/vendor/addons/fried-body.js bouncy-fall "Heaps come apart faster."
+node tooling/fried-custom.mjs why ../game bouncy-fall "A broom to hit with."     # each further change, in a few words
+node tooling/fried-custom.mjs list ../game                                        # all of them: what was changed, and why
+node tooling/fried-custom.mjs update ../game                                      # after a sync brought a newer fried
+```
+
+- `make` writes custom/bouncy-fall.js in the app. Change it as you like, and import
+  it where the app wants it. What it imports itself are still the main copies. In fried nothing changes.
+- **`--cover` for one function or list**: the new file is `export * from` the main
+  copy, and what you write into it stands in place of the main one's, which you import
+  under another name if you need it. It always has the newest fried. Prefer it to a whole copy.
+- `fried.custom.json` in the app's folder is the list: what each is a copy of, the version it
+  began from, the reasons. What was changed is worked out from that version, so a clone of fried made with `--depth` has to fetch the rest first.
+- `update` joins fried's own changes to yours, line by line, and runs the app's `test` from its `fried.json`; when that fails
+  the copy is put back. **Where both changed the same lines the copy stays as it was**, on its old version, and both are
+  laid side by side in custom/bouncy-fall.js.clash: choose at each mark, take the marks out, and update again.
+- A sync that brings a newer file says which changed copies wait. If the app's test can't pass
+  before they are joined: `fried-sync --no-test`, then `update`.
+- A limit: fried's modules go on using the main ones. A changed `fried-fire` isn't the
+  fire that `fried-elements` lights.
 
 ## Starting an app (create-fried-app.sh)
 
