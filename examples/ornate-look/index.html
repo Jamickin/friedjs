@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>The ornate look</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+  <style>
+    html, body { margin: 0; height: 100%; background: #0b0806; overflow: hidden; }
+    #bar, #stage { position: fixed; left: 0; right: 0; overflow: hidden; }
+    #bar { top: 0; height: 60px; }
+    #stage { top: 60px; bottom: 0; }
+    #bar canvas, #stage canvas { position: absolute; }
+    #metal, #under { pointer-events: none; }
+    #words, #over { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  </style>
+</head>
+<body>
+  <div id="bar"><canvas id="under" aria-hidden="true"></canvas><canvas id="over" role="img" aria-label="Two buttons: the ornate look on or off, and the settings screen or the tester's panel."></canvas></div>
+  <div id="stage"><canvas id="picture" role="img" aria-label="Two balls on a meadow beside a pool: yours, and fried's own as a pale one."></canvas><canvas id="metal" aria-hidden="true"></canvas><canvas id="words" role="img" aria-label="What the ball did, its settings, and the buttons to drop it, hit it and float it."></canvas></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

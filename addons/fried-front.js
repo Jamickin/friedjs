@@ -25,7 +25,7 @@ import { createGrid, createGridRenderer, mixColor, TRANSPARENT } from "./fried-g
 import { createGridUi, wrapText } from "./fried-grid-ui.js";
 import { createLoop } from "./fried-loop.js";
 import { createPointer } from "./fried-pointer.js";
-import { createRelief, curve } from "./fried-ornate.js";
+import { createPlates, PLATE_LOOK, plateMetal } from "./fried-plates.js";
 import { paintGauge } from "./fried-gilt.js";
 import { createSound } from "./fried-sound.js";
 
@@ -176,48 +176,22 @@ export function readFront(def, text) {
 
 // ---- the page
 
-/** Gold on black: the metal dark to bright, the same lit, and the words. */
-export const FRONT_LOOK = Object.freeze({
-  ground: 0x0b0806, inks: [0x4a2c12, 0x5e3a16, 0x74501c, 0x8a6022, 0xa07028, 0xc08838, 0xe0a850, 0xffd890], lit: [0x6a3410, 0x844214, 0xa0541a, 0xc07020, 0xe09030, 0xf8b848, 0xffd878, 0xfff2c0],
-  ink: 0xf3dfb4, dim: 0xb8965e, faint: 0x6e5230, accent: 0xffe08a, fill: 0xc8582a, pressed: 0x3a1c0c,
-});
+/** Gold on black, as fried-plates has it. */
+export const FRONT_LOOK = PLATE_LOOK;
 const FINE = [4, 3], ROW = 3, HEAD = 3, FOOT = 3, PANEL = 42, WIDE = 78, LEAST = 18;
-
-// A box of metal, `w` by `h` CSS pixels. Each is laid out for its size: nothing in it stretches.
-function boxMetal(kind, w, h) {
-  const m = createRelief(w, h), bar = (at, r) => m.stroke([[at, at], [w - at, at], [w - at, h - at], [at, h - at], [at, at]], { r }), corners = (each) => { for (const [x, y, sx, sy] of [[0, 0, 1, 1], [w, 0, -1, 1], [0, h, 1, -1], [w, h, -1, -1]]) each((px) => x + px * sx, (py) => y + py * sy); };
-  if (kind === "scene") {
-    bar(4, 2.7);
-    const pearls = (from, to, put) => { const n = Math.max(1, Math.floor((to - from) / 9)); for (let i = 0; i <= n; i++) put(from + ((to - from) * i) / n); };
-    pearls(34, w - 34, (x) => { m.dome(x, 4, 3.3, { high: 1.6 }).dome(x, h - 4, 3.3, { high: 1.6 }); }); pearls(34, h - 34, (y) => { m.dome(4, y, 3.3, { high: 1.6 }).dome(w - 4, y, 3.3, { high: 1.6 }); });
-    corners((x, y) => {
-      m.stroke(curve([x(9), y(6)], [x(22), y(4)], [x(31), y(9)], [x(28), y(17)]).concat(curve([x(28), y(17)], [x(24), y(21)], [x(19), y(18)], [x(21), y(13)])), { r: 3, to: 1.3 });
-      m.stroke(curve([x(6), y(9)], [x(4), y(22)], [x(9), y(31)], [x(17), y(28)]).concat(curve([x(17), y(28)], [x(21), y(24)], [x(18), y(19)], [x(13), y(21)])), { r: 3, to: 1.3 });
-      m.gem(x(9), y(9), 9, 9, { high: 1.7 });
-    });
-    // A stone in the middle of the top and the bottom, a leaf to either side of it.
-    for (const y of [5, h - 5]) { const way = y < h / 2 ? 1 : -1; for (const s of [-1, 1]) m.stroke(curve([w / 2 + s * 8, y], [w / 2 + s * 16, y + way * 7], [w / 2 + s * 26, y + way * 7], [w / 2 + s * 30, y]), { r: 2.6, to: 1 }); m.gem(w / 2, y, 11, 5, { high: 1.9 }); }
-  } else if (kind === "plaque") {
-    const c = 13, line = (d, r) => m.stroke([[c + d, d], [w - c - d, d], [w - d, c + d], [w - d, h - c - d], [w - c - d, h - d], [c + d, h - d], [d, h - c - d], [d, c + d], [c + d, d]], { r }); line(3, 2.3); line(8, 0.9);
-    corners((x, y) => m.gem(x(7), y(7), 6.5, 6.5, { high: 1.8 })); m.gem(4, h / 2, 4, 7, { high: 1.8 }).gem(w - 4, h / 2, 4, 7, { high: 1.8 });
-  } else if (kind === "panel") {
-    bar(4, 2.4); corners((x, y) => { m.stroke(curve([x(8), y(5)], [x(15), y(4)], [x(20), y(8)], [x(16), y(12)]), { r: 2.2, to: 1.1 }).stroke(curve([x(5), y(8)], [x(4), y(15)], [x(8), y(20)], [x(12), y(16)]), { r: 2.2, to: 1.1 }).dome(x(6), y(6), 5.6).dome(x(6), y(6), 2.6, { high: 1.9 }); });
-  } else { bar(3, 1.8); corners((x, y) => m.dome(x(4), y(4), 3.6).dome(x(4), y(4), 1.6, { high: 1.9 })); }
-  return m;
-}
 
 /**
  * The page of a front: the scene in its frame, the settings, and the buttons. Three canvases lie over each other: `picture` (the scene),
- * `metal` (frames and sliders, drawn only when something changes) and `words`. `size()` -> { w, h, dpr } in CSS pixels.
+ * `metal` (frames and sliders, drawn only when something changes) and `words`. `ornate`: the metal finer, a stone to hold each slider by, and every button saying by its look whether it is chosen, under the mouse or off. `size()` -> { w, h, dpr } in CSS pixels.
  */
-export function createFrontScreen({ front, picture, metal, words, size, look = FRONT_LOOK, copy = null, after = null, clock = () => performance.now(), loopOptions = {}, pointerOptions = {}, rendererOptions = {}, soundOptions = {} }) {
+export function createFrontScreen({ front, picture, metal, words, size, look = FRONT_LOOK, ornate = false, copy = null, after = null, clock = () => performance.now(), loopOptions = {}, pointerOptions = {}, rendererOptions = {}, soundOptions = {} }) {
   const def = front.def, scenic = createGridRenderer({ canvas: picture, pixels: true, fill: 1.1, ...rendererOptions }), metallic = createGridRenderer({ canvas: metal, pixels: true, alpha: true, fill: 1.3, weight: "700", ...rendererOptions }), lettered = createGridRenderer({ canvas: words, pixels: true, alpha: true, ...rendererOptions });
   const gui = createGridUi({ ink: look.ink, dim: look.dim, faint: look.faint, accent: look.accent, ground: TRANSPARENT, select: TRANSPARENT }), sound = createSound({ sounds: def.sounds, volume: 0.7, ...soundOptions });
   /** What is only about looking: it isn't saved with a version. */
   const view = { beside: true, smooth: false, sound: true, slow: false };
   const VIEWS = [["beside", "fried's too", "Show fried's own beside yours"], ["slow", "slow", "A quarter of the speed"], ["smooth", "smooth", "As many pictures as the screen can, in place of fifteen a second"], ["sound", "sound", "Sound"]];
   const scene = def.scene({ front, sound, view }), groups = [...def.groups, { id: "view", label: "view", settings: [] }];
-  let hud = null, base = null, plate = null, grid = null, fine = 4, uw = 8, box = {}, tab = groups[0].id, every = false, dirty = true, worded = false, under = "", laid = "", drawn = -1e9, says = "", saysUntil = 0, over = "", naming = "", sure = "", leaf = 0, holding = -1, typed = false;
+  let hud = null, base = null, plate = null, grid = null, fine = 4, uw = 8, box = {}, tab = groups[0].id, every = false, dirty = true, worded = false, under = "", laid = "", drawn = -1e9, says = "", saysUntil = 0, over = "", naming = "", sure = "", leaf = 0, holding = -1, typed = false, fancy = /** @type {any} */ (null);
   const metals = new Map();
 
   // ---- where everything goes, in characters of the words: 8 by 16 CSS pixels
@@ -250,7 +224,7 @@ export function createFrontScreen({ front, picture, metal, words, size, look = F
     fine = k; uw = n / dpr; const cols = Math.max(30, Math.floor(w / uw + 1e-6)), rows = Math.max(LEAST, Math.floor(h / (uw * 2) + 1e-6));
     const put = (el, x, y) => { el.style.left = Math.round(x * dpr) / dpr + "px"; el.style.top = Math.round(y * dpr) / dpr + "px"; }, x0 = (w - cols * uw) / 2, y0 = Math.max(0, (h - rows * uw * 2) / 2);
     if (!hud || hud.cols !== cols || hud.rows !== rows) hud = createGrid(cols, rows); if (!plate || plate.cols !== cols * k || plate.rows !== rows * k) { plate = createGrid(cols * k, rows * k); base = createGrid(cols * k, rows * k); }
-    metals.clear(); lay(); lettered.resize(cols, rows, cols * uw, rows * uw * 2, dpr); put(words, x0, y0); metallic.resize(cols * k, rows * k, cols * uw, rows * uw * 2, dpr); put(metal, x0, y0);
+    metals.clear(); lay(); lettered.resize(cols, rows, cols * uw, rows * uw * 2, dpr); put(words, x0, y0); if (fancy) fancy.resize(cols, rows, uw, dpr); else metallic.resize(cols * k, rows * k, cols * uw, rows * uw * 2, dpr); put(metal, x0, y0);
     // The scene lies under its frame: characters of its own, about six thousand on a phone and more where there is room.
     const s = box.scene, edge = 3, sw = s.w * uw - edge * 2, sh = s.h * uw * 2 - edge * 2, cw = Math.max(2, Math.round(Math.max(3.4, Math.sqrt((sw * sh) / 2 / (sw > 600 ? 15000 : 6500))) * dpr)) / dpr, c = Math.max(8, Math.floor(sw / cw + 1e-6)), r = Math.max(4, Math.floor(sh / (cw * 2) + 1e-6));
     if (!grid || grid.cols !== c || grid.rows !== r) grid = createGrid(c, r); scenic.resize(c, r, c * cw, r * cw * 2, dpr); put(picture, x0 + s.x * uw + edge + (sw - c * cw) / 2, y0 + s.y * uw * 2 + edge + (sh - r * cw * 2) / 2);
@@ -260,7 +234,7 @@ export function createFrontScreen({ front, picture, metal, words, size, look = F
   // ---- metal
   function stamp(to, kind, b, lit, fill) {
     const key = `${kind} ${b.w} ${b.h} ${lit ? 1 : 0}`, k = fine; let cells = metals.get(key);
-    if (!cells) { const cw = uw / k; cells = boxMetal(kind, b.w * uw, b.h * uw * 2).shade({ cell: [cw, cw * 2], cols: b.w * k, rows: b.h * k, inks: 8 }); metals.set(key, cells); }
+    if (!cells) { const cw = uw / k; cells = plateMetal(kind, b.w * uw, b.h * uw * 2).shade({ cell: [cw, cw * 2], cols: b.w * k, rows: b.h * k, inks: 8 }); metals.set(key, cells); }
     const inks = lit ? look.lit : look.inks, x0 = b.x * k, y0 = b.y * k;
     for (let y = 0; y < cells.rows; y++) for (let x = 0; x < cells.cols; x++) {
       const i = cells.inks[y * cells.cols + x]; if (i >= 0) to.set(x0 + x, y0 + y, cells.glyphs[y * cells.cols + x], inks[i], mixColor(look.ground, inks[i], 0.5));
@@ -283,7 +257,21 @@ export function createFrontScreen({ front, picture, metal, words, size, look = F
   const perLeaf = () => Math.max(1, Math.floor((box.rows - 3 - ROW * 2 - 3) / ROW));
   function shelfBox() { const list = front.versions(), per = perLeaf(), shown = Math.min(per, Math.max(1, list.length)), w = Math.min(box.cols - 2, 60), h = 3 + ROW * (1 + shown) + ROW + 1; return { x: Math.floor((box.cols - w) / 2), y: Math.max(0, Math.floor((box.rows - h) / 2)), w, h, per, shown }; }
 
+  /** The ornate look, on or off while it runs. */
+  function wear(on) { if (!!fancy === !!on) return; if (on) fancy = createPlates({ canvas: metal, look, rendererOptions, ...(rendererOptions.makeCanvas ? { makeCanvas: rendererOptions.makeCanvas } : {}) }); else { fancy.destroy(); fancy = null; } laid = ""; fit(); if (!fancy) metallic.invalidate(); }
+  const like = (id, lit, off = false) => (off ? "off" : lit ? "on" : gui.hot === id ? "hot" : ""), inkOf = (lit, hot, off) => (fancy ? fancy.ink(off ? "off" : lit ? "on" : hot ? "hot" : "") : off ? look.faint : lit ? look.accent : hot ? look.ink : look.dim);
+  function polished() {
+    const P = fancy, s = box.scene, all = (b, kind, state) => P.plate(kind, b.x, b.y, b.w, b.h, state); P.begin(); P.fill(0, 0, box.cols, box.rows); P.clear(s.x, s.y, s.w, s.h); all(s, "scene"); all(box.head, "plaque", like("versions", false));
+    for (const t of box.tabs) all(t, "slim", like(`tab-${t.id}`, t.id === tab)); for (const b of box.buttons) all(b, "slim", like(b.id, !!b.lit?.(), !!b.off?.()));
+    for (const c of box.list) {
+      if (c.s?.type === "select") all(c, "slim", like(c.s.id, false)); else if (c.view) all(c, "slim", like(`view-${c.view[0]}`, view[c.view[0]]));
+      else if (c.s?.type === "range") P.slider(c.x + 1, c.y + 1, c.w - 2, placeOf(c.s, front.get(c.s.id)), { state: holding >= 0 && box.list[holding] === c ? "held" : gui.hot === c.s.id ? "hot" : "", mark: placeOf(c.s, c.s.default), tall: 2.6 });
+    }
+    if (over) { const p = pop(); P.fill(0, 0, box.cols, box.rows, look.ground, 0.55); P.fill(p.x, p.y, p.w, p.h, look.ground); all(p, "panel"); for (const b of popped) all(b, "slim", like(b.id, b.lit, b.off)); }
+    P.end();
+  }
   function plates() {
+    if (fancy) return polished();
     const lit = box.buttons.map((b) => (b.lit?.() ? 1 : 0)).join(""), key = [box.cols, box.rows, tab, every, lit, over, over && JSON.stringify(pop()), JSON.stringify(view), front.open?.id].join(" ");
     if (key !== laid) {
       laid = key; base.clear(" ", 0, TRANSPARENT); const k = fine;
@@ -306,7 +294,7 @@ export function createFrontScreen({ front, picture, metal, words, size, look = F
   function done(v) { over = ""; tell(v.held ? `saved: ${v.name}` : `${v.name} is kept until you close this page`, 5); after?.(v); }
   function text(x, y, w, s, ink, { middle = false, right = false } = {}) { s = clip(s, w); gui.text(middle ? x + Math.floor((w - s.length) / 2) : right ? x + w - s.length : x, y, s, ink); }
   function button(id, b, label, name, go, { lit = false, off = false, ink = undefined } = {}) {
-    const r = gui.region(id, b.x, b.y, b.w, b.h, { label: name ?? label }); text(b.x + 1, b.y + Math.floor((b.h - 1) / 2), b.w - 2, label, ink ?? (off ? look.faint : lit ? look.accent : r.hot ? look.ink : look.dim), { middle: true }); if (r.clicked && !off) { go(); return true; } return false;
+    const r = gui.region(id, b.x, b.y, b.w, b.h, { label: name ?? label }); text(b.x + 1, b.y + Math.floor((b.h - 1) / 2), b.w - 2, label, ink ?? inkOf(lit, r.hot, off), { middle: true }); if (r.clicked && !off) { go(); return true; } return false;
   }
   function widgets() {
     let pressed = false; const act = (v) => { if (v) pressed = true; }; hud.clear(" ", 0, TRANSPARENT); popped = [];
@@ -328,10 +316,12 @@ export function createFrontScreen({ front, picture, metal, words, size, look = F
     gui.mute(false); if (over) act(popup()); gui.end(); return pressed;
   }
   function popup() {
-    const p = pop(), x = p.x + 1, w = p.w - 2; let pressed = false; const act = (v) => { if (v) pressed = true; }, shut = () => { over = ""; };
+    const p = pop(), x = p.x + 1, w = p.w - 2; let pressed = false;
+    // (What lies behind it can't be pressed now, and doesn't look as if it could.)
+    if (fancy) for (let i = 0; i < hud.n; i++) if (hud.ch[i] !== 32) hud.fg[i] = mixColor(look.ground, hud.fg[i], 0.4); const act = (v) => { if (v) pressed = true; }, shut = () => { over = ""; };
     for (let y = p.y; y < p.y + p.h; y++) for (let i = p.x; i < p.x + p.w; i++) hud.set(i, y, " ", 0, TRANSPARENT);
     const m = gui.modal(`pop-${over}`, p.x, p.y, p.w, p.h); if (m.outside) { shut(); return true; }
-    const put = (id, b, label, name, go, o = {}) => { popped.push({ ...b, lit: !!o.lit }); act(button(id, b, label, name, go, o)); };
+    const put = (id, b, label, name, go, o = {}) => { popped.push({ ...b, id, lit: !!o.lit, off: !!o.off }); act(button(id, b, label, name, go, o)); };
     if (over === "name") {
       text(x + 1, p.y + 1, w - 2, "name your version", look.accent, { middle: true }); popped.push({ x: x + 1, y: p.y + 2, w: w - 2, h: 3, lit: true });
       const was = naming; naming = gui.input("name", x + 3, p.y + 3, w - 6, naming, { max: MOST_NAME, label: "The name of your version", fg: look.ink, bg: look.pressed }); if (naming !== was) typed = true;
@@ -342,10 +332,10 @@ export function createFrontScreen({ front, picture, metal, words, size, look = F
     if (over === "versions") {
       const list = front.versions(), leaves = Math.max(1, Math.ceil(list.length / p.per)); leaf = Math.min(leaf, leaves - 1); text(x, p.y + 1, w, "your versions", look.accent, { middle: true });
       const row = (v, y) => {
-        const id = v ? v.id : "own", on = (front.open?.id ?? null) === (v ? v.id : null), cut = v ? 6 : 0, b = { x, y, w: w - cut, h: ROW }, o = gui.region(`open-${id}`, b.x, b.y, b.w, b.h, { label: v ? `Open ${v.name}: ${front.says(v.set)}` : "Open fried's own" }); popped.push({ ...b, lit: on });
+        const id = v ? v.id : "own", on = (front.open?.id ?? null) === (v ? v.id : null), cut = v ? 6 : 0, b = { x, y, w: w - cut, h: ROW }, o = gui.region(`open-${id}`, b.x, b.y, b.w, b.h, { label: v ? `Open ${v.name}: ${front.says(v.set)}` : "Open fried's own" }); popped.push({ ...b, id: `open-${id}`, lit: on });
         const title = v ? v.name : "fried's own", about = sure === id && v ? "tap x again to remove it" : v ? front.says(v.set) || "nothing changed" : "never changes", asks = sure === id && v && b.w - 5 - title.length < 12;
         // (beside a long name there is no room to ask: then the question stands in its place)
-        if (asks) text(x + 2, y + 1, b.w - 4, "tap x again to remove", look.accent); else text(x + 2, y + 1, MOST_NAME, title, on ? look.accent : o.hot ? look.ink : look.dim); if (!asks) text(x + 3 + title.length, y + 1, b.w - 5 - title.length, about, sure === id ? look.accent : look.dim, { right: true });
+        if (asks) text(x + 2, y + 1, b.w - 4, "tap x again to remove", look.accent); else text(x + 2, y + 1, MOST_NAME, title, inkOf(on, o.hot)); if (!asks) text(x + 3 + title.length, y + 1, b.w - 5 - title.length, about, sure === id ? look.accent : look.dim, { right: true });
         if (o.clicked) { front.load(v ? v.id : null); scene.changed(); scene.again(); shut(); pressed = true; }
         if (v) put(`drop-${id}`, { x: x + w - cut, y, w: cut, h: ROW }, "x", sure === id ? `Remove ${v.name} for good` : `Remove ${v.name}`, () => { if (sure === id) { front.remove(id); sure = ""; tell(`removed: ${v.name}`); } else sure = id; }, { lit: sure === id });
       };
@@ -361,7 +351,7 @@ export function createFrontScreen({ front, picture, metal, words, size, look = F
   const inScene = (p) => { const s = box.scene; return p.x >= s.x + 0.5 && p.x < s.x + s.w - 0.5 && p.y >= s.y + 0.3 && p.y < s.y + s.h - 0.3 ? { x: (p.x - s.x) / s.w, y: (p.y - s.y) / s.h } : null; };
   const spot = (p) => { const s = box.scene; return { x: Math.max(0, Math.min(1, (p.x - s.x) / s.w)), y: Math.max(0, Math.min(1, (p.y - s.y) / s.h)) }; };
   function turn(s, t, snap = true) { const own = placeOf(s, s.default); if (snap && Math.abs(t - own) < 0.018) front.set(s.id, s.default); else front.set(s.id, valueAt(s, t)); scene.changed(); dirty = true; const why = s.idle?.(front.values); if (why) tell(why, 2); }
-  const slide = (k, x) => { const c = box.list[k]; turn(c.s, (x - c.x - 1 - 2.5 / fine) / (c.w - 2 - 5 / fine)); };
+  const slide = (k, x) => { const c = box.list[k]; turn(c.s, fancy ? (x - c.x - 2) / (c.w - 4) : (x - c.x - 1 - 2.5 / fine) / (c.w - 2 - 5 / fine)); };
   const ptr = createPointer({
     ...pointerOptions, toLocal: (x, y) => lettered.cellAt(x, y), dragPx: (b, press) => (press.data ? 1 : 12),
     onDown(p, press) {
@@ -383,14 +373,14 @@ export function createFrontScreen({ front, picture, metal, words, size, look = F
       if (view.smooth || t - drawn >= 1000 / 15 - 1) { scene.draw(grid, view.smooth ? alpha : 1); scenic.draw(grid); drawn = t; }
       const line = t < saysUntil ? "!" + says : scene.says(), now = `${front.edited} ${front.canUndo}`; if (now !== counted) { counted = now; dirty = true; } if (line !== spoken) { spoken = line; worded = true; }
       // (where only the line under the picture is another, or what the mouse is over, the metal stays as it is)
-      if (dirty || worded) { let metal = dirty; dirty = worded = false; if (widgets()) { metal = true; lay(); widgets(); } lettered.draw(hud); if (metal) plates(); }
+      if (dirty || worded) { let metal = dirty; dirty = worded = false; if (widgets()) { metal = true; lay(); widgets(); } lettered.draw(hud); if (metal || fancy) plates(); }
     },
   });
   const stop = front.listen(() => { dirty = true; }), detach = words.ownerDocument ? gui.attach(words, () => { dirty = true; }) : () => {};
-  scene.changed(); fit(); scene.again();
+  scene.changed(); if (ornate) wear(true); else fit(); scene.again();
   return {
-    fit, loop, ptr, gui, sound, scene, view, front, tell, get hud() { return hud; }, get plate() { return plate; }, get grid() { return grid; }, get box() { return box; }, get over() { return over; }, redraw() { dirty = true; },
+    fit, loop, ptr, gui, sound, scene, view, front, tell, get hud() { return hud; }, get plate() { return plate; }, get grid() { return grid; }, get box() { return box; }, get over() { return over; }, get ornate() { return !!fancy; }, set ornate(on) { wear(on); }, redraw() { dirty = true; },
     /** Takes it off the page again. */
-    remove() { loop.stop(); stop(); detach(); ptr.cancel(); for (const r of [scenic, metallic, lettered]) r.destroy(); },
+    remove() { loop.stop(); stop(); detach(); ptr.cancel(); if (fancy) fancy.destroy(); for (const r of [scenic, metallic, lettered]) r.destroy(); },
   };
 }

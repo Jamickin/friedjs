@@ -23,7 +23,7 @@ export const PLATE_LOOK = Object.freeze({
   ink: 0xf3dfb4, dim: 0xb8965e, faint: 0x6e5230, accent: 0xffe08a, fill: 0xc8582a, pressed: 0x3a1c0c,
 });
 
-/** A plate's shape, `w` by `h` CSS pixels: "slim", "button", "panel", "plaque" or "scene". Each is laid out for its size: nothing in it stretches. */
+/** A plate's shape, `w` by `h` CSS pixels: "slim" (a button's), "button", "panel", "plaque" or "scene". Each is laid out for its size: nothing in it stretches. */
 export function plateMetal(kind, w, h) {
   const m = createRelief(w, h), bar = (at, r) => m.stroke([[at, at], [w - at, at], [w - at, h - at], [at, h - at], [at, at]], { r }), corners = (each) => { for (const [x, y, sx, sy] of [[0, 0, 1, 1], [w, 0, -1, 1], [0, h, 1, -1], [w, h, -1, -1]]) each((px) => x + px * sx, (py) => y + py * sy); };
   if (kind === "scene") {
@@ -55,13 +55,15 @@ export function plateMetal(kind, w, h) {
  * @param {any} options
  */
 export function createPlates({ canvas, look = {}, makeCanvas = () => document.createElement("canvas"), rendererOptions = {} }) {
-  const L = { ...PLATE_LOOK, ...look }, pen = canvas.getContext("2d"), made = new Map(), dull = L.inks.map((c) => mixColor(L.ground, c, 0.45)), rest = mixColor(L.ground, L.dim, 0.62);
-  let n = 0, dpr = 1, fine = 2, edge = 0, list = /** @type {any[]} */ ([]), said = /** @type {any} */ (null), clip = /** @type {any} */ (null), scratch = /** @type {any} */ (null), press = /** @type {any} */ (null);
+  const L = { ...PLATE_LOOK, ...look }, pen = canvas.getContext("2d"), made = new Map(), dull = L.inks.map((c) => mixColor(L.ground, c, 0.45)), rest = mixColor(L.ground, L.dim, 0.62), usual = mixColor(L.dim, L.ink, 0.62);
+  const css = (c) => "#" + c.toString(16).padStart(6, "0");
+  let n = 0, dpr = 1, fine = 2, edge = 0, side = 0, long = 0, list = /** @type {any[]} */ ([]), said = /** @type {any} */ (null), clip = /** @type {any} */ (null), scratch = /** @type {any} */ (null), press = /** @type {any} */ (null);
 
   /** As many characters as the words have; `wide`: one of them in CSS pixels, twice as high. */
   function resize(cols, rows, wide, ratio = 1) {
     const px = Math.max(1, Math.round(wide * ratio)), W = cols * px, H = rows * px * 2;
-    if (px !== n || ratio !== dpr) { made.clear(); n = px; dpr = ratio; fine = Math.max(1, Math.round(px / 6)); edge = Math.round(px * 0.3); }
+    if (px !== n || ratio !== dpr) { made.clear(); long = 0; n = px; dpr = ratio; fine = Math.max(2, Math.round(px / 6)); edge = Math.round(px * 0.3); side = Math.round(px * 0.12); }
+    if (cols > long) { long = cols; made.clear(); }
     if (canvas.width !== W || canvas.height !== H) { canvas.width = W; canvas.height = H; canvas.style.width = W / ratio + "px"; canvas.style.height = H / ratio + "px"; said = null; }
   }
 
@@ -82,24 +84,32 @@ export function createPlates({ canvas, look = {}, makeCanvas = () => document.cr
     }
   }
   const metal = (state) => (state === "off" ? dull : state ? L.lit : L.inks), filled = (state) => (state === "on" || state === "held" ? L.pressed : undefined);
-  const plateOf = (p) => keep(`${p.kind} ${p.w} ${p.h} ${p.state}`, () => picture(p.w * n, p.h * n * 2 - (p.kind === "slim" ? 2 * edge : 0), (grid, cell) => carve(grid, cell, (w, h) => plateMetal(p.kind, w, h), metal(p.state), filled(p.state))));
+  // A slim plate is the same but for its length: one is made, as long as the page is wide, and a shorter one is its two ends. So a page of thirty buttons makes two or three, and the rest is putting down.
+  const slimOf = (p, w) => keep(`slim ${w} ${p.h} ${p.state}`, () => picture(w * n, p.h * n * 2 - 2 * edge, (grid, cell) => carve(grid, cell, (a, b) => plateMetal("slim", a, b), metal(p.state), filled(p.state))));
+  const plateOf = (p) => keep(`${p.kind} ${p.w} ${p.h} ${p.state}`, () => picture(p.w * n, p.h * n * 2, (grid, cell) => carve(grid, cell, (w, h) => plateMetal(p.kind, w, h), metal(p.state), filled(p.state))));
+  // (Its first half is the long one's beginning, its second the long one's end.)
+  function ends(from, x, y, w) { const h = from.height, l = Math.ceil(w / 2), r = w - l; pen.drawImage(from, 0, 0, l, h, x, y, l, h); pen.drawImage(from, from.width - r, 0, r, h, x + l, y, r, h); }
   const barOf = (w, full, state, tint) => keep(`bar ${w} ${full} ${state} ${tint || ""}`, () => picture(w * n, n * 2, (grid) => {
     paintGauge(grid, { fill: full, ink: L.fill, inks: metal(state), ground: L.ground });
     if (tint) for (let x = 2; x < grid.cols - 2; x++) { const c = tint[Math.min(tint.length - 1, Math.floor((x - 2) / (grid.cols - 4) * tint.length))]; for (let y = 1; y < grid.rows - 1; y++) grid.set(x, y, y & 1 ? "=" : "-", mixColor(c, 0xffffff, 0.2), mixColor(L.ground, c, 0.75)); }
   }));
   // (The stone: a gem in a setting, higher than the bar, so that it is found and can be held.)
-  const knobOf = (state) => keep(`knob ${state}`, () => picture(Math.round(n * 1.9), Math.round(n * 3.6), (grid, cell) => carve(grid, cell, (w, h) => { const m = createRelief(w, h); m.stroke([[w / 2, 1], [w - 1.4, h / 2], [w / 2, h - 1], [1.4, h / 2], [w / 2, 1]], { r: 1.4 }); m.gem(w / 2, h / 2, w * 0.36, h * 0.38, { high: 2.2 }); return m; }, L.lit, state === "held" ? L.fill : L.pressed)));
+  const knobOf = (state, tall) => keep(`knob ${state} ${tall}`, () => picture(Math.round(n * 1.9), Math.round(n * tall), (grid, cell) => carve(grid, cell, (w, h) => { const m = createRelief(w, h); m.stroke([[w / 2, 1], [w - 1.4, h / 2], [w / 2, h - 1], [1.4, h / 2], [w / 2, 1]], { r: 1.4 }); m.gem(w / 2, h / 2, w * 0.36, h * 0.38, { high: 2.2 }); return m; }, L.lit, state === "held" ? L.fill : L.pressed)));
 
   function put(p) {
     if (p.clip) { pen.save(); pen.beginPath(); pen.rect(0, p.clip[0] * n * 2, canvas.width, (p.clip[1] - p.clip[0]) * n * 2); pen.clip(); }
     const x = p.x * n, y = p.y * n * 2;
-    // (A slim one leaves a little room above and below it, so that two rows of them don't touch.)
-    if (p.kind !== "slider") pen.drawImage(plateOf(p), x, y + (p.kind === "slim" ? edge : 0));
+    // (A slim one leaves a little room round it, so that two of them never touch.)
+    if (p.kind === "slim") ends(slimOf(p, Math.max(long, p.w)), x + side, y + edge, p.w * n - 2 * side);
+    else if (p.kind === "fill") { pen.fillStyle = css(p.state || L.ground); pen.globalAlpha = p.much; pen.fillRect(x, y, p.w * n, p.h * n * 2); pen.globalAlpha = 1; }
+    else if (p.kind === "clear") pen.clearRect(x, y, p.w * n, p.h * n * 2);
+    else if (p.kind !== "slider") pen.drawImage(plateOf(p), x, y);
     else {
       const wide = p.w * n, run = wide - n * 2, at = Math.round(x + n + run * p.value);
-      pen.drawImage(barOf(p.w, 0, p.state, p.tint), x, y); if (p.value > 0 && !p.tint) pen.drawImage(barOf(p.w, 1, p.state), 0, 0, at - x, n * 2, x, y, at - x, n * 2);
-      if (p.mark >= 0) { pen.fillStyle = "#" + L.ink.toString(16).padStart(6, "0"); pen.fillRect(Math.round(x + n + run * p.mark), y, Math.max(1, Math.round(dpr)), n * 2); }
-      if (p.value >= 0) { const knob = knobOf(p.state); pen.drawImage(knob, at - (knob.width >> 1), y + n - (knob.height >> 1)); }
+      if (p.tint) pen.drawImage(barOf(p.w, 0, p.state, p.tint), x, y);
+      else { const to = Math.max(long, p.w); ends(barOf(to, 0, p.state), x, y, wide); if (p.value > 0) pen.drawImage(barOf(to, 1, p.state), 0, 0, at - x, n * 2, x, y, at - x, n * 2); }
+      if (p.mark >= 0) { pen.fillStyle = css(L.ink); pen.fillRect(Math.round(x + n + run * p.mark), y, Math.max(1, Math.round(dpr)), n * 2); }
+      if (p.value >= 0) { const knob = knobOf(p.state, p.tall); pen.drawImage(knob, at - (knob.width >> 1), y + n - (knob.height >> 1)); }
     }
     if (p.clip) pen.restore();
   }
@@ -108,14 +118,20 @@ export function createPlates({ canvas, look = {}, makeCanvas = () => document.cr
     look: L, theme: { ink: L.ink, dim: L.dim, faint: L.faint, accent: L.accent, ground: TRANSPARENT, select: TRANSPARENT }, resize,
     /** What follows is a new picture. */
     begin() { list = []; clip = null; },
+    /** How many small pictures it has made so far that are still kept. */
+    get kept() { return made.size; },
     /** Only between these rows of the words, until it is called without any: for a list that scrolls. */
     within(from, to) { clip = from === undefined ? null : [from, to]; },
     /** A plate under `w` by `h` characters of the words. state: "" resting, "hot", "on", "key", "held" or "off". */
     plate(kind, x, y, w, h, state = "") { list.push({ kind, x, y, w, h, state, clip }); },
-    /** A bar one row high, filled as far as `value` (0 to 1; below 0 it is empty and has no stone), with a stone to hold it by. `mark`: a line at a place of its own, below 0 for none. `tint`: colours from one end to the other, in place of the filling. */
-    slider(x, y, w, value, { state = "", mark = -1, tint = null } = {}) { list.push({ kind: "slider", x, y, w, h: 1, state, value: value < 0 ? -1 : Math.min(1, value), mark, tint, clip }); },
+    /** A bar one row high, filled as far as `value` (0 to 1; below 0 it is empty and has no stone), with a stone to hold it by, `tall` of a character's width high (the bar is 2). `mark`: a line at a place of its own, below 0 for none. `tint`: colours from one end to the other, in place of the filling. */
+    slider(x, y, w, value, { state = "", mark = -1, tint = null, tall = 3.6 } = {}) { list.push({ kind: "slider", x, y, w, h: 1, state, tall, value: value < 0 ? -1 : Math.min(1, value), mark, tint, clip }); },
+    /** A field of one colour (`look.ground`), or of a part of it: 0.5 lets half of what is there through. */
+    fill(x, y, w, h, color = 0, much = 1) { list.push({ kind: "fill", x, y, w, h, state: color, much, clip }); },
+    /** Nothing at all there: what lies under this canvas shows. */
+    clear(x, y, w, h) { list.push({ kind: "clear", x, y, w, h, clip }); },
     /** What the words on a plate are written in. */
-    ink: (state) => (state === "on" || state === "held" ? L.accent : state === "off" ? rest : state ? L.ink : L.dim),
+    ink: (state) => (state === "on" || state === "held" ? L.accent : state === "off" ? rest : state ? L.ink : usual),
     /** Draws them, if anything is other than last time. Returns whether it was. */
     end() { const now = JSON.stringify(list); if (now === said) return false; said = now; pen.clearRect(0, 0, canvas.width, canvas.height); for (const p of list) put(p); return true; },
     destroy() { if (press) press.destroy(); press = scratch = null; made.clear(); said = null; },

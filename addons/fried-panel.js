@@ -24,7 +24,6 @@
 // "copy" gives the settings, the figures and the game's saved state as one text; "paste" takes such a text in.
 import { createGrid, createGridRenderer, TRANSPARENT } from "./fried-grid.js";
 import { createGridUi, fitText, wrapText } from "./fried-grid-ui.js";
-import { createPlates, PLATE_LOOK } from "./fried-plates.js";
 import { createPointer } from "./fried-pointer.js";
 import { dayControl } from "./fried-day.js";
 import { createPeek } from "./fried-peek.js";
@@ -72,13 +71,22 @@ function unpack(text) {
  * @param {any} [options]
  */
 export function createPanel({
-  name = "", version = "", theme = null, ornate = false, font = null, loop = null, speed = null, backing = null, fine = null, hour = null, smooth = null, peek = {}, pictures = null, figures = null, timing = {}, save = null, last = null, groups = {}, changed = () => {}, into = null, side = "right",
+  name = "", version = "", theme = null, plates: metals = null, ornate = false, font = null, loop = null, speed = null, backing = null, fine = null, hour = null, smooth = null, peek = {}, pictures = null, figures = null, timing = {}, save = null, last = null, groups = {}, changed = () => {}, into = null, side = "right",
   size = null, clock = () => performance.now(), raf = (fn) => requestAnimationFrame(fn), caf = (id) => cancelAnimationFrame(id), makeCanvas = () => document.createElement("canvas"), rendererOptions = {}, pointerOptions = {}, wait: waits = undefined,
 } = /** @type {any} */ ({})) {
-  // (ornate: worked metal in place of lines, fried-plates; its words lie over that on a canvas that is see-through.)
-  const metal = ornate ? { ...PLATE_LOOK, ...(ornate === true ? {} : ornate) } : null, gui = createGridUi(metal ? { ink: metal.ink, dim: metal.dim, faint: metal.faint, accent: metal.accent, ground: metal.ground, select: metal.pressed } : theme || {}); if (!(gui.theme.ground >= 0 && gui.theme.ground < TRANSPARENT)) gui.theme.ground = 0x0b0908;
+  const gui = createGridUi(theme || {}); if (!(gui.theme.ground >= 0 && gui.theme.ground < TRANSPARENT)) gui.theme.ground = 0x0b0908;
   // (A chosen button is told by its ink and its edge. A ground of its own would stick out round the edge, which runs through the middle of its characters.)
-  const T = gui.theme, field = T.select, paper = T.ground; if (metal) T.ground = TRANSPARENT; T.select = T.ground;
+  const T = gui.theme, plain = { ...T, select: T.ground }; let field = T.select, paper = T.ground, metal = /** @type {any} */ (null); const well = field; T.select = T.ground;
+  // Worked metal in place of lines, if the game brings fried-plates: the words lie over that, on a canvas that is see-through.
+  // (Brought and not imported, so that a game without it has nothing more to load.) What was carved stays while the panel is
+  // shut, a few small pictures: opened again, it is there at once.
+  function wear(on) {
+    if (on && !metals) throw new TypeError("createPanel: the ornate look needs plates: createPlates, from fried-plates.js");
+    const open = shown; if (open !== "no") { closeSheet(); shut(true); } if (plates) plates.destroy(); under = plates = gui.skin = null;
+    if (on) { under = makeCanvas(); under.setAttribute("aria-hidden", "true"); under.style.cssText = "position:absolute;left:0;top:0;pointer-events:none;"; plates = gui.skin = metals({ canvas: under, makeCanvas, rendererOptions }); }
+    metal = plates && plates.look; if (!metal) { Object.assign(T, plain); field = well; paper = plain.ground; } else { Object.assign(T, plates.theme); field = metal.pressed; paper = metal.ground; }
+    if (open !== "no") { build(); shown = open; was = 0; mark = null; gaps.length = 0; handle = raf(frame); dirty = true; draw(); }
+  }
   const own = [], added = [], typed = new Map(), sliders = new Map(), gaps = [];
   let shown = "no", dialog = null, canvas = null, under = null, plates = null, sheet = null, renderer = null, grid = null, ptr = null, handle = 0, detach = null, off = [], cols = 0, placed = "";
   /** @type {any} */ let job = null;
@@ -263,8 +271,7 @@ export function createPanel({
     dialog.style.cssText = `display:block;position:fixed;inset:auto;margin:0;padding:0;border:0;max-width:none;max-height:none;overflow:hidden;z-index:2147483000;background:${css(paper)};box-shadow:0 0 0 1px ${css(T.dim)};`;
     canvas.style.cssText = "display:block;position:static;transform:none;margin:0 auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;";
     if (metal) {
-      const both = doc.createElement("div"); both.style.cssText = "position:relative;width:max-content;margin:0 auto;"; canvas.style.position = "relative"; under = makeCanvas(); under.setAttribute("aria-hidden", "true"); under.style.cssText = "position:absolute;left:0;top:0;pointer-events:none;";
-      plates = gui.skin = createPlates({ canvas: under, look: metal, makeCanvas, rendererOptions }); both.append(under, canvas); dialog.append(both);
+      const both = doc.createElement("div"); both.style.cssText = "position:relative;width:max-content;margin:0 auto;"; canvas.style.position = "relative"; both.append(under, canvas); dialog.append(both);
     } else dialog.append(canvas);
     (into || doc.body).append(dialog);
     renderer = createGridRenderer({ canvas, pixels: true, alpha: !!metal, ...(font ? { font } : {}), ...rendererOptions });
@@ -305,10 +312,10 @@ export function createPanel({
     asking = true; shown = "line"; told = ""; dirty = true; draw(); return false;
   }
   // Time that stood still goes on, or the game would look broken.
-  function shut() {
+  function shut(again = false) {
     if (shown === "no") return; shown = "no"; asking = false; if (handle) caf(handle); handle = 0;
-    if (speed && stopped && usual && speed.get() === stopped[0]) act(null, () => speed.set(usual[0]));
-    detach(); for (const f of off.splice(0)) f(); renderer.destroy(); if (plates) plates.destroy(); under = plates = gui.skin = null; veil.end(); looking = null; dialog.remove(); dialog = veil = canvas = renderer = grid = ptr = detach = null; grab = null; told = ""; gui.focus = null; typed.clear();
+    if (!again && speed && stopped && usual && speed.get() === stopped[0]) act(null, () => speed.set(usual[0]));
+    detach(); for (const f of off.splice(0)) f(); renderer.destroy(); veil.end(); looking = null; dialog.remove(); dialog = veil = canvas = renderer = grid = ptr = detach = null; grab = null; told = ""; gui.focus = null; typed.clear();
   }
   const toggle = () => { if (shown === "no") open(); else close(); };
 
@@ -443,13 +450,13 @@ export function createPanel({
     if (looking && !items.length) { looking = null; veil.end(); }
     // The line at the top comes first, so that it is what a tap on it means; what runs by under it is drawn over again.
     const line = shown === "line";
-    if (mine === null) asking = false; const ask = asking, wide = ask ? 22 : 12;
+    if (mine === null) asking = false; const ask = asking, apart = plates ? 1 : 0, wide = ask ? 22 : 12 + apart;
     if (ask) {
       if (gui.button("ask/back", c - 21, 0, "put back", { w: 10, h: 3, box: true, on: true, edge: T.faint, label: "Put mine back, and close" })) { if (giveBack()) return "close"; asking = false; redo = true; }
       if (gui.button("ask/keep", c - 11, 0, "keep", { w: 6, h: 3, box: true, on: true, edge: T.faint, label: "Keep this try as mine, and close" })) { settle(); return "close"; }
       if (gui.button("ask/on", c - 5, 0, "▴", { w: 5, h: 3, box: true, edge: T.faint, label: "Go on with the try" })) { asking = false; shown = "open"; redo = true; }
     } else if (gui.button("close", c - 5, 0, "×", { w: 5, h: 3, box: true, edge: T.faint, label: "Close" })) { redo = true; if (job) stopTiming(); else return "close"; }
-    if (!job && !ask && gui.button("fold", c - 10, 0, line ? "▴" : "▾", { w: 5, h: 3, box: true, edge: T.faint, label: line ? "Show the panel" : "Only this line" })) { shown = line ? "open" : "line"; redo = true; }
+    if (!job && !ask && gui.button("fold", c - 10 - apart, 0, line ? "▴" : "▾", { w: 5, h: 3, box: true, edge: T.faint, label: line ? "Show the panel" : "Only this line" })) { shown = line ? "open" : "line"; redo = true; }
     // (While a try runs, the lowest of its three rows says so; folded, always.)
     const all = wrapText(status(), c - wide), says = mine !== null && !ask && !job && (shown === "line" || (!told && all.length < 3)), text = all.slice(0, says ? 2 : 3); text.forEach((t, k) => gui.text(1, (text.length > 1 || says ? 0 : 1) + k, t, told || ask ? T.accent : T.ink));
     if (says) gui.text(1, 2, (save.hold ? "a try runs, not saved" : "a try is running").slice(0, c - wide), T.accent);
@@ -532,12 +539,14 @@ export function createPanel({
     }
     const stop = () => { forget(); for (const f of out.splice(0)) f(); }; listening.push(stop); return stop;
   }
-  const listening = [];
+  const listening = []; if (ornate) wear(true);
 
   return {
     get shown() { return shown; }, get theme() { return T; }, get grid() { return grid; }, get gui() { return gui; }, get canvas() { return canvas; }, get pointer() { return ptr; }, get times() { return table && table.done ? table.rows : null; }, get tried() { return mine !== null; }, get says() { return status(); },
+    /** The ornate look, on or off while it runs. */
+    get ornate() { return !!metal; }, set ornate(on) { if (!!on !== !!metal) wear(!!on); },
     open, close, toggle, fold, add, listen, report, load, measure, giveBack, keep: settle, again, draw,
     /** All of it away, and nothing waits for a key any more. A try that still runs is put back. */
-    remove() { stopTiming(); closeSheet(); giveBack(); shut(); for (const f of listening.splice(0)) f(); },
+    remove() { stopTiming(); closeSheet(); giveBack(); shut(); if (plates) wear(false); for (const f of listening.splice(0)) f(); },
   };
 }

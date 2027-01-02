@@ -1,5 +1,6 @@
 // Types for fried-front.js.
 import type { Loop } from "./fried-loop.js";
+import type { PlateLook } from "./fried-plates.js";
 /** A grid of fried-grid.js. */
 export interface FrontGrid { cols: number; rows: number; n: number; ch: Uint32Array; fg: Uint32Array; bg: Uint32Array; set(x: number, y: number, ch: string | number, fg: number, bg?: number): void; [more: string]: any }
 export type FrontValue = number | string | boolean;
@@ -70,7 +71,7 @@ export function browserShelf(key: string, storage?: Pick<Storage, "getItem" | "s
 export function fileName(name: string): string;
 export function placeOf(setting: any, value: number): number;
 export function valueAt(setting: any, place: number): number;
-export interface FrontLook { ground: number; inks: readonly number[]; lit: readonly number[]; ink: number; dim: number; faint: number; accent: number; fill: number; pressed: number }
+export type FrontLook = PlateLook;
 export const FRONT_LOOK: Readonly<FrontLook>;
 export interface FrontScreen {
   fit(): void; redraw(): void; remove(): void;
@@ -78,10 +79,14 @@ export interface FrontScreen {
   tell(text: string, seconds?: number): void;
   readonly front: Front; readonly scene: FrontScene; readonly view: FrontView; readonly loop: Loop; readonly ptr: any; readonly gui: any; readonly sound: any;
   readonly hud: FrontGrid; readonly plate: FrontGrid; readonly grid: FrontGrid; readonly box: any; readonly over: string;
+  /** The ornate look, on or off while it runs. */
+  ornate: boolean;
 }
 export function createFrontScreen(options: {
   front: Front; picture: HTMLCanvasElement; metal: HTMLCanvasElement; words: HTMLCanvasElement; size(): { w: number; h: number; dpr: number };
   look?: Readonly<FrontLook>;
+  /** Finer metal, a stone to hold each slider by, and buttons that say by their look whether they are chosen, under the mouse or off. */
+  ornate?: boolean;
   /** Puts a line of text on the clipboard; without it there is no copy button. */
   copy?: ((text: string) => unknown) | null;
   /** After a version was saved. */
