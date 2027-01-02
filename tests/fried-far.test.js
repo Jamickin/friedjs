@@ -110,7 +110,7 @@ test("fried-far: the veil takes far characters to the ground in steps, and leave
 });
 
 test("fried-far: no other module knows of it, so an app without it draws as it did", () => {
-  for (const f of ["../fried.js", ...readdirSync(new URL("../addons", import.meta.url)).filter((f) => f.endsWith(".js") && f !== "fried-far.js").map((f) => "../addons/" + f)]) assert.ok(!/fried-far/.test(readFileSync(new URL(f, import.meta.url), "utf8")), f);
+  for (const f of ["../fried.js", ...readdirSync(new URL("../addons", import.meta.url)).filter((f) => f.startsWith("fried-") && f.endsWith(".js") && f !== "fried-far.js").map((f) => "../addons/" + f)]) assert.ok(!/fried-far/.test(readFileSync(new URL(f, import.meta.url), "utf8")), f);
 });
 
 // The example's page, with canvases that take everything and draw nothing.

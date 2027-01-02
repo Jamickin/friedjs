@@ -75,6 +75,10 @@ and timers are plain JavaScript. Everything else is optional, in `addons/`:
 - **Pages**: `fried-db.js` (saved data), `fried-router.js` (screens and
   addresses), `fried-virtual.js` (a list of a few hundred rows or more),
   `fried-preload.js`.
+- **Engines by one name**, each a door to a few of the parts below: `fried.band.js`
+  (sound), `fried.fall.js` (physics), `fried.flow.js` (water), `fried.burn.js` (fire),
+  `fried.drive.js` (cars), `fried.land.js` (maps), `fried.glow.js` (light),
+  `fried.clay.js` (3D models). "The names" in `docs/framework-api.md`.
 - **Screens made of characters** (a game, a visualisation, anything that
   moves every frame): `fried-grid.js`, `fried-loop.js`, `fried-pointer.js`,
   `fried-grid-ui.js`, `fried-raster.js`, `fried-light.js`, `fried-relief.js`, `fried-look.js`, `fried-backing.js`, `fried-smooth.js` (from 8-bit to smooth),

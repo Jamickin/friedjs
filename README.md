@@ -19,6 +19,7 @@ mount(() => ui("button", { onclick: () => { count.value++; } }, ["Pressed " + co
 
 ## The Modules
 `fried.js` is the whole core. Everything else is an add-on you copy only if you use it:
+* `fried.band.js` (sound), `fried.fall.js` (physics), `fried.flow.js` (water), `fried.burn.js` (fire), `fried.drive.js` (cars), `fried.land.js` (maps), `fried.glow.js` (light), `fried.clay.js` (3D models): one import for a whole engine, when a game needs it. Each is a door to a few of the parts below, which go on working by their own files.
 * `fried-db.js`: Data that survives a reload: collections read straight from memory and saved to IndexedDB in the background.
 * `fried-virtual.js`: Long lists: only the rows on the screen are drawn.
 * `fried-router.js`: Screens with addresses, with `:param` routes (`/plans/:id`) and query strings: `#/` addresses that work on any static server, or real ones.

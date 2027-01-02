@@ -17,6 +17,8 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-virtual.js` | one list has a few hundred rows or more |
 | `fried-router.js` | the app has more than one screen, or Back should work |
 | `fried-preload.js` | screens are loaded with `import()` and should all be in before the first tap |
+| **Engines by one name** | |
+| `fried.band.js`, `fried.fall.js`, `fried.flow.js`, `fried.burn.js`, `fried.drive.js`, `fried.land.js`, `fried.glow.js`, `fried.clay.js` (The names) | a game wants sound, physics, water, fire, cars, maps, light or 3D models, and one import for each |
 | **Screens made of characters** | |
 | `fried-grid.js` | always, for these: the cells, and the canvas that shows them |
 | `fried-loop.js` | something moves by itself |
@@ -542,6 +544,47 @@ them all now, so the first tap on each part doesn't wait (0.28.0).
   in `failed` and skipped: one missing part never stops the app opening.
 - `preloadFraction(progress)` is how far it has got, 0 to 1, counting failed
   parts as finished so a bar always reaches the end; an empty list is 1.
+
+## The names — one import for an engine
+
+```js
+import { createBodies } from "./addons/fried.fall.js";        // with the game
+const band = await import("./addons/fried.band.js");          // when it's needed
+const sound = band.createSound();
+```
+
+A name is a door to parts that belong together. What they export, it exports,
+the very same things, and it adds nothing. Each part goes on working by its
+own file, in the same game too, so nothing has to be changed for the names.
+
+| Name | For | Behind the door | Beside it, by their own files |
+| --- | --- | --- | --- |
+| `fried.band` | sound | `fried-sound`, `fried-foley`, `fried-riff` | |
+| `fried.fall` | physics | `fried-body`, `fried-solid`, `fried-float`, `fried-break`, `fried-blast` | |
+| `fried.flow` | water | `fried-fluid`, `fried-swell`, `fried-current` | |
+| `fried.burn` | fire, sparks, smoke | `fried-fire`, `fried-burst` | |
+| `fried.drive` | cars | `fried-drivers`, `fried-minds`, `fried-engine` | |
+| `fried.land` | maps and ground | `fried-atlas`, `fried-atlas-looks`, `fried-minimap`, `fried-world`, `fried-zones`, `fried-shape`, `fried-world-edit` | `fried-terrain`, `fried-atlas-tilt`, `fried-world-mesh` |
+| `fried.glow` | light | `fried-light`, `fried-day`, `fried-shadows` | `fried-reflections`, `fried-relief` |
+| `fried.clay` | 3D models | `fried-march`, `fried-mesh` | `fried-far`, `fried-card`, `fried-maps` |
+
+- **A door fetches all that is behind it.** So only what nearly everybody
+  who wants the name will use is behind it; what is big or for few stands beside it. A game
+  that wants one part of a name and counts its kilobytes takes that part's own file.
+- **Load a game's engines together, before play begins**, not one after
+  another: `const [band, fall] = await Promise.all([import("./addons/fried.band.js"), import("./addons/fried.fall.js")])`,
+  or `fried-preload.js` for a bar. Asked for again, nothing is fetched twice.
+- **Write out the names a game uses.** A list of all of them stops a bundler
+  at the first one that wasn't copied, and a path put together while running makes it pack every one.
+- In `fried.json` set `"needs": true`: then `addons/fried.band.js` brings its parts, and any it gets later.
+- `import "fried.band"` without the path to the file works nowhere.
+- What draws characters (`fried-grid`, `fried-look` and so on) has no name: everything stands on it. Nor has
+  `fried-elements`, which joins four of them.
+- `fried-drivers` are the people at the wheel, `fried.drive` is all about cars. `fried-maps` puts pictures on models, `fried.land` is the maps.
+- `fried.drive` has no car yet: that is the game's. `fried.clay` has no types, as `fried-march` has none.
+- For whoever adds a part: two parts behind one door may not export the same
+  word, or it is lost without a sound. `tests/fried-names.test.js` watches it, and that this table is right.
+- In TypeScript, `Flow` from `fried.fall` is the one of `fried-body`; the water's, of `fried-float`, is `WaterFlow` there.
 
 ## fried-grid.js — optional character grid for real-time drawing
 
