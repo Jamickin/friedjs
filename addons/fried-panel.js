@@ -179,7 +179,7 @@ export function createPanel({
     return plan;
   }
   function* timed(smooth) {
-    const plan = planned(smooth), rows = [], notes = [], kept = save ? copied() : null, held = mine !== null, going = loop && loop.running, stats = loop ? { ...loop.stats } : null, at = speed ? speed.get() : 0, shapes = [];
+    const plan = planned(smooth), rows = [], notes = [], kept = save ? copied() : null, held = mine !== null, going = loop && loop.running, stats = loop ? { ...loop.stats } : null, at = speed ? speed.get() : 0, calm = loop ? loop.reducedMotion : null, shapes = [];
     const wait = smooth || timing.finish ? null : waits !== undefined ? waits : createWait(makeCanvas), canvases = () => (timing.canvases ? [].concat(timing.canvases()).filter(Boolean) : []), undo = [];
     const end = () => { if (timing.finish) timing.finish(); else if (wait) for (const c of canvases()) wait(c); };
     let fake = clock(), start = null; const turn = timing.picture || (loop ? () => { fake += 1000 / 60; loop.tick(fake); } : null); if (!smooth && !turn) throw new Error("it needs the loop, or timing.picture");
@@ -187,7 +187,8 @@ export function createPanel({
     table = { smooth, rows, notes, of: plan.length, done: false };
     try {
       if (save && save.hold && !held) save.hold(true);
-      if (timing.start) timing.start(smooth ? "smooth" : "cost"); if (going && !smooth) loop.stop(); if (speed && stopped && at === stopped[0] && usual) speed.set(usual[0]);
+      if (timing.start) timing.start(smooth ? "smooth" : "cost"); if (going && !smooth) loop.stop(); if (loop && loop.impact && !smooth) { loop.impact(null); loop.reducedMotion = true; }          // (time that stands still after a blow would look cheap)
+      if (speed && stopped && at === stopped[0] && usual) speed.set(usual[0]);
       if (save) start = copied();                                          // (where `start` has put the game is where every try begins)
       // (The first of all is thrown away, or it would be the slowest: a browser is still learning the code. The last is the first again, and
       // tells how far such figures waver by themselves.)
@@ -202,7 +203,7 @@ export function createPanel({
       if (shapes.length) notes.push(`On ${[...new Set(shapes)].map((t) => { const n = shapes.filter((q) => q === t).length; return n === 1 ? `a canvas of ${t}` : `${n} canvases of ${t}`; }).join(" and ")}.`);
       if (!smooth) notes.push(timing.finish || (wait && shapes.length) ? `Timed until they are on the canvas; of the first, ${ms(rows[0].own)} is the processor's. Left out: laying the canvases on the screen, and a phone slowing down when it's warm.` : `The processor's part alone: ${wait || timing.finish ? "the game names no canvas" : "this browser can't tell when a canvas is drawn"}.`);
     } finally {
-      const tidy = [restore, () => timing.end && timing.end(), () => kept !== null && putIn(kept), () => speed && speed.get() !== at && speed.set(at), () => stats && !smooth && Object.assign(loop.stats, stats), () => going && !loop.running && loop.start(), () => save && save.hold && !held && save.hold(false), () => wait && wait.destroy && wait.destroy(), () => changed("timing")];
+      const tidy = [() => { if (loop && loop.impact) loop.reducedMotion = calm; }, restore, () => timing.end && timing.end(), () => kept !== null && putIn(kept), () => speed && speed.get() !== at && speed.set(at), () => stats && !smooth && Object.assign(loop.stats, stats), () => going && !loop.running && loop.start(), () => save && save.hold && !held && save.hold(false), () => wait && wait.destroy && wait.destroy(), () => changed("timing")];
       let bad = null; for (const f of tidy) try { f(); } catch (e) { bad = bad || e; }
       gaps.length = 0; was = 0; mark = null; dirty = true; if (bad) throw bad;
     }
