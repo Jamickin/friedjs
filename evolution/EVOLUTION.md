@@ -1490,3 +1490,24 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - why it kept its own: a nose took 9.2 radii of way to come round, however stiff the tail, as the air that slows the turning grew with the tail. Now a stiff one is slowed no more than keeps it from swinging past. What the turning needs comes out of the way, and a tail of 1000 used up all of it, so it turns no faster than a tenth of that is enough for. The disc and the glider fly as before, to the last bit.
 - tests: 13 more in `tests/fried-body.test.js` (48).
 - gates run: see the pull request.
+
+## 113. Things that lie still, stick and float (0.83.0)
+- id: 113 (108 to 112 are taken by open drafts)
+- date: 2026-12-29
+- friction evidence: a batting game used fried-body hard and wrote down 15 things; 1 to 11 are about the rules. It froze and woke bodies by hand (a new body each time), added a stickiness of its own to every body on sticky ground, held things at the water's top because they trembled there, and kept a map from bodies to what they are.
+- change, `addons/fried-body.js`: `rest` and `wake()`, a surface's `tack`, water with a level from `place`, a push from `place`, `data`, `sides`, `share` in what `hit` says, the speed of a box said of the box itself.
+- all of it off unless asked for: 270,000 steps with 5,500 meetings are the same to the last bit as 0.65.0.
+- sleep: still is a place left by less than a fiftieth of a radius, not a speed: with a limit on speed no heap ever slept, as round things in one stir for good. A blow used to wake a whole heap, link by link; now who is woken by a neighbour that was still itself starts half way to sleep again. What lay on something that went away is woken with it, so nothing is left hanging.
+- 12 lying still, `meetAll` included, Node 22 on a cloud machine: 0.0029 ms a step before, 0.0029 with sleep off, 0.00016 asleep and apart, 0.00027 asleep and touching. 36 that move: 0.007 to 0.009 before and after.
+- water: the first try let the push jump from nothing to all at the top, which is the trembling. It goes by the share of the ball that is under, and the step looks at where the body will be, so a thing comes to rest.
+- `crosses` keeps what a game wrote into `out`: the docs promise that, and the games lean on it. So it isn't wiped; a box says its own speed, and that is taken off again.
+- `sides` stayed small, as the ground alone knows of them. Two crates that touch by their corners would be another kind of meeting, by faces and edges, for every pair: not in it.
+- lines in the docs for the rest: no joining or removing inside `each`, a trampoline is `strike`, `meet` across two worlds; and a warning for tyres seen from the side.
+- known: a light thing held down in the water by a heavy one doesn't sleep, nor does the one on it. 40 piled deep in a pit go on stirring and most stay awake.
+- 2 Jan, tried by the batting game, which takes it for all that lies about. Two faults, both repeated first. A ball wedged on two others never slept: it was asked to be held from below by more than half; held by both at a slant counts now. And `glue` was a mark that game already had on its mud, so it stuck twice, unasked: it is `tack`, and the changelog says which names are new. What `place` says of `water` counts only as a number, for the same reason.
+- looked at over a hundred heaps then: most that stayed awake only turned on the spot, one against the other, for ever. Under 2 radians a second that is still now, and in a heap 3 hundredths of a radius is, not 2. Left awake after 40 s, 15 on the flat: 59 of 300 before, 4 now; 40 on the flat: 632 of 800 before, 20 now. With 5 hundredths nearly all slept, but some in mid roll: woken, they went on by up to two radii.
+- its wishes: `sleep()`, for the thirteenth that moves; what has sides comes round on top of the water, which no step did as nothing there turns it; `lies`, the angle at which a long thing drawn upright lies. All small, and off.
+- the page, `examples/pond/`. Looked at as pictures drawn from its grids at 280, 360, 390, 740 by 360 and 1280. The first time two crates lay on each other on their corners: something with sides now lies down on what it lies on, not only on the ground.
+- not checked: a real browser or phone, Safari, Firefox, and the game with it.
+- tests: 18 more in `tests/fried-body.test.js` (66).
+- gates run: see the pull request.

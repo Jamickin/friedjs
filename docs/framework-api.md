@@ -55,7 +55,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | **Those who decide for themselves** | |
 | `fried-minds.js` | anything with a mind: traits from a seed, whose turn it is to think |
 | `fried-drivers.js` | cars in a game that follow, stop, give way, change lane, get fed up and hear a hoot |
-| `fried-body.js` | things with weight: they fall, bounce, roll, slide, stick, squash, fly as a disc or a glider does, are hit and knock into each other |
+| `fried-body.js` | things with weight: they fall, bounce, roll, slide, stick, squash, fly as a disc or a glider does, float, fall asleep, are hit and knock into each other |
 | **Text, sites and records** | |
 | `fried-epub.js` | reading an EPUB book as plain paragraphs |
 | `fried-lexicon.js` | names in a text that can be tapped, a note for each |
@@ -2777,7 +2777,7 @@ spin run anticlockwise, so rolling right is a negative `spin`. A game that
 counts in units of its own gives `gravity`, radius and speeds in those, and
 `air` as 1.2 divided by (units in a metre)³.
 
-- `createBodies({ view, step, gravity, air, windX, windY, ground, place })`.
+- `createBodies({ view, step, gravity, air, windX, windY, ground, place, rest })`.
   `view`: `"side"` (x right, y up, it falls) or `"top"` (from above: it lies on
   the ground and its weight presses). `step`: seconds in one step, 1 / 120.
   `gravity` 9.81, down; `air` 1.2 kg/m³, 0 for none, 1000 for water; these and
@@ -2787,10 +2787,10 @@ counts in units of its own gives `gravity`, radius and speeds in those, and
   measured), `surface(x, body)`. From above: `slope(x, y)` -> `[per metre x, per metre y]`,
   `surface(x, y, body)`.
 - A surface is multipliers, missing is 1: `{ bounce, grip, roll, stick }`, and
-  `vx` for one that moves, a belt. However high, no more than all the speed
-  comes back. As it lands, `body.vx` and `body.vy` are still what it comes in with.
+  `vx` for one that moves, a belt; `tack` is m/s of stickiness of its own, for what isn't sticky itself. However high its `bounce`, no more than all the speed
+  comes back: a trampoline is `strike` with a `vy` for what is hit. As it lands, `body.vx` and `body.vy` are still what it comes in with.
 - The air and the pull: `place(x, y, body)` -> `{ gravity, air, windX, windY }` or nothing, asked at
-  every step. Hand back the same objects, make none; and call nothing of
+  every step. Also `forceX`, `forceY`, a push in N beside the body's own (warm air that carries: wind hardly moves what is heavy; a push that never ends holds things up for ever, so let it fall off with `body.vy`), and `water`, see "Water, mud and sleep". Hand back the same objects, make none; and call nothing of
   `bodies` in there or in `surface`.
 - `bodies.add({ ... })` -> the body, a plain object. A name it doesn't know is
   an error. `bodies.remove(body)`, `bodies.list`, `bodies.time`, `bodies.stepTime`.
@@ -2816,7 +2816,10 @@ is no number as the normal one, so no upgrade breaks it.
 | `pull` | gravity times this | 1 |
 | `soft`, `wobble`, `settle` | how much of its squash shows; swings a second (low: looser and flatter); how soon that dies | 0, 3, 0.25 |
 | `forceX`, `forceY`, `twist` | N, N and N·m for as long as they are set | 0 |
+| `sides` | 0 is round; 4 a crate, 2 a plank: it tumbles over its corners and lies down on a side | 0 |
+| `lies` | the `angle` at which it lies on a side: 1.57 for a plank drawn upright | 0 |
 | `held` | the rules leave it alone | false |
+| `data` | the game's own: `add` takes it, `split` hands the same one on | null |
 | `tail`, `trim` | how firmly the air turns its nose to `trim` radians above its way; below 0 it turns itself across the air, as a plate does | 0, 0 |
 | `whirl`, `fades` | radians a second of a spin out of the picture, a disc's: it holds how it lies; seconds until a third of it is left | 0, 8 |
 | `push`, `brake` | N along its nose (`angle`), from above | 0 |
@@ -2826,7 +2829,7 @@ is no number as the normal one, so no upgrade breaks it.
 hit something with, 0 when it didn't), `surface` (your own object), `slip` (m/s
 it scrapes along), `wide`, `tall`, `slant` for the art (`wide` x `tall` is 1), `flattest` (0, but in the one
 step it is flattest after a blow: how wide it is then, against a wall how tall; for holding the picture there),
-`wasX`, `wasY`, `wasAngle`.
+`wasX`, `wasY`, `wasAngle`, `asleep`, `wet` (how much of it is under water, 0 to 1).
 
 - `bodies.shove(body, jx, jy)`: a kick in N·s, 8 on 4 kg is 2 m/s.
 - `bodies.hit(body, bat, swing)` -> m/s it gained, 0 for a miss. `bat`:
@@ -2835,7 +2838,8 @@ step it is flattest after a blow: how wide it is then, against a wall how tall; 
   (metres from the hands where it caught), `dirX`, `dirY`, and `faceX`,
   `faceY` where the face looks another way: that gives spin. A `speed` in `bat` counts
   where `swing` has none. A fourth argument, `out`, is filled with what became of the bat: `speed` along
-  the swing, below 0 when it springs back, `vx`, `vy`, `hard` (m/s they met at) and `kick` (N·s).
+  the swing, below 0 when it springs back, `vx`, `vy`, `hard` (m/s they met at), `kick` (N·s) and
+  `share`, how much of the blow stayed in the bat: near 0 when it hit something light, near 1 for a rock.
 - `bodies.dent(body, hard, nx, ny)`: the squash that a landing at `hard` m/s on something
   that looks (`nx`, `ny`) its way gives, for a blow the game deals itself; up if left out. Its speed stays.
 - `bodies.weigh(body, mass, moving)`: another weight, and the radius with it, by the
@@ -2844,7 +2848,8 @@ step it is flattest after a blow: how wide it is then, against a wall how tall; 
 - `bodies.crosses(body, box, out)`: whether it touched the box (`x`, `y` its
   middle, `w`, `h`) anywhere on its way in the last step, however fast.
   `bodies.strike(body, out, surface)` -> how hard: bounces it off there. `out`
-  may have `vx`, `vy` and `mass` of its own: something that moves.
+  may have `vx`, `vy` and `mass` of its own: something that moves. What the game writes into `out` stays there for the next box too. Said of the box,
+  `{ x, y, w, h, vx, mass }`, `crosses` writes them, and takes them off at the next box that has none.
 - `bodies.split(body, { share, apart, dirX, dirY })` -> the new one, with
   `share` of the weight. `bodies.join(body, other)`: `other` goes into `body`.
   The radius goes with the square root of the weight; `size: false` leaves it.
@@ -2856,7 +2861,8 @@ step it is flattest after a blow: how wide it is then, against a wall how tall; 
   `step()`. `may(a, b)`, a second argument, is asked first about two that are near each other: what it says no to pass
   through each other, a stone over a cloth: `meetAll(null, (a, b) => a !== cloth && b !== cloth)`. `each(a, b, out)` hears of every two that met, `a` the one further left; in a heap also of those that lie on
   each other, with a small `hard`. It takes the pairs from left to right, so a
-  heap can settle otherwise than with a game's own loop over them. A game that doesn't call it pays nothing.
+  heap can settle otherwise than with a game's own loop over them. Adding, removing, splitting or joining inside `each` ends it for that step: note them down, and do it after.
+  `meet` also takes two bodies of different worlds. A game that doesn't call it pays nothing.
 - While it is `held` the game may move it by `x` and `y` before each step; `at` draws it
   smoothly, and it leaves with the `vx`, `vy` it has when `held` goes false.
 - `bodies.place(body, x, y, angle)`: it is there now and came from nowhere. Written into `x` and `y`, a held
@@ -2917,7 +2923,41 @@ if (bodies.carries(flyer) > 1) { /* fast enough for the air to hold it */ }
 
 `examples/glide/` has a brick, a ball, a disc and a glider to throw.
 
-**A car or cart** (`view: "top"`, `wheels: true`): set `push`, `brake` and
+**Water, mud and sleep.** All of it is off until a game asks for it.
+
+```js
+import { createBodies } from "./addons/fried-body.js";
+
+const mud = { tack: 6 }, pond = { water: 0, thick: 1000, flowX: 0.5 };
+const bodies = createBodies({
+  rest: 0.5,
+  ground: { height: (x) => (x > 5 && x < 12 ? -3 : 0), surface: (x) => (x < 5 ? mud : null) },
+  place: (x) => (x > 5 && x < 12 ? pond : null),
+});
+const crate = bodies.add({ x: 8, y: 4, radius: 0.4, mass: 134, float: 1, sides: 4, data: { id: "crate" } });
+bodies.step(); bodies.meetAll();
+if (crate.asleep) { /* nothing about it has changed since it fell asleep */ }
+```
+
+- **Water**, from the side: `place` says how high it stands, `water`; how thick it is, `thick` (kg/m³, 1000); how fast it goes, `flowX`, `flowY`. A body with `float: 1` comes to lie
+  as deep as it is heavy, half as heavy as water half under, and stays there. A ball as heavy as water weighs 524 kg at a radius of 0.5 m, 4.2 at 0.1. The first step with
+  `wet` above 0 is a splash. For waves say another `water` at each `x`. What has `sides` comes round to the nearest of them on top of the water, in a second or two. Simplified: the water is flat for one body, and doesn't move with what falls in.
+- **Mud**: the surface's `tack` is added to what the body's own `stick` makes there. What comes in slower than that stays, and a kick has to be harder to get it off.
+- **Sleep**: `rest` is how many seconds something has to lie still, on the ground or on something that lies, until it sleeps. `step` then leaves it out, `meet` leaves out two that both sleep,
+  and awake again it is the same object. 12 that lie still take 0.0002 to 0.0003 ms a step in place of 0.003, `meetAll` included. A blow, a kick, a force, a new place or speed wakes it, and so does
+  whoever moves and touches it, with the blow it would have had awake. What floats doesn't sleep.
+- When the world changes under sleepers (the ground, the water, what `surface` or `place` says), call `bodies.wake()`. `bodies.wake(body)` wakes one.
+- `bodies.sleep(body)` puts one to sleep now, wherever it is, in the air too: it stops there until something happens to it. Without `rest` nothing else falls asleep, and whatever
+  touches it wakes it.
+- Still is: not a fiftieth of its radius away from its place in that time, or 3 hundredths where it touches others, and there it may turn by up to 2 radians a second. So what creeps or
+  turns more slowly is stopped. A heap that rolls about first takes its time: 15 things 14 s, 40 half a minute. Piled deep in a pit, 40 go on stirring and most stay awake.
+- **Sides**: with `sides` it loses speed at every corner it goes over, turns onto its nearest side once it can't get over the next, and slides from then on. For all else it stays as round as
+  before: `radius` is half a crate's width, its corners dip into the ground while it tumbles, and two crates touch as balls do. Something long lies on its long sides with `sides: 2`: a log
+  drawn lying as it is, one drawn upright with `lies: 1.57`.
+
+`examples/pond/` has mud, a pond and grass to drop things on.
+
+**A car or cart** (`view: "top"`, `wheels: true`; from the side these do nothing, and `add` says so once): set `push`, `brake` and
 `spin`, and it slides out when a turn asks more than its tyres have. Tyres,
 weight and hills come to the same numbers as the rules of the taxi game it grew from.
 
@@ -2934,7 +2974,7 @@ foot comes from `bodies.foot(body, alpha)`: that stays on what it landed on unti
 lets go over 0.1 s; a `shove`, a `hit` or a `dent` ends the wait at once. For drawing only: nothing of the body changes, and a stiff one is never held.
 It lets go only while `step()` runs: a game that moves the body itself after its last step calls `place()` first, or its foot stays behind.
 
-**Not in it**: boxes that tumble on their corners, towers that bear weight, joints, ropes. A dozen round things in a heap lie
+**Not in it**: boxes that touch each other with corners and sides, towers that bear weight, joints, ropes. A dozen round things in a heap lie
 still; forty sink into each other by up to a tenth and still stir a little. A blow goes down a tight row by one or more of them a step. Every
 body is round, and touches the ground straight below its middle: so make walls
 boxes, and not steps in `height`, or it goes in up to its middle. A ridge
