@@ -1470,3 +1470,21 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-riff.test.js`, and seven in `tests/fried-sound.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 140. A blast, near and far (unreleased)
+- id: 140
+- date: 2027-01-02
+- friction evidence: the owner asked for explosions in his games, and the plan for them (the draft of `fried-blast`) found no sound for one: the biggest thud there is, is a bat's, and over in half a second.
+- change: `boom({ size, far, wet })` in `addons/fried-foley.js`, and `BOOMS`, its recipes. Nothing in `fried-sound` changed.
+- why in `fried-foley`: it's a thing that happens, told in plain numbers, and it uses what is there: the hush, slow motion, the splash and its drops.
+- why a list of recipes of its own: they are 31 seconds of sound, 2.7 MB and some 35 ms of a cloud core to work out, which a game about a bat shouldn't carry.
+- why pieces and not one sound for each distance: what changes with distance is their shares. The crack goes as the square of the loudness, the tail slowest, so far off it's nearly all tail, as thunder is.
+- from sources: a blast's peak falls about 25 dB for ten times the distance (Sorrell, Gee and others, blast tests of 30 and 120 lb of C4, Proc. Meetings on Acoustics 46, 040004). Here it's half at `near` (20 m) and 20 dB for ten times from there on: with more a game hears none of them.
+- from sources, under water: the gas blows a bubble that falls shut and opens again, each time weaker and sooner; 42 thousandths of a second for a charge of 31 g at 18 m, a quarter of a second for 4.7 kg at about 10 m
+  (Dall'Osto, Dahl and Chapman, Acoustics Today 19, 1, 2023). Here 0.07 to 0.27 by size, three times.
+- measured, rendered by `tests/helpers/offline-audio.js`: half of it lies under 620, 230 and 50 Hz for the smallest, a middle and the biggest; 2.4 seconds until the biggest is 40 dB down. On a small phone's loudspeaker (over 450 Hz) the biggest is 5 dB under what it is on a good one, since noise and a square wave go along with what is too low for it.
+- a row of them: every sound gets a share of the room that is left, so tails would eat up the next blast. One that goes off within the first third of another's tail has none of its own, unless it's half as loud again. Twelve, 0.2 seconds apart, then each stand 6 dB and more over the moment before. Forty at once stay under the whole.
+- not checked: how it sounds to an ear; a real phone; with the blasts themselves. How loud the pieces are beside each other is choice.
+- tests: 4 more in `tests/fried-foley.test.js`, and the button on its page.
+- gates run: see the pull request.
+- consumers migrated: none.

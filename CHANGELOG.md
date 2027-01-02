@@ -7,6 +7,15 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [Unreleased]
+
+### Added
+- `fried-foley`: `boom({ size, far, wet })`, something blows up: a crack, a low thump, a tail and bits that fall after it. Further off it's later, quieter and duller, under water there's no
+  crack but a bubble that falls shut. Its sounds are a list of their own, `BOOMS`: a game without it has nothing more to work out. Rules `blast`, `near` and `travels`.
+- `examples/foley/`: a button for it, further off at each press.
+
+Without it every sound is what it was, to the last sample.
+
 ## [0.81.0] - 2027-01-02
 
 ### Added

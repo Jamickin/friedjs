@@ -12,6 +12,7 @@
 //   foley.splash({ size: 9, speed: 20 });                      // into water, with drops after; under it `sound.set({ dull: 0.8 })` dulls all there is
 //   const roll = foley.roll();  roll.update({ speed, weight, ground: "grass" }, dt);     // every frame while it's on the ground
 //   foley.combo({ step: 3 });                                  // a row of good things: one step up a scale for each
+//   foley.boom({ size: 200, far: 60 });                        // something blows up, 60 off (its recipes are a list of their own: `sounds: { ...FOLEY, ...BOOMS }`)
 //
 // Each layer can be had alone: `thud`, `slap`, `ring`, `swing`, `hush`. With slow motion say every frame how
 // fast the game's time goes, `foley.time = 0.3`: what begins then is deeper and longer.
@@ -78,6 +79,42 @@ export const FOLEY = Object.freeze({
   sag: { vol: 1, takes: 1, parts: [tone("square", 440, 330, 0.4, { vol: 0.35 }), tone("triangle", 440, 330, 0.5)] },
 });
 
+// ---- what blows up
+
+const CRACKS = 3, THUMPS = 4, TAILS = 3, BITS = 3, DEEPS = 3;
+/** The front itself, heard from near by: over at once, and all of it high. */
+const crack = (w) => ({ vol: 1, takes: 2, pitch: [0.94, 1.06], parts: [
+  noise(6000, 1400, mix(0.035, 0.07, w)), noise(mix(3400, 2200, w), mix(900, 420, w), mix(0.05, 0.12, w), { low: true }), tone("square", mix(900, 560, w), 110, mix(0.03, 0.055, w), { vol: 0.5 })] });
+/** The thump: it drops away as the gas gives out, and goes on low. The bigger the lower and longer. What a telephone's loudspeaker has of it is the noise and the square wave. */
+function thump(w) {
+  const low = mix(92, 36, w), long = mix(0.6, 2.4, w), drop = mix(0.08, 0.17, w);
+  return { vol: 1, takes: 2, pitch: [0.96, 1.04], parts: [
+    tone("sine", low * 4.5, low, drop, { vol: 0.7 }), tone("sine", low * 1.25, low * 0.8, long, { attack: 0.02, vol: 0.9 }), tone("square", low * 3, low * 0.9, long * 0.45, { vol: 0.3 }),
+    noise(mix(1900, 1100, w), mix(330, 130, w), long * 0.7, { low: true }), noise(mix(1300, 800, w), mix(300, 130, w), long * 0.45, { vol: 0.35 })] };
+}
+/** The tail: what comes back from all around, one piece over another, each duller. */
+const tail = (w) => ({ vol: 1, takes: 2, pitch: [0.92, 1.08], parts: Array.from({ length: 5 }, (_, k) => {
+  const long = mix(0.9, 3, w), hz = mix(760, 400, w) * 0.86 ** k;
+  return noise(hz, hz * 0.34, long * 0.5, { at: long * 0.5 * (k / 4) ** 1.3, attack: 0.05 + 0.04 * k, low: true, vol: 1 - 0.14 * k });
+}) });
+/** What falls down again: splinters and stones, a few big ones among many small, most of them soon. */
+function bits(w, seed) {
+  const any = dice(seed), long = mix(0.4, 1.5, w), n = Math.round(mix(6, 20, w));
+  return { vol: 1, takes: 1, pitch: [0.85, 1.15], parts: Array.from({ length: n }, (_, k) => {
+    const at = long * ((k + 0.9 * any()) / n) ** 1.3, big = any() ** 2, loud = (0.3 + 0.7 * any()) * (1 - 0.6 * (at / long)), hz = mix(1900, 420, big);
+    return k % 3 ? noise(hz * 1.8, hz * 0.7, mix(0.018, 0.05, big), { at, vol: loud }) : tone("triangle", hz, hz * 0.6, mix(0.03, 0.08, big), { at, vol: loud });
+  }) };
+}
+/** Under water: a knock with no crack to it, and the bubble it blows, which falls shut, springs open and falls shut again, each time sooner and weaker. */
+function deep(w) {
+  const low = mix(150, 58, w), shut = mix(0.07, 0.27, w), at = [shut, shut * 1.75, shut * 2.32];
+  return { vol: 1, takes: 2, pitch: [0.95, 1.05], parts: [
+    noise(mix(1700, 1000, w), mix(420, 170, w), mix(0.07, 0.16, w), { low: true }), tone("sine", low * 2.6, low * 0.9, mix(0.16, 0.5, w)), tone("square", low * 3, low, mix(0.05, 0.12, w), { vol: 0.35 }),
+    ...at.flatMap((t, k) => [tone("sine", low * 1.1, low * 1.7, shut * 0.9, { at: t * 0.86, attack: shut * 0.25, vol: 0.75 * 0.62 ** k }), noise(mix(800, 420, w), mix(260, 130, w), shut * 0.8, { at: t, low: true, vol: 0.7 * 0.62 ** k })])] };
+}
+/** The sounds of `boom`, a list of their own, so that a game in which nothing blows up has nothing to work out for it: `createSound({ sounds: { ...FOLEY, ...BOOMS } })`. */
+export const BOOMS = Object.freeze({ ...several("crack", CRACKS, crack), ...several("thump", THUMPS, thump), ...several("tail", TAILS, tail), ...several("bits", BITS, (w) => bits(w, 11)), ...several("shards", BITS, (w) => bits(w, 12)), ...several("deep", DEEPS, deep) });
+
 /** Grounds by name, for `roll`: `hard` 0..1 (how bright a knock on it is) and `rough` 0..1 (how big its bumps). A ground of your own is such a pair. */
 export const GROUNDS = Object.freeze({
   grass: { hard: 0.15, rough: 0.45 }, sand: { hard: 0.05, rough: 0.2 }, snow: { hard: 0, rough: 0.3 }, earth: { hard: 0.3, rough: 0.6 }, wood: { hard: 0.55, rough: 0.35 },
@@ -103,6 +140,9 @@ export const FOLEY_RULES = Object.freeze({
   heavy: 1,            // the weight, in the game's own measure, from which on nothing sounds heavier
   fast: 1,             // and the speed from which on nothing sounds faster
   big: 1,              // the size from which on no splash is bigger
+  blast: 1,            // and the size from which on nothing blows up louder or deeper
+  near: 20,            // how far off a blast is half as loud, in the game's own measure: metres, if it counts in them
+  travels: 340,        // and how far its sound goes in a second of the game's time; 0: it's heard everywhere at once
   key: 293.66,         // Hz, the first step of a combo: a D, as the ring of a perfect blow is one
   hush: 0.07,          // seconds of quiet before a hard blow, 0 for none. Half of it for a light one, half as much again for a perfect one
   deep: 0.85,          // 0..1, how quiet that is
@@ -120,7 +160,7 @@ export const FOLEY_RULES = Object.freeze({
  */
 export function createFoley(sound, opts = {}) {
   const rules = /** @type {Record<keyof typeof FOLEY_RULES, number>} */ ({ ...FOLEY_RULES });
-  let time = 1, turn = false;
+  let time = 1, turn = false, rolls = { at: -1e9, much: 0, long: 0 };      // (the last blast's tail: when, how loud, how long)
   const share = (what, v, most) => { if (!(Number.isFinite(v) && v >= 0)) throw new Error(`fried-foley: ${what} is a number from 0 up (got ${v})`); return clamp(v / most, 0, 1); };
   // (While a game holds still for a blow, the blow itself is as it is: only slow motion makes it deeper.)
   const pace = () => (time < 0.05 ? 1 : time), pitch = () => Math.min(1, pace()) ** rules.slow, real = (wait) => share("wait", wait, 1e9) * 1e9 / pace();
@@ -133,7 +173,7 @@ export function createFoley(sound, opts = {}) {
     get time() { return time; },
     set time(v) { share("time", v, 1); time = v; },
     set(next = {}) {
-      for (const k of Object.keys(FOLEY_RULES)) if (next[k] !== undefined) { const v = next[k], most = k === "deep" || k === "slow" || k === "through" ? 1 : Infinity; if (!(Number.isFinite(v) && v >= 0 && v <= most) || ((k === "heavy" || k === "fast" || k === "big" || k === "key" || k === "back") && v === 0)) throw new Error(`fried-foley: ${k} is a number ${most === 1 ? "from 0 to 1" : k !== "volume" && k !== "hush" ? "over 0" : "from 0 up"} (got ${v})`); rules[k] = v; }
+      for (const k of Object.keys(FOLEY_RULES)) if (next[k] !== undefined) { const v = next[k], most = k === "deep" || k === "slow" || k === "through" ? 1 : Infinity; if (!(Number.isFinite(v) && v >= 0 && v <= most) || ((k === "heavy" || k === "fast" || k === "big" || k === "blast" || k === "near" || k === "key" || k === "back") && v === 0)) throw new Error(`fried-foley: ${k} is a number ${most === 1 ? "from 0 to 1" : k !== "volume" && k !== "hush" && k !== "travels" ? "over 0" : "from 0 up"} (got ${v})`); rules[k] = v; }
       return it;
     },
     /** Something lands on something: deeper and longer by `weight`, louder by `speed`. */
@@ -182,6 +222,36 @@ export function createFoley(sound, opts = {}) {
       const heard = play("splash" + k, 0.6 * (0.55 + 0.45 * w) * s ** 0.6, bend * (0.94 + 0.12 * s), wait, rest);
       if (heard) play((turn = !turn) ? "drops" + nearest(DROPS, much, 0).k : "fall" + nearest(DROPS, much, 0).k, 0.16 * s ** 0.5, 1, wait + mix(0.12, 0.42, w) / pitch(), rest);
       return heard;
+    },
+    /**
+     * Something blows up: a crack, a low thump, a tail that rolls off, and bits that fall after it. `size` as the rule `blast` measures it; bigger is louder, lower and longer.
+     * `far`: how far off. Then it comes later, quieter and duller, the crack is the first to go and the tail the last. With `x` and `y` the sound's own hearing says how loud
+     * and how dull, and `far` only how late.
+     * `wet` 0..1: how much of it is under water. There's no crack there, but the bubble that falls shut and springs open again, and the water that was thrown up comes down.
+     * All else is quiet under it, by the rule `hush`. Several at once share one tail and one fall of bits, or nothing of the next would be heard.
+     * It needs the `BOOMS`: `createSound({ sounds: { ...FOLEY, ...BOOMS } })`. True if it's heard.
+     */
+    boom(/** @type {any} */ o = {}) {
+      const { size, far = 0, ...rest } = o, w = share("size", size ?? rules.blast / 2, rules.blast), wet = share("wet", o.wet ?? 0, 1), off = share("far", far, 1e9) * 1e9, placed = o.x !== undefined || o.y !== undefined;
+      if (sound.names && !sound.names.includes("thump1")) throw new Error("fried-foley: boom needs its sounds: createSound({ sounds: { ...FOLEY, ...BOOMS } })");
+      // (Sound goes some four times as fast in water.)
+      const late = (o.wait ?? 0) + (rules.travels ? off / (rules.travels * (1 + 3.3 * wet)) : 0), at = real(late), air = 1 - wet, loud = placed ? 1 : 1 / (1 + off / rules.near);
+      const dull = placed ? o.dull ?? 0 : 1 - (1 - share("dull", o.dull ?? 0, 1)) * (1 - 0.9 * (1 - 1 / (1 + off / (8 * rules.near)))), put = { ...rest, dull }, big = 0.55 + 0.45 * w;
+      if (rules.hush > 0) it.hush({ wait: late, long: Math.min(rules.hush, at / 3), deep: rules.deep * loud * big, still: mix(0.08, 0.3, w) * loud });
+      const a = nearest(THUMPS, w, 1.35), b = nearest(DEEPS, w, 1.37);
+      let heard = false;
+      if (air > 0) heard = play("thump" + a.k, 0.62 * big * loud * air ** 0.5, a.bend, at, put);
+      if (wet > 0) heard = play("deep" + b.k, 0.62 * big * loud * wet ** 0.5, b.bend, at, { ...put, dull: Math.max(dull, 0.45 * wet) }) || heard;
+      if (!heard) return false;
+      if (air > 0) play("crack" + nearest(CRACKS, w, 0).k, 0.42 * big * loud ** 2 * air, 1, at, put);
+      // One tail for all that goes off within its first third, unless this one is a good deal louder.
+      const now = (sound.time ?? 0) + at, much = big * loud, long = mix(0.9, 3, w) / pitch();
+      if (sound.time && Math.abs(now - rolls.at) < rolls.long / 3 && much < 1.5 * rolls.much) return true;
+      rolls = { at: now, much, long };
+      play("tail" + nearest(TAILS, w, 0).k, 0.5 * big * loud ** 0.7 * (1 - 0.6 * wet), 1, at + mix(0.05, 0.14, w) / pitch(), { ...put, dull: Math.max(dull, 0.45 * wet) });
+      if (air > 0 && loud > 0.25) play(((turn = !turn) ? "bits" : "shards") + nearest(BITS, w, 0).k, 0.2 * loud ** 2 * air, 1, at + mix(0.22, 0.6, w) / pitch(), put);
+      if (wet > 0 && loud > 0.25) { const fall = at + mix(0.45, 1.1, w) / pitch(), k = nearest(SPLASHES, w, 0).k; play("splash" + k, 0.3 * big * loud * wet, 0.9, fall, put); play("drops" + nearest(DROPS, w, 0).k, 0.12 * loud * wet, 0.9, fall + mix(0.12, 0.42, w) / pitch(), put); }
+      return true;
     },
     /**
      * A row of good things without a miss: each `step` (0, 1, 2 ...) is one higher in the same key, five to an octave, so that any two of them go together.
