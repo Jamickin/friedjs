@@ -38,6 +38,10 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-sound.js` | sounds: short ones, ones that last and bend, heard near or far and behind walls; no files |
 | `fried-engine.js` | the sound of an engine from its numbers, and how its revs rise and fall: a minibus, a small car, a diesel, a V8, a single, or your own |
 | `fried-terrain.js` | ground with height, known only in places: a map to uncover, hills to tilt and turn |
+| `fried-atlas.js` | any map drawn from above: pan, zoom, turn, names, marks, ways; the look is swapped |
+| `fried-atlas-looks.js` | what a map is drawn in: characters, a town plan, ink, relief, radar, blocks |
+| `fried-minimap.js` | the small map in the corner that goes along with somebody, square or round |
+| `fried-atlas-tilt.js` | the same map on a table, tipped back, with its hills standing up |
 | `fried-ornate.js` | worked metal: an old game's frame, scrolls, studs and rings, lit from one side |
 | `fried-gilt.js` | fried's own look for a UI: frames, bars, marks, names and a wall of knotwork, in characters |
 | `fried-march.js` | a 3D scene made of simple shapes, seen from any angle |
@@ -2381,6 +2385,210 @@ and a height is in the same unit.
 A phone's screen of cells takes a few milliseconds: draw when the view
 changes, not every frame, and turn and tilt in steps. Types are in
 `addons/fried-terrain.d.ts`.
+
+## fried-atlas.js — optional: any map, drawn in as many ways as there are looks
+
+```js
+import { createAtlas, createMapView } from "./addons/fried-atlas.js";
+import { plain, ink } from "./addons/fried-atlas-looks.js";
+import { createGrid } from "./addons/fried-grid.js";
+
+const map = {
+  size: [0, 0, 200, 120], ground: { stuff: "grass" },
+  areas: [{ name: "Lake", stuff: "water", at: [40, 80], r: 18 }],
+  lines: [{ name: "Church Street", stuff: "tar", wide: 7, points: [[0, 40], [200, 60]] }],
+  props: [{ kind: "house", x: 90, y: 70, w: 14, d: 10 }],
+};
+const grid = createGrid(60, 24), atlas = createAtlas(map, { look: plain() });
+const view = createMapView({ box: atlas.box, cols: 60, rows: 24 });
+atlas.draw(grid, view, { names: true, marks: [{ x: 90, y: 55, ch: "@", fg: 0xffffff }] });
+view.zoom(2).pan(3, 0);          // closer, and along: then draw again
+atlas.look = ink();              // the same map, in another look
+atlas.draw(grid, view);
+```
+
+The map is the land and the atlas a painter who stands before it: it reads the
+map, never changes it, and several can paint one land at once. Three things,
+kept apart: the **map** (the game's), the **look** (what a street turns into,
+see fried-atlas-looks.js) and the **view** (what is seen, how close, which way
+up). x runs east and y north, in any unit; a turn is in degrees, 0 along x and
+round to the left.
+
+**The map** is any of three, and `mapSource(map, { as, kinds })` makes the same
+questions of them all (`createAtlas` calls it itself; call it yourself only to
+share one reading among several atlases):
+
+- plain data: `size` ([x, y, x, y], or [width, height]), `ground`, `areas`,
+  `lines`, `props` and `kinds`, as above. An area is a `box`, an `at` and `r`, or a `poly`;
+- a world: an object with the map in `map` and its own `between` and `height`,
+  which is asked piece by piece. Rules that fill a map in, mounds written as data
+  and endless ground are a world's work: given the data alone, the painter draws
+  what is written in it. fried has no module yet that makes one (a map maker is a
+  draft); the other two kinds need none;
+- a game's own: the same parts, with functions where it likes. `stuff(x, y)`
+  says what the ground is (a map of squares needs nothing more) and
+  `height(x, y)` how high. `stamp` is a number that goes up when the map
+  changes; without one, call `atlas.fresh()`.
+
+A map whose `form` is `"side"` is drawn from the side: x across, `up` upwards.
+
+`SORTS` are the seventeen things a look knows, in the order they are drawn
+over each other (`SORT_NAMES` has them as a list): void, sky, land, grass,
+sand, field, rock, trees, water, floor, path, rail, road, main, wall, building,
+thing. Common words are known already (tar, river, hut, forest). `as` says the
+rest: `createAtlas(map, { look, as: { kraal: "wall", crumb: null } })`, and null
+leaves a thing out. A name that nothing explains is said once in the console.
+
+- `createAtlas(map, options)`:
+  - `look`, `as`, `kinds` (how big each kind is, where the map doesn't say),
+    `colors` (a colour of its own for a name);
+  - `backing`: colours behind the characters or characters alone. True, false or
+    a fried-backing setting, live; left out, it is as the look is meant;
+  - `most`: tiles one draw may paint, for a slow phone. `draw` gives false while
+    there are more to come: draw again with the next picture. `keep`: tiles kept.
+
+  It gives `draw(grid, view, options)`, `box`, `look`, `backing`, `back` (colours
+  are on), `last` (tiles `made` and `left`), `fresh()`, `named(view)` (the names
+  there is room for, and where) and `cell(frame, i, j)` (one painted character,
+  for a picture of another kind). `draw` takes:
+
+  - `x`, `y`: where in the grid; `mask`: a number a character, 0 stays untouched;
+  - `marks`: who stands on it, `{ x, y, ch, fg, bg, turn, blink }`. With a `turn`
+    and no `ch` a mark is an arrow; `hidden: true` leaves it out;
+  - `trails`: ways over it, `{ points, fg, ch, run }`, `run` moving along by `time`;
+  - `names`: the map's own, and `places`, `[{ x, y, name }]`, a game's. None
+    covers another, and a name keeps its spot while the map is pulled. `busy`,
+    `[[x, y, wide, high]]`, is where none may go (under a minimap);
+  - `time`: seconds, for what blinks and runs.
+
+`createMapView({ box, cols, rows, x, y, unit, least, most, step, aspect, turn, smooth })`
+is what is seen. `unit` is how much of the map one character is wide; left out,
+all of it is in view. `pan(dx, dy)` in characters, `zoom(by, cx, cy)` round one
+spot of the picture (two fingers), `zoomTo(unit)`, `look(x, y)`, `fit(box)`,
+`size(cols, rows)` for a phone that is turned; `turn` can be set. `to(x, y)` is
+where a spot is in the picture and `at(cx, cy)` what was tapped.
+`smooth` is a game's own setting. At 0 the map moves by whole characters and
+zooms in steps, as 8-bit games do. Above 0 it also says what lies between:
+show the canvas `view.stretch` times as large and moved by `view.slide`
+characters. The characters themselves stay on the same steps. With
+fried-smooth it is `view.smooth = smooth.value`, and `view.zoom(1)` after a
+change.
+
+`arrowFor(turn, up)` is the one of the eight `ARROWS` for somebody who looks
+that way, on a map whose top is `up`.
+
+The ground is painted in tiles of 32 x 16 characters, once each. A phone's
+screen anew (72 x 63) takes 2 to 4 ms, the same pulled along or standing still
+0.05 to 0.15 (Node, a cloud machine). `examples/atlas/` is one town to walk in,
+with every look. Types are in `addons/fried-atlas.d.ts`.
+
+## fried-atlas-looks.js — optional: what a map is drawn in
+
+```js
+import { streets, MAP_LOOKS, mapSign } from "./addons/fried-atlas-looks.js";
+import { createAtlas } from "./addons/fried-atlas.js";
+
+const atlas = createAtlas({ size: [0, 0, 90, 60] }, { look: streets({ night: true }) });
+atlas.look = MAP_LOOKS.radar();                                     // at any time
+atlas.look = { ground: 0x101010, ink: 0xe0e0e0, cell(c) { c.ch = mapSign(c) || "."; c.fg = 0x80ff80; } };  // a game's own
+```
+
+Each is a function that gives a look, and takes `colors` (by the names of
+`SORTS`) unless it says otherwise:
+
+- `plain({ look })`: the look fried games are drawn in, `look` being
+  fried-look's or its id, so that the map goes with the game round it;
+- `streets({ night })`: a town plan in flat colours, by day or by night;
+- `ink({ paper, ink })`: an old map on parchment, trees and hills drawn;
+- `relief({ every, ramp })`: the land by its height, with a lit side and a height
+  line `every` so many metres (left out: about twelve of them). It needs a map
+  that has heights;
+- `radar({ color, ground })`: one colour and fine dots, eight to a character, so a
+  small minimap still shows streets. It takes no `colors`;
+- `blocks()`: coloured squares, two to a character, as on an old console.
+
+`MAP_LOOKS` has all six by name, for a menu. Only those a game imports by
+themselves are in its bundle.
+
+A look of your own is an object with `ground`, `ink` and `cell(c)`, which fills
+in `c.ch`, `c.fg` and `c.bg`. It reads `c.sort` (what it is), `c.under` (what
+lies below it), `c.same` and `c.roads` (which neighbours are the same, or streets:
+1 left, 2 right, 4 up, 8 down), `c.way`, `c.grain` (a number from 0 to 1 that
+stays with the spot), `c.color` (the map's own, or -1) and `c.back` (colours are
+on). With `high: true` it gets `c.h`, `c.light` and `c.line` too; with
+`sub: [2, 4]` each character in smaller parts, `c.subs`; with `thin: true` small
+streets are one character wide.
+
+Four parts to make one of: `roadSign(c, wide)` joins streets to their neighbours
+(`─ ┐ ┼`, or `═ ╗ ╬`), `edgeSign(c)` outlines a house, `mapSign(c)` has a
+character for anything, and `roundStep(high, parts)` is a round number for
+height lines. Types are in `addons/fried-atlas-looks.d.ts`.
+
+## fried-minimap.js — optional: the small map in the corner
+
+```js
+import { createMinimap } from "./addons/fried-minimap.js";
+import { radar } from "./addons/fried-atlas-looks.js";
+import { createGrid } from "./addons/fried-grid.js";
+
+const map = { size: [0, 0, 200, 120], lines: [{ stuff: "tar", wide: 6, points: [[0, 40], [200, 60]] }] };
+const grid = createGrid(60, 24), player = { x: 80, y: 48, turn: 90 };
+const mini = createMinimap(map, { look: radar(), cols: 21, rows: 11, unit: 2, round: true, up: "ahead" });
+if (mini.at(player.x, player.y, player.turn)) mini.draw(grid, grid.cols - 22, 1, { marks: [{ x: 190, y: 60, ch: "*", fg: 0xffd060, rim: true }] });
+```
+
+A window cut in a card that slides over the map.
+
+- `createMinimap(map, options)` takes a map as createAtlas does, or an atlas
+  there is already: its tiles are then shared, and so is its look.
+  - `cols`, `rows`: how big, the rim included; `unit`: how much of the map one
+    character is wide; `least` and `most`: how close and far `zoom(by)` goes;
+  - `up`: `"north"`, or `"ahead"`: the map turns and who walks is always going up.
+    It turns in `turns` steps to a round (16), and each new one is painted once;
+  - `round`: a circle; `outside` fills its corners (fried-grid's TRANSPARENT, on a
+    canvas of its own), or they stay as they were;
+  - `rim`: false, or its characters; `north`: the letter on it, `""` for none;
+  - `me`: the mark in the middle, null for none; `inside: true`: it stops at the
+    map's edge and the mark walks to the side;
+  - `tiles`: how many tiles one draw may paint (createAtlas's `most`), and
+    `smooth`, `as`, `colors`, `backing` and the rest as createAtlas takes them.
+
+`at(x, y, turn)` each step: true when anything would look different, and only
+then is there something to draw. `draw(grid, x, y, { marks, trails, names, places, time })`:
+a mark with `rim: true` that lies outside is pointed at from the rim (its `far`
+says with which character). `hit(cx, cy)` is the spot of the map under a tap, null outside
+it. `atlas`, `view`, `unit` and `up` are there to read, and to change.
+
+With somebody walking, 33 x 17 takes under 0.1 ms; the first time at each new
+turn 2 to 14 ms, once (`tiles` spreads it). Types are in `addons/fried-minimap.d.ts`.
+
+## fried-atlas-tilt.js — optional: the map on a table
+
+```js
+import { drawTilted } from "./addons/fried-atlas-tilt.js";
+import { createAtlas, createMapView } from "./addons/fried-atlas.js";
+import { relief } from "./addons/fried-atlas-looks.js";
+import { createGrid } from "./addons/fried-grid.js";
+
+const map = { size: [0, 0, 200, 120], height: (x, y) => 10 + 8 * Math.sin(x / 30) * Math.cos(y / 25) };
+const grid = createGrid(60, 24), atlas = createAtlas(map, { look: relief() }), view = createMapView({ box: atlas.box, cols: 60, rows: 24 });
+const table = drawTilted(grid, atlas, view, { tilt: 45, lift: 2 });
+const spot = table.at(30, 12);           // what was tapped: [x, y], or null beside the land
+```
+
+The same atlas, view and look, laid over the heights and tipped back. There is no
+vanishing point: a street is as wide at the back as at the front.
+
+`drawTilted(grid, atlas, view, options)` takes `tilt` (90 straight down, 30 low
+over the land), `lift` (how many times taller than they are heights are drawn),
+`light` (0 to 1, how strongly slopes are lit), `edge` (how deep the cut side of the
+land is, 0 for none), and `x`, `y`, `marks`, `trails`, `names`, `places` and `time`
+as `atlas.draw` does. What stands behind a hill is drawn dim. It gives
+`at(cx, cy)`, `to(x, y)`, `left` (tiles still to paint) and `land`, fried-terrain's.
+
+A map from the side can't be tilted, nor one without an end. It is worked out
+anew each time, 2 ms for a phone's screen: draw it when the view changes. It uses
+fried-terrain.js. Types are in `addons/fried-atlas-tilt.d.ts`.
 
 ## fried-ornate.js — optional worked metal, in character cells
 

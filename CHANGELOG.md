@@ -7,6 +7,18 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.86.0] - 2027-01-02
+
+### Added
+- `fried-atlas`: any map drawn from above, in characters. It takes map data, a world made of it or a game's own functions, and only reads them. Pan, zoom round a finger, turn, names that keep out of
+  each other's way, marks, ways over it, and what was tapped. By whole characters at first, as 8-bit games move, and smooth as a setting.
+- `fried-atlas-looks`: six looks to swap at any time (plain, streets by day and night, ink, relief, radar, blocks), each by itself, and the parts to make another.
+- `fried-minimap`: the small map in the corner that goes along with somebody: square or round, north up or the way they look, with what lies further off pointed at from its rim.
+- `fried-atlas-tilt`: the same map on a table, tipped back, with its hills standing up.
+- `examples/atlas/`: one town to walk in, seven ways to draw it.
+
+Nothing that was there changes.
+
 ## [0.85.0] - 2027-01-02
 
 ### Added
