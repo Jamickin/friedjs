@@ -7,6 +7,18 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.98.0] - 2027-01-02
+
+### Added
+- `fried-materials`: what things are made of, in real numbers: 21 solids from balsa to gold and six liquids. `createMaterials()`, then `part("oak")` for `fried-solid` and `fried-break`, `body("rubber", 0.1)` for `fried-body`,
+  `lies("oak", "sea water")`, `carries("oak", { long, wide, thick })`, `pierced`. A game adds or changes materials of its own without touching the table.
+- `fried-materials-facts`: where each of those numbers comes from, how far real ones lie apart, and which are estimates. Only for whoever wants to look.
+- `examples/materials/`: three of them side by side, dropped in a jar, hit by an iron ball or loaded until they snap.
+- `fried.fall` hands on `fried-materials` too; `fried-materials-facts` stands beside that door, by its own file.
+- `fried-solid`: a thing of one part that says what `stuff` it is made of keeps that and its `tough` on the part, so that `fried-break` can break it.
+
+`examples/ship/` takes oak, iron and shot from the library: she is a little heavier and a little harder to break. Nothing else that was there changes.
+
 ## [0.97.0] - 2027-01-02
 
 ### Added

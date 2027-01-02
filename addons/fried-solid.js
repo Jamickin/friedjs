@@ -308,6 +308,7 @@ export function createSolids({ step: dt = 1 / 60, slices = 4, gravity = 9.81, re
      */
     add(o = /** @type {any} */ ({})) {
       const given = o.shapes || [o.points ? { points: o.points } : o.radius ? { radius: o.radius } : { points: box(num(o.w, 1), num(o.h, 1)) }];
+      if (o.stuff !== undefined && !o.shapes) { given[0].stuff = o.stuff; if (o.tough !== undefined) given[0].tough = o.tough; }          // (what fried-materials says it is made of)
       if (!given.length) throw new TypeError("add: shapes is empty; a thing is made of one part or more");
       /** @type {any} */ const b = { x: 0, y: 0, vx: 0, vy: 0, angle: 0, spin: 0, forceX: 0, forceY: 0, twist: 0, pull: 1, held: false, data: undefined, asleep: false, on: false, landed: 0 };
       for (const k of Object.keys(b)) if (o[k] !== undefined) { if (typeof b[k] === "number" && !(typeof o[k] === "number" && Math.abs(o[k]) < Infinity)) throw new TypeError(`add: ${k} is ${JSON.stringify(o[k])}; it is a number`); b[k] = o[k]; }

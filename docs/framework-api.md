@@ -68,6 +68,8 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-minds.js` | anything with a mind: traits from a seed, whose turn it is to think |
 | `fried-drivers.js` | cars in a game that follow, stop, give way, change lane, get fed up and hear a hoot |
 | `fried-body.js` | things with weight: they fall, bounce, roll, slide, stick, squash, fly as a disc or a glider does, float, fall asleep, are hit and knock into each other |
+| `fried-materials.js` | what things are made of: real weights, strengths and toughnesses for oak, iron, glass and 24 more |
+| `fried-materials-facts.js` | where each of those numbers comes from |
 | `fried-solid.js` | things with corners: crates, planks, walls and hulls that stack, slide, tip over and are hit |
 | `fried-break.js` | things that come apart where they are hit, into pieces with their own weight |
 | `fried-blast.js` | something goes off: a push that falls off with distance, and barrels that set each other off |
@@ -560,7 +562,7 @@ own file, in the same game too, so nothing has to be changed for the names.
 | Name | For | Behind the door | Beside it, by their own files |
 | --- | --- | --- | --- |
 | `fried.band` | sound | `fried-sound`, `fried-foley`, `fried-riff` | |
-| `fried.fall` | physics | `fried-body`, `fried-solid`, `fried-float`, `fried-break`, `fried-blast` | |
+| `fried.fall` | physics | `fried-body`, `fried-solid`, `fried-float`, `fried-break`, `fried-blast`, `fried-materials` | `fried-materials-facts` |
 | `fried.flow` | water | `fried-fluid`, `fried-swell`, `fried-current` | |
 | `fried.burn` | fire, sparks, smoke | `fried-fire`, `fried-burst` | |
 | `fried.drive` | cars | `fried-drivers`, `fried-minds`, `fried-engine` | |
@@ -3271,6 +3273,55 @@ never ends up in the ground. Air slows its flight, and its spin only where it ha
 gears or steering. `examples/body/` is one to hit. Types are in
 `addons/fried-body.d.ts`.
 
+## fried-materials.js — optional: what things are made of, in real numbers
+
+Reach for it whenever something has a weight, floats, breaks or carries: take the number from here and two games can't disagree about what oak weighs. Numbers only: nothing is drawn or moved, and nothing in it is 2D or 3D.
+
+```js
+import { createMaterials, MATERIALS } from "./addons/fried-materials.js";
+import { createSolids } from "./addons/fried-solid.js";
+
+const stuff = createMaterials({ driftwood: { like: "pine", density: 430 } });        // fried's table, and one of the game's own
+const solids = createSolids();
+solids.add({ w: 2, h: 0.2, ...stuff.part("oak") });                                  // weight, grip, bounce and what it costs to break
+solids.add({ x: 5, ...stuff.ball("cast iron", 0.056), vx: 300 });
+stuff.lies("oak", "sea water");                                                      // 0.69 of it is under water; over 1 it sinks
+stuff.carries("oak", { long: 3, wide: 0.3, thick: 0.05 });                           // 1770 kg in its middle, then it snaps
+stuff.names("wood").length;                                                          // balsa, cork, pine, cedar, oak, live oak, lignum vitae, driftwood
+MATERIALS.oak.strong;                                                                // 105 MPa, in Pa
+```
+
+**How it works.** A builder's merchant's price list, with real properties in place of prices. Everybody who builds something looks there, and a game with a wood of its own pins its own line under the list.
+
+- **There are** (`MATERIALS`, frozen): the woods `balsa`, `cork`, `pine`, `cedar`, `oak`, `live oak`, `lignum vitae`; the metals `cast iron`, `wrought iron`, `steel`, `bronze`, `lead`, `silver`, `gold`; of stone `granite`, `limestone`, `brick`, `glass`, `ice`; soft `rubber`, `canvas`; liquid `fresh water`, `sea water`, `olive oil`, `honey`, `mercury`, `air`.
+- **Each has** `kind`, `density` (kg/m³), and but for the liquids `strong` (Pa, until it gives), `tough` (J/m², `fried-break`'s), `grip`, `bounce` (0 to 1, what a ball of it keeps); the woods `soaked` (kg/m³, full of water); and where something is known of it `stops` (J/m³ of hole, for round shot).
+- `createMaterials(own)` -> a library. `own`: name -> everything, or only what is different: `{ like: "oak", density: 800 }`, or `{ oak: { tough: 4000 } }` for another idea of fried's. It is that library's alone. `stuff.set(name, rules)` does the same later; what was made before stays as it was. Anything else a game wants to know of a material (a colour, a price) can go in beside the numbers.
+- `stuff.get(name)`, `stuff.has(name)`, `stuff.names(kind)`. A name that isn't there is an error that says which are. Wherever a name goes, a material itself goes too.
+- **Into the other modules**: `stuff.part(name, { wet })` -> `density`, `grip`, `bounce`, `tough` and `stuff`, its name, for `solids.add` or one of its `shapes`. `stuff.ball(name, radius)` the same for a ball, which stays whole whatever it hits. `stuff.body(name, radius)` -> `mass`, `radius`, `bounce`, `grip` for `fried-body`.
+  `createFloat({ thick: stuff.get("sea water").density })`. What `fried-blast` throws goes by its weight, and with `fried-break` by its toughness.
+- **Sums**: `stuff.lies(name, liquid, wet)` how much of it is under; `stuff.carries(name, { long, wide, thick, wet })` kg in the middle of a plank held at both ends; `stuff.breaks(name, { wide, thick })` J to break one across; `stuff.pierced(name, { mass, radius, speed })` m a round shot goes in, NaN where nothing is known. `stuff.density(name, wet)`: `wet` 0 to 1, how much of the water it can hold is in it. Every wood here but cork sinks when it is soaked through.
+
+**How to choose between `strong` and `tough`.** `strong` is how much quiet load it takes, `tough` what a blow costs. Glass is strong and not tough: it carries a cupboard, and a pebble breaks it. Cast iron snaps where wrought iron bends: cannon are of one, anchors of the other.
+
+**Simplified**: one number for each, where real ones vary (oak from 600 to 900); wood is as strong along the grain as its table says and no weaker across it; nothing gets weaker by heat, rot or rust. A part's `bounce` is a ball's to the fourth, since a thing with corners lands on them one after the other.
+`fried-break` puts the whole of a blow into cracks, so brittle things (glass, stone, cast iron) break of a smaller fall than real ones: give a gun or a statue `tough: 0` after `...part`, if it is to stay whole. `TOUGH`, `SOLID` and `SEA` keep their round numbers for games that use them.
+
+It costs nothing while a game runs: the numbers are copied out once. Types are in `addons/fried-materials.d.ts`.
+
+## fried-materials-facts.js — optional: where the numbers of fried-materials come from
+
+```js
+import { FACTS, SOURCES } from "./addons/fried-materials-facts.js";
+
+const fact = FACTS.oak.density;                                                       // { how: "measured", low: 600, high: 900, from: ["gabarro", "woods"], note: "..." }
+fact.from.map((id) => SOURCES[id].title);                                            // and SOURCES[id].url
+```
+
+- `FACTS[name][property]`: `how` is `"measured"`, `"worked out"` (of measured ones) or `"estimate"` (no source was found, and `note` says what it was guessed from); `low` and `high` are how far real ones lie apart, NaN where there is one figure only.
+- `SOURCES[id]`: `title` and `url`.
+
+For a page that shows them, or for whoever wants to put a better number in. A game that only plays needn't load it. Types are in `addons/fried-materials-facts.d.ts`.
+
 ## fried-solid.js — optional things with corners: they stack, slide, tip and are hit
 
 Reach for it when things lie on each other, lean, or hit with an edge: crates, planks, a wall, a hull. What is round and
@@ -3302,7 +3353,7 @@ depth, `deep`, and weighs its area times `deep` times `density`.
   world seen from above; `rest` 0.5, seconds of lying still until things sleep, 0 for never; `ground`: `height(x)`, `slope(x)` (missing: measured), `surface(x, body)` -> `{ grip, bounce, vx }`,
   multipliers, and `vx` for a belt. Without `ground` there is none. `meet`: see below.
 - `solids.add({ ... })` -> the thing, a plain object. Its shape: `w` and `h`; or `radius`, a ball; or `points`, x, y, x, y, ... without an inward corner, 16 at most; or `shapes`, several of those, each with
-  `density`, `deep`, `grip`, `bounce` and whatever the game wants to find on it again. `SOLID` has what is normal: 600 kg/m³ (wood), 1 m, 0.5, 0.1. A ball is as deep as a ball. `x`, `y` is the middle of its weight;
+  `density`, `deep`, `grip`, `bounce` and whatever the game wants to find on it again. `SOLID` has what is normal: 600 kg/m³ (wood), 1 m, 0.5, 0.1. With `stuff` (what `fried-materials`' `part` gives) a thing of one part keeps it, and its `tough`, on that part, for `fried-break`. A ball is as deep as a ball. `x`, `y` is the middle of its weight;
   `vx`, `vy`, `angle`, `spin`, `forceX`, `forceY` and `twist` (N and N·m while they are set), `pull` (gravity times this), `held` (carried by the game: move `x` and `y` before a step), `data`.
 - What it says: `mass`, `turns` (how hard it is to turn, kg·m²), `radius` (to its furthest corner), `x0`, `y0`, `x1`, `y1` (the box round it), `asleep`, `on` (it touched something), `landed` (m/s it was hit with).
 - `solids.step(each)`: `each(a, b, at)` hears of every two that begin to touch: `at.x`, `at.y`, `at.nx`, `at.ny` (from `a` to `b`), `at.hard` (m/s), `at.kick` (N·s), `at.energy` (J), `at.partA`, `at.partB`. `a` is null where it is the ground.
