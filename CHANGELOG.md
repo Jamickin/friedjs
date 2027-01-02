@@ -7,7 +7,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
-## [Unreleased]
+## [0.112.0] - 2027-01-02
 
 ### Fixed
 - `fried-panel`: in a game with `save`, one control whose `get` throws stopped every other control from doing anything. Now only the broken one says so.
