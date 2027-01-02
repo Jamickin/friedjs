@@ -1824,3 +1824,21 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-pressure.test.js`, and more in `tests/fried-burst.test.js`, `tests/fried-foley.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 160. A coast for the sea (0.102.0)
+- id: 160
+- date: 2027-01-02
+- friction evidence: James: "Yes, the coast". What Floats keeps a sea of its own for its harbour: "a depth tint (pale over sand, dark in the channel), no water where there is land, and gusts as broad darker patches" (its fried-needs.md). `fried-sea`'s docs said "behind an island it is as rough as before it; no surf on a beach".
+- change: `coast` and `deep` in `fried-sea`, `createGusts`; `shallows`, `clear`, `under`, `gusts` and `dark` in `fried-sea-mesh`; `examples/sea/land.js` and a button.
+- why one question: a height at (x, z) is what a harbour written by hand, `fried-terrain` and `fried-world`'s `floor` all have. So the sea imports none of them.
+- how: a net for each wave, laid along its way. Row by row as it runs in: how many turns it lags behind the same wave at sea, how much of its height it has, how sharp and how short it is, and the least room it has had for its height. At a spot the same sum as before reads the net. Nothing is kept from one step to the next, so any moment can be asked at once and two players see the same.
+- why the net keeps the lag and not the wave: a 5 m wave would need a net of half metres. What the ground does to it changes slowly, and fits in squares of 4 to 12 m.
+- real: height by Green's law, turning by Snell's, breaking at six tenths of the depth. At the edge of a shadow 0.65 to 0.7 of the height, as in Goda's tables for a real sea.
+- tried and given up: to cap the height by the depth at the spot alone. Behind a bar, and behind an island with a shelf round it, the waves that had broken were all back. Foam as a yes or no at each corner, and by how many times too high a wave is: both gave white squares. It goes by the depth now, so its edge follows the ground.
+- kept apart: no coast, no cost. One test at the top of each question, and the old sum below it, unchanged.
+- left out, and what it would cost: water that runs up the beach and back (about as much again as the foam, and a moving waterline for the drawn land to agree with); waves thrown back by a wall (a second net for each wave, twice the time near it); a current that the surf drives along the shore.
+- measured: in Node on a cloud machine, see the docs. 72 x 50 characters 0.3 ms against 0.055 for the open sea from the same eye, `level` 0.0004 against 0.00007.
+- not checked: a real browser, a real phone, the graphics card, Safari, Firefox, the battle on this coast.
+- tests: `tests/fried-sea.test.js`, `tests/sea-page.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.

@@ -38,6 +38,8 @@ export function createFloats(sea, { most = 14 } = {}) {
     const { at, v, spin, R, bits, half, room } = b, each = room / (bits.length / 3), thick = sea.thick, e = Math.abs(R[3]) * half[0] + Math.abs(R[4]) * half[1] + Math.abs(R[5]) * half[2], share = b.mass / (bits.length / 3); let wet = 0;
     for (let k = 0; k < bits.length; k += 3) {
       const p = bits[k], q = bits[k + 1], r = bits[k + 2], x = R[0] * p + R[1] * q + R[2] * r, y = R[3] * p + R[4] * q + R[5] * r, z = R[6] * p + R[7] * q + R[8] * r, X = at[0] + x, Y = at[1] + y, Z = at[2] + z;
+      // Off a coast the ground holds it up too, and holds on to it.
+      const into = sea.tide - sea.deep(X, Z) - (Y - e); if (into > 0) { const ux = v[0] + spin[1] * z - spin[2] * y, uy = v[1] + spin[2] * x - spin[0] * z, uz = v[2] + spin[0] * y - spin[1] * x, grip = 1 - Math.exp(-5 * dt); push(b, -ux * share * grip, share * Math.max(0, Math.min(into, 0.5) * 60 * dt - uy * 0.25), -uz * share * grip, x, y, z); }
       sea.at(X, Z, s); const under = Math.max(0, Math.min(1, (s.y - Y + e) / (2 * e))); if (!under) continue; wet += under;
       // Held up by the water it pushes aside, which on a slope of the sea pushes down the slope as well.
       const f = (thick * sea.gravity * each * under * dt) / s.ny; push(b, f * s.nx, f * s.ny, f * s.nz, x, y, z);
@@ -52,7 +54,7 @@ export function createFloats(sea, { most = 14 } = {}) {
       const kind = KINDS[name], [l, h, d] = kind.size, full = kind.full || 1, room = l * h * d * full, mass = l * h * d * kind.fill * MATERIALS[kind.stuff].density + (kind.weight || 0), low = kind.low || 0, [nx, ny, nz] = kind.cut, bits = [];
       for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) for (let k = 0; k < nz; k++) bits.push(((i + 0.5) / nx - 0.5) * l, ((j + 0.5) / ny - 0.5) * h + low * 0.4, ((k + 0.5) / nz - 0.5) * d);
       const a = list.length * 2.4, flat = name === "raft" ? 0 : 0.35, n = Math.sqrt(1 + flat * flat), models = kind.look.map(([color, local]) => ({ local, entry: { mesh: { name, triangles: local.length / 9, positions: new Float32Array(local.length), normals: new Float32Array(local.length / 3), stamp: 0 }, color, id: 20 + NAMES.indexOf(name) } }));
-      const b = { name, kind, mass, room, bits, half: [l / nx / 2, h / ny / 2, d / nz / 2], lift: low * 0.4, reach: Math.cbrt(l * h * d) * 0.62, lazy: [mass * (h * h + d * d) / 12, mass * (l * l + d * d) / 12, mass * (l * l + h * h) / 12].map((q) => q * 1.3), at: [x, sea.level(x, z) + (name === "raft" ? 0.1 : high + h), z], was: [0, 0, 0], v: [0, name === "raft" ? 0 : -1, 0], spin: [0, 0, 0], turn: [flat * Math.cos(a) / n, 0, flat * Math.sin(a) / n, 1 / n], before: [0, 0, 0, 1], R: new Float64Array(9), wet: 0, models };
+      const b = { name, kind, mass, room, bits, half: [l / nx / 2, h / ny / 2, d / nz / 2], lift: low * 0.4, reach: Math.cbrt(l * h * d) * 0.62, lazy: [mass * (h * h + d * d) / 12, mass * (l * l + d * d) / 12, mass * (l * l + h * h) / 12].map((q) => q * 1.3), at: [x, Math.max(sea.level(x, z), sea.tide - sea.deep(x, z)) + (name === "raft" ? 0.1 : high + h), z], was: [0, 0, 0], v: [0, name === "raft" ? 0 : -1, 0], spin: [0, 0, 0], turn: [flat * Math.cos(a) / n, 0, flat * Math.sin(a) / n, 1 / n], before: [0, 0, 0, 1], R: new Float64Array(9), wet: 0, models };
       b.was = [...b.at]; b.before = [...b.turn]; turned(b); if (list.length >= most) { const i = list.findIndex((o) => o.name !== "raft"); list.splice(i < 0 ? 0 : i, 1); } list.push(b); return b;
     },
     step(dt) {

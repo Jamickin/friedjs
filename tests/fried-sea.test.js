@@ -6,7 +6,7 @@ import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
-import { blown, createSea, waveSpeed } from "../addons/fried-sea.js";
+import { blown, createGusts, createSea, waveSpeed } from "../addons/fried-sea.js";
 import { createSeaMesh } from "../addons/fried-sea-mesh.js";
 import { createFloat } from "../addons/fried-float.js";
 import { createSolids } from "../addons/fried-solid.js";
@@ -140,4 +140,61 @@ test("fried-sea-mesh: nothing is done twice, another moment leaves the sea alone
 const tsc = fileURLToPath(new URL("../node_modules/.bin/tsc", import.meta.url));
 test("fried-sea: a consumer written in TypeScript compiles, and what is wrong in it is found", { skip: !existsSync(tsc) && "tsc not installed" }, () => {
   const r = spawnSync(tsc, ["--noEmit", "--strict", "--target", "es2022", "--module", "esnext", "--moduleResolution", "bundler", fileURLToPath(new URL("types/sea.ts", import.meta.url))], { encoding: "utf8" }); assert.equal(r.status, 0, r.stdout + r.stderr);
+});
+
+// ---- a coast
+const slope = { bed: (x) => Math.max(-40, Math.min(5, (x - 300) * 0.05)), from: [-600, -300], to: [320, 300], cells: 230 };
+// An island of 40 m across in 12 m of water.
+const isle = { bed: (x, z) => Math.max(-12, 4 - Math.hypot(x, z) * 0.2), from: [-250, -250], to: [250, 250] };
+const swing = (sea, x, z) => { let lo = Infinity, hi = -Infinity; for (let k = 0; k < 300; k++) { sea.time = k * 0.37; const y = sea.level(x, z); lo = Math.min(lo, y); hi = Math.max(hi, y); } return hi - lo; };
+
+test("without a coast nothing is asked of any ground, and the sea is the very same one", () => {
+  const a = createSea(blown(11)), b = createSea({ ...blown(11), coast: isle }); assert.equal(a.deep(3, 4), Infinity); assert.equal(a.coast, null); assert.equal(b.coast, isle); assert.ok(Math.abs(b.deep(0, 0) + 4) < 1e-6); b.set({ coast: null });
+  a.time = b.time = 17; for (let i = 0; i < 50; i++) assert.equal(a.level(i * 7, i * 3), b.level(i * 7, i * 3)); assert.equal(createSea({ depth: 9 }).deep(1, 1), 9);
+});
+
+test("off a coast too everything asks the same sum: a row, a spot, how fast it rises, which way it faces and where it is white", () => {
+  const sea = createSea({ ...blown(12, { toward: 20 }), coast: isle }), y = [], f = [], o = {}; sea.time = 23; let white = 0;
+  for (let r = 0; r < 60; r++) { const x = -240 + r * 4, z = -200 + ((r * 53) % 400); sea.line(x, z, 1.7, -0.9, 50, y, 0, f); for (let j = 0; j < 50; j++) { const a = x + 1.7 * j, b = z - 0.9 * j; assert.ok(Math.abs(y[j] - sea.level(a, b)) < 1e-9); if (sea.deep(a, b) > 0.01 && Math.abs(f[j]) > 1e-6) { assert.equal(f[j] > 0, sea.at(a, b, o).white, `at ${a}, ${b}`); if (f[j] > 0) white++; } } } assert.ok(white > 20);
+  let off = 0, n = 0; for (let q = 0; q < 800; q++) { const x = -230 + ((q * 7.13) % 460), z = -230 + ((q * 11.7) % 460), h = 0.02; if (sea.deep(x, z) < 1) { if (sea.deep(x, z) <= 0) assert.equal(sea.level(x, z), 0); continue; } sea.at(x, z, o); assert.ok(Math.abs(o.y - sea.level(x, z)) < 1e-9 && Math.abs(o.up - sea.up(x, z)) < 1e-9); off += Math.hypot(o.nx / o.ny + (sea.level(x + h, z) - sea.level(x - h, z)) / (2 * h), o.nz / o.ny + (sea.level(x, z + h) - sea.level(x, z - h)) / (2 * h)); n++; const t = sea.time, was = sea.level(x, z); sea.time = t + 0.01; assert.ok(Math.abs((sea.level(x, z) - was) / 0.01 - o.up) < 0.05); sea.time = t; } assert.ok(off / n < 0.01, `the slopes are ${off / n} off`);
+});
+
+test("over rising ground a wave keeps its beat, gets as short as its speed there says, and as high as Green's law says, until it breaks", () => {
+  const long = 80, sea = createSea({ waves: [{ long, high: 0.2, toward: 0, at: 0 }], sharp: 0, coast: slope }), beat = long / waveSpeed(long), at = (x) => { const o = {}; let w = 0; for (let k = 0; k < 400; k++) { sea.time = k * beat / 400; w = Math.max(w, Math.hypot(sea.at(x, 0, o).nx / o.ny)); } return w; };
+  for (const d of [20, 8, 4, 2]) { const x = 300 - d / 0.05, high = swing(sea, x, 0), here = beat * (() => { let l = long; for (let i = 0; i < 200; i++) l = (l + waveSpeed(l, { depth: d }) * beat) / 2; return l / beat; })(), k = 2 * Math.PI / here, kd = k * d, n = 0.5 + kd / Math.sinh(2 * kd), due = 0.2 * Math.sqrt((0.5 * long) / (n * here)); assert.ok(Math.abs(high / due - 1) < 0.04, `${d} m deep: ${high} high, not ${due}`); assert.ok(Math.abs(at(x) / (high / 2 * k) - 1) < 0.05, `${d} m deep: its length`); sea.time = 0; const y0 = sea.level(x, 0); sea.time = beat; assert.ok(Math.abs(sea.level(x, 0) - y0) < 1e-6, "its beat"); }
+  const big = createSea({ ...blown(14), coast: slope }); for (const d of [3, 2, 1, 0.5]) assert.ok(swing(big, 300 - d / 0.05, 0) < 1.45 * 0.6 * d + 0.05, `${d} m deep: ${swing(big, 300 - d / 0.05, 0)}`);
+});
+
+test("waves that come in at a slant turn towards the beach as Snell's law says", () => {
+  const long = 60, sea = createSea({ waves: [{ long, high: 0.1, toward: 35 }], sharp: 0, coast: { ...slope, from: [-600, -700], to: [320, 700], cells: 280 } }), o = {}; sea.time = 3;
+  for (const d of [10, 5, 3]) { const x = 300 - d / 0.05; let sx = 0, sz = 0; for (let k = 0; k < 60; k++) { sea.time = k * 0.1; sea.at(x, 0, o); sx += Math.abs(o.nx); sz += Math.abs(o.nz); } let l = long; for (let i = 0; i < 200; i++) l = (l + (waveSpeed(l, { depth: d }) / waveSpeed(long)) * long) / 2; const due = Math.asin(Math.sin(35 * Math.PI / 180) * l / long) * 180 / Math.PI, is = Math.atan2(sz, sx) * 180 / Math.PI; assert.ok(Math.abs(is - due) < 2.5, `${d} m deep it runs at ${is} degrees, not ${due}`); }
+});
+
+test("behind an island it is calmer, on it there is no sea, and far behind it the waves are back", () => {
+  const wide = { bed: (x, z) => Math.max(-12, 12 - Math.hypot(x, z) * 0.2), from: [-250, -300], to: [900, 300], cells: 200 }, sea = createSea({ ...blown(9), coast: wide }), front = swing(sea, -200, 0), lee = swing(sea, 110, 0), beside = swing(sea, 110, 250), later = swing(sea, 880, 0);
+  assert.ok(lee < 0.6 * front, `${lee} behind, ${front} before`); assert.ok(beside > 0.85 * front && later > 1.3 * lee); assert.equal(swing(sea, 0, 0), 0); const v = sea.moves(0, 0, 0, {}); assert.ok(v.x === 0 && v.y === 0 && v.z === 0);
+  // (And the same again, from the same numbers.)
+  const again = createSea({ ...blown(9), coast: wide }); sea.time = again.time = 41.5; for (let i = 0; i < 60; i++) assert.equal(sea.level(i * 9 - 200, i * 5 - 150), again.level(i * 9 - 200, i * 5 - 150));
+});
+
+test("a rising wind and a tide work off a coast as well, and what is no coast is refused", () => {
+  const sea = createSea({ ...blown(6), coast: isle }); sea.set(blown(16), 4); let was = sea.level(-90, 20); for (let i = 0; i < 360; i++) { sea.step(1 / 60); const y = sea.level(-90, 20); assert.ok(Math.abs(y - was) < 0.25, "no jump"); was = y; } assert.ok(!sea.changing); const due = createSea({ ...blown(16), coast: isle }); due.time = sea.time; assert.ok(Math.abs(sea.level(-90, 20) - due.level(-90, 20)) < 1e-6);
+  sea.set({ tide: 1 }); assert.ok(Math.abs(sea.deep(0, 0) + 3) < 1e-6); for (const coast of [{}, { bed: 3 }, { bed: () => 0 }, { bed: () => 0, from: [0, 0], to: [0, 9] }, { bed: () => NaN, from: [0, 0], to: [9, 9] }, { ...isle, cells: 1 }]) assert.throws(() => createSea({ coast: /** @type {any} */ (coast) }), /fried-sea: coast/);
+});
+
+test("gusts are patches that run with the wind and cover as much as they are told", () => {
+  const g = createGusts({ toward: 90, speed: 10, size: 50, share: 0.3 }); let n = 0, at = 0; for (let i = 0; i < 9000; i++) { const v = g.at((i * 37) % 3001, (i * 91) % 2999, 5); assert.ok(v >= 0 && v <= 1); n += v > 0.5 ? 1 : 0; } assert.ok(n / 9000 > 0.18 && n / 9000 < 0.42, `${n / 9000}`);
+  let moved = 0, stood = 0; for (let i = 0; i < 2000; i++) { const x = (i * 37) % 3001, z = (i * 91) % 2999; moved += Math.abs(g.at(x, z + 20, 2) - g.at(x, z, 0)); stood += Math.abs(g.at(x, z, 2) - g.at(x, z, 0)); } assert.ok(moved < 0.6 * stood); g.share = 0; for (let i = 0; i < 500; i++) assert.equal(g.at(i * 13, i * 7), 0); assert.throws(() => createGusts({ size: 0 }), /createGusts/); at++;
+});
+
+test("the cloth off a coast: no water on the land, every corner where the sea says, paler over the shallows, darker under a gust", () => {
+  const sea = createSea({ ...blown(9), coast: isle }), eye = { pos: [0, 200, 40], look: [0, 0, 0], fov: 55 }; sea.time = 12;
+  for (const under of [0, 0.5]) {
+    const cloth = createSeaMesh(sea, { colors: [0x102040, 0x205080, 0x3070a0], shallows: [0xffffc0, 0x80c0a0], clear: 8, under }); cloth.draw(eye, { cols: 120, rows: 60 }); let dry = 0, all = 0;
+    cloth.meshes.forEach((e, k) => { const P = e.mesh.positions; for (let t = 0; t < e.mesh.triangles; t++) { let d = 0, least = Infinity; for (let c = 0; c < 3; c++) { const v = sea.deep(P[t * 9 + c * 3], P[t * 9 + c * 3 + 2]); d += v / 3; least = Math.min(least, v); } all++; if (least < -under - 0.5) dry++; if (k < 9 && Math.abs(d - 2) > 0.5 && Math.abs(d - 8) > 0.6) assert.equal(k / 3 | 0, d > 8 ? 0 : d > 2 ? 2 : 1, `${d} m deep in colour ${k}`); } }); assert.ok(all > 500); assert.equal(dry, 0);
+  }
+  const gusts = { at: (x) => (x > 20 ? 1 : 0) }, cloth = createSeaMesh(sea, { colors: [0x205080], foam: null, gusts }); cloth.draw(eye, { cols: 120, rows: 60 }); const [calm, dark] = cloth.meshes; assert.equal(cloth.meshes.length, 2); assert.ok((dark.color & 255) < (calm.color & 255) && calm.mesh.triangles > 50 && dark.mesh.triangles > 50);
+  // The whole of the water is there, and nothing twice: as much as the picture shows, less the island.
+  const area = (c) => { let a = 0; for (const e of c.meshes) { const P = e.mesh.positions; for (let t = 0; t < e.mesh.triangles; t++) { const o = t * 9; a += Math.abs((P[o + 3] - P[o]) * (P[o + 8] - P[o + 2]) - (P[o + 5] - P[o + 2]) * (P[o + 6] - P[o])) / 2; } } return a; }, flat = createSea({ coast: { ...isle, bed: () => -12 } }), still = createSea({ coast: isle }), a = createSeaMesh(flat), b = createSeaMesh(still, { under: 0, shallows: [1, 2, 3], gusts: createGusts({ size: 30 }) }); a.draw(eye, { cols: 120, rows: 60 }); b.draw(eye, { cols: 120, rows: 60 }); const land = area(a) - area(b); assert.ok(Math.abs(land / (Math.PI * 400) - 1) < 0.1, `the island takes ${land} of it`);
+  for (const wrong of [{ shallows: 3 }, { clear: 0 }, { under: -1 }, { gusts: {} }, { dark: 2 }]) assert.throws(() => createSeaMesh(sea, /** @type {any} */ (wrong)), /fried-sea-mesh: shallows/);
 });
