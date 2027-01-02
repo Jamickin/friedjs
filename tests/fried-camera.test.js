@@ -200,6 +200,38 @@ test("hands: keys glide, stop gently, and are let go when the page is left; a fi
   key("ArrowUp", "keydown", { shiftKey: true }); r.run(20); key("ArrowUp", "keyup", { shiftKey: true }); r.run(60); assert.ok(r.cam.tilt > 55); key("ArrowLeft"); r.run(5); r.hands.release(); r.run(120); assert.ok(!r.cam.moving); assert.equal(key("a"), false); assert.equal(key("ArrowLeft", "keydown", { ctrlKey: true }), false); assert.equal(key("ArrowLeft", "keydown", { target: { closest: () => ({}) } }), false);
 });
 
+test("camera: what is let go runs on to a stop and doesn't creep, the same at any number of pictures, and something else can be asked for on the way", () => {
+  for (const speed of [180, 600, 2400]) {
+    const ends = [20, 60, 144].map((fps) => {
+      const c = make(); c.grab(60, 300); for (let i = 1; i <= 30; i++) { c.pull(60 + (i * speed) / 300, 300); c.step(1 / 300); } const u = c.unit, x0 = c.x; c.drop(); let t = 0, creeps = 0, was = c.x, last = Infinity;
+      while (c.step(1 / fps)) { t += 1 / fps; assert.ok(t < 2, "comes to a stop"); const v = (Math.abs(c.x - was) * u) * fps; assert.ok(v <= last + 1e-6, "ever slower"); last = v; was = c.x; if (v < 10) creeps += 1 / fps; }
+      assert.ok(t < 1.6, `${speed}: still moves after ${t} seconds`); assert.ok(creeps <= 0.15 + 1 / fps, `${speed}: creeps for ${creeps} seconds`); assert.ok((x0 - c.x) * u > speed * 0.12, "it does run on"); return c.x;
+    }); near(ends[0], ends[1], 1e-6); near(ends[2], ends[1], 1e-6);
+  }
+  const fly = () => { const c = make(); c.grab(60, 300); for (let i = 1; i <= 10; i++) { c.pull(60 + i * 12, 300); c.step(1 / 60); } c.drop(); for (let i = 0; i < 12; i++) c.step(1 / 60); return c; };
+  let c = fly(); c.go({ x: 5, z: 5 }); rest(c); same([c.x, c.z], [5, 5]); c = fly(); const x = c.x; c.hold(); rest(c); near(c.x, x); c = fly(); const at = { ...c.under(200, 200) }; c.zoomBy(2, 200, 200); rest(c); near(c.project(at.x, 0, at.z).x, 200, 0.2);
+  c = make({ within: [-4, -4, 4, 4] }); c.grab(60, 300); for (let i = 1; i <= 10; i++) { c.pull(60 + i * 12, 300); c.step(1 / 60); } c.drop(); rest(c); near(c.x, -4, 1e-6, "and no further than the land"); c.within = [-2, -4, 4, 4]; rest(c); near(c.x, -2, 1e-6);
+});
+
+test("hands: north stays up with turn: false, and the tilt with tilt: false, for the right button, Shift, the keys and round a thing too", () => {
+  for (const off of ["turn", "tilt"]) {
+    const r = rig({}, { [off]: false }), { cam } = r, kept = off === "turn" ? () => cam.yaw : () => cam.tilt, other = off === "turn" ? () => cam.tilt : () => cam.yaw, key = (type, k, shiftKey = false) => r.hands.key({ type, key: k, shiftKey });
+    const still = (name, act) => { const a = kept(), b = other(); act(); r.run(40); near(kept(), a, 1e-9, `${name}, ${off}:`); assert.ok(Math.abs(other() - b) > 2, `${name}: the other one still goes`); };
+    still("right button", () => r.mouse.drag([[100, 300], [130, 320], [160, 340]], 2, { between: () => r.run() }));
+    still("shift and the arrows", () => { key("keydown", "ArrowLeft", true); key("keydown", "ArrowUp", true); r.run(20); key("keyup", "ArrowLeft", true); key("keyup", "ArrowUp", true); });
+    cam.follow({ x: 0, z: 0 }, { seconds: 0, keep: true }); r.wait(900); still("round a thing", () => r.a.drag([[100, 300], [130, 320], [160, 340]], 0, { between: () => r.run() }));
+    r.hands.set[off] = true; const was = kept(); r.mouse.drag([[100, 300], [130, 320], [160, 340]], 2, { between: () => r.run() }); r.run(40); assert.ok(Math.abs(kept() - was) > 2, "and can be let on again");
+  }
+});
+
+test("hands: two quick taps can be the game's own", () => {
+  const twice = [], r = rig({}, { onTwice: (p) => { twice.push([p.x, p.y]); return twice.length !== 2; } }), { cam } = r, far = cam.away, two = () => { r.wait(900); r.a.click([150, 250]); r.wait(120); r.a.click([152, 251]); r.run(60); };
+  two(); assert.deepEqual(twice, [[152, 251]]); near(cam.away, far); assert.deepEqual(r.said, ["tap 150,250"], "the second isn't a tap as well"); two(); near(cam.away, far / 2.2, 0.1, "given back false: closer after all");
+  // A second tap that slides is still a zoom, unless quick taps are off: then the word comes all the same, and a slide pulls.
+  const slide = () => { r.wait(900); r.a.click([150, 250]); r.wait(120); r.a.drag([[150, 250], [150, 290], [150, 340]], 0, { between: () => r.run() }); r.run(90); }; let was = cam.away; slide(); assert.ok(cam.away < was * 0.7); assert.equal(twice.length, 2);
+  r.hands.set.twice = 0; was = cam.away; slide(); near(cam.away, was, 1e-6); two(); assert.equal(twice.length, 3); near(cam.away, was, 1e-6);
+});
+
 test("hands: what the game takes, and whom it follows", () => {
   const seen = [], r = rig({}, { takes: (p) => p.y > 100, onDrag: (p) => seen.push(p.y) }); r.a.drag([[50, 50], [80, 50], [120, 60]], 0, { between: () => r.run() }); assert.ok(seen.length >= 1); near(r.cam.x, 0, 1e-9); r.a.click([50, 50]); assert.equal(r.said.length, 1); r.a.click([51, 50]); assert.equal(r.said.length, 2, "two quick taps of the game's own are two");
   const ship = { x: 0, y: 0, z: 0 }; r.cam.follow(ship, { seconds: 0 }); r.a.down(0, [100, 300]); r.b.down(0, [200, 300]); r.slide([80, 300, 220, 300]); assert.equal(r.cam.following, ship, "a pinch stays with her"); r.b.up(); r.a.up(); r.wait(900); r.a.drag([[100, 300], [140, 300], [180, 300]], 0, { between: () => r.run() }); assert.equal(r.cam.following, null, "a pull lets go");

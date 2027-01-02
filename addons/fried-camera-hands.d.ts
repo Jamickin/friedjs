@@ -1,7 +1,7 @@
 // Types for fried-camera-hands.js, for consumers written in TypeScript.
 import type { GameCamera } from "./fried-camera.js";
 export interface HandsSettings {
-  /** Whether fingers may turn, and tilt. */
+  /** Whether fingers, the mouse and the keys may turn, and tilt. */
   turn: boolean; tilt: boolean;
   /** How much zoom a pinch gives: 1 as the fingers say. */
   strength: number;
@@ -18,6 +18,8 @@ export interface HandsOptions extends Partial<HandsSettings> {
   toLocal?: ((clientX: number, clientY: number, element: any) => { x: number; y: number; [more: string]: any }) | null;
   now?: () => number;
   onTap?: (p: any, press: any, event: any) => void;
+  /** Two quick taps, in place of going closer. If it gives back false, the camera goes closer after all. */
+  onTwice?: (p: any, press: any, event: any) => boolean | void;
   onHold?: (p: any, press: any) => void;
   /** And the rest of createPointer's options. */
   [more: string]: any;
