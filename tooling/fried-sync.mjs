@@ -13,6 +13,9 @@ const inside = (root, target) => {
   const rel = path.relative(root, target);
   return rel === '' || (!rel.startsWith(`..${path.sep}`) && rel !== '..' && !path.isAbsolute(rel));
 };
+// What a file imports by a path, as written: "./fried-grid.js", "../fried.js".
+const importsOf = bytes => [...bytes.toString('utf8').matchAll(/^\s*(?:import|export)\b[^"';]*["'](\.{1,2}\/[^"']+)["']/gm)].map(m => m[1]);
+const slashed = p => p.split(path.sep).join('/');
 const safeRelative = value => typeof value === 'string' && value.length > 0 && !path.isAbsolute(value) && !/^[A-Za-z]:/.test(value);
 
 function runCommand(command, cwd) {
@@ -37,6 +40,9 @@ export async function sync(consumerDir, options = {}, deps = {}) {
   // Optional targets: [{ dest, files, flat? }] go to more folders; the top-level dest + files stay the first target.
   // flat: true drops the source folders (addons/server/fried-score.js -> <dest>/fried-score.js).
   if (spec.targets !== undefined && (!Array.isArray(spec.targets) || !spec.targets.length)) return fail('targets must be a non-empty array');
+  // needs: true copies what the listed files import as well, and what those import. Without it a file
+  // that is missing from the list is only named in a warning, and the app opens blank.
+  if (spec.needs !== undefined && typeof spec.needs !== 'boolean') return fail('needs must be true or false');
   const targets = [];
   if (spec.files !== undefined || !spec.targets) targets.push({ dest: spec.dest ?? '.', files: spec.files, flat: spec.flat ?? false, label: 'files' });
   (spec.targets ?? []).forEach((t, i) => targets.push({ ...(t && typeof t === 'object' ? t : {}), dest: t?.dest ?? '.', flat: t?.flat ?? false, label: `targets[${i}].files` }));
@@ -53,12 +59,33 @@ export async function sync(consumerDir, options = {}, deps = {}) {
       const src = path.resolve(root, rel);
       if (!inside(root, src)) return fail(`source path escapes FriedJS: ${rel}`);
       const target = path.resolve(dest, t.flat ? path.basename(rel) : rel);
-      if (seen.has(target)) return fail(`${rel} and ${seen.get(target)} would both be written to ${path.relative(consumer, target).split(path.sep).join('/')}`);
+      if (seen.has(target)) return fail(`${rel} and ${seen.get(target)} would both be written to ${slashed(path.relative(consumer, target))}`);
       seen.set(target, rel);
       try {
         const bytes = await fs.readFile(src);
         files.push({ rel, src, bytes, digest: hash(bytes), target, primary: t.label === 'files' });
       } catch (e) { return fail(`source file ${rel} is unavailable: ${e.message}`); }
+    }
+  }
+  // (`files` grows while this goes over it, so what a needed file needs comes along too.)
+  if (spec.needs) for (const f of files) {
+    const types = /\.d\.ts$/.test(f.rel);
+    if (!types && !/\.m?js$/.test(f.rel)) continue;
+    for (const from of importsOf(f.bytes)) {
+      // It goes where the file that imports it looks for it. Types look for types: "./fried-shape.js" in a .d.ts is fried-shape.d.ts.
+      const name = types ? from.replace(/\.js$/, '.d.ts') : from;
+      const src = path.resolve(path.dirname(f.src), name), target = path.resolve(path.dirname(f.target), name);
+      const rel = slashed(path.relative(root, src)), to = slashed(path.relative(consumer, target));
+      const there = seen.get(target);
+      if (there === rel) continue;
+      if (there !== undefined) return fail(`${f.rel} needs ${rel} at ${to}, where ${there} goes`);
+      if (!inside(root, src)) return fail(`${f.rel} imports ${from}, which is outside FriedJS`);
+      if (!inside(consumer, target)) return fail(`${f.rel} looks for ${rel} at ${to}, which is outside the consumer directory: put it in a folder of its own, or leave out "flat"`);
+      let bytes;
+      try { bytes = await fs.readFile(src); }
+      catch (e) { if (types) continue; return fail(`${f.rel} imports ${from}, and source file ${rel} is unavailable: ${e.message}`); }
+      seen.set(target, rel);
+      files.push({ rel, src, bytes, digest: hash(bytes), target, primary: f.primary, by: f.rel });
     }
   }
   let pkg;
@@ -72,10 +99,10 @@ export async function sync(consumerDir, options = {}, deps = {}) {
   try { oldLock = previousLock ? JSON.parse(previousLock) : null; } catch { oldLock = null; }
   const matches = oldLock?.version === pkg.version && files.every(f => oldLock.files?.[f.rel] === f.digest);
   let identical = true;
-  const shown = f => path.relative(consumer, f.target).split(path.sep).join('/');
+  const shown = f => slashed(path.relative(consumer, f.target));
   // A copy that is neither what the last sync wrote nor what this one would
   // write was changed here: copying over it would throw that change away.
-  const edited = [];
+  const edited = [], foreign = [];
   for (const f of files) {
     try {
       const now = await fs.readFile(f.target);
@@ -83,12 +110,14 @@ export async function sync(consumerDir, options = {}, deps = {}) {
       identical = false;
       const was = oldLock?.files?.[f.rel], is = hashes(now);
       if (was && !is.includes(was) && !is.includes(f.digest)) edited.push(f);
+      // Nobody listed this one, and no sync put it there: it is the app's own file.
+      if (!was && f.by && !is.includes(f.digest)) foreign.push(f);
     } catch { identical = false; }
   }
   // A file that imports one that isn't copied leaves the app with a blank page.
   for (const f of files) {
     if (!/\.m?js$/.test(f.rel)) continue;
-    for (const [, from] of f.bytes.toString('utf8').matchAll(/^\s*(?:import|export)\b[^"';]*["'](\.{1,2}\/[^"']+)["']/gm)) {
+    for (const from of importsOf(f.bytes)) {
       const needs = path.resolve(path.dirname(f.target), from), rel = path.relative(root, path.resolve(path.dirname(f.src), from)).split(path.sep).join('/');
       if (seen.has(needs) || await fs.access(needs).then(() => true, () => false)) continue;
       say(`Warning: ${f.rel} imports ${from}, which isn't at ${path.relative(consumer, needs).split(path.sep).join('/')}: add "${rel}" to fried.json`);
@@ -120,7 +149,7 @@ export async function sync(consumerDir, options = {}, deps = {}) {
   if (options.dryRun) {
     for (const f of files) {
       let old = 'missing'; try { old = hash(await fs.readFile(f.target)); } catch {}
-      say(`${f.primary ? f.rel : `${f.rel} (${path.relative(consumer, f.target).split(path.sep).join('/')})`}: ${old} -> ${f.digest}${edited.includes(f) ? ' (changed here since the last sync: needs --overwrite)' : ''}`);
+      say(`${f.primary ? f.rel : `${f.rel} (${path.relative(consumer, f.target).split(path.sep).join('/')})`}: ${old} -> ${f.digest}${f.by ? `, needed by ${f.by}` : ''}${edited.includes(f) ? ' (changed here since the last sync: needs --overwrite)' : ''}${foreign.includes(f) ? " (the app's own file is there: needs --overwrite)" : ''}`);
     }
     return { code: 0, dryRun: true };
   }
@@ -130,6 +159,13 @@ export async function sync(consumerDir, options = {}, deps = {}) {
     say('  Make the change in FriedJS and sync again, or drop it with --overwrite. To keep it as a changed copy beside the main one: node tooling/fried-custom.mjs make');
     return { code: 1, edited: edited.map(shown), error: 'copies changed in the consumer' };
   }
+  if (foreign.length && !options.overwrite) {
+    for (const f of foreign) say(`Error: ${f.by} needs ${f.rel} at ${shown(f)}, and a file that isn't FriedJS's is there. Nothing was written.`);
+    say('  Move that file or the copies, or write over it with --overwrite.');
+    return { code: 1, foreign: foreign.map(shown), error: 'a file of the consumer is in the way' };
+  }
+  // (Said once: the lock knows it from then on.)
+  for (const f of files) if (f.by && !oldLock?.files?.[f.rel]) say(`${f.by} needs ${f.rel}: copied too`);
   const backups = new Map();
   for (const f of files) { try { backups.set(f.target, await fs.readFile(f.target)); } catch (e) { if (e.code !== 'ENOENT') return fail(e.message); backups.set(f.target, null); } }
   // Puts every file and the lock back exactly as they were; used after a failed copy and after failing tests.

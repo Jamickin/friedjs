@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Shadows, in characters</title>
+  <meta name="claude:search" content="A courtyard drawn in text characters, with shadows from the sun at any hour and from a lamp. A person walks through; the edge goes from hard to soft.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+  <style>
+    html, body { margin: 0; height: 100%; background: #070605; overflow: hidden; }
+    #stage { position: fixed; inset: 0; overflow: hidden; }
+    #stage canvas { position: absolute; }
+    #words { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  </style>
+</head>
+<body>
+  <div id="stage"><canvas id="picture" role="img" aria-label="A courtyard drawn in characters: a brick wall, a pergola, a tree, a fence and somebody walking, with their shadows."></canvas><canvas id="card" role="img" aria-label="The same courtyard, drawn by the graphics card."></canvas><canvas id="words" role="img" aria-label="Switches for the shadows and the lamp, and sliders for the sun, the edge and the characters."></canvas></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

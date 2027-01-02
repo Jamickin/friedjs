@@ -71,6 +71,13 @@ test('an update of fried is joined to the changes; the sync says that it waits',
   assert.equal((await f.bring())[0].state, 'same');
 });
 
+test('the newer fried needs a file more: with "needs" it is there for the copy too', async t => {
+  const f = await fixture(t); await make(f.app, MAIN, 'bouncy'); await f.edit(MINE, 'PUSH = 4', 'PUSH = 6');
+  await writeFile(f.at('fried.json'), JSON.stringify({ dest: 'vendor', needs: true, files: ['addons/fried-body.js'] })); await writeFile(path.join(f.root, 'addons', 'fried-new.js'), 'export const more = 5;\n');
+  await f.release('1.1.0', BODY(4, 'export * from "./fried-new.js";\n')); assert.equal((await f.bring())[0].state, 'joined');
+  const m = await f.load(MINE); assert.equal(m.push(), 6); assert.equal(m.more, 5);
+});
+
 test('a fried with the same file only moves the version on', async t => {
   const f = await fixture(t); await make(f.app, MAIN, 'bouncy'); await f.edit(MINE, 'PUSH = 4', 'PUSH = 6'); const mine = await f.read(MINE);
   await writeFile(path.join(f.root, 'fried.js'), 'export const v = 1; // other\n'); await f.release('1.0.1', BODY(4));

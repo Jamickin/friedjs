@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>A robin, flat and round</title>
+  <meta name="claude:search" content="One robin drawn in text characters, twice side by side and seen from the side: flat, and made round by light worked out from its outline. The sun is dragged by hand; switches for light in steps or smooth, tumbling, a fire on the ground and background colours; sliders for the hour and the roundness.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+  <style>
+    html, body { margin: 0; height: 100%; background: #070605; overflow: hidden; }
+    #stage { position: fixed; inset: 0; overflow: hidden; }
+    #stage canvas { position: absolute; }
+    #words { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  </style>
+</head>
+<body>
+  <div id="stage"><canvas id="picture" role="img" aria-label="A meadow seen from the side, drawn in characters, with the same robin twice: flat on the left, round on the right."></canvas><canvas id="words" role="img" aria-label="Switches and sliders for the light."></canvas></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

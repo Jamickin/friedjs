@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <title>A panel for testing any game</title>
-  <meta name="claude:search" content="A road drawn in text characters, with a panel for testing games over it: background colours, how fine the characters are, pictures a second, speed of time, two timing buttons, copy and paste of the settings, and the controls of the game itself. Opened by the # at the left edge, the ` key or three fingers held still.">
+  <meta name="claude:search" content="A road drawn in text characters at any hour of the day, with a panel for testing games over it: the time of day, background colours, how fine the characters are, pictures a second, speed of time, two timing buttons, copy and paste of the settings, and the controls of the game itself. Opened by the # at the left edge, the ` key or three fingers held still.">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400&display=swap">
@@ -12,10 +12,24 @@
     #stage { position: fixed; inset: 0; overflow: hidden; }
     #stage canvas { position: absolute; }
     #words { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    #open, #menu button { font: 14px/1 "JetBrains Mono", Menlo, Consolas, monospace; min-height: 44px; padding: 0 12px; color: #e8dcc0; background: #070605; border: 1px solid #5a5040; border-radius: 0; }
+    #open { position: fixed; top: calc(8px + env(safe-area-inset-top)); right: 8px; }
+    #menu { position: fixed; inset: 0; overflow: auto; box-sizing: border-box; padding: calc(16px + env(safe-area-inset-top)) 16px 16px; background: #070605; color: #e8dcc0; font: 14px/1.45 "JetBrains Mono", Menlo, Consolas, monospace; }
+    #menu[hidden] { display: none; }
+    #menu > * { max-width: 420px; margin: 0 auto 16px; }
+    #menu h1 { font-size: 16px; font-weight: 400; }
+    #menu .row { padding: 8px; background: #070605; }
+    #menu .row div { display: flex; justify-content: space-between; gap: 4px; }
+    #menu .row b { font-weight: 400; color: #ffc84a; }
+    #menu .row button { flex: 1 1 0; min-width: 0; padding: 0 2px; }
+    #menu input { display: block; width: 100%; height: 44px; margin: 0; accent-color: #ffc84a; }
+    #menu .back { display: block; width: 100%; }
   </style>
 </head>
 <body>
   <div id="stage"><canvas id="road" role="img" aria-label="A road between houses, from behind a yellow car."></canvas><canvas id="words" role="img" aria-label="How fast it goes. Tap to brake."></canvas></div>
+  <button id="open" type="button">menu</button>
+  <section id="menu" hidden aria-label="Settings of the game"></section>
   <script type="module" src="./app.js"></script>
 </body>
 </html>

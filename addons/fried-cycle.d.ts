@@ -1,4 +1,6 @@
 // Types for fried-cycle.js, for consumers written in TypeScript.
+import type { Smooth } from "./fried-smooth.js";
+
 export interface CycleRange { from: number; to: number; rate: number; reverse?: boolean }
 export interface CycleGrid { cols: number; rows: number; ch: Uint32Array; fg: Uint32Array }
 export interface CyclePicture { width: number; height: number; indices: ArrayLike<number> }
@@ -22,7 +24,7 @@ export interface Cycle {
 export function createCycle(
   cols: number,
   rows: number,
-  opts?: { palette?: readonly (number | null)[]; glyphs?: readonly (string | number | null)[] | null; ranges?: readonly CycleRange[] }
+  opts?: { palette?: readonly (number | null)[]; glyphs?: readonly (string | number | null)[] | null; ranges?: readonly CycleRange[]; smooth?: Smooth | null }
 ): Cycle;
 export function cycleRamp(stops: readonly number[], n: number, opts?: { back?: boolean }): number[];
 export function readIndexedPng(bytes: Uint8Array | ArrayBuffer): Promise<{ width: number; height: number; palette: (number | null)[]; indices: Uint8Array }>;
