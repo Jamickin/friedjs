@@ -7,6 +7,14 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.90.0] - 2027-01-02
+
+### Added
+- `fried-break`: things that come apart where they are hit. `createBreaks(solids, { seed })`, `hit(body, { x, y, kick })` -> null or the pieces; `solids.meet = breaks.meet` for what flies into them. `TOUGH` has what a square metre of crack costs in glass,
+  stone, wood and iron. A hull's rooms go with their walls and are open where those are gone.
+
+Nothing that was there changes.
+
 ## [0.89.0] - 2027-01-02
 
 ### Added

@@ -61,6 +61,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-drivers.js` | cars in a game that follow, stop, give way, change lane, get fed up and hear a hoot |
 | `fried-body.js` | things with weight: they fall, bounce, roll, slide, stick, squash, fly as a disc or a glider does, float, fall asleep, are hit and knock into each other |
 | `fried-solid.js` | things with corners: crates, planks, walls and hulls that stack, slide, tip over and are hit |
+| `fried-break.js` | things that come apart where they are hit, into pieces with their own weight |
 | `fried-float.js` | what the water does to things: they float, tilt, drift, fill by a hole and sink |
 | **Text, sites and records** | |
 | `fried-epub.js` | reading an EPUB book as plain paragraphs |
@@ -3265,6 +3266,41 @@ The same calls give the same path in any browser. `JSON` puts a thing away and `
 
 **Simplified**: nothing bends; air does nothing (`fried-body` has that); the ground is asked under the corners of a thing, so a sharp peak can poke into the middle of a long plank: make peaks things that are `held`. A thing seen from above
 (`gravity: 0`) meets and turns as it should, and nothing rubs on the ground under it yet. In 3D all of it needs another solver: a corner then has three ways to go, and a thing three ways to turn. Types are in `addons/fried-solid.d.ts`.
+
+## fried-break.js — optional breaking: things come apart where they are hit
+
+Reach for it when a blow should leave something in pieces: a hull, a wall, a crate. Rules only, and repeatable: the same seed and the same blows break it the same way.
+
+```js
+import { createBreaks, cut, TOUGH } from "./addons/fried-break.js";
+import { box, createSolids } from "./addons/fried-solid.js";
+
+const solids = createSolids({ ground: { height: () => 0 } }), breaks = createBreaks(solids, { seed: 7 });
+const bricks = []; for (let y = 0; y < 6; y++) for (let x = 0; x < 4; x++) bricks.push({ points: box(0.5, 0.25, x * 0.5, y * 0.25), density: 2000, deep: 0.3, tough: TOUGH.stone });
+const wall = solids.add({ y: 0.75, shapes: bricks });
+solids.meet = breaks.meet;                                            // what flies into it breaks it
+solids.add({ x: -5, y: 1, radius: 0.1, density: 7200, vx: 40 });
+for (let i = 0; i < 60; i++) { solids.step(); breaks.step((pieces, at) => { /* a crash, as loud as at.hard */ }); }
+const now = breaks.hit(wall, { x: wall.x, y: wall.y, kick: 900 });    // or a blow of the game's own: null if it held
+cut(box(2, 1), 0, 0, 0.3, 1).length;                                  // a shape in two
+```
+
+**How it works.** A bar of chocolate breaks at its grooves. A thing here is made of parts, and the grooves are the seams where two parts lie against each other. Tearing costs work, so many joules for every square metre torn open, and a blow brings so much work and no more.
+The nearest crack is offered all of it, those further off less and less of what is left. A crack that gets what it costs goes right through; one that gets a tenth of it or more has begun, and the next blow finds it there. What no longer hangs together is a thing of its own, with its own weight, and floats or sinks by itself.
+
+- `createBreaks(world, { seed, hole, shards, crumb, reach })`. `world`: what `createSolids` gives. `reach` 0.5: how far a blow spreads, m. `shards` 4: the most pieces a part that is hit through breaks into, and `crumb` 0.003: smaller than so many m² they are gone. `hole` 0.3: how far into the picture a shot goes, for the water.
+- **Toughness**: `tough` on a part says what it costs, J/m², and only parts that have it break. `TOUGH`: `glass` 10, `ice` 5, `stone` 120, `wood` 8000, `iron` 150000, real ones, roundly. For a game that wants more splinters, take less. No two seams are quite as good: a third more or less, by the seed.
+- `breaks.hit(body, { x, y, kick, energy, reach })` -> null, or the things it is now, the biggest first and still the same object, so a game's `ship` stays its ship. `kick` in N·s (it does kick² / (2 × mass) of work), or `energy` in J. They keep the speed they had: a push is the game's to give. Not while `solids.step()` runs.
+- `solids.meet = breaks.meet` and `breaks.step(each)` after every step: what is hit hard enough comes apart, and what hit it goes on through the hole with the work that is left. Half of its push goes into the splinters. `each(pieces, at)` hears of it. A game with a `meet` of its own calls this one in it.
+- `breaks.frame(body)` finds the seams, and the gaps in its `rooms`, before the first blow does: for a hull without a deck. `breaks.worn(body)` -> 0 to 1, how cracked it is. `breaks.spent`: J that the last blow used up.
+- **Rooms**, `rooms` (see `fried-float`), go with the piece that has most of their walls. A wall that was shot away leaves a gap `hole` metres deep, one that tore off along its seams leaves the whole side open, and a wall between two rooms lets one run into the other.
+- `cut(points, x, y, dx, dy)` -> the shape in two, along that line.
+
+**With a blast** (`fried-blast`): in its `onReach(hit)` call `breaks.hit(hit.body, { x: hit.x, y: hit.y, energy: hit.energy, reach: 1.5 })` and don't return false. Take `energy`, not `kick`: the planks that caught it get all the work, and a kick on the whole of a heavy ship is little. The pieces are in the world then, and the blast pushes each by its size. A wooden ship of 24 t stays whole at a `power` of 600 and of 2000, gets holes at 6000 from a metre or so off, and breaks up at 12000 under her keel.
+
+**Simplified**: a thing at rest never breaks under its own weight, however long and thin, so a ship doesn't break her back on a rock unless she hits it; cracks run along seams and across the part that was hit, and not through the middle of a part next to it; nothing bends or dents.
+
+**What it costs** (Node 22, a cloud machine, no phone): nothing until a blow falls. The seams once 0.06 ms for 12 parts, 0.8 for 48, 1.9 for 200; a blow that breaks it 0.3, 0.7 and 3.4. Types are in `addons/fried-break.d.ts`.
 
 ## fried-float.js — optional buoyancy: what the water does to things, and to a hull with a hole in it
 
