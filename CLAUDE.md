@@ -139,7 +139,8 @@ The app keeps its own copies of the files it uses, listed in its
 `fried.json`; `node tooling/fried-sync.mjs /path/to/the/app` copies them
 ("Copying fried into an app" in `docs/framework-api.md`); with `"needs": true`
 in it, what those files import comes along. Never edit a copy:
-the next sync writes over it. Fix it here.
+the next sync writes over it. Fix it here, or, for what only that app wants,
+make a changed copy ("Changed copies", same file).
 
 ## Changing fried itself
 

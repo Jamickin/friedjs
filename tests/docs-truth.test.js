@@ -32,6 +32,7 @@ const IGNORED_PATHS = new Map([
   ["/path/to/mcp.mjs", "a file of the reader's own, in starters.md"],
   ["fried.json", "in the folder of an app that copies fried, not here"],
   ["fried.lock.json", "written into the folder of an app that copies fried"],
+  ["fried.custom.json", "written into the folder of an app that has changed copies of fried's files"],
   ["benchmark/results/results.md", "historical: the pre-merge token-efficiency benchmark, not in this repo (known-limitations.md says so)"],
   ["verify.mjs", "historical: a pre-merge stress script, not in this repo (known-limitations.md says so)"],
   ["tests/browser-verify.mjs", "historical: a pre-merge Playwright check, not in this repo (known-limitations.md says so)"],
