@@ -136,12 +136,13 @@ ivec3 backed(ivec3 c, float tone, vec3 light) {
 
 // 2. Each character: its light, what the rules say, its glyph and ink, the ground behind it, and the lines.
 // (apart: for a layer, whose models are hidden by the scene's and end where those begin.)
-const characters = (own, sky, apart) => [WHOLE, HEAD + `
+// maps: the lines that lay pictures on models (fried-maps brings them; without a model that has some, this step is as it is without them).
+const characters = (own, sky, apart, maps = "") => [WHOLE, HEAD + `
 uniform usampler2D faces, ids, coarse, coarseIds, fineIds, materials, ramps, skyInks, skyPapers;       // coarse: of whole characters, fine: of small ones; the first two: this step's
 uniform int step_, wide_; uniform vec3 eye, ahead, right, up; uniform vec4 view;      // view: focal length, the middle across and down, a character's height over its width
 uniform vec3 sun, sunlight, shade; uniform ivec3 ground; uniform bool lines; uniform float crease, fade; uniform vec2 far; uniform int per, skies; uniform bool small;
 uniform float evenly, more, high; uniform vec4 air, veil, height, strip; uniform ivec4 stripe; uniform vec4 beam[3], lift[4], breath[4]; uniform float from; uniform int line[6];
-uniform vec4 lamps[${MOST * 2}]; uniform int lit_;
+uniform vec4 lamps[${MOST * 2}]; uniform int lit_; uniform float steps;
 layout(location = 0) out uvec4 ink; layout(location = 1) out uvec4 paper;
 ${COLOURS}${LOOK}
 struct Spot { vec3 n; float z; uvec3 id; bool has, mine; };
@@ -189,7 +190,7 @@ int ruled(Spot a, ivec2 p, ivec2 size) {
   return k >= 0 ? k : fold(a, p + ivec2(0, s), size, 1);
 }
 bool away(ivec2 c) { ivec2 q = c * wide_ + wide_ / 2; if (texelFetch(coarseIds, q, 0).w == 0u) return false; float z = uintBitsToFloat(texelFetch(coarse, q, 0).w); return z >= far.x && z <= far.y; }
-
+${maps}
 void main() {
   ivec2 size = textureSize(faces, 0), me = ivec2(gl_FragCoord.xy), p = me * step_ + step_ / 2, big = small ? me / per : me;
   int flag = 0;
@@ -213,11 +214,12 @@ void main() {
   else {
     vec3 light = shade + sunlight * max(0., -dot(a.n, sun)); float z = a.z, id = float(m.z);
     for (int k = 0; k < lit_; k++) { vec3 v = lamps[k * 2].xyz - c.at; float d = max(1e-6, length(v)), n = dot(a.n, v) / d, r = d / lamps[k * 2 + 1].w; if (n > 0.) light += lamps[k * 2 + 1].rgb * (lamps[k * 2].w * n / (1. + r * r * 4.)); }
-    light *= fade; float lum = dot(light, vec3(.3, .59, .11)), tone = lum <= 0. ? 0. : 1. - exp(-lum * 1.85), lamp = 0.;
+    light *= fade; float lum = dot(light, vec3(.3, .59, .11)), tone = lum <= 0. ? 0. : 1. - exp(-lum * 1.85), lamp = 0.; if (steps > 0.) tone = floor(tone * steps + .5) / steps;
+    ${maps ? "bool laid = m2.w > 0u; if (laid) { tone = mapped(int(m2.w) - 1, a.id.z, a.n, a.z, c.at, p, c.colour, light); c.ground = false; }" : ""}
     if (id < from) {
       // Grain that lies on the ground, in bigger patches farther off.
       float k = z < 13. ? 2.3 : 1.15 / exp2(max(0., floor(log2(z / 26.))));
-      ivec2 q = ivec2(floor(c.at.xz * k)); int h = q.x * 374761393 + q.y * 668265263 + int(floor(c.at.y * high)) * 2147483; h = (h ^ int(uint(h) >> 13)) * 1274126177; c.grain = float(uint(h ^ int(uint(h) >> 16)) >> 8) / 16777216.;
+      ivec2 q = ivec2(floor(c.at.xz * k)); int h = q.x * 374761393 + q.y * 668265263 + int(floor(c.at.y * high)) * 2147483; h = (h ^ int(uint(h) >> 13)) * 1274126177; c.grain = float(uint(h ^ int(uint(h) >> 16)) >> 8) / 16777216.; ${maps ? "if (laid) c.grain = .5;" : ""}
       if (beam[2].x > 0.) { vec2 d = c.at.xz - beam[0].xy; float f = dot(d, beam[0].zw), l = abs(d.x * beam[0].w - d.y * beam[0].z), open = beam[1].x + f * beam[1].y; if (f > 1. && f < beam[2].x && l < open && c.at.y < beam[1].z) lamp = (1. - f / beam[2].x) * min(1., (open - l) / (1. + f * .06)); }
       if (air.y > 0. && z > air.x) tone *= 1. - air.z + air.z * exp(-(z - air.x) / air.y);
       if (lamp > 0.) tone *= 1. + beam[2].y * lamp;
@@ -241,7 +243,7 @@ void main() {
     }
     if (c.glyph >= 0) g = c.glyph;
     if (behind > 0.) bg = kind == 1 ? backed(under, solid, vec3(1.)) : backed(colour, solid, c.light);
-    if (lines) { int k = ruled(a, p, size); if (k >= 0) { g = line[k]; fg = drawn(rgb(m.x)); } }
+    if (lines) { int k = ruled(a, p, size); if (k >= 0) { g = line[k]; fg = drawn(rgb((m.y >> 24) != 0u ? m.y : m.x)); } }
   }
   // A breath of its own colour behind it, so that a thing that moves reads as one solid thing.
   for (int k = 0; k < 4; k++) if (float(m.z) >= breath[k].x && float(m.z) < breath[k].y && a.z < breath[k].z && g != 0) { int hi = max(fg.r, max(fg.g, fg.b)), lo = min(fg.r, min(fg.g, fg.b)); bg = ivec3(vec3(fg) * (hi - lo > 70 ? .42 : .2) + 4.); break; }
@@ -327,10 +329,11 @@ void main() {
  * canvas: the canvas itself, not one that was ever 2D. font, weight, fill: as fried-grid's renderer. pick, sky: a game's own lines
  * for the card, `void pick(inout Cell c) { ... }` and `void sky(inout Sky s) { ... }`, with the uniforms they read. makeCanvas: for
  * glyphs (Node). changed(): called when the card's memory was lost or is back, so that the page can draw some other way meanwhile,
- * and when a font has arrived. fonts: the FontFaceSet to listen to (the document's own; null for none).
- * @param {{ canvas: any, font?: string, weight?: any, fill?: number, pick?: string, sky?: string, makeCanvas?: (() => any) | null, changed?: (() => void) | null, fonts?: any }} options
+ * and when a font has arrived. fonts: the FontFaceSet to listen to (the document's own; null for none). spare: whether an extra that the
+ * card doesn't do (maps) is left out and the rest drawn; false: it is thrown like anything else.
+ * @param {{ canvas: any, font?: string, weight?: any, fill?: number, pick?: string, sky?: string, makeCanvas?: (() => any) | null, changed?: (() => void) | null, fonts?: any, spare?: boolean }} options
  */
-export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", fill = 1, pick = "", sky = "", makeCanvas = null, changed = null, fonts = undefined }) {
+export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", fill = 1, pick = "", sky = "", makeCanvas = null, changed = null, fonts = undefined, spare = true }) {
   if (!canvas || typeof canvas.getContext !== "function") throw new TypeError(`createCardRenderer({ canvas }): canvas must be the <canvas> element itself, and got ${canvas === null ? "null" : typeof canvas}.`);
   /** @type {WebGL2RenderingContext | null} */
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance" });
@@ -352,7 +355,11 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
   }
   // The card's memory is gone, whoever says so first: the browser's own word for it comes a little later, and what is asked of a card that is gone comes back empty.
   function away(why = "") {
-    if (!lost) { lost = true; on = shown = last = null; proved = false; note(`The browser took the graphics card away${making ? " while it was getting ready" : ""}.`, (why || "the browser gave no reason") + (making ? `; it was making ${making}` : "")); making = ""; made = []; }
+    if (!lost) {
+      // (So soon after an extra came that it is most likely the reason: a browser that loses a card again and again gives the page none any more.)
+      const some = spare ? inUse.filter((k) => pictures - came.get(k) < SOON) : []; for (const k of some) leftOut.add(k); came.clear(); inUse = [];
+      lost = true; on = shown = last = null; proved = false; note(`The browser took the graphics card away${some.length ? ` as the ${listed_(some)} came on, so they are left out` : making ? " while it was getting ready" : ""}.`, (why || "the browser gave no reason") + (making ? `; it was making ${making}` : "")); making = ""; made = [];
+    }
     return false;
   }
   // One picture. false: not this one, ask again at the next. What is no use to ask again is thrown, with the words for it.
@@ -367,6 +374,12 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
       tries = 0; throw e;
     }
   }
+
+  // -- extras: what a picture can do without, each with what `render` is told to do without it. inUse: those in the picture in hand, the last one first; came: since which picture.
+  const leftOut = new Set(), came = new Map(); let inUse = [];
+  const uses = (k) => { inUse.unshift(k); if (!came.has(k)) came.set(k, pictures); };
+  const without = (options, some) => { const o = { ...options }; for (const k of some) o[k] = EXTRAS[k].none; return o; };
+  const listed_ = (some) => [...some].map((k) => EXTRAS[k].name).join(" and the ");
 
   // -- the card's things
   /** @param {string[]} two @param {string} name what it does, for whoever reads that it failed */
@@ -421,7 +434,8 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
   function begin() {
     const x = gl.getExtension("WEBGL_debug_renderer_info"); called = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); gl.getError();
     const C = {
-      faces: program(FACES, "which face each character shows"), chars: program(characters(pick, sky, false), "the light on the scene"), paint: program(PAINT, "the painting"), apart: null, laid: null, smear: null, tell: null,
+      faces: program(FACES, "which face each character shows"), chars: program(characters(pick, sky, false), "the light on the scene"), paint: program(PAINT, "the painting"), apart: null, charsLaid: null, apartLaid: null, // (list: every createMaps in use, and at: its place there. sets: which sheet of `tex` a set of pictures begins at. frames: kept ones first, then this picture's.)
+      maps: { list: [], asked: [], seen: 0, at: new WeakMap(), numbers: new Float32Array(0), listTex: null, rows: 0, tex: null, side: 0, room: 0, used: 0, sets: new WeakMap(), frames: new Float32Array(0), frameTex: null, frameRows: 0, kept: 0, end: 0, from: 0 }, laid: null, smear: null, tell: null,
       none: gl.createVertexArray(), rampTex: texture(), matTex: texture(), empty: texture(), sheets: {}, atlases: {}, asked: [],
       still: { vao: null, buf: null, room: 0, used: 0, serial: 0 }, moving: { vao: null, buf: null, room: 0, data: new Float32Array(0), ints: new Uint32Array(0) }, held: new WeakMap(), met: new WeakSet(), pictures: new WeakMap(),
     };
@@ -484,19 +498,54 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     return k;
   }
   const lampOf = (e) => (e.emit ? cp((typeof e.emit === "object" && e.emit.ch) || "*") : 0), idOf = (e) => (typeof e.id === "number" ? e.id : -1), colourOf = (e) => (e.color === undefined ? 0xb8b0a0 : e.color);
-  function materialOf(e) {
+  // Which maps a model has, as a number from 1, or 0: a set is on the card once, however many models show it.
+  let laying = false, lines = "";
+  function mapsOf(e) {
+    const it = e.maps; if (!it || !laying || e.emit) return 0;
+    if (typeof it.ready !== "function" || !it.card) throw new TypeError("fried-card: a model's maps come from fried-maps: { mesh, maps: createMaps({ color, normal, rough, size: 2 }) }");
+    const M = on.maps; let k = M.at.get(it); if (k === undefined) { it.ready(); M.at.set(it, k = M.list.push(it) - 1); lines = it.card.lines; M.asked[k] = pictures; } else if (M.asked[k] !== pictures) { M.asked[k] = pictures; it.ready(); }
+    if (!it.card.set) return 0; M.seen = pictures; return k + 1;
+  }
+  function materialOf(e, maps = mapsOf(e)) {
     const list = e.ramp || RAMPS.dense, ramp = rampOf(list), lamp = lampOf(e), colour = colourOf(e), id = idOf(e);
     // (In two steps: ramp, id, character and colour don't fit in one exact number.)
-    const who = id * LISTS + ramp; let same = mats.get(who); if (!same) mats.set(who, same = new Map());
-    const key = lamp * 0x1000000 + colour; let k = same.get(key); if (k !== undefined) return k;
+    const mean = maps ? e.maps.mean : 0, who = (id * LISTS + ramp) * 4096 + maps; let same = mats.get(who); if (!same) mats.set(who, same = new Map());
+    const key = mean ? -(mean * 0x1000000 + colour) - 1 : lamp * 0x1000000 + colour; let k = same.get(key); if (k !== undefined) return k;
     k = matCount++; if (k >= WIDE * 64) throw new Error("fried-card: more than 16,384 different colours of model in one picture"); same.set(key, k);
-    const o = (Math.floor(k / WIDE) * 2 * WIDE + k % WIDE) * 4, o2 = o + WIDE * 4; matData.set([colour, 0, id, lamp ? slotOf(lamp) : 0], o); matData.set([ramp, list.length, list.flat === true ? 1 : 0, 0], o2); matDirty = true;
+    const o = (Math.floor(k / WIDE) * 2 * WIDE + k % WIDE) * 4, o2 = o + WIDE * 4; matData.set([colour, mean ? (mean | 0x1000000) >>> 0 : 0, id, lamp ? slotOf(lamp) : 0], o); matData.set([ramp, list.length, list.flat === true ? 1 : 0, maps], o2); matDirty = true;
     return k;
   }
+  // How pictures lie on a model's triangles where they have coordinates of their own for it, or move: eight numbers each, from place `at` on. Returns how many it wrote.
+  const ownWay = (e) => !!(e.mesh.uv || (e.rest && e.rest !== e.mesh));
+  function framed(e, at) {
+    const M = on.maps, n = e.mesh.triangles; if ((at + n) * 8 > M.frames.length) { const more = new Float32Array(Math.max(4096 * 8, (at + n) * 12)); more.set(M.frames); M.frames = more; }
+    for (let t = 0; t < n; t++) if (!e.maps.card.frame(e, t, M.frames, (at + t) * 8)) return 0;
+    M.from = Math.min(M.from, at); return n;
+  }
+  // What the card needs to know of the maps in use: the pictures themselves, the settings, and how they lie on what has its own way.
+  function layMaps() {
+    const M = on.maps, { list } = M, inUse = list.filter((m) => m.card.set), A = gl.TEXTURE_2D_ARRAY; gl.activeTexture(gl.TEXTURE0);
+    const fresh = new Set(inUse.map((m) => m.card.set).filter((x) => !M.sets.has(x))), big = Math.max(1, ...inUse.map((m) => m.card.set.big));
+    if (fresh.size && (big > M.side || M.used + fresh.size * 3 > M.room)) {
+      // (Room for twice as many, and all that are still in use go over again.)
+      const all = new Set(inUse.map((m) => m.card.set)), most = gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) || 256; if (all.size * 3 > most) throw new Error(`fried-card: ${all.size} sets of pictures, and this card takes ${Math.floor(most / 3)}`);
+      if (M.tex) gl.deleteTexture(M.tex); M.sets = new WeakMap(); M.used = 0; M.side = big; M.room = Math.min(most, all.size * 6); fresh.clear(); all.forEach((x) => fresh.add(x));
+      M.tex = gl.createTexture(); gl.bindTexture(A, M.tex); for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(A, k, v);
+      gl.texStorage3D(A, Math.log2(M.side) + 1, gl.RGBA16F, M.side, M.side, M.room);
+    }
+    if (fresh.size) { gl.bindTexture(A, M.tex); for (const m of inUse) { const { card } = m, x = card.set; if (!fresh.delete(x)) continue; const down = Math.log2(M.side / x.big); M.sets.set(x, M.used); x.list.forEach((p, level) => { for (let k = 0; k < 3; k++) gl.texSubImage3D(A, down + level, 0, 0, M.used + k, p.w, p.h, 1, gl.RGBA, gl.FLOAT, card.sheet(level, k)); }); M.used += 3; } }
+    if (M.rows < list.length) { M.rows = Math.max(16, list.length * 2); if (M.listTex) gl.deleteTexture(M.listTex); M.listTex = texture(); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, 5, M.rows); M.numbers = new Float32Array(M.rows * 20); }
+    list.forEach((m, k) => { if (m.card.set) m.card.numbers(M.numbers, k * 20, M.sets.get(m.card.set)); });
+    gl.bindTexture(gl.TEXTURE_2D, M.listTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 5, list.length, gl.RGBA, gl.FLOAT, M.numbers);
+    const rows = Math.max(1, Math.ceil(M.end / 512)); let from = Math.floor(Math.min(M.from, M.end) / 512);
+    if (rows > M.frameRows) { M.frameRows = rows * 2; if (M.frameTex) gl.deleteTexture(M.frameTex); M.frameTex = texture(); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, 1024, M.frameRows); from = 0; }
+    if (M.end > from * 512) { const need = rows * 4096; if (M.frames.length < need) { const more = new Float32Array(need); more.set(M.frames); M.frames = more; } gl.bindTexture(gl.TEXTURE_2D, M.frameTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, from, 1024, rows - from, gl.RGBA, gl.FLOAT, M.frames.subarray(from * 4096, need)); }
+    M.from = Infinity;
+  }
   // One model's triangles as the card reads them: for each corner its place, its facing, what it is made of, and which model and triangle it is of.
-  function pack(e, F, U, at, number) {
+  function pack(e, F, U, at, number, frames = -1) {
     const { positions: P, normals: N } = e.mesh, n = e.mesh.triangles, m = materialOf(e), serial = on.still.serial = on.still.serial % 0x1fffff + 1;
-    for (let t = 0, o = at; t < n; t++) for (let k = 0, i = t * 9; k < 3; k++, i += 3, o += FLOATS) { F[o] = P[i]; F[o + 1] = P[i + 1]; F[o + 2] = P[i + 2]; F[o + 3] = N[t * 3]; F[o + 4] = N[t * 3 + 1]; F[o + 5] = N[t * 3 + 2]; U[o + 6] = m; U[o + 7] = serial; U[o + 8] = number + t; }
+    for (let t = 0, o = at; t < n; t++) for (let k = 0, i = t * 9; k < 3; k++, i += 3, o += FLOATS) { F[o] = P[i]; F[o + 1] = P[i + 1]; F[o + 2] = P[i + 2]; F[o + 3] = N[t * 3]; F[o + 4] = N[t * 3 + 1]; F[o + 5] = N[t * 3 + 2]; U[o + 6] = m; U[o + 7] = serial; U[o + 8] = (frames < 0 ? number : 0x40000000 + frames) + t; }
     return n * 3;
   }
   // A model seen in two pictures stays in the card's memory. One that is new each time (a car, put where it is now) goes over again,
@@ -506,9 +555,9 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
   const LOOKS = 24;
   // What of a model isn't as it was: 0 nothing, 1 what it is made of, 2 its corners. (Asked of every model in every picture, so first by what is quickest told: whether it is the same list, the same number.)
   function changed_(at, e) {
-    const { mesh } = e, P = mesh.positions, n = mesh.triangles, list = e.ramp || RAMPS.dense, lamp = e.emit ? lampOf(e) : 0; let other = 0;
+    const { mesh } = e, P = mesh.positions, n = mesh.triangles, list = e.ramp || RAMPS.dense, lamp = e.emit ? lampOf(e) : 0, maps = e.maps ? mapsOf(e) : 0, mean = maps ? e.maps.mean : 0; let other = 0;
     if (at.list !== list) { at.list = list; const ramp = rampOf(list); if (at.ramp !== ramp) { at.ramp = ramp; other = 1; } }
-    if (at.colour !== e.color || at.id !== e.id || at.lamp !== lamp) { other = 1; at.colour = e.color; at.id = e.id; at.lamp = lamp; }
+    if (at.colour !== e.color || at.id !== e.id || at.lamp !== lamp || at.maps !== maps || at.mean !== mean) { other = 1; at.colour = e.color; at.id = e.id; at.lamp = lamp; at.maps = maps; at.mean = mean; }
     if (at.positions !== P || at.n !== n || at.stamp !== mesh.stamp) { other = 2; at.positions = P; at.n = n; at.stamp = mesh.stamp; }
     if (mesh.stamp === undefined || mesh.stamp === null) { const N = mesh.normals; for (let k = 0; k < LOOKS; k++) { const t = Math.floor(k * n / LOOKS), i = t * 9 + k % 9, a = P[i], b = N[t * 3 + k % 3]; if (at.looks[k * 2] !== a || at.looks[k * 2 + 1] !== b) { other = 2; at.looks[k * 2] = a; at.looks[k * 2 + 1] = b; } } }
     return other;
@@ -517,7 +566,9 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     const S = on.still, count = e.mesh.triangles * 3, F = new Float32Array(count * FLOATS), size = FLOATS * 4;
     // (Where it lay before, if it still fits there.)
     if (at.first < 0 || at.room !== count) { at.first = S.used; at.room = count; S.used += count; }
-    pack(e, F, new Uint32Array(F.buffer), 0, at.first / 3);
+    // (The same for how its pictures lie, if they have a way of their own.)
+    let frames = -1; if (at.maps && ownWay(e)) { const M = on.maps; if (at.frames < 0 || at.framed !== e.mesh.triangles) { at.frames = M.kept; at.framed = e.mesh.triangles; M.kept += at.framed; } if (framed(e, at.frames)) frames = at.frames; }
+    pack(e, F, new Uint32Array(F.buffer), 0, at.first / 3, frames);
     if (S.used * size > S.room) {
       const old = S.buf, was = S.vao, had = S.room; Object.assign(S, buffer(Math.max(S.used * size, S.room * 2, 1 << 20)));
       if (old) { gl.bindBuffer(gl.COPY_READ_BUFFER, old); gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.ARRAY_BUFFER, 0, 0, Math.min(had, at.first * size)); gl.deleteBuffer(old); gl.deleteVertexArray(was); }
@@ -525,14 +576,14 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     gl.bindBuffer(gl.ARRAY_BUFFER, S.buf); gl.bufferSubData(gl.ARRAY_BUFFER, at.first * size, F);
     at.kept = true; stats.held = S.used / 3;
   }
-  // Which triangles of `meshes` there are to draw: those the card holds, in runs, and those that go over now.
-  function gather(meshes, from) {
+  // Which triangles of `meshes` there are to draw: those the card holds, in runs, and those that go over now (by `send_`, once all of a picture are sorted).
+  function gather(meshes) {
     const firsts = [], counts = [], fresh = []; let end = -1, tris = 0, total = 0;
     for (const e of meshes) {
       let at = on.held.get(e); const n = e.mesh.triangles * 3; if (!n) continue; tris += n / 3;
       if (!at) {
         if (!on.met.has(e)) { on.met.add(e); fresh.push(e); total += n; continue; }
-        on.held.set(e, at = { first: -1, room: 0, kept: false, calm: 0, wait: 1, since: pictures, often: 0, positions: null, n: 0, list: null, colour: 0, id: 0, ramp: -1, lamp: 0, stamp: undefined, looks: new Float32Array(LOOKS * 2) }); changed_(at, e); keep(e, at);
+        on.held.set(e, at = { first: -1, room: 0, kept: false, calm: 0, wait: 1, since: pictures, often: 0, positions: null, n: 0, list: null, colour: 0, id: 0, ramp: -1, lamp: 0, stamp: undefined, maps: 0, mean: 0, frames: -1, framed: 0, looks: new Float32Array(LOOKS * 2) }); changed_(at, e); keep(e, at);
       } else {
         const what = changed_(at, e);
         // (The more often it changed of late, the longer it has to stand still before it is kept again. One that only got another colour or ramp is written anew where it lies,
@@ -548,14 +599,17 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
       end = at.first + n;
     }
     stats.triangles += tris; stats.moving += total / 3;
+    return { firsts, counts, total, fresh };
+  }
+  function send_({ fresh, total }, from) {
     if (total) {
       const M = on.moving; if (M.data.length < total * FLOATS) { M.data = new Float32Array(Math.ceil(total * 1.5) * FLOATS); M.ints = new Uint32Array(M.data.buffer); if (M.buf) { gl.deleteBuffer(M.buf); gl.deleteVertexArray(M.vao); } Object.assign(M, buffer(M.data.byteLength)); }
-      let o = 0; for (const e of fresh) o += pack(e, M.data, M.ints, o * FLOATS, 0x80000000 + from + o / 3);
+      let o = 0; for (const e of fresh) { let frames = -1; if (mapsOf(e) && ownWay(e)) { const n = framed(e, on.maps.end); if (n) { frames = on.maps.end; on.maps.end += n; } } o += pack(e, M.data, M.ints, o * FLOATS, 0x80000000 + from + o / 3, frames); }
       // (Room for these, in steps, not for the most there ever were: the first picture of a game sends all it has.)
       gl.bindBuffer(gl.ARRAY_BUFFER, M.buf); gl.bufferData(gl.ARRAY_BUFFER, 2 ** Math.ceil(Math.log2(total * FLOATS * 4)), gl.STREAM_DRAW); gl.bufferSubData(gl.ARRAY_BUFFER, 0, M.data, 0, total * FLOATS);
     }
-    return { firsts, counts, total };
   }
+  const letGo = () => { on.held = new WeakMap(); on.still.used = 0; on.maps.kept = 0; };
   // 1. Faces, onto the sheet S.
   function faces(S, them, cam, near, focal, aspect, cull) {
     const { p, u } = on.faces;
@@ -661,6 +715,8 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
    *                   it is sharp, and all smear; much: how much of it (1); ground: the one flat ground, whose thin strokes are kept from
    *                   going dim (null: colours behind them). CSS pixels
    *   ask             true: what lies where comes back in `last`, a picture or two later. "colours": the inks and grounds too
+   *   maps            false: every model without its maps (fried-maps)
+   *   steps           how many shades light has (10 on models with maps, as it falls on the others; 0: smooth)
    *   rules           what a `pick` would have said:
    *     from          ids below this have grain and what follows (all)
    *     evenly        the tone of flat ground's own colour behind its characters, times this (1)
@@ -676,21 +732,37 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
    * @param {any} scene
    * @param {any} options
    */
-  const render = (scene, options) => one(() => picture(scene, options));
+  // (An extra that the card doesn't do is found by leaving one out after the other, then two, then all: the picture that comes of it is the one that is seen.)
+  const render = (scene, options) => one(() => {
+    const o = without(options, leftOut);
+    try { return picture(scene, o); } catch (e) {
+      const had = [...inUse], ways = []; if (!spare || !had.length || !(e instanceof Refused) || (e.again && tries + 1 < TRIES) || gl.isContextLost()) throw e;
+      for (let bits = 1; bits < 1 << had.length; bits++) ways.push(had.filter((_, k) => bits >> k & 1)); ways.sort((a, b) => a.length - b.length);
+      for (const some of ways) {
+        settle(); let ok; try { ok = picture(scene, without(o, some)); } catch (q) { if (!(q instanceof Refused) || gl.isContextLost()) throw q; continue; }
+        for (const k of some) leftOut.add(k); note(`The graphics card doesn't do the ${listed_(some)}, so they are left out.`, e.message); return ok;
+      }
+      throw e;
+    }
+  });
   /** @param {any} scene @param {any} options */
-  function picture(scene, { look, backing = null, ground = look && look.ground, cull = false, fade = 1, small = null, behind = null, layer = null, over = null, blur = null, ask = false, rules = {} } = {}) {
+  function picture(scene, { look, backing = null, ground = look && look.ground, cull = false, fade = 1, small = null, behind = null, layer = null, over = null, blur = null, ask = false, rules = {}, maps = true, steps } = {}) {
     if (!look) throw new TypeError("fried-card: render(scene, { look }): it takes its characters and inks from a look, createLook(\"scratch\") say.");
     if (!on) on = begin();
     // (A game that shows ever new places or colours: once most of what is kept is no longer drawn, it is let go of, and what is still there goes over anew.)
-    if (matCount > 12000) { mats.clear(); matCount = 0; on.held = new WeakMap(); on.still.used = 0; } else if (on.still.used > 3e6 && on.still.used > stats.triangles * 24) { on.held = new WeakMap(); on.still.used = 0; }
+    if (matCount > 12000) { mats.clear(); matCount = 0; letGo(); } else if (on.maps.list.length > 4000) { mats.clear(); matCount = 0; letGo(); on.maps.list = []; on.maps.asked = []; on.maps.at = new WeakMap(); } else if (on.still.used > 3e6 && on.still.used > stats.triangles * 24) letGo();
+    laying = maps !== false; inUse = [];
     collect(); pictures++; stats.triangles = stats.moving = stats.calls = 0;
     const per = small && small.per > 1 ? Math.max(1, Math.min(Math.floor(small.per), Math.floor(cw / 2))) : 1, W = cols * per, H = rows * per, aspect = ch / cw;
     const cam = createCamera(scene.camera, { cols, rows, aspect }), near = Math.max(1e-6, Math.hypot(...scene.camera.look.map((v, i) => v - cam.pos[i])) * 1e-3), odd = per % 2 === 1;
     if (!on.lines) on.lines = LINES.map((c) => slotOf(cp(c)));
     // 1. Faces. (What a whole character shows is what its middle one of 3 x 3 shows. With 2 x 2 none lies in the middle: once more, for those.)
-    const F = sheet("faces", W, H, gl.RGBA32UI, { deep: true }), C = odd ? F : sheet("coarse", cols, rows, gl.RGBA32UI, { deep: true }), them = gather(scene.meshes || [], 0);
+    const F = sheet("faces", W, H, gl.RGBA32UI, { deep: true }), C = odd ? F : sheet("coarse", cols, rows, gl.RGBA32UI, { deep: true }), them = gather(scene.meshes || []), top = layer && layer.meshes && layer.meshes.length ? gather(layer.meshes) : null; on.maps.end = on.maps.kept; send_(them, 0);
     faces(F, them, cam, near, cam.focal, aspect, cull); if (!odd) faces(C, them, cam, near, cam.focal, aspect, cull);
-    if (layer && layer.meshes && layer.meshes.length) faces(sheet("layer", cols, rows, gl.RGBA32UI, { deep: true }), gather(layer.meshes, 0x20000000), cam, near, cam.focal, aspect, cull); else layer = null;
+    if (top) { send_(top, 0x20000000); faces(sheet("layer", cols, rows, gl.RGBA32UI, { deep: true }), top, cam, near, cam.focal, aspect, cull); } else layer = null;
+    // (With maps on some model of this picture the characters are lit by a longer step, made when the first one comes.)
+    const laid = on.maps.seen === pictures; if (laid) { layMaps(); uses("maps"); on.charsLaid ||= program(characters(pick, sky, false, lines), "the light on the scene, with maps"); if (layer) on.apartLaid ||= program(characters(pick, "", true, lines), "the light on the layer, with maps"); }
+    const chars = laid ? on.charsLaid : on.chars;
     // 2. Characters.
     const sun = scene.sun ? { ...scene.sun, col: tint(scene.sun.col) } : { dir: norm([0, 1, 2].map((k) => cam.rt[k] * 0.55 - cam.up[k] * 0.75 + cam.fw[k] * 0.4)), col: [1, 0.97, 0.92], power: 1.05 }, power = sun.power === undefined ? 1 : sun.power, lamps = (scene.lights || []).map(lightOf);
     if (lamps.length > MOST) { warnOnce(`${lamps.length} lights, and a picture takes ${MOST}: the nearest are used.`); const far = (l) => Math.hypot(...l.p.map((v, k) => v - cam.pos[k])); lamps.sort((a, b) => far(a) - far(b)); lamps.length = MOST; }
@@ -705,27 +777,29 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
       beam: beam && beam.reach > 0 ? [...beam.at, ...beam.way, beam.wide, beam.spread, beam.under === undefined ? 1e9 : beam.under, 0, beam.reach, beam.times, 0, 0] : new Float32Array(12), height: height ? [height.at, height.over, 0, 0] : [0, 0, 0, 0],
       lift: four(rules.lift, (l) => [l.from, l.to, l.least, l.times]), breath: four(rules.breath, (l) => [l.from, l.to === undefined ? 1e9 : l.to, l.within === undefined ? 1e30 : l.within, 0]),
       strip: band ? [band.from === undefined ? 26 : band.from, band.over || 60, band.lit === undefined ? 0.75 : band.lit, band.times === undefined ? 0.9 : band.times] : [0, 1, 0, 0], stripe: band ? [rampOf(band.ramp), slotOf(45), slotOf(58), slotOf(46)] : [-1, 0, 0, 0],
-      line: on.lines, lamps: lampList, lit_: lamps.length,
+      line: on.lines, lamps: lampList, lit_: lamps.length, steps: steps || 0, finely: steps === undefined ? 10 : steps, mapSide: on.maps.side,
     };
     // What is the game's own: numbers as they are, pictures each on a unit of its own (from the last one down; one that a number names is left to whoever named it).
-    const mine = [], taken = new Set(); if (own) for (const n in own) { const v = own[n]; if (v && v.data && v.width) mine.push([n, pictureOf(v, n)]); else { common[n] = v; const u = on.chars.u[n]; if (u && u.type === gl.SAMPLER_2D) taken.add(v); } }
+    const mine = [], taken = new Set(); if (own) for (const n in own) { const v = own[n]; if (v && v.data && v.width) mine.push([n, pictureOf(v, n)]); else { common[n] = v; const u = chars.u[n]; if (u && u.type === gl.SAMPLER_2D) taken.add(v); } }
     if (matDirty) { matDirty = false; gl.bindTexture(gl.TEXTURE_2D, on.matTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDE, 128, gl.RGBA_INTEGER, gl.UNSIGNED_INT, matData); }
     if (rampDirty) { rampDirty = false; gl.bindTexture(gl.TEXTURE_2D, on.rampTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, LONGEST, LISTS, gl.RED_INTEGER, gl.UNSIGNED_INT, rampData); }
-    if (own && !on.told) { on.told = true; for (const n in own) if (!on.chars.u[n]) warnOnce(`rules.own.${n}: neither pick nor sky has a uniform of that name that it uses.`); }
+    if (own && !on.told) { on.told = true; for (const n in own) if (!chars.u[n]) warnOnce(`rules.own.${n}: neither pick nor sky has a uniform of that name that it uses.`); }
     // S: which faces, D: onto what. step: how many of S's points a character of D is wide.
     const work = (what, S, D, step, part) => {
       go(what, D, D.w, D.h); const m = S.w / cols;
       bind(what.u, { faces: S.a, ids: S.b, coarse: C.a, coarseIds: C.b, fineIds: F.b, materials: on.matTex, ramps: on.rampTex, skyInks: skies ? on.sheets.behind.a : null, skyPapers: skies ? on.sheets.behind.b : null });
-      sets(what.u, common); let unit = 16; for (const [n, tex] of mine) if (what.u[n]) { do unit--; while (taken.has(unit)); if (unit < 9) throw new Error("fried-card: a scene takes up to seven pictures of the game's own"); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(what.u[n].at, unit); }
+      if (laid) for (const [n, tex, at, kind] of [["mapPictures", on.maps.tex, 9, gl.TEXTURE_2D_ARRAY], ["mapList", on.maps.listTex, 10, gl.TEXTURE_2D], ["mapFrames", on.maps.frameTex, 11, gl.TEXTURE_2D]]) if (what.u[n]) { gl.activeTexture(gl.TEXTURE0 + at); gl.bindTexture(kind, tex); gl.uniform1i(what.u[n].at, at); }
+      sets(what.u, common); let unit = 16; for (const [n, tex] of mine) if (what.u[n]) { do unit--; while (taken.has(unit)); if (unit < (laid ? 12 : 9)) throw new Error(`fried-card: a scene takes up to seven pictures of the game's own, four beside maps`); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(what.u[n].at, unit); }
       const tiny = D === on.sheets.small; sets(what.u, { step_: step, view: [cam.focal * m, S.w / 2, S.h / 2, aspect], per: part ? 1 : per, small: tiny, more: tiny && small.more !== undefined ? small.more : 1 });
       if (tiny && small.outline !== undefined) set(what.u, "lines", small.outline); if (tiny && small.creases !== undefined) set(what.u, "crease", foldAt(small.creases)); fire();
     };
-    work(on.chars, C, sheet("big", cols, rows, gl.RGBA8UI), C.w / cols, false);
-    if (per > 1) work(on.chars, F, sheet("small", W, H, gl.RGBA8UI), 1, false);
-    if (layer) work(on.apart ||= program(characters(pick, "", true), "the light on the layer"), on.sheets.layer, sheet("layerCells", cols, rows, gl.RGBA8UI), 1, true);
+    work(chars, C, sheet("big", cols, rows, gl.RGBA8UI), C.w / cols, false);
+    if (per > 1) work(chars, F, sheet("small", W, H, gl.RGBA8UI), 1, false);
+    if (layer) work(laid ? on.apartLaid : on.apart ||= program(characters(pick, "", true), "the light on the layer"), on.sheets.layer, sheet("layerCells", cols, rows, gl.RGBA8UI), 1, true);
     if (ask) tell(C, !!layer, ask === "colours", cam);
     shown = { per, blur, along: layer && layer.blur, layered: !!layer, wide: C, ...cover(over) };
     paint(shown); prove();
+    for (const k of came.keys()) if (!inUse.includes(k)) came.delete(k);
     return true;
   }
   // (Asked once, and again after a new step or another size: a card that refuses something says so nowhere else, and the page would stay dark. Asking holds the page up, so not at every picture.)
@@ -832,6 +906,10 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     get lost() { return lost; },
     /** What went wrong last, or null: { say, more, times }. say: a sentence for the page; more: what there is to know, in lines to copy; times: how often in a row it was this. */
     get trouble() { return trouble; },
+    /** Which extras (`render`'s options) the card did not do and are left out of every picture since: `["maps"]`. */
+    get without() { return [...leftOut]; },
+    /** Tries those that were left out once more, from the next picture on. */
+    retry() { leftOut.clear(); came.clear(); tries = 0; },
     get cell() { return { w: cw / dpr, h: ch / dpr }; },
     /** Waits until the card has done all it was told, by asking for one point of the picture: for timing only, it holds the page up. */
     finish() { if (!lost) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot); } return dot; },
@@ -841,7 +919,9 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     get name() { const x = lost ? null : gl.getExtension("WEBGL_debug_renderer_info"); return lost ? "" : String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); },
   };
 }
-const TRIES = 3;
+const TRIES = 3, SOON = 20;
+// What a scene can do without: what `render` is told then, and how a page calls it.
+const EXTRAS = { maps: { none: false, name: "pictures on models" } };
 /** The card doesn't do it. say: that in words for a page. again: whether the next picture may go better. */
 class Refused extends Error { constructor(text, say, again) { super(text); this.say = say; this.again = again; this.more = ""; } }
 const foldAt = (c) => (c === 0 ? 1 : Math.cos((c === undefined ? 40 : c) * Math.PI / 180));

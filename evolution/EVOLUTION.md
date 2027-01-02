@@ -1286,3 +1286,18 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-maps.test.js` (17).
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 104. Maps on the graphics card (0.73.0)
+- id: 104
+- date: 2026-12-29
+- friction evidence: the taxi, for which James asked for maps, draws on the card (102), and 103 knew only today's way. James: "remember: modularity and performance."
+- change: `fried-card` draws a model's `maps`. The sums in the card's language stand in `fried-maps.js` beside the same sums in JavaScript, and `fried-card` takes them from the maps object it is given: neither file imports the other, and a page without maps ships none of it.
+- a longer step only where it is needed: the step that lights characters is made a second time with maps in it when the first model with maps comes. Left in one step behind a switch, every scene would pay for it. Without maps, timed against 102 on Mesa's software card: the same.
+- the pictures lie on one list of sheets, three to a set, a smaller set beginning at a smaller size of it. One texture for each picture would have been simpler and runs out: a card promises sixteen at a time, and a street has more kinds of wall than that.
+- how pictures lie on a triangle is worked out in the card from its facing where they are laid along the axes, so nothing more goes over for most models. What moves or has coordinates of its own sends eight numbers a triangle.
+- compared both ways, ten scenes with maps (every kind of map, sets of 32 to 128, one twice as wide as high, by the axes, by coordinates, by `rest`, lamps, small characters by 2 and 3, a game's rules, paper, a layer): 97.7% to 99.3% of the characters the same to the bit, at least 99.75% the same or one step of a colour off. Lower than without maps, since many more colours lie near the border of two steps.
+- measured, `examples/maps`, 1280 x 800 in 4 x 8, without and with maps: today 8.8 and 17.7 ms, Mesa's software card 7.5 and 9.2. The page's TIME BOTH gives the figures of the screen it is on.
+- not checked: a real card or browser with maps on it; Windows, Safari, Firefox.
+- tests: two more in `tests/fried-card.test.js`, one in `tests/fried-maps.test.js`, ten scenes in `tests/helpers/card-compare.mjs`.
+- gates run: see the pull request.
+- consumers migrated: none.

@@ -5,6 +5,7 @@ import { fileURLToPath } from "node:url";
 import { createCardRenderer } from "../addons/fried-card.js";
 import { createGrid, TRANSPARENT } from "../addons/fried-grid.js";
 import { createLook } from "../addons/fried-look.js";
+import { createMaps } from "../addons/fried-maps.js";
 import { createMesh } from "../addons/fried-mesh.js";
 import { createApp } from "../examples/graphics-card/app.js";
 import { createScene } from "../examples/graphics-card/scene.js";
@@ -151,6 +152,17 @@ test("fried-card: a picture that the card refuses is tried again, and the third 
   says.errors = [0x505]; assert.throws(() => card.render(scene, { look }), (e) => /refused a step \(0x505\)/.test(e.message) && /^The graphics card/.test(e.say) && /Card: none\n/.test(e.more) && /60 x 20 characters/.test(e.more) && /the light on the scene \d+ ms/.test(e.more));
 });
 
+test("fried-card: an extra that the card doesn't do is left out, and the rest is drawn", () => {
+  const maps = createMaps({ color: { width: 2, height: 2, data: new Uint8Array(16).fill(90) } }), scene = { camera, meshes: [{ ...wall(), maps }] }, plain = { camera, meshes: [wall()] };
+  const { card } = make({}, { refuse: /mapPictures/ }); card.resize(40, 20, 320, 320, 1); assert.equal(card.render(plain, { look }), true); assert.deepEqual(card.without, []);
+  assert.equal(card.render(scene, { look }), true, "in the same picture"); assert.deepEqual(card.without, ["maps"]); assert.match(card.trouble.say, /doesn't do the pictures on models, so they are left out/); assert.match(card.trouble.more, /no such thing/); assert.equal(card.render(scene, { look }), true); assert.equal(card.trouble.times, 1, "asked for once");
+  card.retry(); assert.deepEqual(card.without, []); card.render(scene, { look }); assert.equal(card.trouble.times, 2);
+  // (as a setting: whoever wants to hear of it hears of it)
+  const strict = make({ spare: false }, { refuse: /mapPictures/ }).card; strict.resize(40, 20, 320, 320, 1); assert.throws(() => strict.render(scene, { look }), /with maps: 0:7/); assert.deepEqual(strict.without, []);
+  // A card lost right after an extra came: without it from then on. Long after: nobody knows why, and it stays.
+  for (const [wait, without] of [[3, ["maps"]], [40, []]]) { const it = make(); it.card.resize(40, 20, 320, 320, 1); it.card.render(plain, { look }); for (let k = 0; k < wait; k++) it.card.render(scene, { look }); it.says.lost = true; assert.equal(it.card.render(scene, { look }), false); it.fire("webglcontextlost"); it.says.lost = false; it.fire("webglcontextrestored"); assert.equal(it.card.render(scene, { look }), true); assert.deepEqual(it.card.without, without); }
+});
+
 test("fried-card: what was asked comes back at a later picture, and nothing is hidden until then", () => {
   const { card } = make(), scene = { camera, meshes: [wall()] }; card.resize(40, 20, 320, 320, 1);
   assert.equal(card.hides([0, 0, -9]), false);
@@ -164,6 +176,37 @@ test("fried-card: a mistake in a game's own lines says whose they are", () => {
   assert.throws(() => card.render({ camera, meshes: [wall()] }, { look }), (e) => /doesn't take its instructions.*with your `pick`.*no such thing/.test(e.message) && /doesn't take one of the steps/.test(e.say) && /the light on the scene/.test(e.more));
   // (A browser that gives no reason is losing the card: the next picture asks again.)
   const quiet = make({}, { refuse: /./, silent: true }); quiet.card.resize(40, 20, 320, 320, 1); assert.equal(quiet.card.render({ camera, meshes: [wall()] }, { look }), false); assert.match(quiet.card.trouble.more, /no reason given/);
+});
+
+test("fried-card: maps go to the card once, a longer step is made for them only when one comes, and a lost card gets them again", () => {
+  const { card, calls, fire } = make(), bare = { camera, meshes: [wall()] }; card.resize(40, 20, 320, 320, 1); card.render(bare, { look }); const made = calls.createProgram; card.render(bare, { look });
+  assert.equal(calls.createProgram, made); assert.equal(calls.texStorage3D, undefined, "without maps, nothing of them");
+  const picture = (v, side = 8) => ({ width: side, height: side, data: new Uint8Array(side * side * 4).fill(v) }), maps = createMaps({ color: picture(90) }), scene = { camera, meshes: [{ ...wall(), maps }] };
+  for (let k = 0; k < 4; k++) card.render(scene, { look }); assert.equal(calls.createProgram, made + 1); assert.equal(calls.texStorage3D, 1); assert.equal(calls.texSubImage3D, 4 * 3, "four sizes of it, three sheets each");
+  // The same pictures laid another way, and other settings: nothing new to send. Written to, or larger ones: sent.
+  scene.meshes.push({ ...wall(), maps: createMaps({ color: maps.color, size: 3, tint: 0xff0000 }) }); maps.bump = 2; card.render(scene, { look }); assert.equal(calls.texSubImage3D, 12);
+  maps.color = picture(40); card.render(scene, { look }); assert.equal(calls.texSubImage3D, 24); assert.equal(calls.texStorage3D, 1);
+  maps.color = picture(40, 32); card.render(scene, { look }); assert.equal(calls.texStorage3D, 2, "a larger one needs a larger place, and those in use go over again"); const sent = calls.texSubImage3D; assert.equal(sent, 24 + (6 + 4) * 3);
+  card.render(scene, { look, maps: false }); card.render(bare, { look }); assert.equal(calls.texSubImage3D, sent); assert.equal(calls.createProgram, made + 1);
+  fire("webglcontextlost"); fire("webglcontextrestored"); card.render(scene, { look }); assert.equal(calls.texSubImage3D, sent + 30);
+  assert.throws(() => card.render({ camera, meshes: [{ ...wall(), maps: /** @type {any} */ ({ color: 1 }) }] }, { look }), /a model's maps come from fried-maps/);
+});
+
+test("fried-card: maps that no model of a picture shows cost it nothing, also after they were shown", () => {
+  const { card, calls } = make(), a = wall(), maps = createMaps({ color: { width: 2, height: 2, data: new Uint8Array(16).fill(90) } }); card.resize(40, 20, 320, 320, 1);
+  const { ready } = maps; let asked = 0; maps.ready = () => { asked++; return ready(); };
+  const draw = () => { const was = { ...calls }; asked = 0; card.render({ camera, meshes: [a] }, { look }); const now = {}; for (const n in calls) if (calls[n] !== was[n]) now[n] = calls[n] - (was[n] || 0); return now; };
+  for (let k = 0; k < 4; k++) draw(); const before = draw();
+  a.maps = maps; draw(); assert.notDeepEqual(draw(), before); assert.equal(asked, 1, "asked once a picture, however many models show them");
+  a.maps = undefined; draw(); assert.deepEqual(draw(), before, "the same calls as before there were any"); assert.equal(asked, 0);
+});
+
+test("fried-card: a model with maps that stands still is kept, one that moves goes over with the way its pictures lie", () => {
+  const { card } = make(), maps = createMaps({ color: { width: 2, height: 2, data: new Uint8Array(16).fill(90) } }), still = { ...wall(), maps }, rest = wall().mesh; card.resize(40, 20, 320, 320, 1);
+  still.mesh = createMesh(still.mesh.positions, { uv: new Float32Array(12) }); const moved = () => ({ mesh: createMesh(rest.positions.map((v) => v + 0.5)), rest, maps, id: 4, color: 1 });
+  for (let k = 0; k < 5; k++) assert.equal(card.render({ camera, meshes: [still, moved()] }, { look }), true); assert.deepEqual([card.stats.held, card.stats.moving], [2, 2]);
+  maps.size = 3; card.render({ camera, meshes: [still, moved()] }, { look }); assert.equal(card.stats.moving, 2, "its settings are not part of the model");
+  still.maps = null; card.render({ camera, meshes: [still] }, { look }); assert.equal(card.stats.moving, 0, "without them it is written anew where it lies");
 });
 
 test("the graphics card example: both ways draw the same drive, and without a card it says so", () => {
@@ -180,6 +223,6 @@ test("fried-card draws what fried-mesh and fried-grid draw (on Mesa's software c
   if (run.status === 77) return t.skip(run.stdout.trim());
   assert.equal(run.status, 0, run.stderr.slice(0, 2000));
   const rows = JSON.parse(run.stdout.trim().split("\n").pop()); assert.ok(rows.length > 25);
-  // (Which triangle covers a character's middle right at an edge, and a colour that lies on the border of two steps, may differ.)
-  for (const r of rows) { assert.ok(r.near >= 99.7, `${r.name}: ${r.near}% about the same`); assert.ok(r.same >= 98, `${r.name}: ${r.same}% the same`); assert.ok(r.depth >= 99.9 && r.ids >= 99.9, `${r.name}: how far ${r.depth}%, whose ${r.ids}%`); assert.equal(r.error, 0, r.name); }
+  // (Which triangle covers a character's middle right at an edge, and a colour that lies on the border of two steps, may differ. With maps more colours lie there.)
+  for (const r of rows) { assert.ok(r.near >= 99.7, `${r.name}: ${r.near}% about the same`); assert.ok(r.same >= (r.name.includes("maps") ? 97 : 98), `${r.name}: ${r.same}% the same`); assert.ok(r.depth >= 99.9 && r.ids >= 99.9, `${r.name}: how far ${r.depth}%, whose ${r.ids}%`); assert.equal(r.error, 0, r.name); }
 });

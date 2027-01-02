@@ -6,6 +6,7 @@ import { createGridUi, wrapText } from "../../addons/fried-grid-ui.js";
 import { createLoop } from "../../addons/fried-loop.js";
 import { createPointer } from "../../addons/fried-pointer.js";
 import { CARD_SKY, createScene, look } from "./scene.js";
+import { createWait } from "./wait.js";
 
 /** How wide a character is, in the screen's own pixels: from coarse to fine. */
 export const SIZES = [24, 21, 18, 15, 12, 10, 9, 8, 7, 6, 5, 4, 3];
@@ -13,17 +14,6 @@ export const SIZES = [24, 21, 18, 15, 12, 10, 9, 8, 7, 6, 5, 4, 3];
 const TIMED = [6, 4, 3], FROM = [0, 100, 30], MANY = 40, LONG = 400;
 const middle = (a) => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : 0), thousands = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
 
-// Waits until a 2D canvas has really been drawn: a browser may put that off, and a time taken before it is too good. The picture is
-// handed to a card of its own, one point of which is asked back.
-function createWait(makeCanvas) {
-  let gl = null; try { const c = makeCanvas(); c.width = c.height = 1; gl = c.getContext("webgl2"); } catch { /* none: the time is the processor's alone */ }
-  if (!gl) return () => {};
-  const t = gl.createTexture(), f = gl.createFramebuffer(), dot = new Uint8Array(4);
-  return (canvas) => {
-    gl.bindTexture(gl.TEXTURE_2D, t); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot);
-  };
-}
 /** The card's name as a browser tells it, in a few words: "NVIDIA GeForce GTX 1660 Ti". */
 export function nameOf(text) { const m = /ANGLE \([^,]*, (?:ANGLE Metal Renderer: )?([^,]+)/.exec(text || ""); return (m ? m[1] : text || "").replace(/( \(0x| Direct3D| OpenGL|\/PCIe|,? or similar).*$/i, "").trim(); }
 const SOFT = /swiftshader|llvmpipe|softpipe|basic render|software/i;

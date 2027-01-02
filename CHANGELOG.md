@@ -7,6 +7,15 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.73.0] - 2027-01-02
+
+### Added
+- `fried-card`: draws models with `maps` as `fried-mesh` does, from the same objects, with `maps: false` and `steps`. Without such a model it does what it did, at the same speed.
+- `examples/maps`: on a wide screen both ways of drawing it, timed.
+- `fried-card`: an extra that the card doesn't do is left out and the rest is drawn: `card.without`, `card.retry()`, `spare: false` to have it thrown.
+
+Without them everything is drawn as it was.
+
 ## [0.72.0] - 2027-01-02
 
 ### Added

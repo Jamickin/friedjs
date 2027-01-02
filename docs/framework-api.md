@@ -2877,6 +2877,9 @@ its characters as one walked past; now it is 2.
 | 11,830 (1095 x 784, 6 x 12) | 1.5 | 4.0 | 5.1 | 6.1 |
 | 47,450 (1095 x 784, 3 x 6) | 5.9 | 15 | 19 | 23 |
 
+On the graphics card (`fried-card`) they cost a fraction of that: on Mesa's software card, where the card's work is done by a processor, the yard with all four took between a twentieth
+and a quarter longer than without, where today's way took twice as long. `examples/maps/` has a button that times both ways on the screen it is open on.
+
 A set of four at 256 pixels takes about 3.5 MB. On a phone start with `maps: false` and let the player switch them on: a phone is several times slower than this, and at 6 x 12
 a brick is two or three characters. A map shows best where a character covers less than its bricks do: small characters, large patterns.
 
@@ -2887,6 +2890,7 @@ in plugins or collections: fine in a game, not in a public repository. Elsewhere
 and "free download", "personal use", NC or no word at all is not free. A photograph of somebody's sign or artwork isn't made free by a free photograph.
 
 `examples/maps/` is a yard to try it in: each map on a switch, the hour, a lamp that walks round, how fine the characters and the light are, and pictures of one's own from the device.
+On a wide screen CARD draws it on the graphics card, and TIME BOTH times both ways without and with the maps.
 `node examples/maps/build.mjs` makes it one HTML file. Types are in `addons/fried-maps.d.ts`.
 
 ## fried-far.js — optional far view for a big fried-mesh scene
@@ -3191,6 +3195,9 @@ moment, or the card refuses something once. Thrown: it won't be done, whoever as
 refused). And `card.trouble`, null or `{ say, more, times }`: `say` is a sentence for the page, `more` has what there is to know in lines to copy
 (why, which card and browser, the size, what each step took to make), `times` how often in a row it was this. What is thrown has `say` and `more` too.
 
+An extra (`maps`) that the card doesn't do is left out, in the same picture, and the rest is drawn: `card.without` is then `["maps"]`, and `card.trouble.say`
+has the sentence for it. So is one that had just come when the browser took the card away. `card.retry()` tries them once more; `createCardRenderer({ spare: false })` throws instead.
+
 ```js
 function drawRoad(page, scene, options) {
   let done = false;
@@ -3204,8 +3211,25 @@ function drawRoad(page, scene, options) {
   until the card is done, for timing only. `card.destroy()` gives its memory back.
 - At most 2,046 different glyphs, and 256 different ramps of up to 32 glyphs. A ramp is known by what is in it.
 
-The same sums stand in two places, so a change to how `fried-mesh`, `fried-look` or
-`fried-backing` choose a character is made here too. `node tests/helpers/card-compare.mjs` draws some thirty-five
+**Maps on models** (`fried-maps`) work here as in `fried-mesh`, from the same objects: `maps` and `rest` on a model, `maps: false` and `steps` in
+the options. There is nothing else to write:
+
+```js
+import { createCardRenderer } from "./addons/fried-card.js";
+import { createMaps } from "./addons/fried-maps.js";
+
+const brick = (color, normal) => createMaps({ color, normal, size: 2 });
+const drawWall = (card, camera, look, mesh, maps) => card.render({ camera, meshes: [{ mesh, color: 0xa04020, maps }] }, { look, steps: 10 });
+```
+
+Each set of pictures goes to the card once, however many models show it; its settings (`bump`, `glow`, `tint`, `size`) may change every picture and send nothing. This file
+doesn't import `fried-maps`, and a scene where no model has maps runs the step it always ran, at the same speed. The first model with maps has a longer step made, which holds
+up that one picture. A model that moves and has `rest` or `uv` sends how its pictures lie along with its corners: 2,000 such triangles, half a millisecond to one of the
+processor's. All sets lie on sheets as large as the largest picture among them: half a MB for each set where that is 128 pixels, 2 MB at 256, with room for as many again. Beside
+maps there is place for four pictures of the game's own.
+
+The same sums stand in two places, so a change to how `fried-mesh`, `fried-look`, `fried-maps` or
+`fried-backing` choose a character is made here too. `node tests/helpers/card-compare.mjs` draws some forty-five
 scenes both ways and compares them to the pixel, on Mesa's software card (Linux
 with gcc, Xvfb and Mesa); `npm test` runs it where that is there.
 
