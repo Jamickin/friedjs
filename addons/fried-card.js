@@ -169,6 +169,13 @@ Spot spot(ivec2 p) {
 uvec4 material(uint k, int row) { return texelFetch(materials, ivec2(int(k) % ${WIDE}, int(k) / ${WIDE} * 2 + row), 0); }
 int glyph(uint ramp, int k) { return int(texelFetch(ramps, ivec2(k, int(ramp)), 0).r); }
 vec3 world(ivec2 p, float z) { vec2 s = (vec2(p) + .5 - view.yz) / view.x * z; return eye + ahead * z + right * s.x - up * s.y * view.w; }
+int dice(ivec2 q, int up) { int h = q.x * 374761393 + q.y * 668265263 + up * 2147483; h = (h ^ int(uint(h) >> 13)) * 1274126177; return h ^ int(uint(h) >> 16); }
+// How many patches of grain there are to a metre, z off. They get twice as large at 13, 52, 104, 208 and so on, one by one on either side of that line and not all at
+// once: seen straight down all ground is equally far, and would have rolled its dice anew with every small drift of the camera over it.
+float patches(vec2 at, float z) {
+  float u = log2(z / 26.), line = u < 0. ? -1. : max(1., floor(u + .5)), over = (u - line) / .3 + .5, wide = line < 0. ? 1.15 : 1.15 / exp2(line);
+  return over >= 1. || (over > 0. && float(uint(dice(ivec2(floor(at * wide + .002)), 977)) >> 8) / 16777216. < over) ? wide : wide * 2.;
+}
 
 // (Each of these has one way out, and stands once in the step that uses it: Direct3D's compiler writes a part out at every place that calls it. The loops
 // run to a number that the step is given, or it would write them out too.)
@@ -246,9 +253,9 @@ void main() {
     ${maps ? "bool laid = m2.w > 0u; shades = " + (gleams ? "0." : "finely") + "; bent = a.n; if (laid) { tone = mapped(int(m2.w) - 1, a.id.z, a.n, a.z, c.at, p, c.colour, light); c.ground = false; }" : ""}
     ${gleams ? `bent = ${maps ? "laid ? bent : a.n" : "a.n"}; shades = ${maps ? "laid ? finely : steps" : "steps"}; float rough_ = gleam(m2.z >> 1, a.n, a.z, c.at, (vec2(p) + .5) * lensOf.y * 2. / float(size.x), c.colour, light, tone);` : ""}
     if (id < from) {
-      // Grain that lies on the ground, in bigger patches farther off.
-      float k = z < 13. ? 2.3 : 1.15 / exp2(max(0., floor(log2(z / 26.))));
-      ivec2 q = ivec2(floor(c.at.xz * k)); int h = q.x * 374761393 + q.y * 668265263 + int(floor(c.at.y * high)) * 2147483; h = (h ^ int(uint(h) >> 13)) * 1274126177; c.grain = float(uint(h ^ int(uint(h) >> 16)) >> 8) / 16777216.; ${maps ? "if (laid) c.grain = .5;" : ""} ${gleams ? "c.grain = .5 + (c.grain - .5) * rough_;" : ""}
+      // Grain that lies on the ground, in bigger patches farther off (groundGrain in fried-mesh is the same sum).
+      // (A little to one side: a floor or a wall that lies exactly on a line between two patches is in one of them, however the sums are rounded.)
+      c.grain = float(uint(dice(ivec2(floor(c.at.xz * patches(c.at.xz, z) + .002)), int(floor(c.at.y * high + .02)))) >> 8) / 16777216.; ${maps ? "if (laid) c.grain = .5;" : ""} ${gleams ? "c.grain = .5 + (c.grain - .5) * rough_;" : ""}
       if (beam[2].x > 0.) { vec2 d = c.at.xz - beam[0].xy; float f = dot(d, beam[0].zw), l = abs(d.x * beam[0].w - d.y * beam[0].z), open = beam[1].x + f * beam[1].y; if (f > 1. && f < beam[2].x && l < open && c.at.y < beam[1].z) lamp = (1. - f / beam[2].x) * min(1., (open - l) / (1. + f * .06)); }
       if (air.y > 0. && z > air.x) tone *= 1. - air.z + air.z * exp(-(z - air.x) / air.y);
       if (lamp > 0.) tone *= 1. + beam[2].y * lamp;
@@ -383,7 +390,7 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
   const stats = { triangles: 0, calls: 0, moving: 0, held: 0 };
   // What has a number on the card: glyphs, ramps, what models are made of. The numbers stay when the card's memory is lost.
   const slots = new Map([[32, 0], [0x2800, 0]]), listed = [], ramps = new Map(), rampData = new Uint32Array(LONGEST * LISTS), rampOnes = new WeakMap(), mats = new Map(), matData = new Uint32Array(WIDE * 128 * 4);
-  let matCount = 0, matDirty = true, rampDirty = true;
+  let matCount = 0, matDirty = true, rampDirty = true, matLow = 0, matHigh = 128;
 
   // -- what goes wrong
   // proved: whether the card was asked if it took all it was told. made: its steps, and how long each took to make. tries: pictures in a row that it refused.
@@ -480,7 +487,7 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
       none: gl.createVertexArray(), rampTex: texture(), matTex: texture(), empty: texture(), sheets: {}, atlases: {}, asked: [],
       still: { vao: null, buf: null, room: 0, used: 0, serial: 0 }, moving: { vao: null, buf: null, ring: [], turn: 0, data: new Float32Array(0), ints: new Uint32Array(0) }, held: new WeakMap(), met: new WeakSet(), pictures: new WeakMap(),
     };
-    matDirty = rampDirty = true;
+    matDirty = rampDirty = true; matLow = 0; matHigh = 128;
     gl.bindTexture(gl.TEXTURE_2D, C.rampTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R32UI, LONGEST, LISTS);
     gl.bindTexture(gl.TEXTURE_2D, C.matTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, WIDE, 128);
     gl.bindTexture(gl.TEXTURE_2D, C.empty); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8UI, 1, 1);
@@ -556,7 +563,7 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     const mean = maps ? e.maps.mean : 0, who = gleam ? `${id} ${ramp} ${maps} ${gleam}` : (id * LISTS + ramp) * 4096 + maps; let same = mats.get(who); if (!same) mats.set(who, same = new Map());
     const key = mean ? -(mean * 0x1000000 + colour) - 1 : lamp * 0x1000000 + colour; let k = same.get(key); if (k !== undefined) return k;
     k = matCount++; if (k >= WIDE * 64) throw new Error("fried-card: more than 16,384 different colours of model in one picture"); same.set(key, k);
-    const o = (Math.floor(k / WIDE) * 2 * WIDE + k % WIDE) * 4, o2 = o + WIDE * 4; matData.set([colour, mean ? (mean | 0x1000000) >>> 0 : 0, id, lamp ? slotOf(lamp) : 0], o); matData.set([ramp, list.length, (list.flat === true ? 1 : 0) | gleam << 1, maps], o2); matDirty = true;
+    const o = (Math.floor(k / WIDE) * 2 * WIDE + k % WIDE) * 4, o2 = o + WIDE * 4; matData.set([colour, mean ? (mean | 0x1000000) >>> 0 : 0, id, lamp ? slotOf(lamp) : 0], o); matData.set([ramp, list.length, (list.flat === true ? 1 : 0) | gleam << 1, maps], o2); const row = Math.floor(k / WIDE) * 2; if (row < matLow) matLow = row; if (row + 2 > matHigh) matHigh = row + 2; matDirty = true;
     return k;
   }
   // How pictures lie on a model's triangles where they have coordinates of their own for it, or move: eight numbers each, from place `at` on. Returns how many it wrote.
@@ -882,7 +889,7 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     };
     // What is the game's own: numbers as they are, pictures each on a unit of its own (from the last one down; one that a number names is left to whoever named it).
     const mine = [], taken = new Set(); if (own) for (const n in own) { const v = own[n]; if (v && v.data && v.width) mine.push([n, pictureOf(v, n)]); else { common[n] = v; const u = chars.u[n]; if (u && u.type === gl.SAMPLER_2D) taken.add(v); } }
-    if (matDirty) { matDirty = false; gl.bindTexture(gl.TEXTURE_2D, on.matTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDE, 128, gl.RGBA_INTEGER, gl.UNSIGNED_INT, matData); }
+    if (matDirty) { matDirty = false; gl.bindTexture(gl.TEXTURE_2D, on.matTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, matLow, WIDE, matHigh - matLow, gl.RGBA_INTEGER, gl.UNSIGNED_INT, matData.subarray(matLow * WIDE * 4, matHigh * WIDE * 4)); matLow = 128; matHigh = 0; }
     if (rampDirty) { rampDirty = false; gl.bindTexture(gl.TEXTURE_2D, on.rampTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, LONGEST, LISTS, gl.RED_INTEGER, gl.UNSIGNED_INT, rampData); }
     if (own && !on.told) { on.told = true; for (const n in own) if (!chars.u[n]) warnOnce(`rules.own.${n}: neither pick nor sky has a uniform of that name that it uses.`); }
     // (Shadows take the first place that the game has not named for itself.)

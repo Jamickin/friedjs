@@ -4180,7 +4180,7 @@ function draw(time) {
 ## fried-mesh.js — optional 3D models (STL files) drawn in character cells
 
 ```js
-import { readStl, writeStl, createMesh, meshInfo, orbitCamera, stepAngle, createMeshRenderer } from "./addons/fried-mesh.js";
+import { readStl, writeStl, createMesh, meshInfo, orbitCamera, stepAngle, groundGrain, createMeshRenderer } from "./addons/fried-mesh.js";
 ```
 
 `fried-march` builds a scene from signed distance shapes. A model made in a
@@ -4223,6 +4223,10 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   turning `step` degrees (15) a step, `fps` steps (4) a second, within
   360. fried turns things a jump at a time; with `smooth`, a `fried-smooth` setting, in smaller
   parts and as fast round.
+- `groundGrain(x, y, z, away, high)` -> grain that lies on the ground, 0 to 1, for a `grain` or `pick` of a game's own:
+  patches of 45 cm close by, twice as large from 13 on, and again at 52, 104, 208 and so on. Each patch changes at a distance of its own round those, so a beach
+  seen straight down keeps its grain while the camera drifts. `high`: other grain that many times upwards. `fried-card`'s `rules` have the same, so a game that shows
+  both ways of drawing takes this one.
 - `createMeshRenderer(defaults?)` -> `{ render, depth, ids }`.
   `render(grid, scene, { top, rows, aspect, look, pick, edgeInk, ground,
   grain, cull, fade, part, only, backing, maps, steps })` draws rows `top..top+rows` of `grid` and returns
@@ -4998,7 +5002,7 @@ function createView(cardCanvas, canvas) {
 
 **`rules`**, each of which does nothing when left out. `from`: ids below it have grain
 and what follows (all). `evenly`: the tone of flat ground's colour, times this. `high`: grain
-that changes with the height too, so many times a metre. `air: { from, over, keep }`:
+that changes with the height too, so many times a metre (`groundGrain` of `fried-mesh` is the same for the processor). `air: { from, over, keep }`:
 tone goes down to `keep` with the distance. `veil: { from, to }`: far things fade into `ground`.
 `beam: { at, way, reach, wide, spread, under, times }`: headlights, from `[x, z]`, that way.
 `height: { at, over }`: warm above that height, blue below. `lift: { from, to, least, times }`: the tone of these ids is
@@ -5124,8 +5128,8 @@ function createScreen(canvas, cardCanvas, look, kept, keep) {
   held against the one beside it, so a phone that changes its pace in the middle doesn't spoil the answer. One that is two and a half times slower is left after 11 pictures or after one turn of each. So a choice takes
   one to two seconds, and goes by what reaches the screen, not by how long a call took, which says nothing about a card.
 - What holds now need not hold in a minute. The same phone brought pictures 43 ms apart by the processor and 34 by the card, and twenty-five minutes later 18 and 30, in the same battle at 120 x 110 characters.
-  So while pictures come more than `smooth` milliseconds apart (20), the choice is looked at again: after five seconds at the least if they come a third slower than they did, otherwise after twenty seconds, then forty, up to
-  every 160 while the answer stays the same. Where they come smoothly nothing is ever tried.
+  So while pictures come more than `smooth` milliseconds apart (20), the choice is looked at again: after five seconds at the least if they come a third slower than they ever did with this answer, otherwise after twenty seconds.
+  Each time the answer stays the same both times get three times as long, up to ten minutes, since a full battle's pace goes up and down all the time; a few seconds of smooth pictures begin that anew. Where they come smoothly nothing is ever tried.
 - `createPainter({ canvas, cardCanvas, way, start, few, sooner, smooth, found, changed, font, weight, fill, pick, sky, spare, makeCanvas, fonts })`. Two canvases in the same place,
   one over the other: it shows the one that was drawn and hides the other (`visibility`). Without `cardCanvas` the processor draws everything.
   `found(way)` is told the choice; hand it back as `start` at the next visit, and the trial at the beginning is left out.

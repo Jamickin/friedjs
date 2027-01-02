@@ -51,23 +51,70 @@ export function strokePath(put, pts, opts = {}, closed = false) {
   if (closed && n > 2) strokeLine(put, pts[n - 1][0], pts[n - 1][1], pts[0][0], pts[0][1], opts);
 }
 
+// What an outline remembers while it is worked out: the cells it is on, each once, and of each row the flat ones in
+// order and the outermost on either side. Lent out and given back, since an outline is drawn many times a picture and a
+// list, a map and an object for every cell of it is 30 KB to clear away. (One that is asked for inside another's put has its own.)
+const spare = [];
+function createRim() {
+  let size = 0, call = 0, keys = null, calls = null, n = 0;       // (a table of cells, twice as large as what can be in it; `calls`: whose entry it is)
+  let xs, glyphs = [], angles, next, rows = 0, rowY, rowOf, rowCall, first, last, lo, hi, top = 0;
+  const rim = {
+    // `most` cells at most, on rows y0 to y1.
+    begin(most, y0, y1) {
+      const high = y1 - y0 + 1;
+      if (size < most * 2) { size = 64; while (size < most * 2) size *= 2; keys = new Float64Array(size); calls = new Uint32Array(size); xs = new Float64Array(size); angles = new Float64Array(size); next = new Int32Array(size); }
+      if (!rowY || rowY.length < high) { rowY = new Int32Array(high + 16); rowOf = new Int32Array(high + 16); rowCall = new Uint32Array(high + 16); first = new Int32Array(high + 16); last = new Int32Array(high + 16); lo = new Int32Array(high + 16); hi = new Int32Array(high + 16); }
+      call++; n = rows = 0; top = y0;
+    },
+    /** Where cell (x, y) is in the table: below 0 when it is not in it yet, and then `~` that is its place. */
+    find(x, y) {
+      const key = (y + 32768) * 65536 + x + 32768;
+      let k = (Math.imul(x, 0x9e3779b1) ^ Math.imul(y, 0x85ebca6b)) >>> 7 & size - 1;
+      while (calls[k] === call) { if (keys[k] === key) return k; k = k + 1 & size - 1; }
+      keys[k] = key;
+      return ~k;
+    },
+    take(k) { calls[~k] = call; },
+    // flat: it is drawn as it is. Otherwise only the outermost of its row on its side is.
+    add(x, y, glyph, angle, flat, left) {
+      const q = y - top;
+      if (rowCall[q] !== call) { rowCall[q] = call; rowOf[q] = rows; rowY[rows] = y; first[rows] = last[rows] = lo[rows] = hi[rows] = -1; rows++; }
+      const at = rowOf[q], i = n++;
+      xs[i] = x; glyphs[i] = glyph; angles[i] = angle; next[i] = -1;
+      if (flat) { if (first[at] < 0) first[at] = i; else next[last[at]] = i; last[at] = i; }
+      else if (left) { if (lo[at] < 0 || x < xs[lo[at]]) lo[at] = i; } else if (hi[at] < 0 || x > xs[hi[at]]) hi[at] = i;
+    },
+    // (put gets the angle only where the shape has one.)
+    draw(put, round) {
+      const one = round ? (i, y) => put(xs[i], y, glyphs[i], angles[i]) : (i, y) => put(xs[i], y, glyphs[i]);
+      for (let at = 0; at < rows; at++) {
+        const y = rowY[at];
+        for (let i = first[at]; i >= 0; i = next[i]) one(i, y);
+        if (lo[at] >= 0) one(lo[at], y);
+        if (hi[at] >= 0) one(hi[at], y);
+      }
+      if (size <= 16384) spare.push(rim);                // (one for a shape as large as a map isn't kept)
+    },
+  };
+  return rim;
+}
+
 // The outline of an ellipse: put(x, y, glyph, angle). Each cell on the edge
 // gets one glyph, chosen by where that cell sits round the ellipse, so the
 // outline is the same on both sides and does not depend on drawing order.
 export function strokeEllipse(put, cx, cy, rx, ry, opts = {}) {
   if (!(rx > 0 && ry > 0) || !Number.isFinite(cx + cy + rx + ry)) return;
   const aspect = opts.aspect || 2, g = opts.glyphs || ROUND, small = ry < (opts.smallBelow === undefined ? 2.6 : opts.smallBelow);
-  const n = Math.max(16, Math.ceil((rx + ry) * 8)), cells = new Map();
-  for (let k = 0; k < n; k++) {
-    const a = k / n * Math.PI * 2;
-    // Just under half a cell inside the true edge: the outermost cells a fill covers.
-    const x = Math.floor(cx + Math.cos(a) * Math.max(0, rx - 0.49)), y = Math.floor(cy + Math.sin(a) * Math.max(0, ry - 0.49));
-    cells.set((y + 32768) * 65536 + x + 32768, [x, y]);      // (a number, not a string: this runs for every outline, every frame)
-  }
+  const n = Math.max(16, Math.ceil((rx + ry) * 8)), rim = spare.pop() || createRim();
+  rim.begin(n, Math.floor(cy - ry) - 1, Math.floor(cy + ry) + 1);
   // One glyph a side on every row but the flat top and bottom, so a slanted
   // edge is one character thick.
-  const rows = new Map();
-  for (const [x, y] of cells.values()) {
+  for (let k = 0; k < n; k++) {
+    const around = k / n * Math.PI * 2;
+    // Just under half a cell inside the true edge: the outermost cells a fill covers.
+    const x = Math.floor(cx + Math.cos(around) * Math.max(0, rx - 0.49)), y = Math.floor(cy + Math.sin(around) * Math.max(0, ry - 0.49)), place = rim.find(x, y);
+    if (place >= 0) continue;
+    rim.take(place);
     const a = Math.atan2((y + 0.5 - cy) / ry, (x + 0.5 - cx) / rx), c = Math.cos(a), s = Math.sin(a);
     // Which way the edge runs here, on screen.
     const tx = -rx * s, ty = ry * c * aspect, t = Math.abs(Math.atan2(ty, tx)) * 180 / Math.PI;
@@ -76,18 +123,9 @@ export function strokeEllipse(put, cx, cy, rx, ry, opts = {}) {
     else if (t > 66 && t < 114) ch = c < 0 ? g.left : g.right;
     else if (small) ch = s < 0 ? (c < 0 ? g.tl : g.tr) : (c < 0 ? g.bl : g.br);
     else ch = tx * ty > 0 ? g.down : g.up;
-    if (!rows.has(y)) rows.set(y, []);
-    rows.get(y).push({ x, ch, a, flat, left: c < 0 });
+    rim.add(x, y, ch, a, flat, c < 0);
   }
-  for (const [y, list] of rows) {
-    let lo = null, hi = null;
-    for (const e of list) {
-      if (e.flat) { put(e.x, y, e.ch, e.a); continue; }
-      if (e.left) { if (lo === null || e.x < lo.x) lo = e; } else if (hi === null || e.x > hi.x) hi = e;
-    }
-    if (lo) put(lo.x, y, lo.ch, lo.a);
-    if (hi) put(hi.x, y, hi.ch, hi.a);
-  }
+  rim.draw(put, true);
 }
 
 // Every cell whose centre lies inside the ellipse: put(x, y, u, v) with
@@ -131,7 +169,7 @@ export function fillPoly(put, pts) {
       const a = pts[i], b = pts[(i + 1) % n];
       if ((a[1] <= py && b[1] > py) || (b[1] <= py && a[1] > py)) xs.push(a[0] + (py - a[1]) / (b[1] - a[1]) * (b[0] - a[0]));
     }
-    xs.sort((p, q) => p - q);
+    for (let k = 1; k < xs.length; k++) { const v = xs[k]; let j = k - 1; while (j >= 0 && xs[j] > v) { xs[j + 1] = xs[j]; j--; } xs[j + 1] = v; }      // (two to four of them: sooner put in order by hand)
     for (let k = 0; k + 1 < xs.length; k += 2) for (let x = Math.ceil(xs[k] - 0.5); x + 0.5 < xs[k + 1]; x++) put(x, y);
   }
 }
@@ -173,10 +211,17 @@ export function strokePoly(put, pts, opts = {}) {
   if (n < 3) return;
   const aspect = opts.aspect || 2, g = opts.glyphs || ROUND;
   let cx = 0, cy = 0, y0 = Infinity, y1 = -Infinity;
-  for (const p of pts) { cx += p[0]; cy += p[1]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1]; }
+  let long = 0;                                       // (how many steps its edges take together)
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], q = pts[(i + 1) % n];
+    cx += p[0]; cy += p[1]; if (p[1] < y0) y0 = p[1]; if (p[1] > y1) y1 = p[1];
+    long += Math.max(1, Math.ceil(Math.max(Math.abs(q[0] - p[0]), Math.abs(q[1] - p[1])) * 3));
+  }
+  if (!Number.isFinite(long)) return;
   cx /= n; cy /= n;
   const small = (y1 - y0) / 2 < (opts.smallBelow === undefined ? 2.6 : opts.smallBelow);
-  const rows = new Map(), seen = new Set();
+  const rim = spare.pop() || createRim();
+  rim.begin(long, Math.floor(y0) - 1, Math.floor(y1) + 1);
   // Is this cell one the fill covers (its centre inside the shape)?
   const covered = (x, y) => {
     const px = x + 0.5, py = y + 0.5;
@@ -186,7 +231,6 @@ export function strokePoly(put, pts, opts = {}) {
   };
   for (let i = 0; i < n; i++) {
     const a = pts[i], b = pts[(i + 1) % n], dx = b[0] - a[0], dy = b[1] - a[1];
-    if (!Number.isFinite(dx + dy)) return;
     const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)) * 3));
     const t = Math.abs(Math.atan2(dy * aspect, dx)) * 180 / Math.PI;      // which way this edge runs, on screen
     for (let k = 0; k < steps; k++) {
@@ -194,35 +238,26 @@ export function strokePoly(put, pts, opts = {}) {
       // Just under half a cell inside the true edge; at a sharp tip, where
       // that cell's centre is still outside, a little further in.
       const ox = px - cx, oy = py - cy, len = Math.sqrt(ox * ox + oy * oy) || 1;
-      let x = 0, y = 0, found = false;
-      for (const inset of [0.49, 1, 1.6]) {
-        const k = Math.min(inset, len) / len;
-        x = Math.floor(px - ox * k); y = Math.floor(py - oy * k);
-        if (covered(x, y)) { found = true; break; }
+      let x = 0, y = 0, place = 0;
+      for (let go = 0; go < 3; go++) {
+        const k = Math.min(go === 0 ? 0.49 : go === 1 ? 1 : 1.6, len) / len;
+        x = Math.floor(px - ox * k); y = Math.floor(py - oy * k); place = rim.find(x, y);
+        // (One that is known was covered: most steps end here, as three of them go to a cell.)
+        if (place >= 0) break;
+        if (covered(x, y)) { rim.take(place); break; }
+        place = 0;
       }
-      if (!found) continue;
-      const key = (y + 32768) * 65536 + x + 32768;
-      if (seen.has(key)) continue;
-      seen.add(key);
+      if (place >= 0) continue;
       const left = x + 0.5 < cx, upper = y + 0.5 < cy;
       let ch, flat = false;
       if (t < 24 || t > 156) { ch = upper ? g.top : g.bottom; flat = true; }
       else if (t > 66 && t < 114) ch = left ? g.left : g.right;
       else if (small) ch = upper ? (left ? g.tl : g.tr) : (left ? g.bl : g.br);
       else ch = dx * dy > 0 ? g.down : g.up;
-      if (!rows.has(y)) rows.set(y, []);
-      rows.get(y).push({ x, ch, flat, left });
+      rim.add(x, y, ch, 0, flat, left);
     }
   }
-  for (const [y, list] of rows) {
-    let lo = null, hi = null;
-    for (const e of list) {
-      if (e.flat) { put(e.x, y, e.ch); continue; }
-      if (e.left) { if (lo === null || e.x < lo.x) lo = e; } else if (hi === null || e.x > hi.x) hi = e;
-    }
-    if (lo) put(lo.x, y, lo.ch);
-    if (hi) put(hi.x, y, hi.ch);
-  }
+  rim.draw(put, false);
 }
 
 // A space of your own units (metres, sprite pixels, whatever the scene is

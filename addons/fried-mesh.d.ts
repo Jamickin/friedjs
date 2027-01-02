@@ -26,6 +26,8 @@ export interface MeshInfo { triangles: number; min: number[]; max: number[]; siz
 export function meshInfo(mesh: Mesh): MeshInfo;
 /** Degrees turned to after `seconds`, in steps of `step` degrees, `fps` of them a second. `smooth`: fried-smooth's setting. */
 export function stepAngle(seconds: number, options?: { step?: number; fps?: number; smooth?: { readonly value: number; steps(time: number, rate: number): number } | null }): number;
+/** Grain that lies on the ground, 0 to 1, at (x, y, z), `away` from the eye: patches that get larger farther off, one by one and not all at a line. high: other grain every 1 / high upwards. fried-card's `rules` have the same. */
+export function groundGrain(x: number, y: number, z: number, away: number, high?: number): number;
 export interface MeshCamera { pos: V3; look: V3; /** Degrees from top to bottom (40). */ fov?: number }
 /** Round a model's middle, far enough off that all of it fits. `info`: meshInfo's. */
 export function orbitCamera(info: { centre: V3; radius: number }, options?: { yaw?: number; pitch?: number; fov?: number; margin?: number; cols?: number; rows?: number; aspect?: number }): { pos: number[]; look: number[]; fov: number };
