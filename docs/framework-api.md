@@ -48,6 +48,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-minds.js` | anything with a mind: traits from a seed, whose turn it is to think |
 | `fried-drivers.js` | cars in a game that follow, stop, give way, change lane, get fed up and hear a hoot |
 | `fried-body.js` | things with weight: they fall, bounce, roll, slide, stick, squash, are hit and knock into each other |
+| `fried-current.js` | water or air that goes somewhere: streams, swirls, tides |
 | **Text, sites and records** | |
 | `fried-epub.js` | reading an EPUB book as plain paragraphs |
 | `fried-lexicon.js` | names in a text that can be tapped, a note for each |
@@ -2498,6 +2499,34 @@ narrower than its radius can be jumped at more than 32 radii a step, but it
 never ends up in the ground. Air slows its flight and not its spin. No engine,
 gears or steering. `examples/body/` is one to hit. Types are in
 `addons/fried-body.d.ts`.
+
+## fried-current.js — optional currents: water or air that goes somewhere
+
+Reach for it when things should drift: a river, a whirlpool, a tide, a wind over a field. A few plain pieces that add up, to ask at any point and to draw. For water that is stirred and has waves of its own there is `fried-fluid`.
+
+```js
+import { arrow, createCurrent, KINDS } from "./addons/fried-current.js";
+
+const current = createCurrent({ parts: [{ kind: "stream", y: -1, flowX: 1.2, wide: 6 }, { kind: "tide", flowX: 0.8, period: 60, high: 0.5 }] });
+const whirl = current.add({ kind: "swirl", x: 30, y: -4, speed: 3, radius: 2, pull: 0.5 });
+current.step(1 / 60);
+const w = current.at(31, -4);                                          // m/s: w.x, w.y
+arrow(w.x, w.y);                                                       // the arrow for a chart
+current.drift([{ x: 1, y: -1 }], 1 / 60);                              // a leaf goes along
+KINDS.length;                                                          // stream, swirl, tide
+```
+
+- `createCurrent({ parts, bed, top })`. `KINDS` has the three kinds of pieces there are. They are plain objects in `current.parts`, and every number in them can be changed at any time:
+  - `stream`: `x`, `y` a point in its middle, `flowX`, `flowY` m/s there, `wide` from bank to bank (everywhere if left out). Fastest in the middle and nothing at the banks.
+  - `swirl`: `x`, `y`, `speed` m/s at `radius`, where it is fastest (below 0 it goes round clockwise), `pull` m/s towards its middle there, `reach`, where nothing is left of it. Inside it turns like a wheel, outside ever more slowly.
+  - `tide`: `flowX`, `flowY` at its strongest, `period` s from flood to flood, `high` m it rises and falls, `from` s it is ahead. It runs fastest at half height and stands still when it turns.
+- `current.at(x, y, out)` -> `out.x`, `out.y`. It can be handed on by itself: `createFloat({ flow: current.at })`. `current.high`: how high the tides stand now, to add to the water's level.
+- **The bottom**: `bed` (a number or a function of x) and `top`: from the side, the water goes slower the nearer the bottom it is. `current.strength`: all of it times this.
+- `current.add(part)`, `current.remove(part)`, `current.step(dt)`, `current.time`, which can be set.
+- `current.drift(points, dt)` moves `{ x, y }` along: foam or leaves that show how it goes. `arrow(x, y, least)` -> one of eight arrows, or a dot.
+
+It is the same field from the side and from above: a swirl is a whirlpool from above, and water that turns over from the side. **Simplified**: the pieces don't know of each other, of rocks or of the shore, and nothing that swims stirs them. In 3D a swirl would need an axis, the rest stays.
+1000 questions to three pieces take 0.05 ms (Node 22, a cloud machine, no phone). Types are in `addons/fried-current.d.ts`.
 
 ## fried-epub.js — optional: an EPUB book read into plain paragraphs
 
