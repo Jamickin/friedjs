@@ -2525,7 +2525,7 @@ hull.inside;                                                          // kg of w
 pushes aside weighs as much as it does. So each part is cut off at the waterline, and what lies under it is pushed up at its own middle: that is why a hull tilts with its load, a plank lies flat, and a square beam half as heavy as water lies on its corner (real ones do).
 A hull is mostly air, so it pushes aside much more than it weighs. Let the sea into that air and it no longer does.
 
-- `createFloat({ level, flow, ... })`. `level`: how high the water stands, a number or a function of x, so waves are yours to choose (`fried-fluid`'s swell, two sines, a tide). `flow(x, y, out)`: how it goes, m/s (`fried-current`'s `at`). All can be changed at any time.
+- `createFloat({ level, flow, ... })`. `level`: how high the water stands, a number or a function of x, so waves are yours to choose (two sines, a tide, or `fried-swell`: `(x) => 5 * swell.height(x * 4)` at four characters a metre). `flow(x, y, out)`: how it goes, m/s (`fried-current`'s `at`). All can be changed at any time.
 - `SEA` has the other settings and what is normal: `thick` 1000 kg/m³ (1025 for the sea, 1400 for honey), `gravity`, `front` 1 and `back` 0.3 (what a face that goes through the water costs, before it and behind it), `skin` 0.02 (along it), `ripple` 0.25 (what bobs sends waves out and comes to rest),
   `along` 0.5 (water that has to move with it), `leak` 0.6 (how much of the water that could come in by a hole does).
 - `sea.push(solids.list, dt)` before every step. What sleeps is left out: after the water has risen call `solids.wake()`. Afterwards each thing has `wet` (0 to 1) and `wasWet` (a splash: the first step over 0), and `inside`, kg of water in its rooms.

@@ -59,3 +59,10 @@ const tsc = fileURLToPath(new URL("../node_modules/.bin/tsc", import.meta.url));
 test("fried-float: a consumer written in TypeScript compiles, and what is wrong in it is found", { skip: !existsSync(tsc) && "tsc not installed" }, () => {
   const r = spawnSync(tsc, ["--noEmit", "--strict", "--target", "es2022", "--module", "esnext", "--moduleResolution", "bundler", fileURLToPath(new URL("types/float.ts", import.meta.url))], { encoding: "utf8" }); assert.equal(r.status, 0, r.stdout + r.stderr);
 });
+
+test("on a sea of fried-swell a raft lies level, rises with the wave that comes by, and goes with the current", async () => {
+  const { createSolids } = await import("../addons/fried-solid.js"), { createSwell } = await import("../addons/fried-swell.js");
+  const swell = createSwell(192, { borders: "wrap" }), sea = createFloat({ level: (x) => 5 * swell.height(x * 4), flow: (x, y, out) => { out.x = 1; out.y = 0; return out; } }), solids = createSolids({});
+  const raft = solids.add({ x: 10, y: 0, w: 2, h: 0.4, density: 500, deep: 1 }); let top = -9; const run = (n) => { top = -9; for (let i = 0; i < n; i++) { swell.step(1 / 60); sea.push(solids.list, 1 / 60); solids.step(); top = Math.max(top, raft.y); } };
+  run(600); assert.ok(Math.abs(raft.y) < 0.05 && Math.abs(raft.angle) < 0.01 && raft.vx > 0.5 && raft.vx < 1 && raft.x > 12); swell.splash(raft.x * 4 + 30, { wide: 4, deep: 0.3 }); run(240); assert.ok(top > 0.15 && top < 1, `${top}`);
+});
