@@ -7,6 +7,15 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.113.0] - 2027-01-02
+
+### Added
+- `fried-camera-hands`: `onTwice(p, press)`, for a game with an answer of its own to two quick taps, in place of going closer. Given back false, the camera goes closer after all.
+
+### Fixed
+- `fried-camera`: what is let go stands still in about half the time. It crept its last three pixels for a whole second, and a game that draws only when the camera moves went on drawing.
+- `fried-camera-hands`: `turn: false` and `tilt: false` hold for the right mouse button, for Shift with the mouse or the arrows, and round a thing that is followed with `keep`. They held for two fingers only.
+
 ## [0.112.0] - 2027-01-02
 
 ### Fixed

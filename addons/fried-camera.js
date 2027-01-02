@@ -43,6 +43,7 @@ const RAD = Math.PI / 180;
 const X = 0, Y = 1, Z = 2, A = 3, W = 4, T = 5, F = 6, SX = 7, SY = 8, PX = 9, PY = 10, ALL = 11;
 // How long each way of moving takes to come within a third of where it goes, in seconds.
 const HAND = 0.035, WHEEL = 0.09, HOME = 0.13, ROOM = 0.14, KEYS = 0.11;
+const STOP = 20;                                        // what runs on comes to a stop as if it were always this much slower (CSS pixels a second), and doesn't creep
 const SOFT = 0.2;                                       // how far past its ends a zoom can be pulled: about a fifth
 const FLAT = 1000;                                      // (flat: an eye so far up that a pixel is 1 / unit)
 const RHO = 1;                                          // how readily a long way is flown higher up
@@ -89,7 +90,7 @@ export function createGameCamera(options = {}) {
   const gone = /** @type {any[]} */ ([]), sides = { top: 0, right: 0, bottom: 0, left: 0 };
   let last = /** @type {number | null} */ (null);
   // (Numbers that change in every step stand in a row: as plain variables each would be made anew.) The clock, how hard it shakes, for how long, since when.
-  const C = new Float64Array(5), CLOCK = 0, BLOW = 1, LASTS = 2, TREMOR = 3, WAY = 4; C[LASTS] = 0.3;
+  const C = new Float64Array(6), CLOCK = 0, BLOW = 1, LASTS = 2, TREMOR = 3, WAY = 4, RUN = 5; C[LASTS] = 0.3;
   const camera = { pos: [0.5, 0.5, 0.5], look: [0.5, 0.5, 0.5], fov: 40.5 }, spot = { x: 0.5, y: 0.5, depth: 0.5, unit: 0.5 }, place = { x: 0.5, y: 0.5, z: 0.5 }, corner = { x: 0.5, y: 0.5, unit: 0.5 };
 
   const cam = {
@@ -238,15 +239,19 @@ export function createGameCamera(options = {}) {
 
   // Nearer by a share of what is left. What the goal itself has moved in this step (keys, a stick) is taken as moved evenly.
   function ease(dt, anew) {
-    let on = false; const fine = 0.15 / perUnit(now);
+    let on = false, left_ = 1; const fine = 0.15 / perUnit(now), run = tau[X] < 0;
+    // Let go, it runs on: ever slower, and to a stop. (A `tau` below 0 says so, and whatever else is asked for writes another over it.) left_: the share that is still to go.
+    if (run && dt > 0) { const was_ = C[RUN], q = C[RUN] = (1 + was_) * Math.exp(dt / tau[X]) - 1; left_ = q > 1e-3 ? (q - Math.log1p(q)) / (was_ - Math.log1p(was_)) : 0; }
     for (let i = 0; i < ALL; i++) {
       if (anchored && (i === X || i === Z)) continue;
       const g = goal[i], left = g - now[i], tau_ = tau[i]; if (left === 0) continue;
+      if (run && (i === X || i === Z)) { now[i] = g - left * left_; on = true; continue; }
       const still = i <= Z ? fine : i === A ? 2e-4 : i <= F ? 0.01 : 0.15;
       if (!(tau_ > 0) || (g === was[i] && left < still && left > -still)) { now[i] = g; on = true; continue; }
       if (!(dt > 0)) { on = true; continue; }
       const v = (g - was[i]) / dt, e = Math.exp(-dt / tau_); now[i] = g - v * tau_ + (now[i] - was[i] + v * tau_) * e; on = true;
     }
+    if (run && left_ === 0) tau[X] = tau[Z] = HOME;
     if (anchored && (on || anew || !held)) {
       // (What is held on to stays under its place, whatever else is on its way.)
       try_.set(now); solve(try_, now[PX], now[PY]); if (set.within) limit(try_, true);
@@ -468,8 +473,8 @@ export function createGameCamera(options = {}) {
     const u = perUnit(now), px = Math.sqrt(vel[X] * vel[X] + vel[Z] * vel[Z]) * u, most = 3 * Math.max(wide, high), past = goal[A] > lnFar() || goal[A] < lnNear();
     if (!anchored) { limit(goal, false); if (past) tau[A] = HOME; return cam; }
     if (run && !set.calm && set.fling > 0 && px > 60) {
-      const k = Math.min(1, most / px) * set.fling; anchored = false; goal[X] = now[X] + vel[X] * k; goal[Z] = now[Z] + vel[Z] * k;
-      tau[X] = tau[Z] = set.fling; limit(goal, false); if (past) tau[A] = HOME; return cam;
+      const q = (C[RUN] = Math.min(px, most) / STOP), k = (STOP * set.fling * (q - Math.log1p(q))) / px; anchored = false; goal[X] = now[X] + vel[X] * k;
+      goal[Z] = now[Z] + vel[Z] * k; tau[X] = tau[Z] = -set.fling; limit(goal, false); if (past) tau[A] = HOME; return cam;
     }
     if (past) { goal[A] = clamp(goal[A], lnNear(), lnFar()); tau[A] = HOME; } try_.set(goal); try_[X] = now[X]; try_[Z] = now[Z];
     solve(try_, goal[PX], goal[PY]); const ox = try_[X], oz = try_[Z]; limit(try_, false); goal[X] = try_[X]; goal[Z] = try_[Z];
