@@ -13,9 +13,11 @@
 //   // each picture; false where this one couldn't be drawn: draw it the other way, and ask again at the next one
 //   card.render({ camera, meshes, sun, ambient }, { look, backing, rules, small: { per: 3, from: 100 }, behind: sky, layer: { meshes: car }, over: words });
 //
-// It is for desktops. Phones and machines without WebGL2 keep fried-mesh and
-// fried-grid, so a game that uses this has both, and a canvas for each: one
-// gives either a 2D picture or a card's, never first one and then the other.
+// It pays where characters are many, on a phone as on a desktop; for a few
+// thousand the processor can be quicker. fried-painter.js times both and picks.
+// Machines without WebGL2 keep fried-mesh and fried-grid, so a game that uses
+// this has both, and a canvas for each: one gives either a 2D picture or a
+// card's, never first one and then the other.
 //
 // `camera`, `meshes`, `sun`, `lights` and `ambient` are fried-mesh's own. What a
 // game decides for a character in `pick`, its own JavaScript, can't run on a
@@ -55,7 +57,7 @@ import { drawGlyph, inkBand, luma, SMALL, TRANSPARENT } from "./fried-grid.js";
 import { createCamera, lightOf, tint } from "./fried-march.js";
 import { RAMPS } from "./fried-look.js";
 
-const cp = (c) => (typeof c === "number" ? c : c.codePointAt(0)), WIDE = 256, BANDS = 8, LONGEST = 32, LISTS = 256, FLOATS = 9, MOST = 32, ROW = 1024, GLYPHS = 2046, NOBODY = 0xffffffff;
+const cp = (c) => (typeof c === "number" ? c : c.codePointAt(0)), WIDE = 256, BANDS = 8, LONGEST = 32, LISTS = 256, FLOATS = 9, MOST = 32, ROW = 1024, GLYPHS = 2046, TURNS = 4, NOBODY = 0xffffffff;
 const LINES = ["|", "-", "/", "\\", "_", "\u203e"], LOOK_FONT = "'JetBrains Mono', 'Cascadia Mono', Consolas, 'DejaVu Sans Mono', monospace";
 const said = new Set();
 function warnOnce(text) { if (!said.has(text)) { said.add(text); console.warn("fried-card: " + text); } }
@@ -288,7 +290,9 @@ void main() {
 }`}`];
 
 // 3. The characters painted: of each point of the screen, which character it lies in, and how much ink the glyph has there.
-const MIX = "ivec3 over(ivec3 b, ivec3 f, int a) { ivec3 d = f - b, up = b + (d * a + 127) / 255, less = b - max(ivec3(0), -d * a - 127) / 255; return ivec3(d.r < 0 ? less.r : up.r, d.g < 0 ? less.g : up.g, d.b < 0 ? less.b : up.b); }";
+// (Without a division of whole numbers, which a phone's card is slow at, for each point of the screen: (n + 1 + n / 256) / 256 is n / 255 for all there are
+// here, and a point's middle never lies on the edge of a character, so a division with a fraction gives the same one.)
+const MIX = "ivec3 part(ivec3 n) { return (n + 1 + (n >> 8)) >> 8; } ivec3 over(ivec3 b, ivec3 f, int a) { ivec3 d = (f - b) * a; return b + part(max(d, ivec3(0)) + 127) - part(max(-d, ivec3(127)) - 127); }";
 const PAINT = [WHOLE, HEAD + `
 uniform usampler2D cells, smallCells; uniform sampler2D glyphs, smallGlyphs;
 uniform ivec4 cell, little; uniform int per, kinds, down;   // cell: wide, high, glyphs in a row of their picture. little: the same of small ones, of which there are up to four sizes
@@ -297,13 +301,13 @@ ${PAIR}
 ${MIX}
 int edge(int k, int of) { return (2 * k * of + per) / (2 * per); }
 void main() {
-  ivec2 p = ivec2(int(gl_FragCoord.x), down - 1 - int(gl_FragCoord.y)), c = p / cell.xy, o = p - c * cell.xy;
+  vec2 at_ = vec2(gl_FragCoord.x, float(down) - gl_FragCoord.y); ivec2 p = ivec2(at_), c = ivec2(at_ / vec2(cell.xy)), o = p - c * cell.xy;
   uvec2 v = texelFetch(cells, c, 0).rg; uvec4 f = apart4(v.r), b = apart4(v.g); float a = 0.; int code;
   if (b.a >= 128u) {
     int i = per - 1, j = per - 1; for (int k = per - 1; k > 0; k--) { if (o.x < edge(k, cell.x)) i = k - 1; if (o.y < edge(k, cell.y)) j = k - 1; }
     ivec2 e = ivec2(edge(i, cell.x), edge(j, cell.y)), q = o - e, s = c * per + ivec2(i, j); v = texelFetch(smallCells, s, 0).rg; f = apart4(v.r); b = apart4(v.g); code = int(f.a | (b.a & 63u) << 8);
     if (code > 0) { if (kinds > 1) code = code * 4 + (edge(i + 1, cell.x) - e.x > little.x ? 1 : 0) + (edge(j + 1, cell.y) - e.y > little.y ? 2 : 0); a = texelFetch(smallGlyphs, ivec2(code % little.z, code / little.z) * (little.xy + (kinds > 1 ? 1 : 0)) + q, 0).r; }
-  } else { code = int(f.a | (b.a & 63u) << 8); if (code > 0) a = texelFetch(glyphs, ivec2(code % cell.z, code / cell.z) * cell.xy + o, 0).r; }
+  } else { code = int(f.a | (b.a & 63u) << 8); if (code > 0) { int down_ = int((float(code) + .5) / float(cell.z)); a = texelFetch(glyphs, ivec2(code - down_ * cell.z, down_) * cell.xy + o, 0).r; } }
   colour = vec4(vec3(over(ivec3(b.rgb), ivec3(f.rgb), int(a * 255. + .5))) / 255., 1.);
 }`];
 
@@ -319,7 +323,7 @@ ${PAIR}
 ${MIX}${COLOURS}
 ${NEAREST}
 void main() {
-  ivec2 p = ivec2(int(gl_FragCoord.x), down - 1 - int(gl_FragCoord.y)), c = p / cell.xy, o = p - c * cell.xy;
+  vec2 at_ = vec2(gl_FragCoord.x, float(down) - gl_FragCoord.y); ivec2 p = ivec2(at_), c = ivec2(at_ / vec2(cell.xy)), o = p - c * cell.xy;
   if (c.y < laid.x || c.y >= laid.y) discard;
   uvec2 v = texelFetch(sheetCells, c, 0).rg; uvec4 f = apart4(v.r), b = apart4(v.g); int code = int(f.a | (b.a & 63u) << 8); if (code == 0 && b.a < 128u) discard;
   if (hiding && nearest(c) < texelFetch(at, c, 0).r) discard;
@@ -474,7 +478,7 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
       // (list: every createMaps in use, and at: its place there. sets: which sheet of `tex` a set of pictures begins at. frames: kept ones first, then this picture's.)
       maps: { list: [], asked: [], seen: 0, at: new WeakMap(), numbers: new Float32Array(0), listTex: null, rows: 0, tex: null, side: 0, room: 0, used: 0, sets: new WeakMap(), frames: new Float32Array(0), frameTex: null, frameRows: 0, kept: 0, end: 0, from: 0 }, laid: null, smear: null, tell: null,
       none: gl.createVertexArray(), rampTex: texture(), matTex: texture(), empty: texture(), sheets: {}, atlases: {}, asked: [],
-      still: { vao: null, buf: null, room: 0, used: 0, serial: 0 }, moving: { vao: null, buf: null, room: 0, data: new Float32Array(0), ints: new Uint32Array(0) }, held: new WeakMap(), met: new WeakSet(), pictures: new WeakMap(),
+      still: { vao: null, buf: null, room: 0, used: 0, serial: 0 }, moving: { vao: null, buf: null, ring: [], turn: 0, data: new Float32Array(0), ints: new Uint32Array(0) }, held: new WeakMap(), met: new WeakSet(), pictures: new WeakMap(),
     };
     matDirty = rampDirty = true;
     gl.bindTexture(gl.TEXTURE_2D, C.rampTex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R32UI, LONGEST, LISTS);
@@ -491,9 +495,10 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); for (const n of [gl.UNPACK_ROW_LENGTH, gl.UNPACK_SKIP_PIXELS, gl.UNPACK_SKIP_ROWS]) gl.pixelStorei(n, 0);
     gl.depthFunc(gl.GREATER); gl.cullFace(gl.FRONT); gl.blendEquation(gl.FUNC_ADD); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
   }
-  function buffer(room) {
+  /** @param {number} room @param {number} [kind] */
+  function buffer(room, kind = gl.DYNAMIC_DRAW) {
     const vao = gl.createVertexArray(), buf = gl.createBuffer();
-    gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, room, gl.DYNAMIC_DRAW);
+    gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, room, kind);
     for (let k = 0; k < 3; k++) gl.enableVertexAttribArray(k);
     gl.vertexAttribPointer(0, 3, gl.FLOAT, false, FLOATS * 4, 0); gl.vertexAttribPointer(1, 3, gl.FLOAT, false, FLOATS * 4, 12); gl.vertexAttribIPointer(2, 3, gl.UNSIGNED_INT, FLOATS * 4, 24);
     return { vao, buf, room };
@@ -646,10 +651,13 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
   function send_(lists) {
     let total = 0; for (const it of lists) { it.start = total; total += it.total; }
     if (!total) return;
-    const M = on.moving; if (M.data.length < total * FLOATS) { M.data = new Float32Array(Math.ceil(total * 1.5) * FLOATS); M.ints = new Uint32Array(M.data.buffer); if (M.buf) { gl.deleteBuffer(M.buf); gl.deleteVertexArray(M.vao); } Object.assign(M, buffer(M.data.byteLength)); on.wedges.moving = null; }
+    const M = on.moving; if (M.data.length < total * FLOATS) { M.data = new Float32Array(Math.ceil(total * 1.5) * FLOATS); M.ints = new Uint32Array(M.data.buffer); }
     lists.forEach((it, k) => { let o = it.start; for (const e of it.fresh) { let frames = -1; if (mapsOf(e) && ownWay(e)) { const n = framed(e, on.maps.end); if (n) { frames = on.maps.end; on.maps.end += n; } } if (cutting && !e.emit && e.shadow !== false) run(it.throwing.sent, o / 3, e.mesh.triangles); o += pack(e, M.data, M.ints, o * FLOATS, 0x80000000 + k * 0x10000000 + (o - it.start) / 3, frames); } });
-    // (Room for these, in steps, not for the most there ever were: the first picture of a game sends all it has.)
-    gl.bindBuffer(gl.ARRAY_BUFFER, M.buf); gl.bufferData(gl.ARRAY_BUFFER, 2 ** Math.ceil(Math.log2(total * FLOATS * 4)), gl.STREAM_DRAW); gl.bufferSubData(gl.ARRAY_BUFFER, 0, M.data, 0, total * FLOATS);
+    // (A few rooms in turn, each written again only after the card is done with it: no new one in every picture, which a browser first fills with nothing
+    // and a phone has to find the memory for, and none that is still being drawn from. In steps, and given back when a picture needs far less than it once did: the first one of a game sends all it has.)
+    const need = 2 ** Math.ceil(Math.log2(total * FLOATS * 4)), k = M.turn = (M.turn + 1) % TURNS; let R = M.ring[k];
+    if (!R || R.room < need || R.room > need * 4) { if (R) { gl.deleteBuffer(R.buf); gl.deleteVertexArray(R.vao); } R = M.ring[k] = buffer(need, gl.STREAM_DRAW); }
+    M.vao = R.vao; M.buf = R.buf; gl.bindBuffer(gl.ARRAY_BUFFER, M.buf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, M.data, 0, total * FLOATS);
   }
   // The step that lights characters, in as many kinds as were asked for: for the layer or not, with maps, with shadows, with reflections. Each is made when it is first needed.
   const lighting = (kind, apart, maps, gets, gleams = "") => (on.steps[kind * 16 + (gleams ? 8 : 0) + (apart ? 4 : 0) + (maps ? 2 : 0) + (gets ? 1 : 0)] ||= program(characters(kind, pick, apart ? "" : sky, apart, maps, gets, gleams), `the light on the ${apart ? "layer" : "scene"}${withWhat({ maps, shadows: gets, reflections: gleams })}`));

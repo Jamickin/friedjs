@@ -1843,8 +1843,28 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - gates run: see the pull request.
 - consumers migrated: none.
 
-## 161. Hulls in 3D (unreleased)
+## 161. Cheaper characters, and the quicker of two ways (0.103.0)
 - id: 161
+- date: 2027-01-02
+- friction evidence: James, on making characters cheaper to draw in fried so that every game gets it: "Yes, speed it up". What Floats' battle on his phone (Mali-G57): 75 to 95 ms a picture at 180 x 165 characters, of which the models' drawing 54; by the card pictures came 28 to 50 ms apart.
+- change: `fried-mesh` works out a face once and not for each of its characters; `fried-painter` picks the processor or the card by timing both; `fried-card` paints without divisions of whole numbers, and writes what moves into four rooms in turn.
+- a guess that was wrong: that sending changed rows to the canvas in many pieces was what took the time. On his phone it takes 1 to 2 ms, in one piece or in fourteen. Working out the characters is what takes it.
+- why by timing and not by a rule: at 72 x 34 characters his phone is quicker without the card, at 180 x 165 it was three times as quick with it at 4 PM and a tenth quicker at 4:50 PM. A number that holds for that phone holds for no other.
+- why by the time between pictures: a call to the card comes back before the card has begun. Only the next picture's coming says when it was done.
+- why it looks again: in the same battle at 120 x 110 characters his phone brought pictures 43 ms apart by the processor and 34 by the card at 4:25 PM, and 18 and 30 at 4:50 PM. One timing at the start would have been wrong for half of that. So the two draw by turns, each turn is held against the one beside it, and while pictures don't come smoothly the question is asked again, less often the longer the answer stays.
+- a test that flattered the card: the first drawing test handed the card a new object for the same model in each of its twelve pictures, so the card kept them all and was sent nothing. It brought pictures 17 ms apart at every size, and the battle 28 to 57. The battle sends some 24,000 triangles anew in every picture, 2.2 MB, and each time into a new room of 4 MB, which a browser fills with nothing first: 6.2 MB in all. With rooms in turn it is the 2.2.
+- why the card wins a tie: both keep up with the screen then, and the card leaves the page its time for the game.
+- kept the same: old and new drew 90 pictures of the battle, 1.1 million characters, in every look, with lamps, shadows and mirrors. None differed. A game's own `cell`, `pick` or `set` is still asked for each character.
+- measured, his phone, 50 ships, before / after: 72 x 66 6.3 / 5.6 ms, 120 x 110 12 / 11, 155 x 141 19 / 16, 180 x 165 24 / 19. Cloud machine, sun alone: 72 x 66 1.4 / 1.2, 180 x 165 5.4 / 4.1; with two lamps 8.0 / 6.1.
+- measured, the card on his phone, 50 moving ships in the smooth look, ms until a picture is finished, before / after: 72 x 66 28 / 20, 120 x 110 29 / 17, 180 x 165 33 / 21. Pictures came 17 ms apart both before and after; at 180 x 165 the slowest one in twenty went from 34 to 17. The painter chose the card at all three sizes, after 75 pictures.
+- still open: why the battle brought pictures 39 ms apart by the card on his phone. The sending is part of it, not all: in the test the card of before was sent the ships too, and kept 17.
+- not checked: any other phone or graphics card (Mesa's software card draws the same picture to the pixel); Safari, Firefox; any game on it.
+- tests: `tests/fried-painter.test.js`, `tests/fried-mesh.test.js`, `tests/fried-card.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 162. Hulls in 3D (0.104.0)
+- id: 162
 - date: 2027-01-02
 - friction evidence: James: "I'd also like fried to have collision, destruction, buoyancy, currents. This will come in, handy in "what floats" a pirate game", and "Yes, the hulls" to ships built from parts that flood, heel and break, shared by any game. `fried-solid`, `fried-float` and `fried-break` are seen from the side; What Floats had built its own in 3D (its fried-needs.md, systems 3 to 5) and holds up a version of it that any game could use.
 - change: `fried-hulls`, `fried-shipyard`, `fried-shot`, `fried-hulls-mesh`, `examples/hulls/`.

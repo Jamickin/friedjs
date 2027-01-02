@@ -7,7 +7,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
-## [Unreleased]
+## [0.104.0] - 2027-01-02
 
 ### Added
 - `fried-hulls`: ships, rafts, wharves, walls and the pieces of all of them in 3D, made of parts that hold to each other by seams. They float by their weight on the sea of `fried-sea`, heel, trim, flood by every hole and lie level in each room, lose their masts, break their backs over a wave, and sink. What a game sets, live: how fast water runs, how much it all bears, how far a blast throws, whether a seam gives like a hinge.
@@ -19,6 +19,15 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - `examples/hulls/`: a ketch to shoot at from a gun on a raft, blow up, sink and moor to a wharf, with words that say what was hit and whether she leaks, from beside her, above, or her own deck; it measures the screen it is on in several rounds.
 
 All four stand beside `fried.fall`: no game loads any of it unless it asks.
+
+## [0.103.0] - 2027-01-02
+
+### Added
+- `fried-painter`: a `fried-mesh` scene drawn by the processor or by the graphics card, whichever is quicker where it is seen. It starts on the processor, tries the card once pictures take longer than 6 ms, has the two draw by turns on the real scene for a second or two and keeps the better one. While pictures don't come smoothly it looks again now and then, as a phone's pace changes. `way` lets a player choose, `found` and `start` keep the answer for the next visit.
+
+### Changed
+- `fried-mesh`: about a fifth less time for a picture in the 8-bit look and a twentieth in the smooth one. The picture is the same to the last character. What holds for a whole face (ink, ground, how dense) is worked out once for it, tones in steps are looked up, and a grid of `createGrid` is filled directly. A game changes nothing. One with a `pick` or a `cell` of its own, a grid with a `set` of its own, models with pictures on them and reflections run as before.
+- `fried-card`: the step that paints the screen does without divisions of whole numbers, for the cards of phones, and models that move go into a few rooms in turn instead of a new one in every picture. The same picture. It is no longer called a thing for desktops: on one phone it finished a picture of moving ships 8 to 12 ms sooner than before, and at 30,000 characters it was quicker than the processor each time it was measured, by a tenth on one occasion and by three times on another.
 
 ## [0.102.0] - 2027-01-02
 
