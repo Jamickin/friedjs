@@ -74,7 +74,8 @@ and timers are plain JavaScript. Everything else is optional, in `addons/`:
 
 - **Pages**: `fried-db.js` (saved data), `fried-router.js` (screens and
   addresses), `fried-virtual.js` (a list of a few hundred rows or more),
-  `fried-preload.js`.
+  `fried-preload.js`, `fried-raise.js` (a loading screen that is the page itself) and
+  `fried-wash.js` (a wave that washes it off into the page or the game).
 - **Engines by one name**, each a door to a few of the parts below: `fried.band.js`
   (sound), `fried.fall.js` (physics), `fried.flow.js` (water), `fried.burn.js` (fire),
   `fried.drive.js` (cars), `fried.land.js` (maps), `fried.glow.js` (light),

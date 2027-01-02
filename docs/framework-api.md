@@ -17,6 +17,8 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-virtual.js` | one list has a few hundred rows or more |
 | `fried-router.js` | the app has more than one screen, or Back should work |
 | `fried-preload.js` | screens are loaded with `import()` and should all be in before the first tap |
+| `fried-raise.js` | the wait before an app or a game is long enough to be seen: the screen to come is laid as it arrives |
+| `fried-wash.js` | a loading screen, a title or a curtain should go off the page in a wave |
 | **Engines by one name** | |
 | `fried.band.js`, `fried.fall.js`, `fried.flow.js`, `fried.burn.js`, `fried.drive.js`, `fried.land.js`, `fried.glow.js`, `fried.clay.js`, `fried.camera.js` (The names) | a game wants sound, physics, water, fire, cars, maps, light, 3D models or a camera, and one import for each |
 | **Screens made of characters** | |
@@ -562,6 +564,103 @@ them all now, so the first tap on each part doesn't wait (0.28.0).
   in `failed` and skipped: one missing part never stops the app opening.
 - `preloadFraction(progress)` is how far it has got, 0 to 1, counting failed
   parts as finished so a bar always reaches the end; an empty list is 1.
+
+## fried-raise.js — optional: a loading screen that is the page, laid as it comes
+
+```js
+import { raise } from "./addons/fried-raise.js";
+
+// `cover` lies over the page (position: fixed; inset: 0) with a background of its own, and the drawing is its only child.
+async function openApp(cover, readAccount) {
+  const r = raise(cover.firstElementChild, {
+    parts: { code: 900000, account: 50000 },
+    edge: "characters",
+    say: ({ part, percent, stalled }) => (stalled ? "waiting for signal" : percent + "% " + part),
+  });
+  await r.read("/app.js", "code");                       // fetches it, counting its bytes
+  await r.work("account", readAccount);                  // no bytes to count: done, and then counted
+  r.over(() => cover.remove(), { cover, ms: 320 });      // the real page is under it
+}
+```
+
+A bar says how far a page has got; this shows it. Draw the screen to come, or a
+likeness of it, in an element over the page, and `raise` lets it be seen from the top
+down, as far as the page has really arrived, with an edge where it is being laid.
+
+- `raise(drawing, { parts, kept, shares, row = 8, step = row / 2, follow = 360, edge = "line", say, quiet = 700, stall = 2500 })`.
+  `parts` is what the page is made of, in the order it comes, each with a size; they
+  are only compared with each other. The drawing must fill the cover. Classes to style:
+  `raise-sheet` (the window over the drawing), `raise-edge`, `raise-words`.
+- It is never ahead of what has come. What comes in lumps is laid at a steady pace, `step`
+  px at a time and `follow` ms behind, and the browser itself moves it, so it goes on while the
+  code that has just come keeps the page busy. Nothing for `stall` ms: `data-stalled` is on the edge and
+  `say` hears `stalled: true`. Words wait for `quiet` ms, so a quick open says nothing.
+- What it gives back: `.got(name, n, bytes?)` counts `n` more of a part (and the edge's characters
+  become those bytes), `.reach(name, share)` says how much of it is here (0 to 1, never
+  back), `.full(name)` that all of it is. `.read(url, name)` fetches a file and counts it as it
+  streams; it rejects when the file doesn't come, and the error has a `status` when the server
+  answered. `.at()` is where it stands.
+- `.work(name, make)` is for a part that is work: it lets the browser show how far it
+  has got, does the work, counts it and gives back what `make` gave. In a tab nobody sees it
+  doesn't wait for a picture, so a game loads there too.
+- **Files that are on the device already** (a service worker, a second visit) come all
+  at once, and the wait is the code starting. Say `kept: true` and give `shares`, how much of the
+  wait each part is: `{ code: 30, start: 5, account: 10, screen: 30, notes: 20 }`. Files
+  are still counted by their bytes in `parts`, and one with no share counts for nothing. Fetch
+  every file first and then import the code, and don't hold the page back for the effect.
+- **A page that is one file** has everything by the time its script runs: there are no bytes to
+  wait for, only work. Give `parts` as shares of the time each piece of work takes, and do
+  each in a `work`. What takes longest is best cut in two or three.
+- `.over(done, { by, cover, ms })` ends it. The page has every tap from that moment.
+  Plain: at once, or with `cover` and `ms` from the top down, the drawing becoming the page
+  in place. `by(cover, done)` is a takeover: it takes the cover off in its own way and then
+  calls `done`. If it answers false, or fails, the plain way is taken. `fried-wash` has one.
+- Less motion asked for: the edge goes straight to where it should be and the cover goes at once.
+- To have it up before any file has come, write it into the page's own `<script>` when
+  you build: `raise.toString()` is the whole of it, it imports nothing. Without a build, the
+  drawing alone can stand in the HTML, as a `<pre>` say, until the script runs.
+
+Types are in `addons/fried-raise.d.ts`. `examples/loading/` plays it on a made-up slow line.
+
+## fried-wash.js — optional: a wave that washes something off the page
+
+```js
+import { createWash } from "./addons/fried-wash.js";
+
+const wash = createWash({ ink: [0x3a1206, 0x7a2a0a, 0xc25a14, 0xf09a34, 0xffd27a, 0xfff6d8] });
+async function begin(r, cover, game) {
+  await r.work("wave", () => wash.ready(cover));         // draws one unseen: the real one is quick from its first picture
+  game.draw();                                           // one picture, for the wave to uncover
+  r.over(() => { cover.remove(); game.start(); }, { by: wash.over, ms: 320 });
+}
+```
+
+`fried-fluid`'s own water, poured from the head of the screen: a ring of sea runs out over
+the cover, foam on its edge, and its back draws off after it with the page behind. For
+`raise`'s `by`, and by itself for anything that lies over the page.
+
+- `createWash({ ms = 416, hold = 32, arrives, leaves, from, cell = 6, most = 12000, smooth, still, font, ...look })`.
+  `ms` is how long it takes and `hold` how long each picture stands. `arrives` (0.62) and `leaves` (0.23) are the
+  shares of its time at which it is all over the cover and begins to draw off; both at 0.5 is a curtain
+  between two screens, all sea for a moment. `from` is where it comes from, as shares of the
+  cover (`{ x: 0.5, y: 0 }`). `still`: true, or a function that says so, for a game's own setting
+  for less motion.
+- The look: `paper`, `sea` (four shades of swell, then its waves up to the foam), `ink` (a ramp, deep to
+  bright; the foam takes its colours from it), `glow`, `relief`. `WASH_LOOK` is the blue one it has by itself.
+- `.over(cover, done)` takes the cover off, calls `done` and answers true. `done` is what removes the cover
+  for good. False, with nothing done: less motion is asked for, the tab is hidden, `still` says so, or one is running.
+- The page is under it from the first moment and has every tap. A tap, a key or the wheel ends the wave at once,
+  and so do a turned phone and a hidden tab. What can wait goes in `done`: work beside the wave makes it stumble, and that
+  includes a game's own loop, so draw one picture and start the loop there.
+- `.ready(cover)` draws it once where nobody sees it. Skip it and the first pictures are the slow ones.
+- 8-bit by itself: 13 pictures. With `smooth`, `fried-smooth`'s setting, the way between is drawn too, in the same time.
+- Late, it skips two pictures at most and keeps its pace. `.last` says how the last one went
+  (`pictures` of `of`, `ms`, `slowest`), `.running` whether there is one, `.end()` ends it.
+- `createWave(cols, rows, { from, pictures, arrives, leaves, smooth, ...look })` is the wave without a page:
+  `.step(i)` once for each picture, `.draw(grid, i)`, `.edges(i)`. For a canvas of your own; runs in Node.
+
+**What it costs** (Node 22, a cloud machine, a 360 x 740 screen): 2 ms a picture, 13 pictures, and nothing before or after:
+once it has gone there is no canvas, no water, no listener and no frame. Types are in `addons/fried-wash.d.ts`.
 
 ## The names — one import for an engine
 

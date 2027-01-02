@@ -7,6 +7,13 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [Unreleased]
+
+### Added
+- `fried-raise`: a loading screen that is the page itself, laid from the top down by what has really arrived, at a steady pace that the browser keeps by itself. `kept` with `shares` is for files that are on the device already, `work` for a part that is work and no file, and `over(done, { by })` hands the cover to a takeover. It imports nothing.
+- `fried-wash`: a wave of `fried-fluid`'s water that washes a loading screen, or anything that lies over the page, off it. Its colours, its length and how smoothly it goes are settings; a tap ends it, and nothing of it is left once it has gone.
+- `examples/loading/`: both on a made-up slow line, with files kept on the device, and without the wave.
+
 ## [0.113.0] - 2027-01-02
 
 ### Added
