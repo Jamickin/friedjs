@@ -1,4 +1,5 @@
 // Types for fried-panel.js, for consumers written in TypeScript.
+import type { Plates } from "./fried-plates.js";
 interface Common {
   /** A line or two under it. */
   about?: string;
@@ -57,6 +58,10 @@ export interface PanelOptions {
   version?: string;
   /** The game's own colours, 0xRRGGBB, as fried-grid-ui's `ui.theme`. */
   theme?: { ink?: number; dim?: number; faint?: number; accent?: number; ground?: number; select?: number } | null;
+  /** `createPlates` of fried-plates.js, or a function that calls it with colours of your own: the panel can then wear worked metal. */
+  plates?: ((options: any) => Plates) | null;
+  /** Whether it does from the start; `panel.ornate` turns it on and off. */
+  ornate?: boolean;
   font?: string | null;
   /** A fried-loop. */
   loop?: any;
@@ -92,6 +97,8 @@ export interface Smooth { name: string; /** ms from one picture to the next: the
 export interface Panel {
   readonly shown: "no" | "line" | "open";
   readonly theme: Record<string, number>;
+  /** Worked metal in place of lines; needs `plates`. */
+  ornate: boolean;
   /** The line at the top. */
   readonly says: string;
   /** Whether what is played now is a try, which isn't saved. */

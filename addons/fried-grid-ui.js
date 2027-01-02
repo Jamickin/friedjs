@@ -52,6 +52,12 @@ export const BOX_PLAIN = { tl: "+", tr: "+", bl: "+", br: "+", h: "-", v: "|" };
 
 const len = (s) => cellsOf(s).length;
 
+/** `text` in `room` cells: whole, or cut with "…" at its end, so that one can see that there is more. */
+export function fitText(text, room) {
+  const t = String(text); if (t.length <= room && !/[^\x20-\xac]/.test(t)) return t;
+  const cs = cellsOf(t); return cs.length <= room ? t : room > 1 ? cs.slice(0, room - 1).join("").trimEnd() + "…" : room > 0 ? cs[0] : "";
+}
+
 // Break text into lines no wider than `width` cells. Newlines are kept.
 export function wrapText(text, width) {
   const out = [];
@@ -80,6 +86,8 @@ export function createGridUi(theme = {}) {
     theme: { ink: 0xcdbfa0, dim: 0x8a8069, faint: 0x4a4335, accent: 0xe0a458, ground: 0x0b0908, select: 0x1e1811, ...theme },
     focus: null,               // id of the text field being typed in
     hot: null,                 // id under the pointer this frame
+    /** What draws boxes, sliders and the buttons that have a box, in place of lines: fried-plates, or null. @type {any} */
+    skin: null,
   };
   let grid = null, ptr = { x: -1, y: -1, down: false }, muted = false, modal = null;
   let taps = [], wheels = [], keys = [];
@@ -185,7 +193,7 @@ export function createGridUi(theme = {}) {
   // a region without one is not offered to them.
   ui.region = (id, x, y, w, h, opts) => {
     const r = { id, x, y, w, h };
-    if (opts) { r.label = opts.label; r.role = opts.role; r.now = opts.now; r.most = opts.most; r.at = opts.at; r.back = opts.back; r.field = opts.field; }
+    if (opts) { r.label = opts.label; r.role = opts.role; r.now = opts.now; r.most = opts.most; r.at = opts.at; r.back = opts.back; r.field = opts.field; r.on = opts.on; r.off = opts.off; }
     regions.push(r);
     r.live = !(muted || (modal && !(x >= modal.x && y >= modal.y && x + w <= modal.x + modal.w && y + h <= modal.y + modal.h)));
     r.taps = r.live && id !== null && !(opts && opts.taps === false);
@@ -248,6 +256,7 @@ export function createGridUi(theme = {}) {
     // wheel: only what is drawn wholly inside it feels them.)
     if (ui.region(null, x, y, w, h).hot && opts.id !== undefined) ui.hot = opts.id;
     if (opts.id !== undefined && last().live) panels.push({ x, y, w, h });
+    if (ui.skin && b) { ui.skin.plate(opts.plate || "panel", x, y, w, h, opts.state); if (opts.title) grid.put(x + 2, y, " " + opts.title + " ", opts.titleFg === undefined ? t.accent : opts.titleFg, undefined, false); return; }
     grid.fill(x, y, w, h, " ", t.ink, bg);
     if (b) border(b, x, y, w, h, fg, bg);
     if (opts.title) grid.put(x + 2, y, " " + opts.title + " ", opts.titleFg === undefined ? t.accent : opts.titleFg, bg, true);
@@ -259,16 +268,25 @@ export function createGridUi(theme = {}) {
   // three rows of most grids; the words stand in the middle one), box (true, or
   // one of BOX and BOX_PLAIN: a border round it, 3 rows and 4 columns more than
   // its words unless you say; the words stand in the middle), edge (the
-  // border's ink) }.
+  // border's ink), off (true: it is there, and can't be pressed now) }.
   ui.button = (id, x, y, label, opts = {}) => {
     label = String(label);
     const b = opts.box === true ? BOX : opts.box || null, t = ui.theme, w = opts.w || len(label) + (b ? 4 : 0), h = opts.h || (b ? 3 : 1);
-    const r = ui.region(id, x, y, w, h, { label: opts.label === undefined ? label : opts.label }), on = opts.on || r.hot;
-    const bg = on ? t.select : opts.bg;
-    if (bg !== undefined) grid.fill(x, y, w, h, " ", t.ink, bg);
-    if (b) border(b, x, y, w, h, on ? t.accent : opts.edge === undefined ? t.dim : opts.edge, bg);
-    grid.put(b ? x + Math.max(1, Math.floor((w - len(label)) / 2)) : x, y + ((h - 1) >> 1), label, on ? t.accent : (opts.fg === undefined ? t.ink : opts.fg), bg, bg !== undefined);
-    return left(r);
+    const off = !!opts.off, r = ui.region(id, x, y, w, h, { label: opts.label === undefined ? label : opts.label, on: opts.on, off }), on = !off && (opts.on || r.hot), here = keyed !== null && keyed === id;
+    label = fitText(label, b ? w - (ui.skin ? 2 : 1) : w);          // (a line of the frame gives way to the words, metal doesn't)
+    const at = b ? x + Math.max(1, Math.floor((w - len(label)) / 2)) : x, mid = y + ((h - 1) >> 1);
+    if (ui.skin && b) {
+      const state = off ? "off" : opts.on ? "on" : here ? "key" : r.hot ? "hot" : ""; ui.skin.plate(opts.plate || "slim", x, y, w, h, state);
+      grid.put(at, mid, label, opts.fg === undefined || state ? ui.skin.ink(state) : opts.fg, undefined, false);
+    } else {
+      const bg = on ? t.select : opts.bg;
+      if (bg !== undefined) grid.fill(x, y, w, h, " ", t.ink, bg);
+      if (b) border(b, x, y, w, h, on ? t.accent : off ? t.faint : opts.edge === undefined ? t.dim : opts.edge, bg);
+      grid.put(at, mid, label, on ? t.accent : off ? t.faint : (opts.fg === undefined ? t.ink : opts.fg), bg, bg !== undefined);
+    }
+    // (Where the Tab key is, a mark before the words: beside a button that is chosen nothing else would say it.)
+    if (b && here && at > x + 1) grid.put(at - 2 > x ? at - 2 : at - 1, mid, "▸", t.accent, undefined, false);
+    return left(r) && !off;
   };
 
   // A row in a menu: a label on the left, a value on the right. Returns
@@ -299,6 +317,7 @@ export function createGridUi(theme = {}) {
     if (left(r) || held) v = Math.max(0, Math.min(1, ((left(r) && r.tap ? r.tap.x : ptr.x) - x - 1) / Math.max(1, inner - 1)));
     v = Math.max(0, Math.min(1, v + (r.wheel ? -Math.sign(r.wheel) * 0.05 : 0)));
     own.now = Math.round(v * 100);
+    if (ui.skin) { ui.skin.slider(x, y + ((h - 1) >> 1), w, v, { state: held ? "held" : r.hot ? "hot" : "", mark: opts.mark }); return v; }
     const k = Math.round(v * inner), fg = r.hot ? t.accent : (opts.fg === undefined ? t.dim : opts.fg);
     if (h > 1 && opts.bg !== undefined) grid.fill(x, y, w, h, " ", fg, opts.bg);
     grid.put(x, y + ((h - 1) >> 1), "[" + "=".repeat(k) + "-".repeat(inner - k) + "]", fg, opts.bg, opts.bg !== undefined);
@@ -425,6 +444,9 @@ export function createGridUi(theme = {}) {
     return v;
   };
 
+  /** For a screen reader: what has just happened ("Copied"), which a canvas can't tell it. Nothing is drawn, and before ui.attach nothing is said. */
+  ui.say = (text) => { if (page) page.say(String(text)); };
+
   // On a page, a canvas is one picture: a phone opens no keyboard for a text
   // field drawn in it, Tab finds no button, a screen reader says nothing.
   // ui.attach(canvas, changed) lays a real element over each widget, there
@@ -533,6 +555,7 @@ export function createGridUi(theme = {}) {
         if (el === next) next = next.nextSibling; else { const had = doc.activeElement === el; host.insertBefore(el, next); if (had) el.focus(); }
         place(el, r);
         attr(el, "aria-label", r.field && r.field.value ? r.label + ": " + r.field.value : r.label);
+        attr(el, "aria-pressed", r.on === undefined ? null : !!r.on); attr(el, "aria-disabled", r.off ? true : null);
         attr(el, "role", r.role); attr(el, "aria-valuemin", r.role && 0); attr(el, "aria-valuenow", r.role && r.now); attr(el, "aria-valuemax", r.role && r.most);
       }
       for (const [id, el] of els) if (!seen.has(id)) { els.delete(id); if (keyed === id) keyed = null; el.remove(); }
@@ -540,8 +563,13 @@ export function createGridUi(theme = {}) {
       else if (ui.focus !== null && typing === null) { const r = lastRegions.find((q) => q.id === ui.focus && q.field); if (r) open(r); }      // (the app put the focus there)
     }
 
+    /** @type {any} */ let status = null;
     page = {
       field, open, sync,
+      say(text) {
+        if (!status) { status = doc.createElement("div"); status.setAttribute("role", "status"); status.style.cssText = "position:fixed;left:0;top:0;width:1px;height:1px;overflow:hidden;opacity:0;pointer-events:none;"; (canvas.closest("dialog") || doc.body).append(status); }
+        if (status.textContent !== text) status.textContent = text;
+      },
       typing: (id) => typing === id,
       // What is typed so far; or, when the app itself has changed the text, the app's.
       read(f) {
@@ -550,7 +578,7 @@ export function createGridUi(theme = {}) {
         unread = false;
         return v;
       },
-      remove() { typing = null; keyed = null; page = null; canvas.removeEventListener("mousedown", hold); field.onblur = null; host.remove(); },
+      remove() { typing = null; keyed = null; page = null; canvas.removeEventListener("mousedown", hold); field.onblur = null; host.remove(); if (status) status.remove(); },
     };
     return page.remove;
   };

@@ -23,7 +23,7 @@
 //
 // "copy" gives the settings, the figures and the game's saved state as one text; "paste" takes such a text in.
 import { createGrid, createGridRenderer, TRANSPARENT } from "./fried-grid.js";
-import { createGridUi, wrapText } from "./fried-grid-ui.js";
+import { createGridUi, fitText, wrapText } from "./fried-grid-ui.js";
 import { createPointer } from "./fried-pointer.js";
 import { dayControl } from "./fried-day.js";
 import { createPeek } from "./fried-peek.js";
@@ -71,14 +71,24 @@ function unpack(text) {
  * @param {any} [options]
  */
 export function createPanel({
-  name = "", version = "", theme = null, font = null, loop = null, speed = null, backing = null, fine = null, hour = null, smooth = null, peek = {}, pictures = null, figures = null, timing = {}, save = null, last = null, groups = {}, changed = () => {}, into = null, side = "right",
+  name = "", version = "", theme = null, plates: metals = null, ornate = false, font = null, loop = null, speed = null, backing = null, fine = null, hour = null, smooth = null, peek = {}, pictures = null, figures = null, timing = {}, save = null, last = null, groups = {}, changed = () => {}, into = null, side = "right",
   size = null, clock = () => performance.now(), raf = (fn) => requestAnimationFrame(fn), caf = (id) => cancelAnimationFrame(id), makeCanvas = () => document.createElement("canvas"), rendererOptions = {}, pointerOptions = {}, wait: waits = undefined,
 } = /** @type {any} */ ({})) {
   const gui = createGridUi(theme || {}); if (!(gui.theme.ground >= 0 && gui.theme.ground < TRANSPARENT)) gui.theme.ground = 0x0b0908;
   // (A chosen button is told by its ink and its edge. A ground of its own would stick out round the edge, which runs through the middle of its characters.)
-  const T = gui.theme, field = T.select; T.select = T.ground;
+  const T = gui.theme, plain = { ...T, select: T.ground }; let field = T.select, paper = T.ground, metal = /** @type {any} */ (null); const well = field; T.select = T.ground;
+  // Worked metal in place of lines, if the game brings fried-plates: the words lie over that, on a canvas that is see-through.
+  // (Brought and not imported, so that a game without it has nothing more to load.) What was carved stays while the panel is
+  // shut, a few small pictures: opened again, it is there at once.
+  function wear(on) {
+    if (on && !metals) throw new TypeError("createPanel: the ornate look needs plates: createPlates, from fried-plates.js");
+    const open = shown; if (open !== "no") { closeSheet(); shut(true); } if (plates) plates.destroy(); under = plates = gui.skin = null;
+    if (on) { under = makeCanvas(); under.setAttribute("aria-hidden", "true"); under.style.cssText = "position:absolute;left:0;top:0;pointer-events:none;"; plates = gui.skin = metals({ canvas: under, makeCanvas, rendererOptions }); }
+    metal = plates && plates.look; if (!metal) { Object.assign(T, plain); field = well; paper = plain.ground; } else { Object.assign(T, plates.theme); field = metal.pressed; paper = metal.ground; }
+    if (open !== "no") { build(); shown = open; was = 0; mark = null; gaps.length = 0; handle = raf(frame); dirty = true; draw(); }
+  }
   const own = [], added = [], typed = new Map(), sliders = new Map(), gaps = [];
-  let shown = "no", dialog = null, canvas = null, sheet = null, renderer = null, grid = null, ptr = null, handle = 0, detach = null, off = [], cols = 0, placed = "";
+  let shown = "no", dialog = null, canvas = null, under = null, plates = null, sheet = null, renderer = null, grid = null, ptr = null, handle = 0, detach = null, off = [], cols = 0, placed = "";
   /** @type {any} */ let job = null;
   let dirty = false, drawn = 0, was = 0, mark = null, rate = 0, cost = 0, told = "", until = 0, grab = null, mine = null, table = null, asked = [], redo = false, looking = null, veil = null, tall = false, unfolded = null, before = "open", awake = null, asking = false;
 
@@ -258,10 +268,13 @@ export function createPanel({
   function build() {
     const doc = document; dialog = doc.createElement("dialog"); canvas = makeCanvas();
     dialog.setAttribute("open", ""); dialog.setAttribute("aria-label", "Panel for testing");
-    dialog.style.cssText = `display:block;position:fixed;inset:auto;margin:0;padding:0;border:0;max-width:none;max-height:none;overflow:hidden;z-index:2147483000;background:${css(T.ground)};box-shadow:0 0 0 1px ${css(T.dim)};`;
+    dialog.style.cssText = `display:block;position:fixed;inset:auto;margin:0;padding:0;border:0;max-width:none;max-height:none;overflow:hidden;z-index:2147483000;background:${css(paper)};box-shadow:0 0 0 1px ${css(T.dim)};`;
     canvas.style.cssText = "display:block;position:static;transform:none;margin:0 auto;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;";
-    dialog.append(canvas); (into || doc.body).append(dialog);
-    renderer = createGridRenderer({ canvas, pixels: true, ...(font ? { font } : {}), ...rendererOptions });
+    if (metal) {
+      const both = doc.createElement("div"); both.style.cssText = "position:relative;width:max-content;margin:0 auto;"; canvas.style.position = "relative"; both.append(under, canvas); dialog.append(both);
+    } else dialog.append(canvas);
+    (into || doc.body).append(dialog);
+    renderer = createGridRenderer({ canvas, pixels: true, alpha: !!metal, ...(font ? { font } : {}), ...rendererOptions });
     ptr = createPointer({
       ...pointerOptions, toLocal: (x, y) => renderer.cellAt(x, y),
       onDown() { dirty = true; }, onMove() { dirty = true; }, onUp() { dirty = true; }, onLeave() { dirty = true; },
@@ -299,9 +312,9 @@ export function createPanel({
     asking = true; shown = "line"; told = ""; dirty = true; draw(); return false;
   }
   // Time that stood still goes on, or the game would look broken.
-  function shut() {
+  function shut(again = false) {
     if (shown === "no") return; shown = "no"; asking = false; if (handle) caf(handle); handle = 0;
-    if (speed && stopped && usual && speed.get() === stopped[0]) act(null, () => speed.set(usual[0]));
+    if (!again && speed && stopped && usual && speed.get() === stopped[0]) act(null, () => speed.set(usual[0]));
     detach(); for (const f of off.splice(0)) f(); renderer.destroy(); veil.end(); looking = null; dialog.remove(); dialog = veil = canvas = renderer = grid = ptr = detach = null; grab = null; told = ""; gui.focus = null; typed.clear();
   }
   const toggle = () => { if (shown === "no") open(); else close(); };
@@ -321,7 +334,7 @@ export function createPanel({
     const most = Math.max(HEAD + 4, Math.floor((v.h * (wide || sheet || tall ? 1 : 0.62)) / (u * 2) + 1e-6)), rows = shown === "line" ? HEAD : sheet ? most : Math.min(most, HEAD + total);
     if (!grid || grid.cols !== c || grid.rows !== rows) grid = createGrid(c, rows);
     const key = [c, rows, u, v.x, v.y, v.w, v.h, v.W, v.H, v.dpr, left].join(" "); if (key === placed) return; placed = key;
-    renderer.resize(c, rows, c * u, rows * u * 2, v.dpr); const px = (n) => Math.round(n * v.dpr) / v.dpr + "px";
+    renderer.resize(c, rows, c * u, rows * u * 2, v.dpr); if (plates) plates.resize(c, rows, u, v.dpr); const px = (n) => Math.round(n * v.dpr) / v.dpr + "px";
     Object.assign(dialog.style, wide ? { left: left ? px(v.x) : "auto", right: left ? "auto" : px(v.W - v.x - v.w), top: px(v.y), bottom: "auto", width: px(c * u), paddingTop: "env(safe-area-inset-top)", paddingBottom: "0" } : { left: px(v.x), right: "auto", top: "auto", bottom: px(Math.max(0, v.H - v.y - v.h)), width: px(v.w), paddingTop: "0", paddingBottom: "env(safe-area-inset-bottom)" });
   }
   const columns = () => { const v = view(), u = Math.max(1, Math.round(8 * v.dpr)) / v.dpr; return v.w >= 640 ? Math.min(46, Math.floor(v.w / 2 / u)) : Math.max(20, Math.floor(v.w / u + 1e-6)); };
@@ -334,7 +347,7 @@ export function createPanel({
     let row = [], used = 0; for (const b of list) { if (row.length && used + gap + b.w > w) { rows.push(row); row = []; used = 0; } used += (row.length ? gap : 0) + b.w; row.push(b); } if (row.length) rows.push(row);
     return rows.map((row) => ({ h: 3, draw(x, y) {
       let spare = w - row.reduce((n, b) => n + b.w, gap * (row.length - 1)), at = x;
-      row.forEach((b, k) => { const more = Math.floor(spare / (row.length - k)), W = b.w + more; spare -= more; if (gui.button(b.id, at, y, b.text.length > W - 2 ? b.text.slice(0, W - 2) : b.text, { w: W, h: 3, box: true, on: b.on, edge: T.faint, label: b.label || b.text }) && !job) { b.go(); redo = true; } at += W + gap; });
+      row.forEach((b, k) => { const more = Math.floor(spare / (row.length - k)), W = b.w + more; spare -= more; if (gui.button(b.id, at, y, fitText(b.text, W - 2), { w: W, h: 3, box: true, on: b.on, edge: T.faint, label: b.label || b.text }) && !job) { b.go(); redo = true; } at += W + gap; });
     } }));
   }
   const lines = (text, w, ink = T.dim) => wrapText(text, w).map((t) => ({ h: 1, draw: (x, y) => { gui.text(x, y, t, ink); } }));
@@ -357,6 +370,7 @@ export function createPanel({
         sliders.set(c.key, { x, y: y + 1, w: W, h: 3 }); if (q !== null) { slide(c, c.min + clamp((q - x - 2) / (long - 1), 0, 1) * (c.max - c.min)); if (r.clicked) redo = true; }
         if (none && gui.button(c.key + ":unset", x + W + 1, y + 1, none, { w: more, h: 3, box: true, on: alone(c, c.get()), edge: T.faint, label: `${c.words}: ${c.unset}` }) && !job) { if (!alone(c, c.get())) act(c, () => c.set(null)); redo = true; }
         const at = place(c.get()), spot = at < 0 ? -1 : Math.round(at * (long - 1)), edge = r.hot || grab === c.key ? T.accent : T.faint;
+        if (plates) { plates.slider(x, y + 2, W, at, { state: grab === c.key ? "held" : r.hot ? "hot" : "", tint: c.tint ? Array.from({ length: 48 }, (_, k) => c.tint(c.min + (k / 47) * (c.max - c.min))) : null }); return; }
         gui.box(x, y + 1, W, 3, { fg: edge }); for (let k = 0; k < long; k++) grid.set(x + 2 + k, y + 2, k === spot ? "█" : c.tint || k < spot ? "━" : "─", k === spot ? T.accent : c.tint ? c.tint(c.min + (k / (long - 1)) * (c.max - c.min)) : k < spot ? T.accent : T.faint);
       } });
       if (c.stops) out.push(...buttons(pairs(c.stops).map(([v, text]) => ({ id: `${c.key}:${text}`, text, label: `${c.words}: ${text}`, on: v === value, go: () => { if (v !== c.get()) act(c, () => c.set(v)); if (c.look) look(c.key); } })), w));
@@ -366,7 +380,7 @@ export function createPanel({
         if (gui.button(c.key + "-", x, y, "-", { w: 5, h: 3, box: true, edge: T.faint, label: c.words + ": less" }) && !job) { to(c.get() - (c.step || 1)); redo = true; }
         if (gui.button(c.key + "+", x + w - 5, y, "+", { w: 5, h: 3, box: true, edge: T.faint, label: c.words + ": more" }) && !job) { to(c.get() + (c.step || 1)); redo = true; }
         // Typed in, and taken when the field is left. It begins empty, the number as it is standing there faintly.
-        const now = String(c.get()), typing = gui.focus === c.key; gui.box(x + 6, y, w - 12, 3, { fg: typing ? T.accent : T.faint });
+        const now = String(c.get()), typing = gui.focus === c.key; gui.box(x + 6, y, w - 12, 3, { fg: typing ? T.accent : T.faint, plate: "slim", state: typing ? "on" : "" });
         const t = gui.input(c.key, x + 8, y + 1, w - 16, typing ? typed.get(c.key) ?? "" : typed.get(c.key) ?? now, { max: 16, placeholder: now, label: c.words, inputMode: (c.min ?? 0) < 0 ? undefined : c.step && c.step % 1 ? "decimal" : "numeric", bg: T.ground });
         if (gui.focus === c.key) { if (!typing) { redo = true; typed.set(c.key, ""); } else typed.set(c.key, t); } else if (typed.has(c.key)) { const v = parseFloat(typed.get(c.key) !== t && typing ? t : t.replace(",", ".")); typed.delete(c.key); if (Number.isFinite(v)) to(v); redo = true; }
       } });
@@ -402,7 +416,7 @@ export function createPanel({
     const seen = added.filter((g) => g.list.length); if (!unfolded && added.length) unfolded = new Set(seen.length === 1 ? [seen[0].group] : []);
     const fig = lately(false); for (const g of [...seen, { group: "Figures", list: null }]) {
       const on = unfolded && unfolded.has(g.group), key = "group/" + g.group, count = (g.list || fig).length;
-      out.push({ h: 3, key, draw(x, y) { const r = gui.region(key, x, y, w, 3, { label: `${g.group}, ${on ? "open" : "shut"}` }), ink = r.hot || on ? T.accent : T.ink, n = String(count); gui.text(x, y + 1, on ? "▾" : "▸", T.accent); gui.text(x + 2, y + 1, g.group.slice(0, w - 6), ink); for (let k = Math.min(w - 5, g.group.length) + 3; k < w - n.length - 1; k++) grid.set(x + k, y + 1, "─", T.faint); gui.text(x + w - n.length, y + 1, n, T.dim); if (r.clicked && !job) { unfolded = unfolded || new Set(); if (on) unfolded.delete(g.group); else { unfolded.add(g.group); goTo = key; } redo = true; } } });
+      out.push({ h: 3, key, draw(x, y) { const r = gui.region(key, x, y, w, 3, { label: `${g.group}, ${on ? "open" : "shut"}` }), ink = r.hot || on ? T.accent : T.ink, n = String(count), by = plates ? 2 : 0; if (plates) plates.plate("slim", x, y, w, 3, on ? "on" : r.hot ? "hot" : ""); gui.text(x + by, y + 1, on ? "▾" : "▸", T.accent); gui.text(x + 2 + by, y + 1, fitText(g.group, w - 6 - 2 * by), ink); if (!plates) for (let k = Math.min(w - 5, g.group.length) + 3; k < w - n.length - 1; k++) grid.set(x + k, y + 1, "─", T.faint); gui.text(x + w - n.length - by, y + 1, n, T.dim); if (r.clicked && !job) { unfolded = unfolded || new Set(); if (on) unfolded.delete(g.group); else { unfolded.add(g.group); goTo = key; } redo = true; } } });
       if (on) { if (g.list) out.push(...controls(g.list, w)); else for (const [a, b] of fig) out.push(...rowsOf(a, b, w)); }
     }
     return out;
@@ -431,17 +445,18 @@ export function createPanel({
   function widgets() {
     const now = clock(), c = columns(), w = c - 3, items = shown === "open" && !sheet ? list(w) : []; let total = 1; for (const it of items) { it.y = total - 1; total += it.h; }
     redo = false; fit(total); sliders.clear(); grid.clear(" ", T.ink, T.ground);
+    if (plates) plates.begin();
     gui.begin(grid, ptr.inside && ptr.at ? { x: Math.floor(ptr.at.x), y: Math.floor(ptr.at.y), down: ptr.presses.size > 0 } : { x: -1, y: -1, down: false }, now / 1000);
     if (looking && !items.length) { looking = null; veil.end(); }
     // The line at the top comes first, so that it is what a tap on it means; what runs by under it is drawn over again.
     const line = shown === "line";
-    if (mine === null) asking = false; const ask = asking, wide = ask ? 22 : 12;
+    if (mine === null) asking = false; const ask = asking, apart = plates ? 1 : 0, wide = ask ? 22 : 12 + apart;
     if (ask) {
       if (gui.button("ask/back", c - 21, 0, "put back", { w: 10, h: 3, box: true, on: true, edge: T.faint, label: "Put mine back, and close" })) { if (giveBack()) return "close"; asking = false; redo = true; }
       if (gui.button("ask/keep", c - 11, 0, "keep", { w: 6, h: 3, box: true, on: true, edge: T.faint, label: "Keep this try as mine, and close" })) { settle(); return "close"; }
       if (gui.button("ask/on", c - 5, 0, "▴", { w: 5, h: 3, box: true, edge: T.faint, label: "Go on with the try" })) { asking = false; shown = "open"; redo = true; }
     } else if (gui.button("close", c - 5, 0, "×", { w: 5, h: 3, box: true, edge: T.faint, label: "Close" })) { redo = true; if (job) stopTiming(); else return "close"; }
-    if (!job && !ask && gui.button("fold", c - 10, 0, line ? "▴" : "▾", { w: 5, h: 3, box: true, edge: T.faint, label: line ? "Show the panel" : "Only this line" })) { shown = line ? "open" : "line"; redo = true; }
+    if (!job && !ask && gui.button("fold", c - 10 - apart, 0, line ? "▴" : "▾", { w: 5, h: 3, box: true, edge: T.faint, label: line ? "Show the panel" : "Only this line" })) { shown = line ? "open" : "line"; redo = true; }
     // (While a try runs, the lowest of its three rows says so; folded, always.)
     const all = wrapText(status(), c - wide), says = mine !== null && !ask && !job && (shown === "line" || (!told && all.length < 3)), text = all.slice(0, says ? 2 : 3); text.forEach((t, k) => gui.text(1, (text.length > 1 || says ? 0 : 1) + k, t, told || ask ? T.accent : T.ink));
     if (says) gui.text(1, 2, (save.hold ? "a try runs, not saved" : "a try is running").slice(0, c - wide), T.accent);
@@ -449,7 +464,7 @@ export function createPanel({
       const n = c * HEAD, top = [grid.ch, grid.fg, grid.bg].map((a) => a.slice(0, n)), H = grid.rows - HEAD, at = gui.scroll("list", 0, HEAD, c, H, total, { flick: !grab, drag: !grab, label: "More of the panel" });
       if (toTimes || goTo) { const it = items.find((q) => q.key === (toTimes ? "times" : goTo)); if (it) { gui.scrollTo("list", it.y); redo = true; } toTimes = false; goTo = ""; }
       if (tall) { const it = items.find((q) => q.key === gui.focus); if (it) gui.scrollTo("list", it.y); }
-      if (job) gui.mute(true); for (const it of items) { const y = HEAD + it.y - at; if (y + it.h > HEAD && y < grid.rows) it.draw(1, y); } gui.mute(false);
+      if (plates) plates.within(HEAD, grid.rows); if (job) gui.mute(true); for (const it of items) { const y = HEAD + it.y - at; if (y + it.h > HEAD && y < grid.rows) it.draw(1, y); } gui.mute(false); if (plates) plates.within();
       if (looking) {
         // What stays: that control's own rows, as far as they are in sight.
         const its = items.filter((q) => q.of === looking.key), y0 = its.length ? Math.max(HEAD, HEAD + its[0].y - at) : 0, y1 = its.length ? Math.min(grid.rows, HEAD + its[its.length - 1].y + its[its.length - 1].h - at) : 0, tallness = renderer.cell ? renderer.cell.h : 16;
@@ -463,7 +478,7 @@ export function createPanel({
   function draw() {
     if (shown === "no" || !canvas) return; dirty = false; const t = clock(); let more = /** @type {any} */ (true);
     for (let k = 0; more && k < 4 && shown !== "no"; k++) { more = widgets(); if (more === "close") { close(); return; } }
-    if (shown === "no") return; renderer.draw(grid); cost += (clock() - t - cost) * (cost ? 0.2 : 1);
+    if (shown === "no") return; renderer.draw(grid); if (plates) plates.end(); cost += (clock() - t - cost) * (cost ? 0.2 : 1);
   }
 
   // -- text, out and in ----------------------------------------------------------------------------------------------------
@@ -475,11 +490,11 @@ export function createPanel({
   // A real field, over the panel: a finger's own long press, Select all and Paste work in it, whatever the page is allowed to do.
   function openSheet(text) {
     if (shown === "no") return; if (shown === "line") shown = "open"; asking = false; closeSheet(); const doc = document, make = (tag, words, style) => { const e = doc.createElement(tag); if (words) e.textContent = words; e.style.cssText = style; return e; }, f = `font:16px ${font || "ui-monospace,'JetBrains Mono',Menlo,Consolas,'DejaVu Sans Mono',monospace"};`;
-    sheet = make("div", "", `position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;gap:8px;padding:8px;box-sizing:border-box;background:${css(T.ground)};color:${css(T.ink)};${f}font-size:14px;line-height:1.35;`);
+    sheet = make("div", "", `position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;gap:8px;padding:8px;box-sizing:border-box;background:${css(paper)};color:${css(T.ink)};${f}font-size:14px;line-height:1.35;`);
     const finger = typeof matchMedia !== "undefined" && matchMedia("(pointer: coarse)").matches;
     const line = make("div", text === null ? (finger ? "Hold your finger in the box and choose Paste. Then press Use it." : "Paste it into the box, then press Use it.") : `This page may not copy by itself. ${finger ? "Hold your finger on the text, then Select all and Copy." : "The text is chosen: copy it from here."}`, "flex:none;"), box = make("textarea", "", `flex:1 1 auto;min-height:60px;width:100%;box-sizing:border-box;margin:0;padding:8px;resize:none;border:1px solid ${css(T.dim)};border-radius:0;background:${css(field)};color:${css(T.ink)};${f}`), low = make("div", "", "flex:none;display:flex;gap:8px;");
     box.setAttribute("aria-label", text === null ? "What was copied" : "The text to copy"); box.setAttribute("spellcheck", "false"); box.setAttribute("autocomplete", "off"); box.setAttribute("autocapitalize", "off");
-    const button = (words, go) => { const b = make("button", words, `flex:1 1 0;min-width:0;min-height:44px;border:1px solid ${css(T.dim)};border-radius:0;background:${css(T.ground)};color:${css(T.accent)};${f}`); b.setAttribute("type", "button"); b.addEventListener("click", go); low.append(b); return b; };
+    const button = (words, go) => { const b = make("button", words, `flex:1 1 0;min-width:0;min-height:44px;border:1px solid ${css(T.dim)};border-radius:0;background:${css(paper)};color:${css(T.accent)};${f}`); b.setAttribute("type", "button"); b.addEventListener("click", go); low.append(b); return b; };
     if (text === null) button("Use it", () => { try { const r = load(box.value); closeSheet(); say(`${r.save ? "The saved state is loaded, and " : ""}${r.set} settings ${r.save ? "are" : "were"} set.${r.not.length ? ` Not here: ${r.not.join(", ")}.` : ""}`, 6); draw(); } catch (e) { line.textContent = why(e); line.style.color = css(T.accent); } });
     else { box.value = text; }
     button(text === null ? "Leave it" : "Done", () => { closeSheet(); draw(); });
@@ -519,17 +534,19 @@ export function createPanel({
     }
     if (tab) {
       const b = document.createElement("button"); b.setAttribute("type", "button"); b.setAttribute("aria-label", "Panel for testing"); b.textContent = "#";
-      b.style.cssText = `position:fixed;left:0;top:50%;z-index:2147482999;width:44px;height:44px;margin:0;padding:0;border:1px solid ${css(T.dim)};border-left:0;border-radius:0;background:${css(T.ground)};color:${css(T.accent)};font:18px ${font || "ui-monospace,monospace"};touch-action:manipulation;cursor:pointer;`;
+      b.style.cssText = `position:fixed;left:0;top:50%;z-index:2147482999;width:44px;height:44px;margin:0;padding:0;border:1px solid ${css(T.dim)};border-left:0;border-radius:0;background:${css(paper)};color:${css(T.accent)};font:18px ${font || "ui-monospace,monospace"};touch-action:manipulation;cursor:pointer;`;
       if (typeof tab === "string") b.style.cssText += tab; b.addEventListener("click", toggle); for (const type of ["pointerdown", "pointerup"]) b.addEventListener(type, (e) => e.stopPropagation()); (into || document.body).append(b); out.push(() => b.remove());
     }
     const stop = () => { forget(); for (const f of out.splice(0)) f(); }; listening.push(stop); return stop;
   }
-  const listening = [];
+  const listening = []; if (ornate) wear(true);
 
   return {
     get shown() { return shown; }, get theme() { return T; }, get grid() { return grid; }, get gui() { return gui; }, get canvas() { return canvas; }, get pointer() { return ptr; }, get times() { return table && table.done ? table.rows : null; }, get tried() { return mine !== null; }, get says() { return status(); },
+    /** The ornate look, on or off while it runs. */
+    get ornate() { return !!metal; }, set ornate(on) { if (!!on !== !!metal) wear(!!on); },
     open, close, toggle, fold, add, listen, report, load, measure, giveBack, keep: settle, again, draw,
     /** All of it away, and nothing waits for a key any more. A try that still runs is put back. */
-    remove() { stopTiming(); closeSheet(); giveBack(); shut(); for (const f of listening.splice(0)) f(); },
+    remove() { stopTiming(); closeSheet(); giveBack(); shut(); if (plates) wear(false); for (const f of listening.splice(0)) f(); },
   };
 }

@@ -58,6 +58,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-atlas-tilt.js` | the same map on a table, tipped back, with its hills standing up |
 | `fried-ornate.js` | worked metal: an old game's frame, scrolls, studs and rings, lit from one side |
 | `fried-gilt.js` | fried's own look for a UI: frames, bars, marks, names and a wall of knotwork, in characters |
+| `fried-plates.js` | worked metal under the words of a UI, as a setting: frames, buttons that show their state, sliders |
 | `fried-march.js` | a 3D scene made of simple shapes, seen from any angle |
 | `fried-mesh.js` | a 3D model from an STL file |
 | `fried-maps.js` | bricks, boards, metal: pictures on a fried-mesh model, for its light as much as its colour |
@@ -2994,6 +2995,44 @@ of a hundred cards has no canvas in it, no box changes size, and scrolling draws
 
 The types are in `addons/fried-gilt.d.ts`.
 
+## fried-plates.js — optional worked metal under the words of a UI
+
+```js
+import { createGrid, createGridRenderer, TRANSPARENT } from "./addons/fried-grid.js";
+import { createGridUi } from "./addons/fried-grid-ui.js";
+import { createPlates } from "./addons/fried-plates.js";
+
+const under = document.createElement("canvas"), over = document.createElement("canvas");   // the metal's canvas lies under the words'
+const plates = createPlates({ canvas: under }), pointer = { x: -1, y: -1, down: false }; let sound = true, volume = 0.5;
+const words = createGridRenderer({ canvas: over, alpha: true });
+const ui = createGridUi({ theme: plates.theme }), grid = createGrid(40, 30); ui.skin = plates;
+words.resize(40, 30, 320, 480, 3); plates.resize(40, 30, 8, 3);              // 8: how wide a character is in CSS pixels; 3: the screen's pixels to one
+
+function draw() {
+  grid.clear(32, 0, TRANSPARENT); plates.begin(); ui.begin(grid, pointer);
+  if (ui.button("play", 1, 1, "play", { w: 12, h: 3, box: true })) console.log("play");
+  if (ui.button("sound", 14, 1, "sound", { w: 12, h: 3, box: true, on: sound })) sound = !sound;
+  volume = ui.slider("volume", 1, 5, 25, volume, { h: 3, mark: 0.5 });
+  ui.end(); plates.end(); words.draw(grid);
+}
+```
+
+The look of fried's own settings screen for any UI of `fried-grid-ui`: gold frames on black, one step finer, and a button that says by its
+look what it is. It starts nowhere by itself: a UI wears it once it has a `skin`, and `ui.skin = null` takes it off again, while it runs.
+
+- `createPlates({ canvas, look })`. `look`: `PLATE_LOOK`, or what is other in it: `{ ground, inks, lit, ink, dim, faint, accent, fill, pressed }`.
+- With `ui.skin`, `ui.box`, `ui.slider` and every `ui.button` that has a `box` are drawn by it. A button is resting, `hot` (under the mouse), `on` (chosen),
+  `key` (where the Tab key is) or `off`. Without a skin they look as they always did.
+- On their own: `plate(kind, x, y, w, h, state)`, kind `"slim"`, `"button"`, `"panel"`, `"plaque"` or `"scene"`; `slider(x, y, w, value, { state, mark, tint, tall })`;
+  `fill` and `clear`; `plateMetal(kind, w, h)` is the bare shape, for `fried-ornate`; `ink(state)`, what the words on it are written in; `within(from, to)`, only between these rows, for a list that scrolls.
+- Each plate is carved once and then put down as a picture. Buttons are one picture for all lengths, so a page of thirty carves two or three.
+  `end()` draws only if something is other than last time, and says whether it was.
+- Who wears it already: `createFrontScreen({ ornate: true })` and `createPanel({ plates: createPlates, ornate: true })`. Both have `ornate`, on or off while they run. `examples/ornate-look/` is a page with a switch for it.
+
+In Node on a cloud machine with real canvases, 360 x 780 at 3.00: a panel opens in 50 to 65 ms with it and in 25 to 30 without, and in 10 or so the next time in both.
+Scrolling its list takes 9 ms a picture for 2.4, nearly all of it for putting down words that are see-through; the settings screen with a slider in the hand takes the same in both.
+Types are in `addons/fried-plates.d.ts`.
+
 ## fried-grid-ui.js — optional user interface drawn in character cells
 
 ```js
@@ -3019,9 +3058,9 @@ Widgets are known by the id you pass.
   has lifted is still at its last place, and what it tapped stays lit: give
   `begin` the pointer only while it is there (`ptr.inside ? { ...ptr.at,
   down: ptr.presses.size > 0 } : { x: -1, y: -1, down: false }`, with
-  `fried-pointer`). `button(id, x, y, label)` returns
-  true when clicked; `row(id, x, y, w, label, value)` returns -1 / +1 for
-  a click on the left / right of its value; `slider(id, x, y, w, value, { h, fg, bg, label })` returns the new
+  `fried-pointer`). `button(id, x, y, label, { w, h, box, on, off })` returns
+  true when clicked, never while `off`, and cuts a label that is too long with "…" (`fitText(text, room)` does that for any text); `row(id, x, y, w, label, value)` returns -1 / +1 for
+  a click on the left / right of its value; `slider(id, x, y, w, value, { h, fg, bg, label, mark })` returns the new
   value, 0..1 (`h` rows take a finger: 1, and a thumb wants about 44 CSS pixels, so 3 of 16; from 2 on it has a knob through all of them); `scroll(id, x, y, w, h, total, { end, stick, drag, flick })` returns the first
   line to show (`drag: true` lets a finger pull the list, given a pointer
   with `down` true in `begin` while one is on the screen; with `flick: true` it also runs
@@ -6355,7 +6394,7 @@ fails, and records the version, the commit and each file's hash in
 the consumer's lock file (fried.lock.json). Without `needs` it warns when a copied file imports one that isn't in the
 list, and the app opens as a blank page until it is there (`fried-grid-ui`, `fried-look`, `fried-backing`, `fried-cycle`, `fried-fire`, `fried-fluid`,
 `fried-march`, `fried-fine` and `fried-smooth` need `fried-grid`; `fried-elements` needs grid, fire, fluid and light; `fried-mesh` needs grid, look, raster and
-march, `fried-far` and `fried-maps` need `fried-mesh`, `fried-card` needs grid, look and march, `fried-painter` needs grid, mesh and card, `fried-reflections` needs `fried-march`; `fried-gilt` needs grid and ornate;
+march, `fried-far` and `fried-maps` need `fried-mesh`, `fried-card` needs grid, look and march, `fried-painter` needs grid, mesh and card, `fried-reflections` needs `fried-march`; `fried-gilt` needs grid and ornate, `fried-plates` needs grid, gilt and ornate, and `fried-front` needs `fried-plates`;
 `fried-panel` needs grid, grid-ui, pointer, day and peek; `fried-drivers` needs `fried-minds`, `fried-world` and `fried-zones` need `fried-shape`,
 `fried-world-edit` needs `fried-world`, `fried-world-mesh` needs shape and mesh, `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
 stops, names the file and the command that shows the change, and writes
@@ -6474,8 +6513,8 @@ createFront(TINY).values;                                                   // {
   `save(name)`, `load(id)` (`null`: fried's own), `remove(id)`, `free()` (a name nobody has); `text()` and `read(text)`; `listen(f)`.
 - Where versions are kept is a shelf, `{ where, all, put, drop }`: `memoryShelf(list)`, `browserShelf(key)` (this browser, on this device), or your own. `save` says with `held` whether it will still be there tomorrow.
 - `readFront(def, text)` -> `{ name, set }`, or an error in words. `fileName("Moon ball")` is `"moon-ball"`. `placeOf(setting, value)` and `valueAt(setting, place)`: to a slider's 0 to 1 and back.
-- `createFrontScreen({ front, picture, metal, words, size, copy, after, look })` -> the page, on three canvases over each other: the scene, the metal
-  (drawn only when something changes) and the words. `{ fit, loop, ptr, gui, sound, scene, view, tell, redraw, remove }`; put `ptr.props` on `words`, as `examples/fall-front/` does. `FRONT_LOOK` has its colours.
+- `createFrontScreen({ front, picture, metal, words, size, copy, after, look, ornate })` -> the page, on three canvases over each other: the scene, the metal
+  (drawn only when something changes) and the words. `{ fit, loop, ptr, gui, sound, scene, view, tell, redraw, remove }`; put `ptr.props` on `words`, as `examples/fall-front/` does. `FRONT_LOOK` has its colours. `ornate: true`, or `screen.ornate = true` while it runs: finer metal, a stone to hold each slider by, and every button saying by its look whether it is chosen, under the mouse or off.
 - On every front: fried's own beside yours, slow motion, smooth in place of 8-bit, sound, undo, save, and the versions behind the name at the top. These belong to looking, not to a version.
 
 It fits from 280 CSS pixels up, standing or lying, and every control is 48 tall (47 on a phone that lies with the browser's bars on it). A picture takes 0.2 ms, and 0.8 with a slider in the hand
@@ -6533,10 +6572,11 @@ that open; a single one stands open.
 drops the module: `const panel = TESTING ? createPanel({ ... }) : null`, with
 `esbuild --define:TESTING=false`.
 
-- `createPanel({ name, version, theme, font, loop, speed, backing, fine, hour, smooth, peek, pictures, figures, timing, save, last, groups, changed, into, side })`
+- `createPanel({ name, version, theme, plates, ornate, font, loop, speed, backing, fine, hour, smooth, peek, pictures, figures, timing, save, last, groups, changed, into, side })`
   -> `{ shown, says, tried, times, open, close, toggle, fold, add, listen, report, load, measure, giveBack, keep, again, remove }`.
   Everything may be left out, and the panel then lacks that part. `theme`: the
-  game's `ui.theme`. `backing`: anything with `on`. `fine`: a slider without its
+  game's `ui.theme`. `plates: createPlates` (`fried-plates.js`) lets it wear worked metal, `ornate: true` from the start, and
+  `panel.ornate` turns that on and off; the game brings it, so that a panel without it loads nothing more. `backing`: anything with `on`. `fine`: a slider without its
   words. `pictures()`: how many were really drawn so far, for a game that
   draws only when something changed. `figures()`: more to show and copy,
   `{ Characters: "92 x 104" }`. `changed(what)` is called after anything was set.
