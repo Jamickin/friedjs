@@ -169,6 +169,13 @@ Spot spot(ivec2 p) {
 uvec4 material(uint k, int row) { return texelFetch(materials, ivec2(int(k) % ${WIDE}, int(k) / ${WIDE} * 2 + row), 0); }
 int glyph(uint ramp, int k) { return int(texelFetch(ramps, ivec2(k, int(ramp)), 0).r); }
 vec3 world(ivec2 p, float z) { vec2 s = (vec2(p) + .5 - view.yz) / view.x * z; return eye + ahead * z + right * s.x - up * s.y * view.w; }
+int dice(ivec2 q, int up) { int h = q.x * 374761393 + q.y * 668265263 + up * 2147483; h = (h ^ int(uint(h) >> 13)) * 1274126177; return h ^ int(uint(h) >> 16); }
+// How many patches of grain there are to a metre, z off. They get twice as large at 13, 52, 104, 208 and so on, one by one on either side of that line and not all at
+// once: seen straight down all ground is equally far, and would have rolled its dice anew with every small drift of the camera over it.
+float patches(vec2 at, float z) {
+  float u = log2(z / 26.), line = u < 0. ? -1. : max(1., floor(u + .5)), over = (u - line) / .3 + .5, wide = line < 0. ? 1.15 : 1.15 / exp2(line);
+  return over >= 1. || (over > 0. && float(uint(dice(ivec2(floor(at * wide + .002)), 977)) >> 8) / 16777216. < over) ? wide : wide * 2.;
+}
 
 // (Each of these has one way out, and stands once in the step that uses it: Direct3D's compiler writes a part out at every place that calls it. The loops
 // run to a number that the step is given, or it would write them out too.)
@@ -246,9 +253,9 @@ void main() {
     ${maps ? "bool laid = m2.w > 0u; shades = " + (gleams ? "0." : "finely") + "; bent = a.n; if (laid) { tone = mapped(int(m2.w) - 1, a.id.z, a.n, a.z, c.at, p, c.colour, light); c.ground = false; }" : ""}
     ${gleams ? `bent = ${maps ? "laid ? bent : a.n" : "a.n"}; shades = ${maps ? "laid ? finely : steps" : "steps"}; float rough_ = gleam(m2.z >> 1, a.n, a.z, c.at, (vec2(p) + .5) * lensOf.y * 2. / float(size.x), c.colour, light, tone);` : ""}
     if (id < from) {
-      // Grain that lies on the ground, in bigger patches farther off.
-      float k = z < 13. ? 2.3 : 1.15 / exp2(max(0., floor(log2(z / 26.))));
-      ivec2 q = ivec2(floor(c.at.xz * k)); int h = q.x * 374761393 + q.y * 668265263 + int(floor(c.at.y * high)) * 2147483; h = (h ^ int(uint(h) >> 13)) * 1274126177; c.grain = float(uint(h ^ int(uint(h) >> 16)) >> 8) / 16777216.; ${maps ? "if (laid) c.grain = .5;" : ""} ${gleams ? "c.grain = .5 + (c.grain - .5) * rough_;" : ""}
+      // Grain that lies on the ground, in bigger patches farther off (groundGrain in fried-mesh is the same sum).
+      // (A little to one side: a floor or a wall that lies exactly on a line between two patches is in one of them, however the sums are rounded.)
+      c.grain = float(uint(dice(ivec2(floor(c.at.xz * patches(c.at.xz, z) + .002)), int(floor(c.at.y * high + .02)))) >> 8) / 16777216.; ${maps ? "if (laid) c.grain = .5;" : ""} ${gleams ? "c.grain = .5 + (c.grain - .5) * rough_;" : ""}
       if (beam[2].x > 0.) { vec2 d = c.at.xz - beam[0].xy; float f = dot(d, beam[0].zw), l = abs(d.x * beam[0].w - d.y * beam[0].z), open = beam[1].x + f * beam[1].y; if (f > 1. && f < beam[2].x && l < open && c.at.y < beam[1].z) lamp = (1. - f / beam[2].x) * min(1., (open - l) / (1. + f * .06)); }
       if (air.y > 0. && z > air.x) tone *= 1. - air.z + air.z * exp(-(z - air.x) / air.y);
       if (lamp > 0.) tone *= 1. + beam[2].y * lamp;
