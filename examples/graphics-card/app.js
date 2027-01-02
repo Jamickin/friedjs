@@ -6,6 +6,7 @@ import { createGridUi, wrapText } from "../../addons/fried-grid-ui.js";
 import { createLoop } from "../../addons/fried-loop.js";
 import { createPointer } from "../../addons/fried-pointer.js";
 import { CARD_SKY, createScene, look } from "./scene.js";
+import { createWait } from "./wait.js";
 
 /** How wide a character is, in the screen's own pixels: from coarse to fine. */
 export const SIZES = [24, 21, 18, 15, 12, 10, 9, 8, 7, 6, 5, 4, 3];
@@ -13,17 +14,6 @@ export const SIZES = [24, 21, 18, 15, 12, 10, 9, 8, 7, 6, 5, 4, 3];
 const TIMED = [6, 4, 3], FROM = [0, 100, 30], MANY = 40, LONG = 400;
 const middle = (a) => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : 0), thousands = (n) => String(n).replace(/\B(?=(\d{3})+$)/g, ",");
 
-// Waits until a 2D canvas has really been drawn: a browser may put that off, and a time taken before it is too good. The picture is
-// handed to a card of its own, one point of which is asked back.
-function createWait(makeCanvas) {
-  let gl = null; try { const c = makeCanvas(); c.width = c.height = 1; gl = c.getContext("webgl2"); } catch { /* none: the time is the processor's alone */ }
-  if (!gl) return () => {};
-  const t = gl.createTexture(), f = gl.createFramebuffer(), dot = new Uint8Array(4);
-  return (canvas) => {
-    gl.bindTexture(gl.TEXTURE_2D, t); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot);
-  };
-}
 /** The card's name as a browser tells it, in a few words: "NVIDIA GeForce GTX 1660 Ti". */
 export function nameOf(text) { const m = /ANGLE \([^,]*, (?:ANGLE Metal Renderer: )?([^,]+)/.exec(text || ""); return (m ? m[1] : text || "").replace(/( \(0x| Direct3D| OpenGL|\/PCIe|,? or similar).*$/i, "").trim(); }
 const SOFT = /swiftshader|llvmpipe|softpipe|basic render|software/i;
@@ -35,7 +25,7 @@ export function createApp({ canvas, cardCanvas, over, size, still = false, loopO
   let trouble = "", card = null, name = "", way = "today", grid = null, hud = null, head = 3, foot = 12, fine = 0, far = 2, asleep = still, dirty = true, left = 1, said = 0, was = 0, apart = [], job = null, table = null, speed = true, aspect = 2, wait = null, high = 0, wide = 0, ratio = 1;
   try { card = makeCard({ canvas: cardCanvas, sky: CARD_SKY, fill: 1.12, changed: () => { dirty = true; }, ...rendererOptions }); if (!card) trouble = "This browser has no WebGL2, so the graphics card can't draw here. What you see is today's way."; } catch (e) { refuse(e); }
   if (card) { way = "card"; name = nameOf(card.name); }
-  function refuse(e) { card = null; way = "today"; trouble = "This graphics card refused fried's drawing, so what you see is today's way. " + String(e && e.message || e).slice(0, 160); }
+  function refuse(e) { card = null; way = "today"; trouble = (e && e.say || "The graphics card can't draw this.") + " What you see is today's way. " + String(e && e.message || e).slice(0, 160); }
 
   const cell = () => SIZES[fine], splits = (w) => w >= 6;      // (a small character is 3 pixels wide at least)
   function fit() {

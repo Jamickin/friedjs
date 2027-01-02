@@ -34,6 +34,8 @@ export interface Maps extends Required<MapOptions> {
   readonly mean: number;
   /** For fried-mesh. */
   readonly out: Float64Array;
+  /** For fried-card. */
+  readonly card: { lines: string; set: any; frame(entry: any, t: number, to: Float32Array, at: number): boolean; numbers(to: Float32Array, o: number, layer: number): void; sheet(level: number, k: number): Float32Array };
   ready(): boolean;
   face(entry: any, t: number, nx: number, ny: number, nz: number, eye: Float64Array): void;
   spot(cx: number, cy: number, eye: Float64Array, ambient: ArrayLike<number>, sun: any, power: number, lights: readonly any[], fade: number, own: number, steps: number, light: number[]): number;

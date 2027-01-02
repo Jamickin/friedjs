@@ -39,6 +39,8 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-march.js` | a 3D scene made of simple shapes, seen from any angle |
 | `fried-mesh.js` | a 3D model from an STL file |
 | `fried-maps.js` | bricks, boards, metal: pictures on a fried-mesh model, for its light as much as its colour |
+| `fried-shadows.js` | models of a fried-mesh scene throw shadows on each other and on the ground, from its own sun and lamps |
+| `fried-reflections.js` | wet roads, puddles, water, windows and polished things in a fried-mesh scene show what is round them; rain as one number |
 | `fried-far.js` | a big scene for fried-mesh, seen a long way: far things drawn plainer |
 | `fried-fine.js` | smaller characters where a picture shows what is far off |
 | `fried-card.js` | desktops: a `fried-mesh` scene in very many small characters, drawn by the graphics card |
@@ -64,7 +66,9 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `patcher.js` (Patch API) | a small edit to a file you'd rather not rewrite |
 | `fried-map.mjs` (fried.map) | what a file holds, without reading it all |
 | `fried-sync.mjs` (Copying fried into an app) | an app in another folder needs fried, or a newer one |
-| `fried-panel.js` | a game is being made and needs switches, sliders, slow motion and timing that players never see |
+| `fried-panel.js` | a game is being made and needs switches, sliders, slow motion, the time of day and timing that players never see |
+| `fried-peek.js` | a menu stands before the very thing its slider changes, and should make way while it is moved |
+| `fried-day.js` | the hour of a day in words, on a clock, as a colour, or as a slider |
 | `fried-probe.js` | testing a grid app with no browser: a mouse, a clock, the screen as text |
 | `tests/helpers/mini-dom.js` (Scoped roots) | testing a `ui(...)` page with no browser |
 
@@ -2816,7 +2820,7 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   left), `lights` points `{ p, col, power, r }` as fried-march takes them, `ambient` `[r, g, b]`;
   `outline: false` draws no lines; `creases` the angle in degrees between
   two faces that makes their fold a line (40; 0 for none), its glyph
-  picked by which way the fold runs on screen. An entry's `maps` and `rest`, and the options `maps` and `steps`: see `fried-maps`. Every triangle goes onto
+  picked by which way the fold runs on screen. An entry's `maps` and `rest`, and the options `maps` and `steps`: see `fried-maps`. `shadow: false` on an entry, and the option `shadows`: see `fried-shadows`. `reflect` and `ripple` on an entry, and the option `reflections`: see `fried-reflections`. Every triangle goes onto
   the characters whose middles it covers, the nearest kept (exactly, under
   perspective; one that runs past the eye is cut off there, so a camera can
   stand inside a model); a face is lit as one (facets) and from either side, so a
@@ -2923,6 +2927,9 @@ its characters as one walked past; now it is 2.
 | 11,830 (1095 x 784, 6 x 12) | 1.5 | 4.0 | 5.1 | 6.1 |
 | 47,450 (1095 x 784, 3 x 6) | 5.9 | 15 | 19 | 23 |
 
+On the graphics card (`fried-card`) they cost a fraction of that: on Mesa's software card, where the card's work is done by a processor, the yard with all four took between a twentieth
+and a quarter longer than without, where today's way took twice as long. `examples/maps/` has a button that times both ways on the screen it is open on.
+
 A set of four at 256 pixels takes about 3.5 MB. On a phone start with `maps: false` and let the player switch them on: a phone is several times slower than this, and at 6 x 12
 a brick is two or three characters. A map shows best where a character covers less than its bricks do: small characters, large patterns.
 
@@ -2933,7 +2940,141 @@ in plugins or collections: fine in a game, not in a public repository. Elsewhere
 and "free download", "personal use", NC or no word at all is not free. A photograph of somebody's sign or artwork isn't made free by a free photograph.
 
 `examples/maps/` is a yard to try it in: each map on a switch, the hour, a lamp that walks round, how fine the characters and the light are, and pictures of one's own from the device.
+On a wide screen CARD draws it on the graphics card, and TIME BOTH times both ways without and with the maps.
 `node examples/maps/build.mjs` makes it one HTML file. Types are in `addons/fried-maps.d.ts`.
+
+## fried-shadows.js — optional shadows that the models of a fried-mesh scene throw
+
+By itself a model is lit by the way its faces look, and nothing stands in anything's light. With this file models throw shadows, on each other, on
+themselves and on the ground, from the very sun and lamps that the scene has:
+
+```js
+import { createMeshRenderer } from "./addons/fried-mesh.js";
+import { sceneLight } from "./addons/fried-light.js";
+import { createShadows } from "./addons/fried-shadows.js";
+
+const mesh = createMeshRenderer(), shadows = createShadows({ lamps: 1 });
+const drawTown = (grid, camera, meshes, lights, hour, look) => mesh.render(grid, { camera, meshes, lights, ...sceneLight(hour) }, { look, shadows });
+```
+
+The hour moves the sun and the shadows go along: long in the evening, gone with the sun, the moon's at night. On the graphics card it is the same
+object: `card.render(scene, { look, shadows })`. No other module imports this file, and without it everything is drawn as before, as fast.
+
+`createShadows(options)` gives what both take as `shadows`:
+
+| setting | what it is | as it comes |
+| --- | --- | --- |
+| `on` | false: no shadows, and no time spent on them | true |
+| `sun` | whether the scene's `sun` throws any (a scene that names none has a light that goes with the eye: that never does) | true |
+| `lamps` | how many of the scene's `lights` do, at most | 2 |
+| `soft` | how wide the lights are: 0 a hard edge, 1 the softest | 0 |
+| `dark` | how much of a light a shadow takes away. What lies in one still has the `ambient` | 1 |
+| `also` | models that throw shadows and aren't in the picture, `[{ mesh }]` | null |
+
+All of them may be changed at any time.
+
+- **Which lamps**: those that say so, `{ p, col, power, r, shadows: true }`, up to `lamps` of them. Where none says so, the first ones in the list; put the
+  nearest first. Every lamp costs, so choose: the car's own two lights, the lamp that somebody walks under.
+- **What throws none**: a model that shines (`emit`), since a bulb round its lamp would keep in all of its light, and one with `shadow: false`: the glass
+  around a lamp, a ghost, the ground of a large scene where nothing lies under it (that saves its triangles).
+- **`also`** is for a game that hands over only what is in sight. A tower behind the eye throws its shadow into the picture; without it here
+  the shadow would vanish as one turns round.
+- **8-bit to smooth**: with `soft: 0` one line goes from each character to each light, and an edge steps as the characters do. From there up the lights have a width:
+  four lines to 0.5, eight above, and an edge gets softer the farther away the thing is that throws it. It is the number of `fried-smooth`: `shadows.soft = smooth.value`. At most
+  16 lines in all: 16 lights with a hard edge, 4 with four lines, 2 with eight; the lamps that no longer fit throw none.
+- Models with `maps` too: bumps and highlights go dark with the light that makes them.
+
+**No picture of the scene as the light sees it.** That is the usual way, and what goes wrong with shadows mostly comes from it: edges in blocks that crawl as anything moves,
+stripes on lit walls, light under a door. Here each character asks the triangles themselves. An edge lies where it should at every size of
+character, shadows begin at the very foot of things, and while the sun moves a character turns dark once and stays so. Thin things (a wire, a far
+fence) throw shadows as thin as they are, and those are missed between two characters just as the thing itself is.
+
+**What it costs**, ms a picture in today's way (Node 22, one core of a cloud machine), a courtyard of 1,300 triangles and a road of 13,000:
+
+| characters | without | sun | sun, soft 0.5 | sun and a lamp | both soft |
+| --- | --- | --- | --- | --- | --- |
+| courtyard, 4,550 (a phone, 6 x 12) | 0.8 | 1.6 | 3.7 | 2.5 | 7.4 |
+| courtyard, 11,700 (1080 x 780, 6 x 12) | 2.2 | 3.8 | 7.6 | 5.7 | 15 |
+| courtyard, 46,800 (3 x 6) | 8.2 | 13 | 24 | 19 | 44 |
+| road, 4,550 | 1.5 | 3.5 | 9.0 | 4.1 | 11 |
+| road, 11,700 | 3.1 | 5.7 | 13 | 9.8 | 27 |
+
+A phone is several times slower than this. On a phone keep `soft: 0`, let only the sun throw shadows (`lamps: 0`), and in a scene of more than a few thousand triangles start with
+`on: false` and let the player switch them on. On the graphics card the processor has next to nothing to do; `examples/shadows/` has a button that times both ways.
+
+`examples/shadows/` is a courtyard to try it in: a pergola, a tree, a fence, a lamp, somebody who walks through, the hour, and how soft the edge is.
+`node examples/shadows/build.mjs` makes it one HTML file. Types are in `addons/fried-shadows.d.ts`.
+
+## fried-reflections.js — optional reflections for a fried-mesh scene: wet ground, water, windows, polished things
+
+With this file what is wet or smooth shows what is round it:
+
+```js
+import { createMeshRenderer } from "./addons/fried-mesh.js";
+import { createReflections } from "./addons/fried-reflections.js";
+
+const mesh = createMeshRenderer(), reflections = createReflections({ rain: 0.6 });
+const drawStreet = (grid, camera, meshes, lights, seconds, look) => { reflections.time = seconds; return mesh.render(grid, { camera, meshes, lights }, { look, reflections }); };
+```
+
+On the graphics card it is the same object: `card.render(scene, { look, reflections })`. No other module imports this file, and without it everything is
+drawn as before, as fast. With it, a scene in which nothing reflects costs nothing more either.
+
+**How much a thing reflects** is said by the thing:
+
+- `{ mesh, reflect: 0.8 }`: one number, 0 to 1. A shop window 0.9, a car's body 0.8, still water 0.85, a mirror 1. Below 1 it shows more the flatter one looks along it, and what it shows is darker
+  and paler than the thing itself.
+- `{ mesh, maps }` with a `rough` picture (`fried-maps`): that says it for every spot, times the maps' `shine` (and times `reflect`, if the model has that too). A picture with nothing smooth in it, bricks say, is left alone.
+- `{ mesh, reflect, ripple: 0.5 }`: water. Waves tilt what it shows and shift it to the side.
+- `{ mesh, reflect: false }`: never, not in the rain either. For what stands under a roof, and leaves.
+- **Rain** is one number for the scene, `reflections.rain`, 0 to 1. What faces up gets a film of water and darker, and from about 0.3 puddles lie in it, always in the same places, that grow as the number does. Each ends in a pale rim.
+
+`createReflections(options)` gives what both take as `reflections`:
+
+| setting | what it is | as it comes |
+| --- | --- | --- |
+| `on` | false: none, and no time spent on them | true |
+| `rain` | 0 dry, 1 a downpour | 0 |
+| `mirrors` | the flat things that reflect exactly, `[{ at, up }]`: a spot on each, and the way it faces. Four at most | the ground at 0 |
+| `sky` | `{ top, low }`, the colours of a game's own sky overhead and at the horizon | from the scene's light |
+| `time` | seconds, for water that moves | 0 |
+| `soft` | from 8-bit (0) to smooth (1): the number of `fried-smooth` | 0 |
+| `much` | all of it, times this | 1 |
+| `size` | how large puddles are, in the world's units | 2.4 |
+| `shadows` | whether what is seen in a mirror has its shadows too | false |
+| `also` | models that show in it and aren't in the picture, `[{ mesh }]` | null |
+| `glows` | lamps that lay a streak on wet ground and light nothing, `[{ p, col, power, r, way }]`, sixteen at most | null |
+
+All of them may be changed at any time.
+
+- **Mirrors.** For each one the models are drawn once more, seen from behind it. What lies flat in it (within 0.02) takes from that exactly what belongs there. Everything else that reflects looks into the
+  **first** mirror the way its own face points: a road over a hill, the bonnet of a car, a steel ball. So put the ground first. Where the road climbs, move it along: `at` a spot of the road some way ahead, `up` the way the road faces there.
+  Water that lies higher and a row of windows want one of their own. One that nothing in the picture lies in costs nothing.
+- **Lamps** lay a long streak on wet ground, broken into bars, from the lamp's foot toward the eye. That comes from the lamp alone, the scene's `lights` and `glows`, so it needs no mirror. `glows` are for what
+  shines and lights nothing much: headlights, tail lights, a neon sign, a lit window. `way` is where it shines: a headlight's streak is seen by who comes toward it, and not from behind.
+  Only the first sixteen of the list count. A game with more hands over the nearest, and **fades them in and out itself**, or a streak is suddenly there or gone as a car drives by: lower `power`
+  to 0 as a lamp's distance nears that of the first one left out, and as it nears the end of your own reach. A streak is as bright as the square root of `power`, so to fade evenly multiply by the square: `power * part * part`, `part` from 1 to 0.
+- **8-bit to smooth.** With `soft: 0` water moves eight times a second, by whole characters, and a puddle ends where a character does. The tone of what is mirrored goes in the same steps as all else (`steps`).
+- **A layer of its own** (a car that stays sharp): on the card its models show in the puddles by themselves. In today's way it is a second `render`: hand the scene's the car in `also`, and the layer's the street.
+
+**What it doesn't show**: in the side of a car, what stands behind the one who looks (that is not in the mirror's view: the sky is there instead); a mirror in a mirror; what stands before a lamp's streak in `glows` doesn't cut it off, unless a
+model lies over it in the picture. On what is curved or hilly the place of things is near, not exact.
+
+**What it costs**, ms a picture in today's way (Node 22, one core of a cloud machine): the example's street (2,000 triangles, three lamps, eight glows, half of the picture wet), and a hilly road of 36,000 by dusk:
+
+| characters | without | rain, no mirror | rain, the ground | all three mirrors | shadows alone | shadows and all three |
+| --- | --- | --- | --- | --- | --- | --- |
+| street, 4,550 (a phone, 6 x 12) | 2.0 | 3.9 | 5.1 | 5.6 | 3.9 | 7.6 |
+| street, 11,700 (1080 x 780, 6 x 12) | 4.5 | 9.3 | 12 | 13 | 8.0 | 17 |
+| street, 46,800 (3 x 6) | 17 | 36 | 46 | 49 | 28 | 61 |
+| hilly road, 4,550 | 2.0 | 3.5 | 5.5 | | | |
+| hilly road, 11,700 | 3.1 | 7.0 | 11 | | | |
+
+A phone is several times slower than this. On a phone start with `mirrors: []`: the sky, the puddles' shapes and the lamps' streaks are still there, and it is the streaks that say "wet road at night". Leave `shadows` off; in a puddle hardly anybody misses them.
+On the graphics card the processor has next to nothing to do; `examples/reflections/` has a button that times both ways.
+
+`examples/reflections/` is a street corner to try it in: a wet road, puddles, shop windows, a taxi with its lights on, a basin of water, a neon sign; the hour, the rain, a camera that walks, and the shadows example's courtyard as a second place.
+`node examples/reflections/build.mjs` makes it one HTML file. Types are in `addons/fried-reflections.d.ts`.
 
 ## fried-far.js — optional far view for a big fried-mesh scene
 
@@ -3150,8 +3291,8 @@ function createView(cardCanvas, canvas) {
   driver that restarted) and when a font has arrived: draw again then.
 - `card.resize(cols, rows, cssWidth, cssHeight, devicePixelRatio)`, as `fried-grid`'s.
 - `card.render(scene, options)`: `scene` is `fried-mesh`'s (`camera`, `meshes`,
-  `sun`, `lights`, up to 32, `ambient`, `outline`, `creases`). false when nothing was
-  drawn: draw the other way then. A model object that is handed in again stays
+  `sun`, `lights`, up to 32, `ambient`, `outline`, `creases`). false when this picture wasn't
+  drawn: draw it the other way, and ask again at the next one. What is no use to ask again is thrown. A model object that is handed in again stays
   in the card's memory; one made anew each picture is sent each picture, and so is
   one whose `positions` are written over where they stand. That is seen by a look at
   24 of its corners each picture. A mesh with a `stamp` (`mesh.stamp = 1`) is not looked at, which saves most of the processor's time in a scene of
@@ -3213,7 +3354,9 @@ const drawMist = (card, scene, look) => card.render(scene, { look, rules: { own:
 - A `Cell` to read and write: `tone`, `light` (r, g, b), `colour` (0 to 255), `grain` (0 to
   1), `ramp`, `ground` (takes its characters from its grain), `haze` (a colour, 0 to 255, and how much
   of it, over ink and ground, last of all), `glyph` (-1: as the ramp says). To read: `depth`,
-  `at` (in the world), `facing`, `id`, `small`, `shines`.
+  `at` (in the world), `facing`, `id`, `small`, `shines`, and `sunned`: how much of the sun
+  gets here past what `shadows` throws, 1 all of it, 0 none of it (never less than the shadows' `dark` leaves; 1 without shadows or a sun, and on
+  what faces away from it or shines itself). `light` has it in it already; it is for a game that draws its own shadows.
 - `card.glyph("=")` and `card.ramp(list)` give the numbers that glyphs and ramps have there.
 - The sky goes the same way: `void sky(inout Sky s)`, called where no model is. `way` (a direction in the
   world), `ground` and `ink` (0 to 255), `glyph`, `small`.
@@ -3232,13 +3375,52 @@ later. `card.last` is null, or `{ cols, rows, depth, ids, fg, bg, eye, picture }
 with `ask: "colours"`. `card.hides([x, y, z], slack)` says from it whether something stands before a spot; false
 while nothing is known. `card.picture` counts pictures. Ids have to be numbers.
 
+**When something goes wrong** a page has three answers. false: this picture not, the next one can go well; a browser takes a card away for a
+moment, or the card refuses something once. Thrown: it won't be done, whoever asks (a step that the card doesn't take, or three pictures in a row
+refused). And `card.trouble`, null or `{ say, more, times }`: `say` is a sentence for the page, `more` has what there is to know in lines to copy
+(why, which card and browser, the size, what each step took to make), `times` how often in a row it was this. What is thrown has `say` and `more` too.
+
+An extra (`reflections`, `shadows`, `maps`) that the card doesn't do is left out, in the same picture, and the rest is drawn: `card.without` is then `["maps"]`, and `card.trouble.say`
+has the sentence for it. So is one that had just come when the browser took the card away. `card.retry()` tries them once more; `createCardRenderer({ spare: false })` throws instead.
+
+```js
+function drawRoad(page, scene, options) {
+  let done = false;
+  try { done = !!page.card && page.card.render(scene, options); } catch (e) { page.card = null; page.say(e.say || "The graphics card can't draw this.", e.more || e.message); }
+  if (!done) page.drawTheOtherWay(scene, options);          // this picture only, unless it was thrown
+}
+```
+
 - `card.lost`: the card's memory is gone for now; it mends itself. `card.name`: what
   the browser calls the card. `card.stats`: `{ triangles, calls, moving, held }`. `card.finish()` waits
   until the card is done, for timing only. `card.destroy()` gives its memory back.
 - At most 2,046 different glyphs, and 256 different ramps of up to 32 glyphs. A ramp is known by what is in it.
 
-The same sums stand in two places, so a change to how `fried-mesh`, `fried-look` or
-`fried-backing` choose a character is made here too. `node tests/helpers/card-compare.mjs` draws some thirty-five
+**Maps on models** (`fried-maps`) work here as in `fried-mesh`, from the same objects: `maps` and `rest` on a model, `maps: false` and `steps` in
+the options. There is nothing else to write:
+
+```js
+import { createCardRenderer } from "./addons/fried-card.js";
+import { createMaps } from "./addons/fried-maps.js";
+
+const brick = (color, normal) => createMaps({ color, normal, size: 2 });
+const drawWall = (card, camera, look, mesh, maps) => card.render({ camera, meshes: [{ mesh, color: 0xa04020, maps }] }, { look, steps: 10 });
+```
+
+Each set of pictures goes to the card once, however many models show it; its settings (`bump`, `glow`, `tint`, `size`) may change every picture and send nothing. This file
+doesn't import `fried-maps`, and a scene where no model has maps runs the step it always ran, at the same speed. The first model with maps has a longer step made, which holds
+up that one picture. A model that moves and has `rest` or `uv` sends how its pictures lie along with its corners: 2,000 such triangles, half a millisecond to one of the
+processor's. All sets lie on sheets as large as the largest picture among them: half a MB for each set where that is 128 pixels, 2 MB at 256, with room for as many again. Beside
+maps there is place for four pictures of the game's own.
+
+**Shadows** (`fried-shadows`) too: `card.render(scene, { look, shadows })`, the same object as `fried-mesh` takes. The models of `layer` and of the
+scene throw them on each other, and small characters get their own. They take one of the places for the game's own pictures.
+
+**Reflections** (`fried-reflections`) as well: `card.render(scene, { look, reflections })`. The models of `layer` show in the scene's puddles and reflect it in turn. It takes one
+more of the card's places for pictures, so a game has one less for its own `rules.own`, and a card that can't draw into pictures of fractions (`EXT_color_buffer_float`) shows the sky and the lamps' streaks without the mirrored view.
+
+The same sums stand in two places, so a change to how `fried-mesh`, `fried-look`, `fried-maps`, `fried-shadows`, `fried-reflections` or
+`fried-backing` choose a character is made here too. `node tests/helpers/card-compare.mjs` draws some sixty-seven
 scenes both ways and compares them to the pixel, on Mesa's software card (Linux
 with gcc, Xvfb and Mesa); `npm test` runs it where that is there.
 
@@ -4365,7 +4547,7 @@ fails, and records the version, the commit and each file's hash in
 the consumer's lock file (fried.lock.json). It warns when a copied file imports one that isn't in the
 list (`fried-grid-ui`, `fried-look`, `fried-cycle`, `fried-fire`, `fried-fluid` and
 `fried-march` need `fried-grid`; `fried-elements` needs grid, fire, fluid and light; `fried-mesh` needs grid, look, raster and
-march, `fried-far` needs `fried-mesh`, `fried-maps` needs mesh and grid, and `fried-fine` needs `fried-grid`; `fried-drivers` needs `fried-minds`, `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
+march, `fried-far` needs `fried-mesh`, `fried-maps` needs mesh and grid, `fried-shadows` nothing but is for mesh and card, `fried-reflections` needs mesh, and `fried-fine` needs `fried-grid`; `fried-drivers` needs `fried-minds`, `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
 stops, names the file and the command that shows the change, and writes
 nothing. Make the change here and sync again, or pass `--overwrite` to drop
 it. Also `--dry-run`, `--no-test` and `--force` (keep the new files even when
@@ -4431,7 +4613,7 @@ that open; a single one stands open.
 drops the module: `const panel = TESTING ? createPanel({ ... }) : null`, with
 `esbuild --define:TESTING=false`.
 
-- `createPanel({ name, version, theme, font, loop, speed, backing, fine, pictures, figures, timing, save, last, groups, changed, into, side })`
+- `createPanel({ name, version, theme, font, loop, speed, backing, fine, hour, smooth, peek, pictures, figures, timing, save, last, groups, changed, into, side })`
   -> `{ shown, says, tried, times, open, close, toggle, fold, add, listen, report, load, measure, giveBack, keep, again, remove }`.
   Everything may be left out, and the panel then lacks that part. `theme`: the
   game's `ui.theme`. `backing`: anything with `on`. `fine`: a slider without its
@@ -4440,6 +4622,18 @@ drops the module: `const panel = TESTING ? createPanel({ ... }) : null`, with
   `{ Characters: "92 x 104" }`. `changed(what)` is called after anything was set.
   `side`: "left" or "right" (that), or a function that says so: where it stands on a wide
   screen, for a game with a panel of its own there.
+- **`hour: { get, set }`**: the time of day in the game, one number from 0 to 24, which is what `fried-light`'s `hour` and
+  `dayAt(hour)` take. The panel makes a slider for it with the day's colours along it and dawn, noon, dusk and night
+  under it. A game without one leaves it out, and there is none. More of a slider's own may be given (`stops`,
+  `step`, `about`); see fried-day.js.
+- **`smooth`**: how things move, from in steps (0, 8-bit) to smooth (1). Hand over the game's one setting, the very object
+  its tools have (anything with a `value`), and there is a slider "Movement"; without one there is none.
+  Where the setting has `pictures`, the slider says how many a second that is. At 1 the panel itself fades smoothly too.
+  `{ get, set }` is taken as well.
+- **A slider to look at the scene with**, `look: true`: while it is in the hand all of the panel fades but that
+  slider, and comes back when it is let go. A tap or an arrow key shows the scene for 0.9 seconds. The hour and
+  `smooth` have it; give it to fog, a hill, how far one sees. `peek: { least, steps, time, glance, reducedMotion }` are
+  fried-peek.js's settings for that.
 - **Controls**: the kind and the words in one. `{ switch, get, set }`;
   `{ choice, of: [[value, "words"], ...], get, set }`; `{ slider, min, max, step, get, set, say(v) }`;
   `{ number, min, max, step, get, set }`, typed in, `set` when the typing is done;
@@ -4447,7 +4641,8 @@ drops the module: `const panel = TESTING ? createPanel({ ... }) : null`, with
   it), `hold: false` and `keep: false` (below). On a slider or a number, `real()`: what
   it comes to after all else has worked on it. A slider that may also be left alone:
   `unset: "its own"`. `get` gives null while it is, the words stand in place of a value, and a
-  button at its end calls `set(null)`. On a switch, `cost()`: ms a
+  button at its end calls `set(null)`. Any slider may have `stops: [[6, "dawn"], ...]`, values with a word to press under
+  it, and `tint(v)`, the colour (0xRRGGBB) of its line at that value. On a switch, `cost()`: ms a
   picture, where the game counts that. `panel.add("Heading", [controls])` adds
   some later and returns what takes them away. A pose to look at: a choice of
   them, with the time stopped.
@@ -4497,6 +4692,74 @@ drops the module: `const panel = TESTING ? createPanel({ ... }) : null`, with
 Not in it: a recording of what was pressed, and a strip of the last run over time.
 `examples/panel/` is a road to test with it (`node examples/panel/build.mjs` makes it one HTML
 file). Types are in `addons/fried-panel.d.ts`.
+
+## fried-peek.js — optional menu that makes way for the scene
+
+```js
+const { createPeek } = await addon("fried-peek.js");
+let t = 0, gone = 0; const peek = createPeek(null, { changed: (at) => { gone = at; }, clock: () => t, raf: null, reducedMotion: false });
+peek.hold();                                       // a slider is being moved
+for (; t <= 400; t += 16) peek.step(t);
+gone;                                              // 1: the scene is free
+peek.let();                                        // let go
+```
+
+A slider for the light, the fog or how far one sees stands in a menu, and the menu stands
+before the very thing it changes. With this the menu fades while the slider is in the hand,
+all of it but that slider, and is back when it is let go. In a page made of HTML:
+
+    const peek = createPeek(menu);      // its outermost element, the one with the ground
+    peek.watch(input, row);             // <input type="range">, and what stays: its row
+
+`row` needs a ground of its own to be read over the scene. It works for a menu drawn on
+a canvas too, as long as that canvas is not the scene's: hand it over as the menu.
+
+- `peek.hold(what)` fades it until `peek.let()`. `what` stays: an element, `{ x, y, w, h }` in CSS px
+  from the menu's corner, a function that gives one of these (a list may scroll under the
+  finger), or null for nothing. `peek.glance(what)`: for a tap or a key, gone for a moment.
+  `peek.end()`: back at once, as when the menu is closed.
+- `peek.watch(input, what)` does all of that for one slider. It begins when the slider has
+  really moved, so a finger that only pulls the page changes nothing. Returns what stops it.
+- `peek.at`: how far it is gone, 0 to 1, and `changed(at)` tells of it. With null in place of
+  the menu that is all it does, for a menu that is drawn into the scene's own picture.
+- `createPeek(menu, { least, steps, time, glance, pad, reducedMotion, changed, clock, raf, caf })`: `least` (0) is
+  what is left to see of the menu. `steps` (4): in how many steps it goes, `Infinity` smoothly;
+  a function is asked each time. `time` (0.16) and `glance` (0.9) are seconds, `pad` (4) px round an
+  element that stays. With reduced motion it is one step (null: as the device asks). `raf: null`:
+  nothing runs by itself, and the menu calls `peek.step(ms)` in its own frame.
+- It is a CSS mask: nothing is laid out anew, and the menu goes on getting every press, so a finger
+  that strays lands on nothing of the game's. A mask the menu had is put back.
+
+`examples/panel/menu.js` is a player's menu made with it. Types are in `addons/fried-peek.d.ts`.
+
+## fried-day.js — optional words for the hour of a day
+
+```js
+const { DAY, clockOf, dayColor, dayControl, hourOf, partOfDay } = await addon("fried-day.js");
+let hour = 18.75;
+partOfDay(hour);                                   // "dusk"
+clockOf(hour);                                     // "18:45"
+const slider = dayControl({ get: () => hour, set: (h) => { hour = h; } });
+slider.say(slider.get());                          // "18:45, dusk"
+```
+
+The hour is one plain number from 0 to 24, midnight to midnight, and that is all a game and
+its tools need to agree on. It is what `fried-light`'s `paint({ hour })` and `dayAt(hour)` take. What an
+hour looks like is the game's: nothing here draws.
+
+- `DAY`: `[[6, "dawn"], [12, "noon"], [18.75, "dusk"], [22, "night"]]`, the words one can press.
+- `partOfDay(h)`: night, dawn, morning, noon, afternoon or dusk. `clockOf(h)`: "18:45".
+  `hourOf(h)`: any number as an hour (25 is 1). `dayColor(h)`: 0xRRGGBB, what the sky is like at a glance.
+- `createDay({ hour, smooth, time, reducedMotion })` -> `{ hour, seen, update(dt), settle() }`, for a day that jumps or glides by the
+  game's one setting. `day.hour` is what is chosen: put it on the slider, save it. `day.seen` is what to draw,
+  and `day.update(dt)`, in seconds of the player's time, says whether there is another one: work the light out only then.
+  With `smooth.value` at 0, or no `smooth`, `seen` is `hour` at once. Above 0 it glides there, the short way round the
+  clock, in as many pictures a second as `smooth` asks for. `settle()`: there at once, for a game that was loaded. Less
+  motion on the device: always at once. `smooth` is anything with a `value`; this file needs no other.
+- `dayControl({ get, set, ... })`: the slider as plain data: `{ slider, min, max, step, stops, tint, look, say, get, set }`,
+  as fried-panel takes one (its `hour` makes it by itself) and as a menu of your own can read it. What you give wins.
+
+Types are in `addons/fried-day.d.ts`.
 
 ## fried-probe.js — optional tests with no screen
 

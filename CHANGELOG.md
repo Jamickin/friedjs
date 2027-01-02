@@ -7,7 +7,51 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
-## [Unreleased]
+## [0.77.0] - 2027-01-02
+
+### Added
+- `fried-relief`: light for a picture seen from the side. `createRelief(picture)` makes it round from its outline alone, `light({ sun, ambient, lamps, steps })` gives it a
+  lit side and a dark side, in steps or smooth. Cream stays cream in the shade of a blue sky (`hue`), a tone may mix toward a colour. Kept: the same light again costs nothing. Imports nothing.
+- `fried-light`: `sceneLight(hour, { front: true })`, the same sun for a scene seen from the side: as far to the left or right and as high, but on our side. `glow` brings a low sun's light round to the far side.
+- `examples/relief`: a robin, flat and round, under a sun to be dragged.
+
+Without them everything is drawn as it was.
+
+## [0.76.0] - 2027-01-02
+
+### Changed
+- `fried-card`: the step that lights characters is a quarter to two fifths shorter, with the same picture to the pixel: each long part stands in it once, the look is written
+  into it, and a character is kept in one picture in place of two. The first picture came a fifth to two fifths sooner on a software card. A game's own lines may now use
+  eight pictures in place of seven.
+
+## [0.75.0] - 2027-01-02
+
+### Added
+- `fried-reflections`: `createReflections({ rain, mirrors, sky, glows, ... })`, handed to `fried-mesh`'s `render` or `fried-card`'s as `reflections`: wet roads and puddles, water,
+  windows and polished things show what is round them, from one more view of the models for each mirror. `reflect` and `ripple` on a model, its roughness picture where it has
+  one, and rain as one number. Lamps lay long broken streaks on wet ground, without any mirror too. `examples/reflections` is a street corner in the rain.
+
+Without it everything is drawn as it was.
+
+## [0.74.0] - 2027-01-02
+
+### Added
+- `fried-shadows`: `createShadows({ sun, lamps, soft, dark, also })`, handed to `fried-mesh`'s `render` or `fried-card`'s as `shadows`: models throw shadows on each other and
+  on the ground, from the scene's own sun and lamps. Each character asks the triangles themselves, so an edge is as sharp as the characters are and nothing crawls or
+  leaks; `soft` gives the lights a width. `examples/shadows` is a courtyard to try it in.
+
+Without it everything is drawn as it was.
+
+## [0.73.0] - 2027-01-02
+
+### Added
+- `fried-card`: draws models with `maps` as `fried-mesh` does, from the same objects, with `maps: false` and `steps`. Without such a model it does what it did, at the same speed.
+- `examples/maps`: on a wide screen both ways of drawing it, timed.
+- `fried-card`: an extra that the card doesn't do is left out and the rest is drawn: `card.without`, `card.retry()`, `spare: false` to have it thrown.
+
+Without them everything is drawn as it was.
+
+## [0.72.0] - 2027-01-02
 
 ### Added
 - `fried-maps`: colour, normal, roughness and light maps on `fried-mesh`'s models, each a plain picture and each alone or together, and `shade` for how much light
@@ -15,13 +59,37 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
   far off, so nothing flickers. `loadMaps` takes downloaded files as they are named, `normalFrom` makes normals from heights, `readObj` reads a model with its coordinates.
 - `fried-mesh`: an entry takes `maps` and `rest`, `createMesh` takes `uv`, `render` takes `maps: false` and `steps`, how many shades light has.
 - `fried-light`: `sceneLight(hour)`, the light of an hour for a scene of models.
-- `fried-relief`: light for a picture seen from the side. `createRelief(picture)` makes it round from its outline alone, `light({ sun, ambient, lamps, steps })` gives it a
-  lit side and a dark side, in steps or smooth. Cream stays cream in the shade of a blue sky (`hue`), a tone may mix toward a colour. Kept: the same light again costs nothing. Imports nothing.
-- `fried-light`: `sceneLight(hour, { front: true })`, the same sun for a scene seen from the side: as far to the left or right and as high, but on our side. `glow` brings a low sun's light round to the far side.
-- `examples/relief`: a robin, flat and round, under a sun to be dragged.
 - `examples/maps`: a yard with each map on a switch, the sun on a slider, and room for pictures of one's own.
 
 Without them everything is drawn as it was.
+
+## [0.71.0] - 2027-01-02
+
+### Added
+- `fried-card`: `card.trouble`, null or `{ say, more, times }`: what went wrong last, as a sentence for the page and as lines to copy (why, which card
+  and browser, the size, how long each step took to make). What `render` throws has `say` and `more` too.
+
+### Changed
+- `fried-card`: a picture that the card refuses gives false, and the next one is tried; the third in a row throws. Until now the first one threw.
+- `fried-card`: whether the card took all it was told is asked again after a new step or another size, and not at the first picture alone.
+
+### Fixed
+- `fried-card`: a card that the browser takes away in the middle of a picture, most of all while it gets ready, threw at the next one, and a page gave it up for good. It
+  costs that picture now, and the drawing goes on once the card is back.
+
+## [0.70.0] - 2027-01-02
+
+### Added
+- `fried-panel`: the time of day. `hour: { get, set }`, one number from 0 to 24 (what `fried-light`'s `dayAt` takes), is a slider with the
+  day's colours along it and dawn, noon, dusk and night to press. A game that hands over none has none.
+- `fried-panel`: a slider with `look: true` is one to look at the scene with. While it is in the hand the panel fades, all of it but
+  that slider, and comes back when it is let go; a tap or a key shows the scene for a moment. The hour is one.
+- `fried-panel`: `stops` (values with a word to press) and `tint` (colours along the line) for any slider, and `smooth`, the game's one
+  setting for how things move, from 8-bit to smooth. It is a slider with a game that hands one over, and nothing without.
+- `fried-peek`: that fading for a menu of the game's own, HTML or canvas: `createPeek(menu).watch(slider, row)`.
+- `fried-day`: the hour in words (`partOfDay`), on a clock (`clockOf`), as a colour (`dayColor`) and as a slider (`dayControl`); and
+  `createDay`: the hour that is drawn jumps to the one that is chosen, or glides there, by that same setting.
+- `examples/panel/`: the road has a day from dawn to night, and a player's menu to choose it in.
 
 ## [0.69.0] - 2027-01-02
 
