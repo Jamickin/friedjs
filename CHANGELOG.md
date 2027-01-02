@@ -7,13 +7,27 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.68.0] - 2027-01-02
+
+### Added
+- `fried-foley`: sounds by plain numbers, for things that hit. `foley.hit({ weight, speed, wet, perfect, wait })`: a short hush, a thud that is deeper and longer by weight,
+  a wet slap on it, and a ring for a blow that is just right. `swing({ weight, speed, wait })` is loudest at the moment it passes. Each layer alone too, and `foley.time` for slow motion.
+  `splash({ size, speed })`, with drops after it; `roll()`, which lasts as long as a thing rolls or slides, by speed, weight and ground (`GROUNDS`); `combo({ step })`, one note up a scale for each
+  step, in tune, and down again with `lost`.
+- `fried-sound`: `set({ dull })` takes the top off everything at once, as under water.
+- `fried-sound`: `play(name, { from })` leaves so many seconds of its beginning out, softly, and `over` takes a share too (0..1).
+- `fried-sound`: `hush({ wait, long, deep, back })`, all goes quiet for a moment but what is played with `over: true`, which gets the room the others left.
+- `examples/foley/`: a light, a heavy and a perfect hit at one press each, each layer alone, and what comes after: splash, roll, combo, under water.
+
+Without them every sound is what it was, to the last sample.
+
 ## [0.67.0] - 2027-01-02
 
 ### Added
 - `fried-sound`: `soundWind(sound, rules)`, the wind past something that flies or falls. `update({ speed }, seconds)` every frame: faster is louder and
   fuller, and hardly higher. It swells, beats a little, starts and ends softly, and doesn't come round again. `WIND` has its settings: how loud, at what speed, how deep. It starts deep; `tone: 1` is lighter.
 - `fried-sound`: `drift` for a part with `flutter`: seconds from one level to the next, eased. A loop can swell like a gust; without it the
-  levels change in steps of a tenth of a second, as they did.
+  levels change in steps, every six frames, as they did.
 - `examples/wind/`: a page to hear it, with a slider for the speed, a whole flight, and a wind whose pitch climbs beside it.
 
 Without them every sound is what it was, to the last sample.

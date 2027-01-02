@@ -30,6 +30,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-fire.js` | fire, sparks, embers, smoke |
 | `fried-fluid.js` | water you can stir: currents, waves, ink, a sea |
 | `fried-elements.js` | fire, water and light that act on each other: a candle, a spill, a burning floor, walls |
+| `fried-foley.js` | the sounds of things that hit, by weight and speed: swing, hush, thud, slap, splash, roll, and combo steps |
 | `fried-sound.js` | sounds: short ones, ones that last and bend, heard near or far and behind walls; no files |
 | `fried-terrain.js` | ground with height, known only in places: a map to uncover, hills to tilt and turn |
 | `fried-ornate.js` | worked metal: an old game's frame, scrolls, studs and rings, lit from one side |
@@ -1734,14 +1735,17 @@ back. While the page is hidden it is silent. An iPhone's mute switch silences it
   from), `takes` (how many different ones are made), `gap` (least seconds between two), `loop`.
 - `renderSound(sound, { rate, hold, bits, frame, seed })` -> its samples, a `Float32Array` whose loudest
   is 1. A part: `wave` (`"sine"`, `"triangle"`, `"saw"`, `"square"`, `"noise"`), `freq`, `to`, `dur`,
-  `at`, `vol`, `attack`, `low`, `flutter` (0..1, how unevenly a loop holds: a new level every tenth of a second, at once), `drift` (seconds
+  `at`, `vol`, `attack`, `low`, `flutter` (0..1, how unevenly a loop holds: a new level every six `frame`s, a tenth of a second unless you say, at once), `drift` (seconds
   from one such level to the next, eased, for what swells and doesn't crackle). `hold` and `bits` are the grain: 1 and 16 for none.
 
 A player has:
 
 - To wake it and to stop: `attach(target)`, `wake()` (what `attach` calls at a tap), `set({ on, volume })`, `close()`; `on`, `volume`, `awake` (would a sound be
   heard now), `sounding` (how many), `level` (how much of the whole is taken, 0..1), `names`.
-- Once: `play(name, { volume, pitch, wait, x, y, dull, pan })`. True if it was started.
+- Once: `play(name, { volume, pitch, wait, x, y, dull, pan, over })`. True if it was started.
+- All of it dull at once: `set({ dull })`, 0..1, as under water or behind a door. `sound.dull` says how much.
+- A moment of quiet: `hush({ wait, long, deep, back })`. All goes down by `deep` (0..1, 1) for `long` seconds (0.08), and comes back over `back` (0.25), but for what is played with `over: true` (or a share of it: 0.5).
+- One that is said too late: `play(name, { from })` leaves so many seconds of its beginning out, and comes up without a click.
 - Beforehand: `ready(names?)`. A sound is worked out when it's first played, and a long one takes 3 to 15 ms on a cloud
   machine and more on a phone: a picture lost, on the very blow it goes with. `ready` does it one take at a time in the
   page's idle moments, all of them or those you name, also before the first tap. It answers a promise that is kept when they're
@@ -1842,6 +1846,50 @@ different lengths, so they don't come round together.
 between. What it costs, on a desktop's kind of processor: half a millisecond a step with a whole phone's
 screen on fire, far less for one fire; a lasting voice of five parts, changed every frame, 0.03 ms a frame and
 about 1.5% of one core's audio. Types are in `addons/fried-sound.d.ts`.
+
+## fried-foley.js — optional sounds of things that hit, by plain numbers
+
+```js
+import { createFoley, FOLEY, FOLEY_RULES, GROUNDS } from "./addons/fried-foley.js";
+import { createSound } from "./addons/fried-sound.js";
+
+const sound = createSound({ sounds: { ...FOLEY } });                             // recipes like any other: your own go beside them
+sound.ready();
+const foley = createFoley(sound, { heavy: 12, fast: 40 });                       // what is heavy and what is fast here, in the game's own measure
+foley.swing({ weight: 4, speed: 30, wait: 0.12 });                               // the bat passes in 0.12 seconds
+foley.hit({ weight: 4, speed: 30, wet: 1, wait: 0.12 });                         // and there it hits
+```
+
+A game knows what a thing weighs and how fast it comes, and says that. All calls take `weight`, `speed` (as above; left out, half of `heavy` and all of `fast`), `wait`
+(seconds of the game's time until it happens), `volume`, and `x`, `y`, `pan`, `dull` as for `sound.play`. True if it's heard.
+
+- `createFoley(sound, rules?)` -> what makes them, on a player of `fried-sound` that knows the `FOLEY`:
+  - `hit({ …, wet, perfect, still })` -> a whole blow. First a hush: all that sounds drops for some hundredths of a second, longer and deeper before a hard blow. Then the thud, with a wet slap on it
+    by `wet` (0..1). `perfect`: a longer hush, a deeper thud, and a ring. `still`: the real seconds that the game holds still for it, which stay quiet but for the blow.
+    A blow that is said beforehand (`wait`) has its hush before it. One that isn't sounds at once, and the rest is quiet under it: it's never late for the hush.
+  - `thud`, `slap`, `ring` -> each layer alone. A thud is deeper and longer by weight (from about 180 Hz to 65, from 0.1 seconds to 0.3), louder by speed.
+  - `swing({ weight, speed, wait })` -> loudest at the moment it passes. Faster is louder, shorter and a little higher, heavier is lower and longer. It has a start before that: `lead({ weight, speed })`
+    says how many seconds. Said later than that it begins in its middle, and still is loudest as it passes. Without `wait` all of it is heard, from now on. A hush leaves half of it (`through`).
+  - `hush({ wait, long, deep, still })` -> the quiet alone.
+  - `splash({ size, speed, wait })` -> into water: a smack, spray, the hole as it closes, and drops that fall back after it. Bigger is lower and longer with more drops (4 to 20, up to
+    1.7 seconds in all). `size` is measured by the rule `big`.
+  - `roll()` -> something that rolls or slides, for as long as it does. Every frame `roll.update({ speed, weight, ground, slide }, dt)`, with `speed: 0` in the air or at rest: it dies away in a
+    tenth of a second and then costs nothing. `ground` is a name of `GROUNDS` or `{ hard, rough }`, `slide` 0..1 how much of it slides and doesn't turn. `roll.stop()` ends it for good.
+  - `combo({ step })` -> a row of good things: each step (0, 1, 2 ...) is one note up. For a multiplier that doubles that's `step: Math.log2(times)`: x1 is a D and x32 the D above it (past the 15th step it stays there). With
+    `lost: true` it falls from that step to the first. It comes 0.09 seconds after the call (`wait`), so that a blow at that moment isn't in its way. Slow motion leaves it in tune.
+  - `time` -> how fast the game's time goes. Set it every frame if the game has slow motion: `foley.time = loop.speed`. What begins then is deeper and longer, half as far as a tape would be
+    (`slow`). At 0, while a game holds still for a blow, the blow sounds as it is.
+- `FOLEY_RULES` -> its settings: `volume`, `heavy`, `fast`, `hush` (0.07 seconds; 0 for none; never more than the last third of `wait`), `deep` (0.85), `through` (0.5, how much of a swing is heard through it), `back` (seconds until all else is as loud as before, 0.25), `slow` (0.5), `big` (1, for `splash`), `key` (293.66 Hz, the first step of a combo). `set(rules)` changes them.
+- `FOLEY` -> the recipes: five thuds, three slaps, three swings, a ring, four splashes, six kinds of drops, two notes. What lies between two weights is the nearer one, bent. Render them beforehand with `sound.ready()`.
+
+The hush is `fried-sound`'s own, for any sound of yours: `sound.hush({ wait, long, deep, back })`, and `sound.play(name, { over: true })` for what it isn't to touch. What is `over` gets the
+room that the others left, so a blow is louder after a hush than over a full wind: that's what the hush is for.
+
+- `GROUNDS` -> grass, sand, snow, earth, wood, tiles, stone, gravel, metal, ice: `hard` (0..1, how bright a knock on it is) and `rough` (0..1, how big its bumps are). Soft ones rustle, hard ones knock.
+
+Under water: `sound.set({ dull: 0.8 })` when the ear goes under and `dull: 0` when it comes up. That's `fried-sound`'s, and takes in all there is, music and wind too.
+
+`examples/foley/` has a light, a heavy and a perfect hit, each layer alone, what comes after a hit, wind behind it all, and slow motion.
 
 ## fried-terrain.js — optional ground with height, in character cells
 
