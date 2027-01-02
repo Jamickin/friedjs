@@ -7,7 +7,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
-## [Unreleased]
+## [0.102.0] - 2027-01-02
 
 ### Added
 - `fried-sea`: `coast: { bed, from, to, cells }`. The game answers one question, how high the ground is at (x, z), and the waves follow it: they slow down, bend towards the beach, rise, break white and stay small behind the bar they broke on; there are none on land, and it is calmer behind an island.

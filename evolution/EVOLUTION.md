@@ -1825,7 +1825,7 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - gates run: see the pull request.
 - consumers migrated: none.
 
-## 160. A coast for the sea (unreleased)
+## 160. A coast for the sea (0.102.0)
 - id: 160
 - date: 2027-01-02
 - friction evidence: James: "Yes, the coast". What Floats keeps a sea of its own for its harbour: "a depth tint (pale over sand, dark in the channel), no water where there is land, and gusts as broad darker patches" (its fried-needs.md). `fried-sea`'s docs said "behind an island it is as rough as before it; no surf on a beach".
