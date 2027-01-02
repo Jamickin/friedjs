@@ -1,0 +1,27 @@
+// Types for fried-riff.js, for consumers written in TypeScript.
+import type { Sound } from "./fried-sound.js";
+
+/** `one`: it holds one note at a time, each until the next one or a `-`. */
+export interface BandLayer { sound: string; vol?: number; pan?: number; one?: boolean }
+export interface BandChange<L extends string = string, R extends string = string> { riff?: R; bpm?: number; volume?: number; /** How loud each is; 0 for not at all. */ layers?: Partial<Record<L, number>> }
+export interface BandOptions<L extends string = string, R extends string = string> {
+  layers: Record<L, BandLayer>;
+  /** A line of steps for each layer that plays: `x` `X` a hit, `0`-`9` `a`-`w` a note, `-` lets go, `.` nothing new. */
+  riffs: Record<R, Partial<Record<L, string>>>;
+  bpm?: number; beats?: number; div?: number; volume?: number; ahead?: number; group?: string;
+}
+export interface Band<L extends string = string, R extends string = string> {
+  readonly playing: boolean;
+  /** So many have gone by, with the fraction; under 0 before the first note. */
+  readonly step: number; readonly beat: number; readonly bar: number;
+  /** Steps since the riff that is heard began. */
+  readonly into: number;
+  readonly riff: R; readonly bpm: number;
+  /** The moment on `sound.time` at which the next one begins. */
+  next(unit?: "step" | "beat" | "bar"): number;
+  start(now?: BandChange<L, R> & { wait?: number }): Band<L, R>;
+  set(change?: BandChange<L, R>, when?: "step" | "beat" | "bar"): Band<L, R>;
+  stop(when?: "now" | "step" | "beat" | "bar", opts?: { ring?: boolean }): Band<L, R>;
+  update(): Band<L, R>;
+}
+export function createBand<L extends string, R extends string>(sound: Sound, opts: BandOptions<L, R>): Band<L, R>;

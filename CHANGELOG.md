@@ -7,7 +7,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
-## [Unreleased]
+## [0.82.0] - 2027-01-02
 
 ### Added
 - `fried-body`: `lift` and `drag` take a function of how a body lies to the air and how fast it is, in place of a number. `wing(shape)` makes both, with a
@@ -17,6 +17,165 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - `examples/glide/`: a brick, a ball, a disc and a glider to throw.
 
 Everything that uses none of them gives the same results.
+
+## [0.81.0] - 2027-01-02
+
+### Added
+- `fried-riff`: music written down as text that goes along with a game. `createBand(sound, { layers, riffs, bpm })`: riffs change on the bar, players come in and go on the beat, the tempo changes
+  and no note is higher for it, and `stop()` is now. Each note begins on its very sample, however late the pictures come.
+- `fried-sound`: `sound.time`, the device's clock, and `play(name, { at })`, a sound at a moment on it. What is planned takes room only while it sounds. `long` lets go of it, `group` and `cut({ group, at })` take it back.
+- `fried-sound`: `sound.out`, a way in for sound of your own making, before the volume, the hush, the dull and the ceiling. `set({ aside })` keeps a part of the whole for it, `keep()` keeps the device awake.
+- `fried-sound`: samples of your own as a sound that is played once, in stereo too: `sounds: { crash: { samples: [left, right], rate } }`, or a function that makes them.
+- `examples/riff/`: three riffs, seven players, and a tempo, changed while they play.
+
+### Changed
+- `fried-sound`: a voice's part that is given another `wave` in `set` says that it can't be. It took it without a word and went on as before.
+
+Without them every sound is what it was, to the last sample.
+
+## [0.80.0] - 2027-01-02
+
+### Added
+- `fried-engine`: the sound of an engine, worked out from its numbers, with no recordings. `createEngine(numbers)`
+  follows one cylinder through its two turns and its gas down the pipes, and makes loops for a lasting voice of
+  `fried-sound`, a few milliseconds a frame. `soundEngine(sound, engine)` drives it by revs, load, whether it
+  burns and the starter: starting, at rest, pulling, off the petrol, at the limit, stalling, stopped.
+- Five to start from (`ENGINES`): a 2.7 petrol four in a van, a 1.4 in a small car, a 3.0 turbo diesel, a V8 and a single cylinder.
+  `enginePull` says what an engine would pull, to check numbers against the maker's.
+- `rollLoud` in an engine's numbers: how loud it is off the petrol, at low revs and at high, so a change down is heard.
+- `docs/engine-sounds.md`: why engines sound as they do, with sources, and how to describe one of your own.
+- `body` in an engine's numbers: what it sits in, a van's cabin, a cab or a helmet, which takes off the top, booms at some revs and rattles.
+  `body: 1` in `update` puts it on, 0 (as it is unless you say) takes it off, while it plays.
+- `LIVELIER`: the same engines closer to real ones, laid over `ENGINES`. `lively`, `weight`, `air` and `crackle` in an engine's numbers: bangs that differ, weight behind them, something round it, and pops
+  with a cause: petrol that a shut throttle leaves unburnt, lit by a pipe that is hot from pulling. None at rest, with a cold pipe, once the petrol is cut, or in a diesel. `AFTERFIRE` has the numbers,
+  `engine.pipe` says why it pops now or doesn't, and `pops: 0` in `soundEngine` turns them off. `exhaust`, `behind` and `engine` in `body`: where you sit in it. All are off unless told.
+- `createRevs(numbers)`: how the revs rise and fall in neutral, with the clutch in, at the start and at a stall, by `inertia` and the engine's own rubbing, and `hang`, which holds them up for a moment.
+- `fried-sound`: `shell` for a voice, a few filters it can be heard through or not. `turns` for a loop that hops between its turns, and `once` with `voice.hit()` for a part that is played now and then.
+- `examples/engines/`: a page to hear them, with a petrol pedal, a drive through three gears, pops on and off with a line that says why, and the old sound beside the new.
+
+### Changed
+- `fried-sound`: a voice's loops and noise that are at `vol: 0` no longer run. A loop comes back in step, as if it had never
+  stopped. An engine plays 2 to 4 loops at a time where it played 22. `ready: true` keeps all of a voice's parts running.
+- `fried-sound`: a hearing whose listener moves is worked out again in 1.1 ms where it took 1.5 (126 x 126), and in 1.2 where it took 4.1 (646 x 186). The answers are the same.
+- `fried-sound`: a loop's speed goes to a new value in a straight line of 18 ms, not along a curve, so where it is can be worked out. A
+  stand-in for an AudioContext in a test needs `setValueAtTime`, `linearRampToValueAtTime` and `cancelScheduledValues` on its parameters.
+- `fried-sound`: what a voice with loops of its own changes is set as far ahead as the device works, whether `latency` was asked for or not: its loops are kept in step by counting. All else changes as soon as it did.
+
+Nothing else changes.
+
+## [0.79.0] - 2027-01-02
+
+### Added
+- `fried-swell`, a file of its own that imports nothing: `createSwell(cols, opts)`: a sea seen from the side, as one row of water: `splash`, `stir`, `height`, `slope` and `flow` at any x.
+  About fifty times cheaper than the four rows of the sheet of `fried-fluid` it stands in for, and it costs nothing while it lies flat.
+- `fried-fluid`: `flow(x, y, out)` fills an object of yours, so asking often makes no garbage.
+- `fried-fire`: `backs` in `draw`, for a fire and for a flame: a ramp of colours behind the characters, so it shows on light paper too.
+- `fried-fire`: `fire.lift(x, y)`: how hard the hot air over a fire lifts, for whatever hangs in it. The docs say how to
+  let it carry light things only, or for a moment only.
+- `examples/swell-fire`: a sea with a raft, and two fires with paper balls over them, on light and on dark paper.
+
+Without them every fire, flame and water is drawn and moves as it did.
+
+## [0.78.0] - 2027-01-02
+
+### Added
+- `fried-smooth`: one setting for how smoothly a game moves, from 8-bit steps (0, as ever) to every picture the screen can show (1).
+  An app makes one with `createSmooth({ value })`, gives it to its tools and may change it live, from a slider in its settings.
+  The rules keep their steps at every value; only the drawing gets pictures in between.
+- `fried-fire`, `fried-fluid`, `fried-elements`, `fried-cycle`, `fried-light`: the option `smooth`. `fried-mesh`: `stepAngle(seconds, { smooth })`.
+  In `fried-light` it makes the steps of `paint` finer and lets the shadows of who walks about glide.
+- `fried-fire`: `createUpright({ step })` takes a function too, and a `step` of 0 is no steps at all, there and in `stepAngle`.
+- `fried-fire`, `fried-fluid`, `fried-elements`: `moved`, whether the last `update` made another picture, and `between(part)` for a
+  clock of your own.
+- `fried-fluid`: `update(time)` and the option `rate`, as fires have; `seen(x, y)`. `fried-elements`: `seen`, to draw the ground by.
+- `fried-grid-ui`: `slider(..., { h })`: how many rows of it take a finger, with a knob through all of them. One row, as it was, without it.
+- `examples/smooth`: a fire, water, a waterfall and a turning model with one slider.
+
+Without `smooth`, and at 0, everything is drawn as it was, at the same speed.
+
+## [0.77.0] - 2027-01-02
+
+### Added
+- `fried-relief`: light for a picture seen from the side. `createRelief(picture)` makes it round from its outline alone, `light({ sun, ambient, lamps, steps })` gives it a
+  lit side and a dark side, in steps or smooth. Cream stays cream in the shade of a blue sky (`hue`), a tone may mix toward a colour. Kept: the same light again costs nothing. Imports nothing.
+- `fried-light`: `sceneLight(hour, { front: true })`, the same sun for a scene seen from the side: as far to the left or right and as high, but on our side. `glow` brings a low sun's light round to the far side.
+- `examples/relief`: a robin, flat and round, under a sun to be dragged.
+
+Without them everything is drawn as it was.
+
+## [0.76.0] - 2027-01-02
+
+### Changed
+- `fried-card`: the step that lights characters is a quarter to two fifths shorter, with the same picture to the pixel: each long part stands in it once, the look is written
+  into it, and a character is kept in one picture in place of two. The first picture came a fifth to two fifths sooner on a software card. A game's own lines may now use
+  eight pictures in place of seven.
+
+## [0.75.0] - 2027-01-02
+
+### Added
+- `fried-reflections`: `createReflections({ rain, mirrors, sky, glows, ... })`, handed to `fried-mesh`'s `render` or `fried-card`'s as `reflections`: wet roads and puddles, water,
+  windows and polished things show what is round them, from one more view of the models for each mirror. `reflect` and `ripple` on a model, its roughness picture where it has
+  one, and rain as one number. Lamps lay long broken streaks on wet ground, without any mirror too. `examples/reflections` is a street corner in the rain.
+
+Without it everything is drawn as it was.
+
+## [0.74.0] - 2027-01-02
+
+### Added
+- `fried-shadows`: `createShadows({ sun, lamps, soft, dark, also })`, handed to `fried-mesh`'s `render` or `fried-card`'s as `shadows`: models throw shadows on each other and
+  on the ground, from the scene's own sun and lamps. Each character asks the triangles themselves, so an edge is as sharp as the characters are and nothing crawls or
+  leaks; `soft` gives the lights a width. `examples/shadows` is a courtyard to try it in.
+
+Without it everything is drawn as it was.
+
+## [0.73.0] - 2027-01-02
+
+### Added
+- `fried-card`: draws models with `maps` as `fried-mesh` does, from the same objects, with `maps: false` and `steps`. Without such a model it does what it did, at the same speed.
+- `examples/maps`: on a wide screen both ways of drawing it, timed.
+- `fried-card`: an extra that the card doesn't do is left out and the rest is drawn: `card.without`, `card.retry()`, `spare: false` to have it thrown.
+
+Without them everything is drawn as it was.
+
+## [0.72.0] - 2027-01-02
+
+### Added
+- `fried-maps`: colour, normal, roughness and light maps on `fried-mesh`'s models, each a plain picture and each alone or together, and `shade` for how much light
+  gets there. Laid on along the axes where a model has no coordinates for them, by its own (`uv`) where it has, and by how it was made (`rest`) where it moves. Averaged
+  far off, so nothing flickers. `loadMaps` takes downloaded files as they are named, `normalFrom` makes normals from heights, `readObj` reads a model with its coordinates.
+- `fried-mesh`: an entry takes `maps` and `rest`, `createMesh` takes `uv`, `render` takes `maps: false` and `steps`, how many shades light has.
+- `fried-light`: `sceneLight(hour)`, the light of an hour for a scene of models.
+- `examples/maps`: a yard with each map on a switch, the sun on a slider, and room for pictures of one's own.
+
+Without them everything is drawn as it was.
+
+## [0.71.0] - 2027-01-02
+
+### Added
+- `fried-card`: `card.trouble`, null or `{ say, more, times }`: what went wrong last, as a sentence for the page and as lines to copy (why, which card
+  and browser, the size, how long each step took to make). What `render` throws has `say` and `more` too.
+
+### Changed
+- `fried-card`: a picture that the card refuses gives false, and the next one is tried; the third in a row throws. Until now the first one threw.
+- `fried-card`: whether the card took all it was told is asked again after a new step or another size, and not at the first picture alone.
+
+### Fixed
+- `fried-card`: a card that the browser takes away in the middle of a picture, most of all while it gets ready, threw at the next one, and a page gave it up for good. It
+  costs that picture now, and the drawing goes on once the card is back.
+
+## [0.70.0] - 2027-01-02
+
+### Added
+- `fried-panel`: the time of day. `hour: { get, set }`, one number from 0 to 24 (what `fried-light`'s `dayAt` takes), is a slider with the
+  day's colours along it and dawn, noon, dusk and night to press. A game that hands over none has none.
+- `fried-panel`: a slider with `look: true` is one to look at the scene with. While it is in the hand the panel fades, all of it but
+  that slider, and comes back when it is let go; a tap or a key shows the scene for a moment. The hour is one.
+- `fried-panel`: `stops` (values with a word to press) and `tint` (colours along the line) for any slider, and `smooth`, the game's one
+  setting for how things move, from 8-bit to smooth. It is a slider with a game that hands one over, and nothing without.
+- `fried-peek`: that fading for a menu of the game's own, HTML or canvas: `createPeek(menu).watch(slider, row)`.
+- `fried-day`: the hour in words (`partOfDay`), on a clock (`clockOf`), as a colour (`dayColor`) and as a slider (`dayControl`); and
+  `createDay`: the hour that is drawn jumps to the one that is chosen, or glides there, by that same setting.
+- `examples/panel/`: the road has a day from dawn to night, and a player's menu to choose it in.
 
 ## [0.69.0] - 2027-01-02
 
@@ -176,6 +335,8 @@ Nothing else changed.
 
 Without them everything is drawn as it was.
 
+(There is no 0.57.0 and no 0.59.0: the engine sounds, see 0.80.0, had those for a while.)
+
 ## [0.56.0] - 2026-12-28
 
 ### Added
@@ -243,7 +404,7 @@ Without them every picture is what it was, and takes as long.
 
 ## [0.50.0] - 2026-12-28
 
-(0.49.0 is the engine sounds, in a pull request of their own.)
+(There is no 0.49.0: the engine sounds had it in their pull request, and came in as 0.80.0.)
 
 ### Added
 - `fried-drivers`: drivers who decide for themselves, for a game with cars in it. `drivers.think(id, see, wish)`: the game tells one
