@@ -7,6 +7,18 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.72.0] - 2027-01-02
+
+### Added
+- `fried-maps`: colour, normal, roughness and light maps on `fried-mesh`'s models, each a plain picture and each alone or together, and `shade` for how much light
+  gets there. Laid on along the axes where a model has no coordinates for them, by its own (`uv`) where it has, and by how it was made (`rest`) where it moves. Averaged
+  far off, so nothing flickers. `loadMaps` takes downloaded files as they are named, `normalFrom` makes normals from heights, `readObj` reads a model with its coordinates.
+- `fried-mesh`: an entry takes `maps` and `rest`, `createMesh` takes `uv`, `render` takes `maps: false` and `steps`, how many shades light has.
+- `fried-light`: `sceneLight(hour)`, the light of an hour for a scene of models.
+- `examples/maps`: a yard with each map on a switch, the sun on a slider, and room for pictures of one's own.
+
+Without them everything is drawn as it was.
+
 ## [0.71.0] - 2027-01-02
 
 ### Added
