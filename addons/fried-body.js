@@ -90,7 +90,7 @@ export function wing(shape = /** @type {any} */ ({})) {
   const of = (k) => read(shape[k], WING[k]), flat = (t) => (t > QUARTER ? t - 2 * QUARTER : t < -QUARTER ? t + 2 * QUARTER : t), bent = (t) => (Math.abs(t) > QUARTER ? -1 : 1) * of("bulge");        // (backwards it flies as well as forwards, with the same side up)
   const lift = (tilt) => {
     const t = flat(tilt), e = (t + bent(tilt)) / of("stall"), a = Math.abs(e), past = a < 1.5 ? (a - 1) * 2 : 1, edge = (QUARTER - Math.abs(t)) / 0.4;
-    return of("most") * (e < 0 ? -1 : 1) * (a <= 1 ? (a * (3 - a * a)) / 2 : 1 - 0.45 * past * past * (3 - 2 * past)) * (edge < 1 ? edge : 1);
+    return of("most") * (e < 0 === Math.abs(tilt) > QUARTER ? 1 : -1) * (a <= 1 ? (a * (3 - a * a)) / 2 : 1 - 0.45 * past * past * (3 - 2 * past)) * (edge < 1 ? edge : 1);
   };
   return {
     lift,
@@ -123,7 +123,7 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
   if (!(dt > 0 && dt <= 1)) throw new RangeError(`createBodies: step is ${dt}; it is how many seconds one step covers: 1 / 120`);
   const top = view === "top", heightOf = ground && ground.height, slopeOf = ground && ground.slope, surfaceOf = ground && ground.surface, none = ground === false;
   /** @type {any[]} */ const list = [], /** @type {any[]} */ row = [], told = {}; let edges = new Float64Array(64);        // row: the same ones from left to right
-  let steps = 0;
+  let steps = 0, warned = false;
 
   // ---- the ground
   // (not a number, or minus infinity: there is none here, a hole)
@@ -209,15 +209,24 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
     turnTo(b.angle); const cos = WAY.cos, sin = WAY.sin; if (!b.face || top) b.face = cos < 0 && !top ? -1 : 1; me.face = b.face; me.u = u;
     me.sin = u > 0 ? (me.face * (sin * ux - cos * uy)) / u : 0; me.cos = u > 0 ? (cos * ux + sin * uy) / u : 1;
   }
+  // `b.drag += 0.1` on what `wing` made is a string and `b.lift *= 0.5` is NaN: both count as the normal number, so it has to be said.
+  const odd = (v) => v !== v || (typeof v !== "number" && typeof v !== "function");
+  function tell(b) {
+    if (warned) return; warned = true; const k = odd(b.lift) ? "lift" : "drag";
+    console.warn(`fried-body: ${k} has become ${typeof b[k] === "number" ? "NaN" : "a " + typeof b[k]}, so it counts as ${BODY[k][0]}. To change what wing() made, change the shape you gave it, as in ears.${k === "lift" ? "most" : "drag"} *= 1.1; a function can't be added to.`);
+  }
   const given = (b, f, of) => (typeof f === "function" ? read(f(angleOf(me.sin, me.cos), me.u, b), of) : read(f, of));
   // Its tail turns it round to where it lies at `trim`, or, below 0, across the air as a plate turns itself, and its whirl keeps it from turning. What the turning needs is taken out of its way: air gives nothing.
   function turns(b) {
     const was = b.spin, holds = Math.abs(read(b.whirl, B.whirl)) * HOLDS * dt, tail = b.touch === GROUND ? 0 : read(b.tail, B.tail); let w = was, slows = 1 + holds;
     if (tail && me.u > 0) {
       turnTo(read(b.trim, B.trim)); const per = (me.rho * me.area * me.spins * me.u) / (2 * me.m), K = (per * tail * me.u) / me.r;
-      w -= me.face * K * (K > 0 ? me.sin * WAY.cos - me.cos * WAY.sin : me.cos * (me.sin * WAY.cos - Math.abs(me.cos) * WAY.sin)) * dt; slows += 4 * per * Math.abs(tail) * dt + (K > 0 ? K * dt * dt : 0);        // (as if it knew where it will be: so it doesn't swing past however stiff it is)
+      w -= me.face * K * (K > 0 ? me.sin * WAY.cos - me.cos * WAY.sin : me.cos * (me.sin * WAY.cos - Math.abs(me.cos) * WAY.sin)) * dt; const calms = 4 * per * Math.abs(tail); slows += (K > 0 ? Math.min(calms, 2 * Math.sqrt(K)) : calms) * dt + (K > 0 ? K * dt * dt : 0);        // (as if it knew where it will be: so it doesn't swing past however stiff it is. A stiff one is held back no more than that takes, or it would be as slow as a soft one)
     }
-    w /= slows; const took = ((w * w - was * was) * me.r * me.r) / (2 * me.spins);
+    w /= slows;
+    // (a tail makes it turn no faster than a tenth of what it has in its way is enough for: a very stiff one would use up the lot)
+    if (tail > 0 && w * w > was * was) { const ux = b.vx - me.wx, uy = b.vy - me.wy, most = Math.max(was * was, ((ux * ux + uy * uy) * me.spins) / (10 * me.r * me.r)); if (w * w > most) w = Math.sign(w) * Math.sqrt(most); }
+    const took = ((w * w - was * was) * me.r * me.r) / (2 * me.spins);
     if (took > 0) { const ux = b.vx - me.wx, uy = b.vy - me.wy, E = (ux * ux + uy * uy) / 2, k = took < E ? Math.sqrt(1 - took / E) : 0; if (!k) w = Math.sign(w) * Math.sqrt(was * was + (2 * E * me.spins) / (me.r * me.r)); b.vx = me.wx + ux * k; b.vy = me.wy + uy * k; }
     b.spin = w;
   }
@@ -285,12 +294,13 @@ export function createBodies({ view = "side", step: dt = 1 / 120, gravity = 9.81
       const on = b.surface || PLAIN; if (b.vx * b.vx + b.vy * b.vy === 0 && hangs(b, b.wallX, b.wallY, on)) { const h = heightAt(b.x); if (b.y - me.r < h) b.y = h + me.r; b.on = true; return; }
       b.touch = FREE;
     }
+    if (odd(b.lift) || odd(b.drag)) tell(b);
     const shaped = typeof b.lift === "function" || typeof b.drag === "function" || b.tail !== 0; me.u = 0; if (!shaped) { me.lift = read(b.lift, B.lift); me.drag = read(b.drag, B.drag); } else me.lift = 0;
     // Air: slows it by exactly what it should in this time, and turns its way without making it faster.
     if (me.rho > 0) {
       let ux = b.vx - me.wx, uy = b.vy - me.wy; const u = Math.sqrt(ux * ux + uy * uy), q = (me.rho * me.area * dt) / (2 * me.m);
       if (u > 0) {
-        if (shaped) { leans(b, ux, uy, u); const l = given(b, b.lift, B.lift); me.drag = given(b, b.drag, B.drag); me.lift = typeof b.lift === "function" ? l * me.face * (ux < 0 ? -1 : 1) : l; }
+        if (shaped) { leans(b, ux, uy, u); const l = given(b, b.lift, B.lift); me.drag = given(b, b.drag, B.drag); me.lift = typeof b.lift === "function" ? l * me.face * (me.cos < 0 ? -1 : 1) * (ux < 0 ? -1 : 1) : l; }     // (towards its top, tail first as well)
         const keep = 1 / (1 + q * me.drag * u); let k = b.touch === GROUND ? 0 : (q * ((ux < 0 ? -1 : 1) * me.lift * u + read(b.curl, B.curl) * rim(b, u))) / 2;
         k = k > 0.4 ? 0.4 : k < -0.4 ? -0.4 : k; const c = ((1 - k * k) / (1 + k * k)) * keep, s = ((2 * k) / (1 + k * k)) * keep, nx = ux * c - uy * s; uy = ux * s + uy * c; ux = nx;
         b.vx = ux + me.wx; b.vy = uy + me.wy;
