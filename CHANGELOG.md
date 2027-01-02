@@ -7,7 +7,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
-## [Unreleased]
+## [0.101.0] - 2027-01-02
 
 ### Added
 - `fried-pressure`: the air after a blast of `fried-blast`. It jumps, falls below normal and comes back, so what was pushed away is pulled back. `slow` is one setting from life (340 m/s) to slow and heavy (20 m/s, four times the pull).
@@ -17,6 +17,17 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - `examples/blast/`: the air, on or off, `slow` as a slider in place of `front` (it sets the speed of the front with the air off too), dry leaves, grass that lies down, and a line that shows what the air does in the middle.
 
 A blast without it is as it was, to the last bit, and no game loads any of it.
+
+## [0.100.0] - 2027-01-02
+
+### Added
+- `fried-sea`: an open sea in 3D as one sum of waves that everything asks: `level(x, z)`, `up`, `at` (which way it faces, whether it foams), `moves` (how the water goes, deep down too), and `line` for many spots in a row.
+  `blown(9)` is the sea that 9 m/s of wind makes; `set(blown(20), 30)` lets it blow up over half a minute. Long waves run faster than short ones, and its water weighs what `fried-materials` says. `createFloat(sea.slice())` puts `fried-float`'s things on it.
+- `fried-sea-mesh`: draws it for `fried-mesh` and `fried-card`: in pieces a few characters wide from any eye, from the deck as from straight above, coloured by height, with foam. Waves too small for the picture are left out of it, so that they don't show as shapes that aren't there.
+- `examples/sea/`: a raft, crates, casks, a buoy, ice and a cannon on it, from calm to hurricane, from beside, on board and above, with a button that measures it on the screen it is open on.
+- `fried.flow` hands on `fried-sea` too; `fried-sea-mesh` stands beside that door, by its own file.
+
+Nothing that was there changes.
 
 ## [0.99.0] - 2027-01-02
 

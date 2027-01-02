@@ -90,6 +90,7 @@ and timers are plain JavaScript. Everything else is optional, in `addons/`:
   `fried-blast.js` (what goes off),
   `fried-pressure.js` (the air after that, which pulls back),
   `fried-current.js` (streams, swirls, tides),
+  `fried-sea.js` (an open sea in 3D; `fried-sea-mesh.js` draws it),
   `fried-break.js` (what comes apart where it is hit),
   `fried-float.js` (what floats, fills and sinks),
   `fried-materials.js` (what oak, iron, glass and the like weigh, hold and cost to
