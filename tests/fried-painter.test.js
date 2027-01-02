@@ -28,8 +28,8 @@ test("fried-painter: a quick picture stays on the processor, and the card is nev
 test("fried-painter: whoever brings the pictures sooner goes on", () => {
   const phone = machine({ processor: [80, 100], card: [3, 35] }); phone.step(60); assert.equal(phone.p.now, "card"); assert.ok(phone.p.settled); assert.deepEqual(phone.p.known, { processor: { apart: 100, took: 80 }, card: { apart: 35, took: 3 } });
   const slow = machine({ processor: [9, 17], card: [1, 50] }); slow.step(60); assert.equal(slow.p.now, "processor"); assert.deepEqual(slow.found, ["processor"]); const n = slow.drawn.length; slow.step(200); assert.ok(!slow.drawn.slice(n).includes("card"), "and it is left at that");
-  const even = machine({ processor: [12, 17], card: [1, 17] }); even.step(60); assert.equal(even.p.now, "card", "both keep up: the one that leaves the page its time");
-  const close = machine({ processor: [20, 34], card: [22, 31] }); close.step(60); assert.equal(close.p.now, "processor", "a little sooner isn't worth it where it costs the page more");
+  const even = machine({ processor: [12, 17], card: [1, 17] }); even.step(90); assert.equal(even.p.now, "card", "both keep up: the one that leaves the page its time");
+  const close = machine({ processor: [20, 34], card: [22, 31] }); close.step(90); assert.equal(close.p.now, "processor", "a little sooner isn't worth it where it costs the page more");
 });
 
 test("fried-painter: another number of characters is weighed anew, a little more or less isn't", () => {
@@ -45,7 +45,28 @@ test("fried-painter: a game can say which, and a saved answer is kept without tr
 });
 
 test("fried-painter: a way that is plainly slower is left after a few pictures", () => {
-  const m = machine({ processor: [20, 34], card: [1, 200] }); m.step(26); const n = m.drawn.length; m.step(40); assert.equal(m.p.now, "processor"); assert.equal(m.drawn.slice(n).filter((w) => w === "card").length + m.drawn.slice(0, n).filter((w) => w === "card").length, 14);
+  const m = machine({ processor: [20, 34], card: [1, 200] }); m.step(120); assert.equal(m.p.now, "processor"); assert.equal(m.drawn.filter((w) => w === "card").length, 11);
+});
+
+test("fried-painter: a machine that runs at another pace later is asked again, and the answer may turn round", () => {
+  // (Measured on one phone in the same battle at 120 x 110 characters, twenty-five minutes apart: 43 ms apart by the processor and 34 by the card, then 18 and 30.)
+  const m = machine({ processor: [25, 43], card: [3, 34] }); m.step(120); assert.equal(m.p.now, "card");
+  m.at.processor = [15, 18]; m.at.card = [3, 30]; m.step(Math.ceil(20000 / 30) + 120); assert.equal(m.p.now, "processor"); assert.deepEqual(m.found, ["card", "processor"]);
+  // Smooth now: nothing is tried, however long it goes on.
+  const n = m.drawn.length; m.step(10000); assert.ok(!m.drawn.slice(n).includes("card"));
+  // And hot again, which is seen in its own pictures, without waiting.
+  m.at.processor = [25, 43]; m.at.card = [3, 34]; m.step(140); assert.equal(m.p.now, "card"); assert.equal(m.found.length, 3);
+});
+
+test("fried-painter: one that slows down in the middle of a trial slows both, and the better one is still found", () => {
+  for (let at = 20; at < 80; at += 3) for (const [pace, processor, card, best] of [[2, 30, 22, "card"], [2, 24, 31, "processor"], [0.5, 60, 44, "card"], [0.5, 48, 62, "processor"]]) {
+    const m = machine({ processor: [processor - 5, processor], card: [3, card] }); m.step(at); m.at.processor = [processor * pace - 5, processor * pace]; m.at.card = [3, card * pace]; m.step(110); assert.equal(m.p.now, best, `${processor} against ${card}, times ${pace} after ${at}`);
+  }
+});
+
+test("fried-painter: where neither is smooth and the answer stays the same, it is looked at less and less often", () => {
+  const m = machine({ processor: [40, 50], card: [3, 32] }); m.step(120); assert.equal(m.p.now, "card"); const n = m.drawn.length; m.step(Math.ceil(600000 / 32)); const by = m.drawn.slice(n), tried = by.filter((w) => w === "processor").length;
+  assert.equal(m.p.now, "card"); assert.ok(tried > 20 && tried < 200, `${tried} of ${by.length}`); assert.deepEqual(m.found, ["card"]);
 });
 
 test("fried-painter: no card, a card that breaks and a card that misses a picture", () => {

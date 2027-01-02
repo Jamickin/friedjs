@@ -4858,12 +4858,16 @@ function createScreen(canvas, cardCanvas, look, kept, keep) {
 ```
 
 - It starts on the processor. While a picture takes the page no more than `few` milliseconds (6) there it stays, and the card is never made.
-  Then the card draws 26 pictures, of which the first 6 don't count (a browser makes its programs then), and the way whose pictures
-  come at least `sooner` (0.15, a part) sooner goes on. Where neither does, the one that leaves the page more of its time. A way that is plainly slower is
-  left after 14. So the choice is made in about a second, by what reaches the screen and not by how long a call took, which says nothing about a card.
-- `createPainter({ canvas, cardCanvas, way, start, few, sooner, found, changed, font, weight, fill, pick, sky, spare, makeCanvas, fonts })`. Two canvases in the same place,
+  Then the two draw by turns: the card, the processor, the card, the processor, thirteen pictures each, of which the first three don't count (the card's very first six, as a browser makes its programs then).
+  The way whose pictures come at least `sooner` (0.15, a part) sooner goes on; where neither does, the one that leaves the page more of its time. Each turn is
+  held against the one beside it, so a phone that changes its pace in the middle doesn't spoil the answer. One that is two and a half times slower is left after 11 pictures or after one turn of each. So a choice takes
+  one to two seconds, and goes by what reaches the screen, not by how long a call took, which says nothing about a card.
+- What holds now need not hold in a minute. The same phone brought pictures 43 ms apart by the processor and 34 by the card, and twenty-five minutes later 18 and 30, in the same battle at 120 x 110 characters.
+  So while pictures come more than `smooth` milliseconds apart (20), the choice is looked at again: after five seconds at the least if they come a third slower than they did, otherwise after twenty seconds, then forty, up to
+  every 160 while the answer stays the same. Where they come smoothly nothing is ever tried.
+- `createPainter({ canvas, cardCanvas, way, start, few, sooner, smooth, found, changed, font, weight, fill, pick, sky, spare, makeCanvas, fonts })`. Two canvases in the same place,
   one over the other: it shows the one that was drawn and hides the other (`visibility`). Without `cardCanvas` the processor draws everything.
-  `found(way)` is told the choice; hand it back as `start` at the next visit, and nothing is tried again.
+  `found(way)` is told the choice; hand it back as `start` at the next visit, and the trial at the beginning is left out.
 - `painter.render(scene, options)`: the scene and options of both, and under `card` what only the card knows (`rules`, `small`, `behind`, `layer`, `over`, `blur`).
   `then(grid, mesh)` is called when the processor draws, between the models and the screen, for what a game writes over them itself; the same things go to the card as `over`.
   Returns `"card"` or `"processor"`, the way this picture was drawn. One the card couldn't draw is drawn by the processor, and the card is asked again at the next.

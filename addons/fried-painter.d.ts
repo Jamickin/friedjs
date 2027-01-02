@@ -10,12 +10,14 @@ export interface PainterSetup {
   /** What the card draws on, in the same place. Left out: the processor draws everything. */
   cardCanvas?: any;
   way?: PainterWay;
-  /** What `found` named on an earlier visit: kept without trying. */
+  /** What `found` named on an earlier visit: it goes on without a trial first. */
   start?: "card" | "processor" | null;
   /** How long a picture may take on the processor before the card is tried, ms (6). */
   few?: number;
   /** How much sooner the other way's pictures have to come, as a part (0.15). */
   sooner?: number;
+  /** How far apart pictures may come, ms, with nothing tried again (20). */
+  smooth?: number;
   found?: ((way: "card" | "processor") => void) | null;
   changed?: (() => void) | null;
   /** As fried-grid's and fried-card's renderers take them. */
