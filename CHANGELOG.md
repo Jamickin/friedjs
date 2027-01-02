@@ -7,6 +7,13 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.76.0] - 2027-01-02
+
+### Changed
+- `fried-card`: the step that lights characters is a quarter to two fifths shorter, with the same picture to the pixel: each long part stands in it once, the look is written
+  into it, and a character is kept in one picture in place of two. The first picture came a fifth to two fifths sooner on a software card. A game's own lines may now use
+  eight pictures in place of seven.
+
 ## [0.75.0] - 2027-01-02
 
 ### Added
