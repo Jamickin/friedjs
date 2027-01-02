@@ -1409,3 +1409,14 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - not changed: fires, flames, water and elements without any of it, compared with 0.65.0 on 2.1 million cells and 10,560 numbers: none differ.
 - tests: `tests/fried-swell.test.js`.
 - gates run: see the pull request.
+
+## 135. Types for fried-mesh (unreleased)
+- id: 135
+- date: 2027-01-02
+- friction evidence: a strict check run straight on fried's type files stops at `addons/fried-maps.d.ts(2,27)`: no declaration for `./fried-mesh.js` (TS7016). Every app written in TypeScript that imports the maps, and checks strictly, meets it. fried's own types test didn't, since it never used the maps.
+- change: `addons/fried-mesh.d.ts`. It imports nothing, so it can't lean on a file without types in its turn: the looks, maps, shadows and reflections it takes are told by the parts of them that it calls.
+- `depth` and `ids` are null before the first picture, and the types say so.
+- not changed: any JavaScript.
+- tests: `tests/types/models.ts`, a scene with maps, shadows, reflections, a look, backing and the card, with three mistakes that have to be found; the names in `fried-mesh.d.ts` and `fried-maps.d.ts` are those the files export; and every type file beside an addon is checked strictly by itself, so the next one that leans on a file without types is found here.
+- gates run: see the pull request.
+- consumers migrated: none needed.

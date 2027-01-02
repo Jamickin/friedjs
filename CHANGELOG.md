@@ -7,6 +7,14 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [Unreleased]
+
+### Added
+- `fried-mesh`: types, `addons/fried-mesh.d.ts`, for models, scenes, cameras, options and what `pick` is handed.
+
+### Fixed
+- `fried-maps`: an app written in TypeScript with a strict check stopped at `fried-maps.d.ts`, because it leans on `fried-mesh`, which had no types.
+
 ## [0.79.0] - 2027-01-02
 
 ### Added
