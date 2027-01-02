@@ -1,8 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, writeFile, rm } from 'node:fs/promises';
+import { mkdtemp, mkdir, readdir, readFile, writeFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { sync } from '../tooling/fried-sync.mjs';
 
 async function fixture(t) {
@@ -254,4 +255,84 @@ test('a copied file that imports one that is not copied is named', async t => {
   await writeFile(path.join(f.root, 'addons', 'fried-db.js'), 'import { state } from "../fried.js";\nimport { x } from "./fried-x.js";\n');
   await f.call();
   assert.deepEqual(f.logs.filter(l => l.startsWith('Warning')), ['Warning: addons/fried-db.js imports ./fried-x.js, which isn\'t at ui/addons/fried-x.js: add "addons/fried-x.js" to fried.json']);
+});
+
+// needs: true. fried-far imports fried-mesh, which imports fried-grid and, one folder up, fried.js.
+async function withNeeds(f, spec) {
+  const put = (name, text) => writeFile(path.join(f.root, 'addons', name), text);
+  await put('fried-far.js', 'import {\n  createMesh,\n} from "./fried-mesh.js";\nexport const far = createMesh;\n');
+  await put('fried-mesh.js', 'import { g } from "./fried-grid.js";\nexport * from "../fried.js";\nexport const createMesh = g;\n');
+  await put('fried-grid.js', 'export const g = 1;\n');
+  await put('fried-far.d.ts', 'import type { Mesh } from "./fried-mesh.js";\nimport type { G } from "./fried-grid.js";\nexport const far: Mesh;\n');
+  await put('fried-mesh.d.ts', 'export interface Mesh {}\n');
+  await writeFile(path.join(f.consumer, 'fried.json'), JSON.stringify(spec));
+}
+const there = (f, p) => readFile(path.join(f.consumer, p), 'utf8').then(() => true, () => false);
+
+test('needs: what a listed file imports comes along, and what that imports', async t => {
+  const f = await fixture(t); await withNeeds(f, { dest: 'ui', needs: true, files: ['addons/fried-far.js'] });
+  assert.equal((await f.call()).code, 0);
+  for (const p of ['ui/addons/fried-far.js', 'ui/addons/fried-mesh.js', 'ui/addons/fried-grid.js', 'ui/fried.js']) assert.ok(await there(f, p), p);
+  assert.ok(!await there(f, 'ui/addons/fried-mesh.d.ts'), 'types come only to an app that has types');
+  assert.ok(f.logs.includes('addons/fried-far.js needs addons/fried-mesh.js: copied too'));
+  assert.ok(!f.logs.some(l => l.startsWith('Warning')));
+  const lock = JSON.parse(await readFile(path.join(f.consumer, 'fried.lock.json'), 'utf8'));
+  assert.deepEqual(Object.keys(lock.files).sort(), ['addons/fried-far.js', 'addons/fried-grid.js', 'addons/fried-mesh.js', 'fried.js']);
+  f.logs.length = 0; assert.equal((await f.call()).alreadyInSync, true); assert.ok(!f.logs.some(l => l.includes('copied too')));
+});
+
+test('needs: a file that starts to import another one brings it with the next sync', async t => {
+  const f = await fixture(t); await withNeeds(f, { dest: 'ui', needs: true, files: ['addons/fried-grid.js'] });
+  await f.call(); assert.ok(!await there(f, 'ui/addons/fried-db.js'));
+  await writeFile(path.join(f.root, 'addons', 'fried-grid.js'), 'export * from "./fried-db.js";\n');
+  await f.call(); assert.ok(await there(f, 'ui/addons/fried-db.js'));
+});
+
+test('needs: types bring types, and one that has none is left out', async t => {
+  const f = await fixture(t); await withNeeds(f, { dest: 'ui', needs: true, files: ['addons/fried-far.js', 'addons/fried-far.d.ts'] });
+  assert.equal((await f.call()).code, 0);
+  assert.ok(await there(f, 'ui/addons/fried-mesh.d.ts')); assert.ok(!await there(f, 'ui/addons/fried-grid.d.ts'));
+});
+
+test('needs: in a flat target it goes where the import looks for it, and never outside the app', async t => {
+  const f = await fixture(t); await withNeeds(f, { needs: true, targets: [{ dest: 'lib/fried', flat: true, files: ['addons/fried-far.js'] }] });
+  assert.equal((await f.call()).code, 0);
+  assert.ok(await there(f, 'lib/fried/fried-mesh.js')); assert.ok(await there(f, 'lib/fried.js'));
+  await writeFile(path.join(f.consumer, 'fried.json'), JSON.stringify({ needs: true, targets: [{ dest: '.', flat: true, files: ['addons/fried-far.js'] }] }));
+  const result = await f.call(); assert.equal(result.code, 1); assert.match(result.error, /outside the consumer/);
+});
+
+test('needs: a file of the app is not written over', async t => {
+  const f = await fixture(t); await withNeeds(f, { needs: true, targets: [{ dest: 'lib', flat: true, files: ['addons/fried-far.js'] }] });
+  await writeFile(path.join(f.consumer, 'fried.js'), 'mine');
+  const result = await f.call(); assert.equal(result.code, 1); assert.deepEqual(result.foreign, ['fried.js']);
+  assert.equal(await readFile(path.join(f.consumer, 'fried.js'), 'utf8'), 'mine'); assert.ok(!await there(f, 'lib/fried-far.js'));
+  assert.ok(f.logs.some(l => l.includes('fried.js at fried.js')));
+  assert.equal((await f.call({ dryRun: true })).code, 0); assert.ok(f.logs.some(l => l.includes("the app's own file is there")));
+  assert.equal((await f.call({ overwrite: true })).code, 0); assert.equal(await readFile(path.join(f.consumer, 'fried.js'), 'utf8'), 'export const v = 1;');
+});
+
+test('needs: two files for one place, a missing one and a wrong value are refused', async t => {
+  const f = await fixture(t); await withNeeds(f, { needs: 'yes', files: ['fried.js'] });
+  assert.match((await f.call()).error, /needs must be true or false/);
+  await mkdir(path.join(f.root, 'other')); await writeFile(path.join(f.root, 'other', 'fried-mesh.js'), 'x');
+  await writeFile(path.join(f.consumer, 'fried.json'), JSON.stringify({ needs: true, targets: [{ dest: 'lib', flat: true, files: ['other/fried-mesh.js', 'addons/fried-far.js'] }] }));
+  assert.match((await f.call()).error, /needs addons\/fried-mesh\.js at lib\/fried-mesh\.js, where other\/fried-mesh\.js goes/);
+  await writeFile(path.join(f.root, 'addons', 'fried-grid.js'), 'import "./gone.js";');
+  await writeFile(path.join(f.consumer, 'fried.json'), JSON.stringify({ needs: true, dest: 'ui', files: ['addons/fried-far.js'] }));
+  assert.match((await f.call()).error, /addons\/fried-grid\.js imports \.\/gone\.js/); assert.ok(!await there(f, 'ui/addons/fried-far.js'));
+});
+
+test("needs: every one of fried's own files can be copied by its name alone, and opens", async t => {
+  const f = await fixture(t), root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+  await writeFile(path.join(f.consumer, 'package.json'), '{"type":"module"}');
+  const list = (await readdir(path.join(root, 'addons'))).filter(n => /^fried-.*\.(js|d\.ts)$/.test(n));
+  for (const n of list) {
+    const spec = { dest: n.replace(/\W/g, '_'), needs: true, files: [`addons/${n}`] };
+    await writeFile(path.join(f.consumer, 'fried.json'), JSON.stringify(spec)); await rm(path.join(f.consumer, 'fried.lock.json'), { force: true });
+    const result = await f.call({ noTest: true }, { friedRoot: root, commit: null });
+    assert.equal(result.code, 0, `${n}: ${result.error}`);
+    if (/\.js$/.test(n) && n !== 'fried-router.js') await import(pathToFileURL(path.join(f.consumer, spec.dest, 'addons', n)).href);      // (the router asks for a window as it is read)
+  }
+  assert.ok(!f.logs.some(l => l.startsWith('Warning')), f.logs.filter(l => l.startsWith('Warning')).join('\n'));
 });

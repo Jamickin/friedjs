@@ -1511,3 +1511,16 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - not checked: a real browser or phone, Safari, Firefox, and the game with it.
 - tests: 18 more in `tests/fried-body.test.js` (66).
 - gates run: see the pull request.
+
+## 114. An app's list of files can't fall behind (0.84.0)
+- id: 114
+- date: 2027-01-02
+- friction evidence: James wants names for fried's engines, each imported as it's needed. A name will be a file that hands on its parts. Tried in a scratch copy: when such a file, or any other, comes to import one more, an app that lists its files by hand gets a warning from the sync and then a blank page (`ERR_MODULE_NOT_FOUND`). 23 of the 49 files in `addons/` need others today, `fried-far` five of them.
+- change, `tooling/fried-sync.mjs`: `"needs": true`. What a copied file imports by a path is copied too, and what that imports. It goes where the importing file looks for it, which in a flat target can be a folder up. A `.d.ts` brings the `.d.ts` files it names.
+- off unless asked for: an app that has its own stand-in for a file, or a bundler that finds it elsewhere, must go on getting its warning and no more.
+- not a list of what each module needs, kept by hand: the docs have such a sentence, and it is what fell behind.
+- two things it refuses: to write outside the app's folder, and over a file that nobody listed and no sync put there (`--overwrite` does it).
+- not followed: `import()` with a path. fried's files have none.
+- tests: 7 more in `tests/fried-sync.test.js`. One copies every file of `addons/` by its name alone and opens it.
+- gates run: see the pull request.
+- consumers migrated: none. A `fried.json` without `needs` gives the same files.

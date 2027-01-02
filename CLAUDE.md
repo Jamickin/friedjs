@@ -137,7 +137,8 @@ has to be an expression. When no op fits, edit by hand and say so.
 
 The app keeps its own copies of the files it uses, listed in its
 `fried.json`; `node tooling/fried-sync.mjs /path/to/the/app` copies them
-("Copying fried into an app" in `docs/framework-api.md`). Never edit a copy:
+("Copying fried into an app" in `docs/framework-api.md`); with `"needs": true`
+in it, what those files import comes along. Never edit a copy:
 the next sync writes over it. Fix it here.
 
 ## Changing fried itself

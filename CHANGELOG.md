@@ -7,6 +7,14 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.84.0] - 2027-01-02
+
+### Added
+- `tooling/fried-sync.mjs`: `"needs": true` in a `fried.json` copies what the listed files import as well, and what those import, so the list holds only what the
+  app itself uses and can't fall behind when a file of fried's comes to need another one. Types bring the types they name. A file of the app's own that stands in the way is not written over.
+
+A `fried.json` without it does what it did.
+
 ## [0.83.0] - 2027-01-02
 
 ### Added
