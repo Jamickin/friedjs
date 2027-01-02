@@ -1169,11 +1169,35 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
   (398 before; the slime's own has 328). Over 450 Hz, which is what a small phone's loudspeaker has of it, it's 2 dB quieter at full speed, as loud as the slime's own there. 0.7 would lose 4 dB and 0.6 6, at low speeds more: that's why it stops at 0.8.
 - cost: 12 ms of a cloud core for each second of sound in the test's device, 5 for the old wind; 0.6 MB for the noise, made once when the first wind is.
 - heard: by the owner, on its page, first the lighter one, then this; asked whether it sounds right and may go in, he said yes. Not checked: what a real phone makes of it, in figures; the game with it.
-- change 2, `drift`: the slime's session found that a loop's `flutter` rattles in a wind: it takes a new level in hard steps (told as 20 a second; 10 it is, every sixth of 60). For a fire that's what crackling is, so the roar stays, and who wants gusts says how slowly.
+- change 2, `drift`: the slime's session found that a loop's `flutter` rattles in a wind: it takes a new level in hard steps (every sixth `frame`: 10 a second as it comes, 20 in the slime, which asks for 120 of them). For a fire that's what crackling is, so the roar stays, and who wants gusts says how slowly.
 - not changed: all of `SOUNDS` and the page's old wind, three seeds each, compared with 0.65.0: the same to the last sample.
 - tests: 12 more in `tests/fried-sound.test.js`, most by rendering it (`tests/helpers/offline-audio.js`, which the engines' draft has as well, the same file).
 - gates run: see the pull request.
 - consumers migrated: none. The slime's session made a wind of its own meanwhile: a loop at 320 Hz with a quarter more pitch at full speed. It's on the preview page beside this one.
+
+## 100. Blows by plain numbers (0.68.0)
+- id: 100
+- date: 2026-12-29
+- friction evidence: James, of the bats in Bat That Slime, passed on by its session: "also also, hitstop and slowmo built and from fried to give the bats more oompf". Its sounds are one recipe for each thing, as loud and as deep whatever hits.
+- change 1: `addons/fried-foley.js`. A module of its own, as it only picks among recipes: nothing in `fried-sound` has to know what a thud is.
+- why by weight and speed: those a game has. A name for each strength is a list the game would have to keep.
+- why five thuds made beforehand and not one worked out at each blow: a second of samples takes some milliseconds, on the very picture of the blow. Between two weights the nearer one is bent, by a sixth at most.
+- why square waves in a deep thud: a telephone's loudspeaker has nothing under some 300 Hz, and an ear makes up the low note from what lies above it. The heavy thud has 5 dB more over 450 Hz than the slime's own.
+- change 2: `sound.hush` and `over`. Measured first: over a full wind a heavy blow stood only 2 dB over the moment before it, since each sound gets a part of what is free and the wind had taken most. With the hush the wind drops 12 dB for 0.07 seconds, and the blow then stands 5 dB over it and 14 over the moment before (18 while the swing was hushed like the rest). Measured again over the deeper wind it starts with since entry 99's change: still 14, and 2 without the hush.
+- why said beforehand (`wait`): a hush before a blow that nobody told of could only make the blow late. A game that swings knows when it will hit. Without `wait` the blow comes at once.
+- change 3: what comes after a hit. `splash` by size, `roll` by speed and ground, `combo` by step, and `sound.set({ dull })` for all at once.
+- why a ground is two numbers: a list of grounds is never long enough. The names are examples of the two.
+- why knocks in a loop that is played faster: ground that goes by faster is just that, and one loop costs less than a sound for each bump, forty a second.
+- why five notes to an octave: no two of them rub, so a step may still ring under the next. x1 to x32 is then exactly an octave, ending on the D that a perfect blow rings with.
+- why one filter behind everything for under water, and not a `dull` for each sound: what already sounds goes under too. It isn't there until it's asked for, so nothing changes for a game that has no water.
+- found by the slime's trial, of all three drafts in one copy: its swing lasts 0.092 seconds, a heavy bat's sound takes 0.148 to get to its loudest, so it passed after its blow. Now what is said
+  too late begins in its middle (`from`). And the hush took the loudest part of every swing with it, 7 dB of it, the long ones too. So it is never more than a third of `wait`, and half of a swing goes past it (`through`).
+- fits the hit stop of draft 61: `still` keeps the quiet while the game stands, `foley.time` takes `loop.pace`. The page calls `loop.impact` where the loop has it.
+- not changed: without a hush every sound that was there is the same to the last sample.
+- not checked: how any of it sounds; a real browser or phone. (The slime ran with it in a copy, without a fault.) Whether its ranks double (x1, x2, x4 ... x32) is taken from the words "x1 to x32". All strengths, lengths and shares are choices.
+- tests: `tests/fried-foley.test.js`, and one in `tests/fried-sound.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
 
 ## 102. A scene drawn by the graphics card (0.66.0)
 - id: 102

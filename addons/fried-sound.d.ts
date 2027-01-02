@@ -52,6 +52,7 @@ export interface SoundOptions extends Grain {
 export interface Sound {
   on: boolean;
   readonly volume: number;
+  readonly dull: number;
   readonly awake: boolean;
   readonly names: string[];
   readonly sounding: number;
@@ -61,9 +62,11 @@ export interface Sound {
   wake(): Sound;
   /** Works sounds out before they're wanted, a little at a time: all, or those named. */
   ready(names?: string | readonly string[]): Promise<void>;
-  play(name: string, opts?: { x?: number; y?: number; volume?: number; pitch?: number; wait?: number; dull?: number; pan?: number }): boolean;
+  play(name: string, opts?: { x?: number; y?: number; volume?: number; pitch?: number; wait?: number; dull?: number; pan?: number; /** A hush doesn't touch it, or only the rest of it (0..1). */ over?: boolean | number; /** Seconds of its beginning to leave out. */ from?: number }): boolean;
+  /** All but what is played `over` goes quiet for a moment: seconds, and how deep (0..1). */
+  hush(opts?: { wait?: number; long?: number; deep?: number; back?: number }): Sound;
   voice(what: string | VoiceSpec, first?: VoiceChange): Voice;
-  set(next?: { on?: boolean; volume?: number }): Sound;
+  set(next?: { on?: boolean; volume?: number; /** 0..1: the top off all of it at once, as under water. */ dull?: number }): Sound;
   close(): void;
 }
 export function createSound(opts?: SoundOptions): Sound;
