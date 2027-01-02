@@ -29,19 +29,23 @@ export function createHearing(cols: number, rows: number, opts?: Partial<Hearing
 
 /** One part of a voice that lasts: a tone, noise, or a sound that has `loop`. */
 export interface VoicePart {
-  wave?: Wave | readonly number[] | ((turn: number) => number) | { samples: Float32Array; rate?: number; freq?: number };
+  wave?: Wave | readonly number[] | ((turn: number) => number) | { samples: Float32Array; rate?: number; freq?: number; /** how many turns it holds, each a little different: it hops between them */ turns?: number };
+  /** Waits for `hit`. */
+  once?: boolean;
   sound?: string;
   vol?: number; freq?: number; ratio?: number;
   cut?: number; filter?: "low" | "high" | "band"; q?: number;
   pulse?: { ratio?: number; rate?: number; depth?: number; shape?: (turn: number) => number };
 }
-export interface VoiceSpec { freq?: number; vol?: number; cut?: number; drive?: number; ease?: number; parts: Record<string, VoicePart> }
+/** What a voice can be heard through: `gain` in dB. */
+export interface Shell { vol?: number; filters?: readonly { filter: "low" | "high" | "band" | "peak" | "shelf"; cut: number; q?: number; gain?: number }[] }
+export interface VoiceSpec { ready?: boolean; shell?: Shell | null; freq?: number; vol?: number; cut?: number; drive?: number; ease?: number; parts: Record<string, VoicePart> }
 export interface VoiceChange {
-  volume?: number; freq?: number; pitch?: number; cut?: number; drive?: number; ease?: number;
+  volume?: number; freq?: number; pitch?: number; cut?: number; drive?: number; ease?: number; shell?: number;
   x?: number; y?: number; dull?: number; pan?: number;
   parts?: Record<string, { vol?: number; freq?: number; ratio?: number; cut?: number; q?: number; rate?: number; depth?: number }>;
 }
-export interface Voice { set(next?: VoiceChange): Voice; readonly sounding: boolean; stop(): void }
+export interface Voice { set(next?: VoiceChange): Voice; hit(name: string, opts?: { vol?: number; pitch?: number; wait?: number }): boolean; readonly sounding: boolean; stop(): void }
 
 export interface SoundOptions extends Grain {
   sounds?: Record<string, SoundRecipe | SampleRecipe>;

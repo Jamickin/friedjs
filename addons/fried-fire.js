@@ -69,6 +69,54 @@ function noise1(x, s) {
   return hash3(i, 0, s) * (1 - u) + hash3(i + 1, 0, s) * u;
 }
 
+const checkBacks = (backs) => { if (backs && !(Array.isArray(backs) && backs.length)) throw new Error("fried-fire: backs is a list like colors, deep to bright, of 0xRRGGBB or null (the paper as it is)"); };
+// What lies behind a character `v` hot. Smooth, it is between two of the ramp's colours, but never between one and the bare paper.
+function behind(backs, v, bg, soft) {
+  if (!backs) return bg;
+  const n = backs.length, w = v * n, i = Math.max(0, Math.floor(w - 0.5));
+  return soft && typeof backs[i] === "number" && typeof backs[Math.min(n - 1, i + 1)] === "number" ? soft.color(backs, v) : backs[Math.floor(w)] ?? bg;
+}
+// `smooth`, as a tool takes it: null, or what fried-smooth's createSmooth gives.
+function smoothOf(s, who) {
+  if (s === undefined || s === null) return null;
+  if (typeof s.part !== "function" || typeof s.frame !== "function" || typeof s.color !== "function") throw new TypeError(`fried-fire: ${who} takes smooth: createSmooth({ value: 0.5 }), from fried-smooth.js, and got ${JSON.stringify(s)}`);
+  return s;
+}
+
+// The last few steps of a fire, kept so that it can be drawn between them. Nothing is kept, or made, at 8-bit.
+function createTrail() {
+  const kept = [], went = [];                    // the heat after each step, and whatever its characters ride on
+  let n = 0, part = 1, shown = null, blend = new Float32Array(0);
+  const trail = {
+    /** Between which two steps the picture is (`k` and the next), and how far on (`f`). */
+    k: 0, f: 1,
+    begin(heat, ride) { n = 0; part = 1; trail.add(heat, ride); },
+    add(heat, ride) { if (!kept[n] || kept[n].length !== heat.length) kept[n] = new Float32Array(heat.length); kept[n].set(heat); went[n++] = ride; },
+    drop() { n = 0; part = 1; },
+    /** The picture is `p` of the way from the first of them to the last. Whether that is another one than it was. */
+    at(p) { p = n > 1 ? clamp(num(p, 1), 0, 1) : 1; const other = p !== part; part = p; return other; },
+    get part() { return part; },
+    /** The picture at `time`, `steps` after the one before. Whether it is another one. */
+    show(smooth, time, last, rate, steps) {
+      const f = smooth !== null && smooth.value > 0 ? smooth.frame(time, rate) : null, other = trail.at(f === null ? 1 : smooth.part(time, last, rate));
+      const moved = f === null ? steps > 0 || other : f !== shown;
+      shown = f;
+      return moved;
+    },
+    /** The heat to draw, or null where it is simply the heat there is. */
+    look() {
+      if (!(part < 1)) return null;
+      const u = part * (n - 1), k = Math.min(n - 2, Math.floor(u)), f = u - k, a = kept[k], b = kept[k + 1];
+      trail.k = k; trail.f = f;
+      if (blend.length !== a.length) blend = new Float32Array(a.length);
+      for (let i = 0; i < a.length; i++) blend[i] = a[i] + (b[i] - a[i]) * f;
+      return blend;
+    },
+    ride(late) { return went[late ? trail.k + 1 : trail.k]; },
+  };
+  return trail;
+}
+
 /**
  * The glyphs fire is drawn in, by heat: a list of bands, coolest first, each a
  * few glyphs of about the same weight (a cell picks one and keeps it while its
@@ -107,6 +155,7 @@ export const FIRE_GLYPHS_THIN = Object.freeze([
  * - `flicker`: 0..1, how much the whole fire breathes up and down (default 0.35).
  * - `seed`: the same seed, the same fire.
  * - `warm`: steps run at once, so the first picture is already burning (default 48).
+ * - `smooth`: fried-smooth's setting: drawn between its steps, which stay the same. Left out: 8-bit.
  */
 export function createFire(cols, rows, opts = {}) {
   if (!(Number.isInteger(cols) && cols > 0 && Number.isInteger(rows) && rows > 1)) throw new Error(`fried-fire: a fire needs whole cols > 0 and rows > 1 (got ${cols} x ${rows})`);
@@ -127,6 +176,27 @@ export function createFire(cols, rows, opts = {}) {
   let scroll = 0, ticks = 0, last = null;
   /** @type {Float32Array | null} */ let bed = null;   // how hard each cell burns by itself, when the fuel is a whole ground and not rows
   /** @type {ArrayLike<number> | null} */ let winds = null;   // how far the flames lean at each cell, on top of `wind`
+  // For `lift` alone, and only once it is asked: how much burns to the left of each column, the row it stands on, and the step that was at.
+  /** @type {Float64Array | null} */ let burns = null;
+  let foot = 0, burnsAt = -1;
+  function weigh() {
+    if (!burns || burns.length !== cols + 1) burns = new Float64Array(cols + 1);
+    foot = -1;
+    burns.fill(0);
+    for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) if (heat[i] > 0.08) { burns[x + 1] += heat[i]; foot = y; }
+    // (A flame at full power, `height` rows of it, cools evenly on its way: half of them is all of it.)
+    const full = Math.max(1, Math.min(height, foot + 1) * 0.5);
+    for (let x = 1; x <= cols; x++) burns[x] = burns[x - 1] + Math.min(1.2, burns[x] / full);
+    burnsAt = ticks;
+  }
+  let smooth = smoothOf(opts.smooth, "createFire"), moved = false;
+  const trail = createTrail(), easy = () => smooth !== null && smooth.value > 0;
+  // `n` steps, of which the last `shown` are the way from one picture to the next.
+  function steps(n, shown) {
+    const keep = easy();
+    if (!keep) trail.drop();
+    for (let i = 0; i < n; i++) { if (keep && i === n - shown) trail.begin(heat, scroll); step(); if (keep && i >= n - shown) trail.add(heat, scroll); }
+  }
 
   function makeCooling() {
     const r = seeded(seed * 7919 + 13);
@@ -221,12 +291,14 @@ export function createFire(cols, rows, opts = {}) {
     if (c === cols && r === rows) return fire;
     cols = c; rows = r;
     bed = winds = null;
+    trail.drop();
     heat = new Float32Array(cols * rows);
     next = new Float32Array(cols * rows);
     // (Kept in step with the grid: a fire made taller and then shortened read
     // past the end of its cooling and went out every few seconds.)
     coolRows = rows * 2 + 8;
     cool = new Float32Array(cols * coolRows);
+    burnsAt = -1;
     makeCooling();
     setSources(sources);
     return fire;
@@ -261,8 +333,9 @@ export function createFire(cols, rows, opts = {}) {
       winds = cells || null;
       return fire;
     },
-    /** Changes how the fire burns from the next step: { height, rate, turbulence, wind, flicker }. */
+    /** Changes how the fire burns from the next step: { height, rate, turbulence, wind, flicker }, and `smooth`. */
     set(o = {}) {
+      if (o.smooth !== undefined) smooth = smoothOf(o.smooth, "set");
       height = Math.max(1, num(o.height, height));
       rate = Math.max(0, num(o.rate, rate));
       wind = clamp(num(o.wind, wind), -2, 2);
@@ -272,20 +345,29 @@ export function createFire(cols, rows, opts = {}) {
       return fire;
     },
     /** Takes `n` steps now. */
-    tick(n = 1) { for (let i = 0; i < n; i++) step(); return fire; },
+    tick(n = 1) { steps(n, n); return fire; },
+    /**
+     * For a fire with a clock of its own (`tick`) and a `smooth` that isn't at 8-bit: draws it `part` (0..1) of the way from how it
+     * was before the last `tick` to how it is now, until the next one. `update` does it by itself.
+     */
+    between(part) { moved = trail.at(part); return fire; },
+    /** Whether the last `update` made another picture: draw when it did. At 8-bit that is every step; with `smooth`, as many as it asks for. */
+    get moved() { return moved; },
     /**
      * Steps the fire on to `time` seconds (a loop's clock): `rate` steps a
      * second, at most 6 at once, so a page that slept wakes to a fire, not a
      * fast-forward. Returns how many steps it took.
      */
     update(time) {
+      moved = false;
       if (!Number.isFinite(time)) return 0;
-      if (last === null || time < last) { last = time; return 0; }
+      if (last === null || time < last) { last = time; moved = true; return 0; }
       const due = Math.floor((time - last) * rate + 1e-6);
-      if (due <= 0) return 0;
+      if (due <= 0) { moved = trail.show(smooth, time, last, rate, 0); return 0; }
       const n = Math.min(6, due);
-      for (let i = 0; i < n; i++) step();
+      steps(n, 1);
       last = due > 6 ? time : last + due / rate;
+      moved = trail.show(smooth, time, last, rate, n);
       return n;
     },
     /** Heat at a cell, 0 (cold) and up (1 is a flame at full power). */
@@ -297,40 +379,62 @@ export function createFire(cols, rows, opts = {}) {
       return -1;
     },
     /**
+     * How hard the hot air lifts at (x, y), for a fire seen from the side: 0 not at all, about 1 over a flame at full power.
+     * y is a row, and may lie above the grid; left out, it is right over the flames. As strong as what burns under it; the higher, the wider and the weaker,
+     * and gone three flames up. It leans with `wind`, and comes and goes with the flames. A plain number, for whatever is up there:
+     * times the newtons or the wind that a body is to feel (y up in there, down here).
+     */
+    lift(x, y) {
+      if (burnsAt !== ticks) weigh();
+      if (foot < 0) return 0;
+      if (y === undefined) y = foot - height;
+      if (!(y <= foot) || !(Math.abs(x) < Infinity)) return 0;   // (NaN too, and what is under the fire)
+      const up = foot - y, over = Math.max(0, up / Math.max(1, height) - 1), left = 1 - over / 2;
+      if (!(left > 0)) return 0;
+      // (In columns: a cell is about half as wide as it's tall.)
+      const w = 1 + up * 0.35, mid = x + 0.5 - wind * over * height, at = (q) => { q = clamp(q, 0, cols); const k = Math.min(cols - 1, Math.floor(q)); return burns[k] + (burns[k + 1] - burns[k]) * (q - k); };
+      return ((at(mid + w) - at(mid - w)) / (2 * w)) * left;
+    },
+    /**
      * Draws the fire into a fried-grid grid (the same size): every cell at
      * least `min` hot takes a glyph from `glyphs` (bands, coolest first; a
      * cell keeps its pick while the flame rises through it) and a colour from
      * `colors` (deep to bright, by heat). Where a tongue's side runs steeply,
      * `/` or `\` (`edges: false` for none). `x`, `y` move it on the grid.
-     * Cells colder than `min` are left as the grid has them. Returns the
-     * cells drawn.
+     * Cells colder than `min` are left as the grid has them. `backs` is a ramp
+     * like `colors` for what lies behind the characters, so a flame shows on light
+     * paper too; an entry of null leaves the paper as it is (or `bg`, the one colour
+     * behind them all). Returns the cells drawn.
      */
-    /** @param {any} grid @param {{ colors: number[], glyphs?: readonly (readonly string[])[], min?: number, max?: number, edges?: boolean, x?: number, y?: number, bg?: number }} opts */
+    /** @param {any} grid @param {{ colors: number[], backs?: readonly (number | null)[] | null, glyphs?: readonly (readonly string[])[], min?: number, max?: number, edges?: boolean, x?: number, y?: number, bg?: number }} opts */
     draw(grid, opts) {
-      const { colors, glyphs = FIRE_GLYPHS, min = 0.08, max = 1, edges = true, x: ox = 0, y: oy = 0, bg = undefined } = opts || /** @type {any} */ ({});
+      const { colors, glyphs = FIRE_GLYPHS, min = 0.08, max = 1, edges = true, x: ox = 0, y: oy = 0, bg = undefined, backs = null } = opts || /** @type {any} */ ({});
       if (!Array.isArray(colors) || !colors.length) throw new Error("fried-fire: draw needs colors, a list of 0xRRGGBB from deep to bright");
       if (!Array.isArray(glyphs) || !glyphs.length || glyphs.some((b) => !b || !b.length)) throw new Error("fried-fire: glyphs is a list of bands, each a list of one or more glyphs");
-      const nb = glyphs.length, nc = colors.length, span = Math.max(1e-6, max - min);
+      checkBacks(backs);
+      const nb = glyphs.length, nc = colors.length, span = Math.max(1e-6, max - min), blended = trail.look(), hot = blended || heat, soft = easy() ? smooth : null;
       let drawn = 0;
       for (let y = 0; y < rows; y++) {
         const gy = y + oy;
         if (gy < 0 || gy >= grid.rows) continue;
         for (let x = 0; x < cols; x++) {
-          const h = heat[y * cols + x];
+          const h = hot[y * cols + x];
           if (h < min) continue;
           const gx = x + ox;
           if (gx < 0 || gx >= grid.cols) continue;
           const v = clamp((h - min) / span, 0, 0.9999);
           const band = glyphs[Math.floor(v * nb)];
           // The pick rides up with the cooling pattern, so the texture rises with the flame.
-          let ch = band[Math.floor(hash3(x, y + scroll, seed) * band.length)];
+          // (Between two steps each cell takes its next one in its own time, not all of them at once.)
+          const up = blended ? trail.ride(hash3(x, y, seed + 2) < trail.f) : scroll;
+          let ch = band[Math.floor(hash3(x, y + up, seed) * band.length)];
           if (edges && v > 0.15 && v < 0.6) {
-            const l = x > 0 ? heat[y * cols + x - 1] : 0, r = x + 1 < cols ? heat[y * cols + x + 1] : 0;
+            const l = x > 0 ? hot[y * cols + x - 1] : 0, r = x + 1 < cols ? hot[y * cols + x + 1] : 0;
             const d = r - l;
-            if (Math.abs(d) > 0.6 * h && hash3(x, y + scroll, seed + 1) < 0.7) ch = d > 0 ? "/" : "\\";
+            if (Math.abs(d) > 0.6 * h && hash3(x, y + up, seed + 1) < 0.7) ch = d > 0 ? "/" : "\\";
           }
-          const color = colors[Math.min(nc - 1, Math.floor(v * nc))];
-          grid.set(gx, gy, ch, color, bg);
+          const color = soft ? soft.color(colors, v) : colors[Math.min(nc - 1, Math.floor(v * nc))];
+          grid.set(gx, gy, ch, color, behind(backs, v, bg, soft));
           drawn++;
         }
       }
@@ -338,7 +442,7 @@ export function createFire(cols, rows, opts = {}) {
     },
     resize,
     /** Puts the fire out: all heat gone (the fuel lights it again on the next step). */
-    clear() { heat.fill(0); next.fill(0); return fire; },
+    clear() { heat.fill(0); next.fill(0); trail.drop(); burnsAt = -1; return fire; },
   };
 
   makeCooling();
@@ -368,7 +472,7 @@ export function createFire(cols, rows, opts = {}) {
  * - `height`: about how many rows the flame reaches past the core's middle
  *   (default half of `rows`).
  * - `sway`: 0..2, how far the tongues swing from side to side (default 0.6).
- * - `power`, `rate`, `turbulence`, `flicker`, `seed`, `warm`: as `createFire`.
+ * - `power`, `rate`, `turbulence`, `flicker`, `seed`, `warm`, `smooth`: as `createFire`.
  *
  * `set` changes any of `x`, `y`, `radius`, `wide`, `up`, `height`, `sway`,
  * `power`, `rate`, `turbulence` and `flicker` from the next step.
@@ -395,6 +499,13 @@ export function createFlame(cols, rows, opts = {}) {
   // and the part of a cell not moved yet: carried on to the next step, so a flame at any angle
   // goes exactly its own way without being blurred by it.
   let gone = { x: 0, y: 0 }, owed = { x: 0, y: 0 };
+  let smooth = smoothOf(opts.smooth, "createFlame"), moved = false;
+  const trail = createTrail(), easy = () => smooth !== null && smooth.value > 0;
+  function steps(n, shown) {
+    const keep = easy();
+    if (!keep) trail.drop();
+    for (let i = 0; i < n; i++) { if (keep && i === n - shown) trail.begin(heat, { ...gone }); step(); if (keep && i >= n - shown) trail.add(heat, { ...gone }); }
+  }
 
   // The cooling pattern, in the flame's own frame: smooth bumps, across by along.
   const CW = 96, CH = 128;
@@ -483,18 +594,24 @@ export function createFlame(cols, rows, opts = {}) {
     /** Which way is up, as set (radians). */
     get up() { return at.up; },
     /** Changes how the flame burns from the next step. */
-    set(o = {}) { take(o); return flame; },
+    set(o = {}) { take(o); if (o.smooth !== undefined) smooth = smoothOf(o.smooth, "set"); return flame; },
     /** Takes `n` steps now. */
-    tick(n = 1) { for (let i = 0; i < n; i++) step(); return flame; },
+    tick(n = 1) { steps(n, n); return flame; },
+    /** As a fire's: draws it `part` of the way from before the last `tick` to now. */
+    between(part) { moved = trail.at(part); return flame; },
+    /** Whether the last `update` made another picture, as a fire's. */
+    get moved() { return moved; },
     /** Steps the flame on to `time` seconds at `rate`, at most 6 steps at once. Returns how many. */
     update(time) {
+      moved = false;
       if (!Number.isFinite(time)) return 0;
-      if (last === null || time < last) { last = time; return 0; }
+      if (last === null || time < last) { last = time; moved = true; return 0; }
       const due = Math.floor((time - last) * at.rate + 1e-6);
-      if (due <= 0) return 0;
+      if (due <= 0) { moved = trail.show(smooth, time, last, at.rate, 0); return 0; }
       const n = Math.min(6, due);
-      for (let i = 0; i < n; i++) step();
+      steps(n, 1);
       last = due > 6 ? time : last + due / at.rate;
+      moved = trail.show(smooth, time, last, at.rate, n);
       return n;
     },
     /** Heat at a cell, 0 (cold) and up (1 is the core at full power). */
@@ -515,27 +632,28 @@ export function createFlame(cols, rows, opts = {}) {
      * a colour from `colors` by heat, colder cells left as they are. A `^` points the way the
      * flame goes. `inside(x, y)` keeps it to some of the cells (the glass of an orb).
      */
-    /** @param {any} grid @param {{ colors: number[], glyphs?: readonly (readonly string[])[], min?: number, max?: number, bg?: number, inside?: (x: number, y: number) => boolean }} opts */
+    /** @param {any} grid @param {{ colors: number[], glyphs?: readonly (readonly string[])[], min?: number, max?: number, bg?: number, backs?: readonly (number | null)[] | null, inside?: (x: number, y: number) => boolean }} opts */
     draw(grid, opts) {
-      const { colors, glyphs = FIRE_GLYPHS, min = 0.08, max = 1, bg = undefined, inside = null } = opts || /** @type {any} */ ({});
+      const { colors, glyphs = FIRE_GLYPHS, min = 0.08, max = 1, bg = undefined, backs = null, inside = null } = opts || /** @type {any} */ ({});
       if (!Array.isArray(colors) || !colors.length) throw new Error("fried-fire: draw needs colors, a list of 0xRRGGBB from deep to bright");
-      const nb = glyphs.length, nc = colors.length, span = Math.max(1e-6, max - min);
+      checkBacks(backs);
+      const nb = glyphs.length, nc = colors.length, span = Math.max(1e-6, max - min), blended = trail.look(), hot = blended || heat, soft = easy() ? smooth : null;
       const point = POINTS[mod(Math.round(at.up / (Math.PI / 4)), 8)];
       let drawn = 0;
       for (let y = 0; y < Math.min(rows, grid.rows); y++) for (let x = 0; x < Math.min(cols, grid.cols); x++) {
-        const h = heat[y * cols + x];
+        const h = hot[y * cols + x];
         if (h < min || (inside && !inside(x, y))) continue;
         const v = clamp((h - min) / span, 0, 0.9999);
         const band = glyphs[Math.floor(v * nb)];
         // The pick rides with the flame, so its texture goes the way it burns.
-        const ch = band[Math.floor(hash3(x - gone.x, y - gone.y, seed) * band.length)];
-        grid.set(x, y, ch === "^" ? point : ch, colors[Math.min(nc - 1, Math.floor(v * nc))], bg);
+        const far = blended ? trail.ride(hash3(x, y, seed + 2) < trail.f) : gone, ch = band[Math.floor(hash3(x - far.x, y - far.y, seed) * band.length)];
+        grid.set(x, y, ch === "^" ? point : ch, soft ? soft.color(colors, v) : colors[Math.min(nc - 1, Math.floor(v * nc))], behind(backs, v, bg, soft));
         drawn++;
       }
       return drawn;
     },
     /** Puts the flame out: the core lights it again on the next step. */
-    clear() { heat.fill(0); next.fill(0); return flame; },
+    clear() { heat.fill(0); next.fill(0); trail.drop(); return flame; },
   };
   flame.tick(Math.max(0, opts.warm ?? 48));
   return flame;
@@ -555,9 +673,11 @@ function unknown(where, name, known) { if (!said.has(where + name)) { said.add(w
 /**
  * Particles that rise off a fire: `emit` some, `update` to a time, then draw
  * them with `sprites()` (fried-grid's renderer) or `draw(grid)`.
- * Options: `max` particles alive at once (default 240), `seed`.
+ * Options: `max` particles alive at once (default 240), `seed`, and `smooth`, fried-smooth's setting: they glide at any value,
+ * and with it their colours go from one to the next instead of changing at once.
  */
-export function createSparks({ max = 240, seed = 7 } = {}) {
+export function createSparks({ max = 240, seed = 7, smooth: soft = null } = {}) {
+  let smooth = smoothOf(soft, "createSparks");
   const rand = seeded(seed);
   let live = [], now = null;
   let up = 0, aspect = 2;
@@ -574,6 +694,7 @@ export function createSparks({ max = 240, seed = 7 } = {}) {
     set(o = {}) {
       if (Number.isFinite(o.up)) up = o.up;
       if (o.aspect > 0) aspect = o.aspect;
+      if (o.smooth !== undefined) smooth = smoothOf(o.smooth, "set");
       return sparks;
     },
     /**
@@ -649,7 +770,7 @@ export function createSparks({ max = 240, seed = 7 } = {}) {
         if (out) pool[n] = s;
         s.x = px; s.y = py;
         s.ch = p.glyphs[Math.min(p.glyphs.length - 1, Math.floor(a * p.glyphs.length))];
-        s.color = p.colors[Math.min(p.colors.length - 1, Math.floor(a * p.colors.length))];
+        s.color = smooth && smooth.value > 0 ? smooth.color(p.colors, a) : p.colors[Math.min(p.colors.length - 1, Math.floor(a * p.colors.length))];
         s.alpha = clamp(1 - a * a, 0, 1); s.scale = p.scale; s.add = p.add;
         list[n++] = s;
       }
@@ -728,6 +849,7 @@ export function uprightAngle(up, screenDeg = 0, flat = 0.9) {
  */
 export function stepAngle(target, current, step = Math.PI / 12, hold = 0.2) {
   const d = Math.atan2(Math.sin(target - current), Math.cos(target - current));
+  if (!(step > 1e-3)) return Math.atan2(Math.sin(target), Math.cos(target));       // (no steps at all)
   if (Math.abs(d) < step * (0.5 + hold)) return current;
   const snapped = Math.round(target / step) * step;
   return Math.atan2(Math.sin(snapped), Math.cos(snapped));
@@ -740,7 +862,8 @@ export function stepAngle(target, current, step = Math.PI / 12, hold = 0.2) {
  * no permission, or the phone lies flat with no up on its screen, the angle
  * stays where it was (0 to start: the fire upright on the screen).
  *
- * Options: `step` (radians, default a 24th of a turn), `smooth` (0..1, how
+ * Options: `step` (radians, default a 24th of a turn; or a function that gives them, asked at
+ * each reading: `step: () => smooth.step(Math.PI / 12)` with fried-smooth), `smooth` (0..1, how
  * much of each new reading is taken, default 0.25), `flat` (see uprightAngle),
  * `target` (what to listen on, default the window).
  *
@@ -748,7 +871,7 @@ export function stepAngle(target, current, step = Math.PI / 12, hold = 0.2) {
  * from a tap: `needsPermission` says so, and `ask()` (call it from a tap)
  * asks, then starts. Elsewhere `start()` begins at once.
  *
- * @param {{ step?: number, smooth?: number, flat?: number, target?: any }} [options]
+ * @param {{ step?: number | (() => number), smooth?: number, flat?: number, target?: any }} [options]
  */
 export function createUpright({ step = Math.PI / 12, smooth = 0.25, flat = 0.9, target } = {}) {
   const win = target ?? (typeof window !== "undefined" ? window : null);
@@ -778,7 +901,7 @@ export function createUpright({ step = Math.PI / 12, smooth = 0.25, flat = 0.9, 
     sx += (u.x - sx) * k; sy += (u.y - sy) * k; sz += (u.z - sz) * k;
     const a = uprightAngle({ x: sx, y: sy, z: sz }, screenDeg(), flat);
     if (a !== null) {
-      const next = stepAngle(a, angle, step);
+      const next = stepAngle(a, angle, typeof step === "function" ? step() : step);
       if (next !== angle) {
         angle = next;
         for (const fn of listeners) fn(angle);
