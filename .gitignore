@@ -14,5 +14,6 @@ examples/graphics-card/dist/
 examples/depth/dist/
 examples/maps/dist/
 examples/shadows/dist/
+examples/reflections/dist/
 examples/wind/dist/
 examples/foley/dist/

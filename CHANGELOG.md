@@ -7,6 +7,15 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.75.0] - 2027-01-02
+
+### Added
+- `fried-reflections`: `createReflections({ rain, mirrors, sky, glows, ... })`, handed to `fried-mesh`'s `render` or `fried-card`'s as `reflections`: wet roads and puddles, water,
+  windows and polished things show what is round them, from one more view of the models for each mirror. `reflect` and `ripple` on a model, its roughness picture where it has
+  one, and rain as one number. Lamps lay long broken streaks on wet ground, without any mirror too. `examples/reflections` is a street corner in the rain.
+
+Without it everything is drawn as it was.
+
 ## [0.74.0] - 2027-01-02
 
 ### Added
