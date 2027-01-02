@@ -8,11 +8,11 @@ export interface SeaMeshOptions extends Partial<Omit<MeshModel, "mesh" | "color"
   colors?: readonly number[];
   /** null: no foam. */
   foam?: number | null;
-  /** How fine: 12, 16 to 24 for a large screen of small characters. Four goes into it. */
-  cells?: number;
-  /** Metres: the sides of the triangles close by (1). */
+  /** How many characters wide each piece is; null: 6, and more in a wide picture. */
+  grain?: number | null;
+  /** Metres: no corners closer together than this (0.4). */
   near?: number;
-  /** Metres: up to where there are waves at most (1000). */
+  /** Metres: up to where there are waves at most (4000). */
   far?: number;
   /** Metres from the first colour to the last. */
   span?: number | null;
@@ -24,7 +24,7 @@ export interface SeaMeshOptions extends Partial<Omit<MeshModel, "mesh" | "color"
 export interface SeaMesh {
   readonly meshes: MeshModel[];
   readonly triangles: number;
-  skip: ((x: number, z: number) => boolean) | null; span: number | null; relief: number; near: number; far: number;
+  skip: ((x: number, z: number) => boolean) | null; span: number | null; relief: number; grain: number | null; near: number; far: number;
   /** false: nothing has changed since the last time. */
   draw(camera: MeshCamera, view?: { cols?: number; rows?: number; aspect?: number; time?: number }): boolean;
 }

@@ -25,8 +25,8 @@ export interface SeaSlice { level(x: number): number; flow(x: number, y: number,
 export interface Sea {
   /** How high it stands there. `fine`: without the waves shorter than this. */
   level(x: number, z?: number, fine?: number): number;
-  /** The same for a row of spots, a step (dx, dz) apart, into `y`. `fine`: one for all or one for each. `white` gets 1 where there is foam. */
-  line(x: number, z: number, dx: number, dz: number, many: number, y: Float64Array | Float32Array | number[], fine?: number | ArrayLike<number>, white?: Uint8Array | number[] | null): Float64Array | Float32Array | number[];
+  /** The same for a row of spots, a step (dx, dz) apart, into `y`. `fine`: a length, or the way to the next row, [x, z]: then without the waves that rows so far apart can't show. `foam` gets numbers above 0 where it is white. */
+  line(x: number, z: number, dx: number, dz: number, many: number, y: Float64Array | Float32Array | number[], fine?: number | readonly [number, number] | readonly number[], foam?: Float64Array | Float32Array | number[] | null): Float64Array | Float32Array | number[];
   /** How fast it rises there, m/s. */
   up(x: number, z?: number, fine?: number): number;
   at<T extends object>(x: number, z: number, out: T, fine?: number): T & SeaSpot;

@@ -19,7 +19,7 @@ import { createWait } from "../graphics-card/wait.js";
 import { CARD_SKY } from "../maps/scene.js";
 import { createFloats, KINDS, NAMES } from "./floats.js";
 
-const HEAD = 2, WIDTHS = [12, 10, 9, 8, 7, 6, 5, 4, 3], STRONGEST = 32;
+const HEAD = 2, WIDTHS = [12, 10, 9, 8, 7, 6, 5, 4, 3], STRONGEST = 32, VIEWS = ["beside", "ride", "above"];
 const COLORS = [0x0f4a66, 0x135c78, 0x186f89, 0x1f829a, 0x2b97ab, 0x45adb8, 0x6fc6c6], FOAM = 0xe9fbff;
 /** What sailors call a wind: up to so many metres a second. (The Beaufort scale.) */
 export const FORCES = [[0.5, "calm"], [1.5, "light air"], [3.3, "light breeze"], [5.5, "gentle breeze"], [7.9, "moderate breeze"], [10.7, "fresh breeze"], [13.8, "strong breeze"], [17.1, "near gale"], [20.7, "gale"], [24.4, "strong gale"], [28.4, "storm"], [32.6, "violent storm"], [999, "hurricane"]];
@@ -33,9 +33,10 @@ const middle = (a) => [...a].sort((x, y) => x - y)[a.length >> 1], ms = (v) => (
 export function createApp({ canvas, cardCanvas = null, over, size, loopOptions = {}, pointerOptions = {}, rendererOptions = {}, makeCard = createCardRenderer, makeCanvas = () => document.createElement("canvas"), clock = () => performance.now() }) {
   const look = createLook("scratch"), backing = createBacking({ on: true, flat: look.ground }), mesh = createMeshRenderer(), reflections = createReflections({ mirrors: [] });
   const picture = createGridRenderer({ canvas, pixels: true, fill: 1.12, ...rendererOptions }), words = createGridRenderer({ canvas: over, pixels: true, alpha: true, ...rendererOptions }), gui = createGridUi({ ...look.ui, select: look.ground });
-  const set = { wind: 8, hour: 10, width: 5, ride: false, mirror: false, stepped: true, yaw: 0.7, pitch: 0.3 }, sea = createSea({ ...blown(set.wind), water: MATERIALS["sea water"] }), floats = createFloats(sea);
+  const set = { wind: 8, hour: 10, width: 5, view: "beside", mirror: false, stepped: true, yaw: 0.7, pitch: 0.3 }, sea = createSea({ ...blown(set.wind), water: MATERIALS["sea water"] }), floats = createFloats(sea);
   const eye = { at: [0, 0, 0], pos: [0, 4, 14], look: [0, 0, 0], fov: 50 };
-  let cloth = createSeaMesh(sea, { colors: COLORS, foam: FOAM }), fine = 12, grid = null, hud = null, plan = null, dirty = true, bars = [], held = null, from = null, next = 1, says = "Drag to look, tap the water.", told = /** @type {string[] | null} */ (null), card = null, onCard = false, job = null, wait = null, drawn = -1e9, wrote = -1e9, shown = false, last = null;
+  const cloth = createSeaMesh(sea, { colors: COLORS, foam: FOAM });
+  let grid = null, hud = null, plan = null, dirty = true, bars = [], held = null, from = null, next = 1, says = "Drag to look, tap the water.", told = /** @type {string[] | null} */ (null), card = null, onCard = false, job = null, wait = null, drawn = -1e9, wrote = -1e9, shown = false, last = null;
   if (cardCanvas) { try { card = makeCard({ canvas: cardCanvas, sky: CARD_SKY, fill: 1.12, changed: () => { dirty = true; }, ...rendererOptions }); } catch { /* a browser without it draws the other way */ } cardCanvas.style.visibility = "hidden"; }
 
   const raft = () => floats.list.find((b) => b.name === "raft");
@@ -50,8 +51,6 @@ export function createApp({ canvas, cardCanvas = null, over, size, loopOptions =
     const down = HEAD * uw * 2, tall = Math.max(40, (rows - HEAD - plan.foot) * uw * 2), cw = Math.max(1, Math.round(set.width * dpr)) / dpr, c = Math.ceil(w / cw), r = Math.ceil(tall / (cw * 2));
     picture.resize(c, r, c * cw, r * cw * 2, dpr); put(canvas, (w - c * cw) / 2, down); canvas.style.clipPath = `inset(0 0 ${Math.max(0, r * cw * 2 - tall)}px)`;
     if (card) { card.resize(c, r, c * cw, r * cw * 2, dpr); put(cardCanvas, (w - c * cw) / 2, down); cardCanvas.style.clipPath = canvas.style.clipPath; }
-    // (A large picture has the characters to show smaller waves with.)
-    const cells = c * r > 9000 ? 20 : 12; if (cells !== fine) { fine = cells; cloth = createSeaMesh(sea, { colors: COLORS, foam: FOAM, cells }); }
     if (!grid || grid.cols !== c || grid.rows !== r) grid = createGrid(c, r); dirty = true; shown = false;
   }
 
@@ -74,7 +73,8 @@ export function createApp({ canvas, cardCanvas = null, over, size, loopOptions =
   function aim(part) {
     const r = raft(), tall = grid.rows * 2 > grid.cols * 1.05, b = r || { was: eye.at, at: eye.at }, x = b.was[0] + (b.at[0] - b.was[0]) * part, y = b.was[1] + (b.at[1] - b.was[1]) * part, z = b.was[2] + (b.at[2] - b.was[2]) * part; eye.at = [x, y, z]; eye.fov = tall ? 62 : 48;
     const c = Math.cos(set.yaw), s = Math.sin(set.yaw);
-    if (set.ride) { eye.pos = [x + s * 1.8 + c * 0.7, y + 1.9, z + c * 1.8 - s * 0.7]; const d = (set.pitch - 0.02) * 0.9; eye.look = [eye.pos[0] - s * 8, y + 1.9 - Math.tan(d) * 8, eye.pos[2] - c * 8]; return; }
+    if (set.view === "above") { const far = 85; eye.fov = tall ? 50 : 44; eye.look = [x, 0, z]; eye.pos = [x + s * 0.12 * far, far, z + c * 0.12 * far]; return; }
+    if (set.view === "ride") { eye.pos = [x + s * 1.8 + c * 0.7, y + 1.9, z + c * 1.8 - s * 0.7]; const d = (set.pitch - 0.02) * 0.9; eye.look = [eye.pos[0] - s * 8, y + 1.9 - Math.tan(d) * 8, eye.pos[2] - c * 8]; return; }
     const far = tall ? 17 : 15, p = Math.cos(set.pitch), low = 0.3 * y; eye.look = [x, low + 0.6, z]; eye.pos = [x + s * p * far, low + 0.6 + Math.sin(set.pitch) * far, z + c * p * far]; eye.pos[1] = Math.max(eye.pos[1], sea.level(eye.pos[0], eye.pos[2]) + 1.1);
   }
   const three = (c) => [c >> 16 & 255, c >> 8 & 255, c & 255];
@@ -92,16 +92,16 @@ export function createApp({ canvas, cardCanvas = null, over, size, loopOptions =
 
   // ---- how long it takes on this screen: the middle one of many, each part by itself
   function* measure() {
-    const back = onCard, found = [], t0 = sea.time, parts = { sea: [], floats: [], asked: [] }; wait ||= createWait(makeCanvas); let sum = 0;
+    const back = onCard, found = [], t0 = sea.time, parts = { sea: [], floats: [], fleet: [] }; wait ||= createWait(makeCanvas); let sum = 0;
     for (let k = 0; k < 60; k++) {
       sea.time = t0 + k / 60; let t = clock(); cloth.draw(eye, { cols: grid.cols, rows: grid.rows, aspect: 2 }); parts.sea.push(clock() - t);
-      t = clock(); for (let i = 0; i < 1000; i++) sum += sea.level(i * 0.37, i * 0.11); parts.asked.push(clock() - t); if (k % 12 === 11) yield;
+      t = clock(); for (let i = 0; i < 200; i++) { const x = (i % 20) * 30, z = (i / 20 | 0) * 30; sum += sea.level(x, z, 4) + sea.level(x + 9, z, 4) + sea.level(x - 9, z, 4) + sea.level(x, z + 3, 4) + sea.level(x, z - 3, 4); } parts.fleet.push(clock() - t); if (k % 12 === 11) yield;
     }
     sea.time = t0; for (let k = 0; k < 60; k++) { const t = clock(); floats.step(1 / 60); parts.floats.push(clock() - t); sea.step(1 / 60); if (k % 20 === 19) yield; }
     for (const way of card ? [false, true] : [false]) { onCard = way; const took = []; for (let k = 0; k < 26; k++) { sea.step(1 / 30); aim(1); const it = scene(1), t = clock(), by = paint(it); if (way !== by) { took.length = 0; break; } if (by) card.finish(); else wait(canvas); if (k > 5) took.push(clock() - t); if (k % 4 === 3) yield; } found.push(took.length ? ms(middle(took)) : "no"); }
     // (Many browsers round their clocks to a tenth of a millisecond or worse: of so short a time the mean says more than the middle one.)
     const mean = (a) => { const b = [...a].sort((x, y) => x - y).slice(0, Math.ceil(a.length * 0.9)); return ms(b.reduce((x, y) => x + y, 0) / b.length); };
-    onCard = back; told = ["Milliseconds on this screen", `sea, ${cloth.triangles} pieces: ${mean(parts.sea)}`, `1000 heights asked: ${mean(parts.asked)}`, `${floats.list.length} things afloat: ${mean(parts.floats)}`, `picture ${grid.cols} x ${grid.rows}: ${found[0]}`, ...(card ? [`the same by the card: ${found[1]}`] : []), sum === sum ? "All of it has to fit in 16.7" : ""]; says = "Tap to go on.";
+    onCard = back; told = ["Milliseconds on this screen", `sea, ${cloth.triangles} pieces: ${mean(parts.sea)}`, `200 ships asking 5 spots: ${mean(parts.fleet)}`, `${floats.list.length} things afloat: ${mean(parts.floats)}`, `picture ${grid.cols} x ${grid.rows}: ${found[0]}`, ...(card ? [`the same by the card: ${found[1]}`] : []), sum === sum ? "All of it has to fit in 16.7" : ""]; says = "Tap to go on.";
   }
 
   function widgets() {
@@ -109,7 +109,7 @@ export function createApp({ canvas, cardCanvas = null, over, size, loopOptions =
     gui.begin(hud, ptr.inside && !held && !from ? { x: Math.floor(ptr.at.x), y: Math.floor(ptr.at.y), down: false } : { x: -1, y: -1, down: false });
     const name = forceOf(set.wind), high = `waves ${sea.high < 0.05 ? "0" : sea.high.toFixed(1)} m`; gui.text(1, 0, name[0].toUpperCase() + name.slice(1), t.accent); gui.text(cols - high.length - 1, 0, high, t.ink); gui.text(1, 1, says.slice(0, cols - 2), t.dim);
     const button = (id, k, text, on, go, label) => { if (gui.button(id, 1 + (k % plan.across) * plan.each, y + Math.floor(k / plan.across) * 3, text, { w: plan.each - 1, h: 3, box: true, on, edge: on ? t.accent : t.dim, label })) { go(); shown = false; pressed = true; } };
-    button("drop", 0, `+ ${NAMES[next]}`, false, () => drop(0.5, 0.62), `Drop a ${NAMES[next]} in`); button("ride", 1, "ride", set.ride, () => { set.ride = !set.ride; if (!raft()) floats.add("raft", eye.at[0], eye.at[2]); says = set.ride ? "On the raft." : "Beside the raft."; }, "Stand on the raft");
+    button("drop", 0, `+ ${NAMES[next]}`, false, () => drop(0.5, 0.62), `Drop a ${NAMES[next]} in`); button("view", 1, set.view, set.view !== "beside", () => { set.view = VIEWS[(VIEWS.indexOf(set.view) + 1) % 3]; if (!raft()) floats.add("raft", eye.at[0], eye.at[2]); says = { beside: "Beside the raft.", ride: "On the raft.", above: "From above, as on a map." }[set.view]; }, "Where the eye is: beside the raft, on it, or above it");
     button("mirror", 2, "mirror", set.mirror, () => { set.mirror = !set.mirror; says = set.mirror ? "It mirrors the sky. Costs time." : "Without reflections."; }, "The sky in the water"); button("steps", 3, set.stepped ? "8-bit" : "smooth", set.stepped, () => { set.stepped = !set.stepped; says = set.stepped ? "15 pictures a second." : "As fast as the screen goes."; }, set.stepped ? "Fifteen pictures a second" : "As many pictures as the screen can");
     button("time", 4, "measure", !!job, () => { says = "Measuring..."; told = null; job = measure(); }, "Measure this screen"); if (card) button("card", 5, "card", onCard, () => { onCard = !onCard; says = onCard ? "Drawn by the graphics card." : "Drawn by the processor."; }, "Drawn by the graphics card");
     bars = []; const wide = Math.min(cols, 120) - 1, bar = (id, k, label, value, now, change) => {
@@ -133,7 +133,7 @@ export function createApp({ canvas, cardCanvas = null, over, size, loopOptions =
     },
   });
   start(); fit(); const detach = over.ownerDocument ? gui.attach(over, () => { dirty = true; }) : () => {};
-  return { fit, loop, ptr, gui, set, sea, floats, get cloth() { return cloth; }, eye, setWind, drop, detach, get grid() { return grid; }, get hud() { return hud; }, get plan() { return plan; }, get bars() { return bars; }, get says() { return says; }, get told() { return told; }, get card() { return card; }, get onCard() { return onCard; }, get busy() { return !!job; }, get last() { return last; } };
+  return { fit, loop, ptr, gui, set, sea, floats, cloth, eye, setWind, drop, detach, get grid() { return grid; }, get hud() { return hud; }, get plan() { return plan; }, get bars() { return bars; }, get says() { return says; }, get told() { return told; }, get card() { return card; }, get onCard() { return onCard; }, get busy() { return !!job; }, get last() { return last; } };
 }
 
 if (typeof document !== "undefined" && document.getElementById("picture")) {

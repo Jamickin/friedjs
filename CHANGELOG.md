@@ -12,11 +12,27 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 ### Added
 - `fried-sea`: an open sea in 3D as one sum of waves that everything asks: `level(x, z)`, `up`, `at` (which way it faces, whether it foams), `moves` (how the water goes, deep down too), and `line` for many spots in a row.
   `blown(9)` is the sea that 9 m/s of wind makes; `set(blown(20), 30)` lets it blow up over half a minute. Long waves run faster than short ones, and its water weighs what `fried-materials` says. `createFloat(sea.slice())` puts `fried-float`'s things on it.
-- `fried-sea-mesh`: draws it for `fried-mesh` and `fried-card`: fine near the eye, coarse far off, coloured by height, with foam.
-- `examples/sea/`: a raft, crates, casks, a buoy, ice and a cannon on it, from calm to hurricane, with a button that measures it on the screen it is open on.
+- `fried-sea-mesh`: draws it for `fried-mesh` and `fried-card`: in pieces a few characters wide from any eye, from the deck as from straight above, coloured by height, with foam. Waves too small for the picture are left out of it, so that they don't show as shapes that aren't there.
+- `examples/sea/`: a raft, crates, casks, a buoy, ice and a cannon on it, from calm to hurricane, from beside, on board and above, with a button that measures it on the screen it is open on.
 - `fried.flow` hands on `fried-sea` too; `fried-sea-mesh` stands beside that door, by its own file.
 
 Nothing that was there changes.
+
+## [0.99.0] - 2027-01-02
+
+### Added
+- `fried-front`: the front of an engine, for a person. Its settings as sliders and choices in a worked frame, beside a scene that shows at once what each does, with fried's own next to it; undo, and versions saved by a name. An engine's front is a list of settings and a scene.
+- `fried.fall.front`: the first one, for physics: what a thing is made of (from `fried-materials`), weight, size, bounce, grip, squish, air, and the gravity and wind around it. Drop it, hit it, throw it, let it float.
+- `tooling/fried-custom.mjs settings`: what was set on a front as a file in the game, which hands on all of the engine and begins as set. fried's own copy stays as it is.
+- `examples/fall-front/`: the page.
+
+Nothing that was there changes, and no game loads any of it.
+
+## [0.98.1] - 2027-01-02
+
+### Fixed
+- `fried-atlas`: `fit()` and the furthest zoom show a map to its edges. Up to half a row could be cut off at the top or a side, and `view.unit` never quite reached `view.most`. The furthest step is now `most` itself.
+- `fried-smooth`: the slider in its example was called with two numbers that `slider` doesn't take.
 
 ## [0.98.0] - 2027-01-02
 
