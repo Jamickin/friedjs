@@ -2844,7 +2844,8 @@ All of it is JSON. Only `fried` is needed; what is left out is empty or off.
 | `ground` | `{ stuff, base, hills: [[high, long]], waves: [[high, long]], points: [[x, h]], grid: [x0, y0, nx, ny, step], h: [..], mounds: [{ at, r, high }] }`: added together. `points` is a side map's own line (the curve never goes over or under them), `hills` are never twice the same, `waves` always are, `grid` measured heights from the south (`times: 0.01` and `steps: true` if each is in cm and the step from the one before) |
 | `areas` | `[{ id, stuff, SHAPE, level, soft, deep, shore }]`: other ground (grass, tar, water). With `level` the ground is brought to that height there, over `soft` round it. With `deep` it is water: `height` is the water's own, `world.floor(x)` what lies under it. What else you write on an area stays on it, so a `surface` for `fried-body` can stand there: `world.on(x).surface`. The last one wins |
 | `lines` | `[{ id, kind, name, wide, keep, points: [[x, y], ..] }]`: streets, rivers, fences. `keep`: how much beside them stays free (a verge) |
-| `layers` | `[{ id: "hills", depth: 0.25 }, { id: "front", depth: 1.8 }]`: what stands behind and before, going by at a quarter of the speed or faster than the road. A thing or a rule goes there with `layer: "front"`, its x in that layer's own lengths |
+| `layers` | `[{ id: "hills", depth: 0.25 }, { id: "front", depth: 1.8 }]`: what stands behind and before, going by at a quarter of the speed or faster than the road. A thing or a rule goes there with `layer: "front"`, and then every length of it is that layer's own: its x, and the shapes of `in` and `not`. A layer is filled as far as it is seen, the map's size times its `depth` and a screen's width more at either end: of 520 to 1280 the hills at 0.25 show 130 to 320 and a screen. `size: [x0, x1]` on a layer says it outright |
+| `view` | how wide the screen is, in the same unit, for the layers. Left out, there is room for a wide one |
 | `props` | `[{ id, kind, x, y, up, turn, size, keep, .. }]`: placed by hand. `keep`: nothing is filled in within so much of it. Whatever else you write on one stays on it |
 | `zones` | where something can happen: see `fried-zones.js` |
 | `rules` | how the rest is filled in, see below |
@@ -2896,8 +2897,9 @@ const world = createWorld(map, { kinds: { taxi: { draw: () => {} } } });      //
 world.problems;                                    // plain sentences: a kind that isn't there, two things in one place, a zone nobody can reach
 world.height(40);  world.slope(40, 0, [0, 0]);  world.floor(40);  world.stuff(40);  world.on(40);      // for the rules, the picture and the shadows alike
 world.between(100, 400);                           // things from left to right: { id, kind, x, y, up, ground, w, h, by: "real" | "hand" | "rule" }; the same list each time
-world.between(100, 400, { layer: "front" });
+world.between(100, 400, { layer: "front" });       // in that layer's own lengths: from camera x * depth on, a screen wide
 world.lines();  world.areas();  world.zones();       // for a painter: real data's too, each with `by`; of two areas over each other the later one shows
+world.walker({ reach: 400, layer: "front" });       // the pieces of a layer, told where the player is on the road; the road's own pieces hold nothing of the layers
 
 const walk = world.walker({ reach: 400, most: 2 });      // for big or endless maps: the pieces round the player
 const { came, went } = walk.move(40, 0);                 // { props, parts (of streets), zones }, no more than `most` made in one go
@@ -2942,7 +2944,7 @@ world.lock("parked", { props: [{ id: "taxi-9", kind: "taxi", x: 480 }] });      
 | | |
 |---|---|
 | `height`, from the side / with measured ground | 0.00003 / 0.0002 |
-| `between`, `zones.step` with 3 zones | 0.0004 each |
+| `between` / `zones.step` with 3 zones / with 50 | 0.0004 / 0.00015 / 0.0009 |
 | one piece of 64 x 64 m, about 45 things, made for the first time | 0.8, and 0.4 more as models |
 | the page on a phone, one picture: above, side, 3D | 1.8, 2.4, 1.4 (endless 1.7, 2.5, 2.1; the worst 14) |
 | the page on a desk, 1280 wide: above, side, 3D | 1.1, 4.5, 2.7 |

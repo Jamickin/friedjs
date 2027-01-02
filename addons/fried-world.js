@@ -31,7 +31,7 @@ const own = (o, k) => (o && typeof k === "string" && Object.prototype.hasOwnProp
 const MOST = 4096;         // spots a rule may try in one piece: more is a slip of the pen, and would hang the page
 
 /* ---- what is wrong with a map, in plain sentences ---- */
-const PARTS = ["fried", "name", "unit", "form", "seed", "size", "high", "piece", "kinds", "ground", "areas", "lines", "layers", "props", "zones", "rules", "without", "locked", "endless", "joins", "data"];
+const PARTS = ["fried", "name", "unit", "form", "seed", "size", "view", "high", "piece", "kinds", "ground", "areas", "lines", "layers", "props", "zones", "rules", "without", "locked", "endless", "joins", "data"];
 // What a rule, a zone and the ground can have: any other word in one is a slip of the pen, and nothing would read it.
 const SHAPE = ["at", "r", "box", "turn", "poly", "along", "from", "to", "wide", "x", "y", "up"], WORDS = {
   rule: ["id", "kind", "every", "in", "not", "on", "odds", "keep", "apart", "beside", "y", "up", "turn", "size", "zone", "stray", "layer", "data"],
@@ -62,7 +62,8 @@ export function checkMap(map, { kinds = {}, locked = {}, facts = null } = {}) {
   };
   for (const k of Object.keys(all)) { if (real(all[k])) layer(all[k]); else say(`locked ${k} isn't an object.`); }
   layer(map);
-  const layers = new Set(list(map.layers).map((l, i) => { if (!real(l) || !num(l.depth) || l.depth <= 0) say(`layer number ${i + 1} needs an id and a depth over 0.`); return l?.id; }));
+  const layers = new Set(list(map.layers).map((l, i) => { if (!real(l) || !num(l.depth) || l.depth <= 0) say(`layer number ${i + 1} needs an id and a depth over 0.`); else if (l.size !== undefined && !nums(l.size, side ? 2 : 4)) say(`The layer ${l.id}: size has to be ${side ? "[x0, x1]" : "[x0, y0, x1, y1]"}, in its own lengths.`); return l?.id; }));
+  if (map.view !== undefined && !(map.view > 0)) say("view has to be more than 0: how wide the screen is.");
   for (const p of list(map.props)) if (p?.layer !== undefined && !layers.has(p.layer)) say(`${p.id} is on the layer ${p.layer}, and there is no such layer.`);
   const held = (n, h, what) => { if (typeof h === "string") h = [[h, 1]]; if (!Array.isArray(h) || !h.length) return say(`${n}: ${what} has to be a name, or a list of [name, weight].`); for (const q of h) { const k = Array.isArray(q) ? q[0] : q; if (!known(k)) say(`${n}: no kind is called ${k}.`); if (Array.isArray(q) && !(q[1] >= 0)) say(`${n}: ${k} needs a weight.`); } };
   const zone = (z, n) => {
@@ -85,6 +86,8 @@ export function checkMap(map, { kinds = {}, locked = {}, facts = null } = {}) {
     if (r.beside && !r.beside.line && !r.beside.kind) say(`${n}: beside needs a line or a kind.`);
     if (r.beside?.line && !kindsOfLine.has(r.beside.line) && map.endless?.roads?.kind !== r.beside.line) say(`${n} goes beside each ${r.beside.line}, and no line is of that kind.`);
     if (r.layer !== undefined && !layers.has(r.layer)) say(`${n} is on the layer ${r.layer}, and there is no such layer.`);
+    if (r.layer !== undefined && r.zone) say(`${n} lays zones on the layer ${r.layer}, and zones are where the player goes: on no layer.`);
+    if (r.layer !== undefined && r.on !== undefined) say(`${n} asks for ground to stand on, and a layer has none.`);
   });
   // Two things in one place, which nobody means. (Leaning on each other, or one on top of the other, is fine.)
   const big = (p) => { const q = { ...(own(kinds, p.kind) ?? {}), ...(own(map.kinds, p.kind) ?? {}) }, s = num(p.size) ? p.size : 1, w = (num(q.w) ? q.w : 1) * s; return [w, side ? 1 : (num(q.d) ? q.d : w) * (num(q.d) ? s : 1), (num(q.h) ? q.h : w) * s]; };
@@ -93,7 +96,17 @@ export function checkMap(map, { kinds = {}, locked = {}, facts = null } = {}) {
   if (map.high !== undefined && !(map.high > 0)) say("high has to be more than 0.");
   for (const z of list(map.zones)) if (real(z) && !shapeFault(z, side) && z.along === undefined) { const c = createShape(z, { form: map.form }), low = c.ball && z.at ? z.at[2] - z.r : z.up ? z.up[0] : -Infinity; if (reach && map.endless?.on !== true && (c.box[2] < box[0] || c.box[0] > box[2] || (!side && (c.box[3] < box[1] || c.box[1] > box[3])))) say(`Nobody can reach the zone ${z.id}: it lies outside the map.`); else if (num(map.high) && low > map.high) say(`Nobody can reach the zone ${z.id}: it lies higher than the map goes.`); }
   if (reach) for (const p of list(map.props)) if (real(p) && !p.layer && num(p.x) && (p.x < box[0] || p.x > box[2] || (!side && (p.y < box[1] || p.y > box[3])))) say(`${p.id} lies outside the map's size.`);
+  // (Only where the map itself says how far a layer is seen.)
+  if (reach && map.endless?.on !== true) for (const l of list(map.layers)) if (real(l) && l.depth > 0 && (l.size || map.view > 0)) { const b = layerBox(l, box, map.view, side); for (const p of list(map.props)) if (real(p) && p.layer === l.id && num(p.x) && (p.x < b[0] || p.x > b[2])) say(`${p.id} is never seen: the layer ${l.id} shows ${Math.round(b[0])} to ${Math.round(b[2])}, in its own lengths.`); }
   return out;
+}
+/**
+ * What of a layer can come into the picture, in its own lengths: [x0, y0, x1, y1]. A layer goes by at `depth` of the road's speed, so a map
+ * of 520 to 1280 shows 130 to 320 of one at a quarter, and a screen's width more, on either side, as the picture may begin at the player or end there.
+ */
+function layerBox(l, box, view, side) {
+  if (nums(l.size, side ? 2 : 4)) { const s = l.size; return side ? [Math.min(s[0], s[1]), 0, Math.max(s[0], s[1]), 0] : [Math.min(s[0], s[2]), Math.min(s[1], s[3]), Math.max(s[0], s[2]), Math.max(s[1], s[3])]; }
+  const d = l.depth > 0 ? l.depth : 1; return [box[0] * d - view, side ? 0 : box[1] * d - view, box[2] * d + view, side ? 0 : box[3] * d + view];
 }
 const boxOf = (map, locked) => {
   const side = map.form === "side"; if (nums(map.size, side ? 2 : 4)) { const s = map.size; return side ? [Math.min(s[0], s[1]), 0, Math.max(s[0], s[1]), 0] : [Math.min(s[0], s[2]), Math.min(s[1], s[3]), Math.max(s[0], s[2]), Math.max(s[1], s[3])]; }
@@ -183,7 +196,7 @@ export function createWorld(map, { kinds = {}, locked = {}, facts = [], height =
   function build() {
     side = map.form === "side"; seed = num(map.seed) ? map.seed | 0 : 1; S = piece || (num(map.piece) && map.piece > 0 ? map.piece : 64); kindOf = new Map(); pieces.clear(); spots.clear(); nodes.clear(); grownAt.clear(); stamp++;
     const data = { ...(real(map.locked) ? map.locked : {}), ...extra }; for (const k of Object.keys(data)) if (!real(data[k])) delete data[k];
-    box = boxOf(map, data); without = new Set(list(map.without)); endless = real(map.endless) && map.endless.on === true ? map.endless : null; was = growing(); problems = null; layers = new Map(list(map.layers).filter(real).map((l) => [l.id, l]));
+    box = boxOf(map, data); without = new Set(list(map.without)); endless = real(map.endless) && map.endless.on === true ? map.endless : null; was = growing(); problems = null; layers = new Map(list(map.layers).filter(real).map((l) => [l.id, { ...l, depth: l.depth > 0 ? l.depth : 1, box: layerBox(l, box, map.view > 0 ? map.view : S * 8, side) }]));
     lines = createLines(Math.max(S, 1)); const line = (l, by, from) => { if (!real(l) || !Array.isArray(l.points) || lines.all.has(l.id)) return; const points = l.points.filter((p) => nums(p, side ? 1 : 2)); if (points.length < 2) return; const wide = l.wide > 0 ? l.wide : 0; lines.add({ ...l, points, wide, half: wide / 2, keep: l.keep > 0 ? l.keep : 0, by, ...(from ? { from } : {}) }); };
     for (const k of Object.keys(data)) for (const l of list(data[k].lines)) line(l, "real", k); for (const l of list(map.lines)) line(l, "hand");
     const area = (a, by, from) => (real(a) && !shapeFault(a, side) ? [{ data: a, by, from, shape: shape(a), soft: a.soft > 0 ? a.soft : 0, level: num(a.level) ? a.level : null }] : []);
@@ -203,7 +216,7 @@ export function createWorld(map, { kinds = {}, locked = {}, facts = [], height =
     rules = list(map.rules).filter((r) => real(r) && (r.kind !== undefined || real(r.zone)) && (r.every > 0 || r.beside?.kind)).map((r, n) => {
       const kinds_ = r.zone ? [] : (typeof r.kind === "string" ? [[r.kind, 1]] : list(r.kind).map((q) => (Array.isArray(q) ? q : [q, 1]))).filter((q) => typeof q[0] === "string" && q[1] > 0), most = r.size === undefined ? 1 : Math.max(...[].concat(r.size)), least = Math.sqrt(S * S / MOST);
       const wide = Math.max(0, ...kinds_.map(([k]) => { const d = size(k); return Math.max(d.w, side ? 0 : d.d) / 2 * most + Math.max(d.keep, 0); })) + (r.keep > 0 ? r.keep : 0);
-      return { ...r, n, code: code(seed, String(r.id ?? n)), choice: kinds_, sum: kinds_.reduce((a, q) => a + q[1], 0), every: Math.max(r.every || S, side ? S / MOST : least), radius: wide, in: any(r.in), not: any(r.not), odds: num(r.odds) ? r.odds : 1, keep: r.keep > 0 ? r.keep : 0, apart: r.apart > 0 ? r.apart : 0, stray: num(r.stray) ? clamp(r.stray, 0, 1) : r.beside ? 0 : 0.9, layer: r.layer ?? null, past: !!endless && (Array.isArray(endless.rules) ? endless.rules.includes(r.id) : r.in === undefined) };
+      return { ...r, n, code: code(seed, String(r.id ?? n)), choice: kinds_, sum: kinds_.reduce((a, q) => a + q[1], 0), every: Math.max(r.every || S, side ? S / MOST : least), radius: wide, in: any(r.in), not: any(r.not), odds: num(r.odds) ? r.odds : 1, keep: r.keep > 0 ? r.keep : 0, apart: r.apart > 0 ? r.apart : 0, stray: num(r.stray) ? clamp(r.stray, 0, 1) : r.beside ? 0 : 0.9, layer: r.zone ? null : r.layer ?? null, past: !!endless && (Array.isArray(endless.rules) ? endless.rules.includes(r.id) : r.in === undefined) };
     }).filter((r) => r.zone || r.choice.length).slice(0, 1024); rules.forEach((r, n) => { r.n = n; });
     grow = endless && real(endless.roads) && !side && endless.roads.every > 0 ? { kind: "street", wide: 7, wander: 0, odds: 1, keep: 0, ...endless.roads, code: code(seed, "roads") } : null;
     grownKept = new Map(); links = null;
@@ -250,10 +263,11 @@ export function createWorld(map, { kinds = {}, locked = {}, facts = [], height =
   /* ---- filling in ---- */
   const between = (v, r, other = 0) => (Array.isArray(v) ? v[0] + (v[1] - v[0]) * r : num(v) ? v : other);
   const allowed = (R, x, y, up) => {
-    if (R.layer) return x >= box[0] && x <= box[2] ? true : R.past && growing();
-    if (x < box[0] || x > box[2] || (!side && (y < box[1] || y > box[3]))) { if (!R.past || !growing()) return false; }
+    // (On a layer all lengths are its own: how much of it there is, and the shapes of `in` and `not`. It has no ground to ask for.)
+    const B = R.layer ? layers.get(R.layer)?.box : box; if (!B) return false;
+    if (x < B[0] || x > B[2] || (!side && (y < B[1] || y > B[3]))) { if (!R.past || !growing()) return false; }
     if (R.in && !R.in.some((s) => s.has(x, y, up))) return false; if (R.not && R.not.some((s) => s.has(x, y, up))) return false;
-    return !R.on || [].concat(R.on).includes(world.stuff(x, y));
+    return !R.on || !!R.layer || [].concat(R.on).includes(world.stuff(x, y));
   };
   // Whether a round thing at a spot is clear of what was there before it: real data and the hand's, streets, and the rules that stand before its own.
   const overUp = (a, b) => a.up < b.up + b.h && b.up < a.up + a.h;
@@ -296,7 +310,7 @@ export function createWorld(map, { kinds = {}, locked = {}, facts = [], height =
     if (B?.kind) {
       // One by each thing of a kind that somebody placed, or that real data has: a gate to its house, on the side where the street is.
       const r = widest + Math.max(B.from ?? 0, B.to ?? 0) + 1;
-      for (let i = Math.floor((x0 - r) / S); i <= Math.floor((x1 + r) / S); i++) for (let j = side ? 0 : Math.floor((y0 - r) / S); j <= (side ? 0 : Math.floor((y1 + r) / S)); j++) for (const t of bins.get(i + ":" + j) ?? []) if (t.kind === B.kind) {
+      for (let i = Math.floor((x0 - r) / S); i <= Math.floor((x1 + r) / S); i++) for (let j = side ? 0 : Math.floor((y0 - r) / S); j <= (side ? 0 : Math.floor((y1 + r) / S)); j++) for (const t of bins.get((R.layer ? R.layer + "|" : "") + i + ":" + j) ?? []) if (t.kind === B.kind) {
         const tc = code(String(t.id)), q = spot(R, String(t.id), tc, 0, 300, () => { const far = between(B.to === undefined ? B.from : [B.from ?? 0, B.to], roll(R.code, tc, 1)); if (side) return { x: t.x + (roll(R.code, tc, 2) < 0.5 ? -1 : 1) * (t.w / 2 + far), y: t.y }; const near_ = world.road(t.x, t.y, S * 2), c = cos(t.turn), s = sin(t.turn); let a = Math.floor(roll(R.code, tc, 2) * 4); if (near_) { const dx = near_.x - t.x, dy = near_.y - t.y, u = dx * c + dy * s, v = dy * c - dx * s; a = Math.abs(u) > Math.abs(v) ? (u > 0 ? 0 : 2) : v > 0 ? 1 : 3; } const o = (a & 1 ? t.d : t.w) / 2 + far, n = [[c, s], [-s, c], [-c, -s], [s, -c]][a]; return { x: t.x + n[0] * o, y: t.y + n[1] * o, turn: t.turn + a * 90, thin: 0 }; });
         if (q && q.x >= x0 && q.x < x1 && (side || (q.y >= y0 && q.y < y1))) each(q);
       }
@@ -315,15 +329,16 @@ export function createWorld(map, { kinds = {}, locked = {}, facts = [], height =
     });
   }
 
-  function make(i, j) {
+  // A piece of the road, or of one layer (in that layer's own lengths): what stands on the others isn't even worked out.
+  function make(i, j, layer) {
     const x0 = i * S, y0 = side ? -Infinity : j * S, x1 = x0 + S, y1 = side ? Infinity : y0 + S, props = [], parts = [], more = [];
-    const inside = x1 > box[0] && x0 <= box[2] && (side || (y1 > box[1] && y0 <= box[3]));
+    const B = layer ? layers.get(layer)?.box ?? [0, 0, -1, -1] : box, inside = x1 > B[0] && x0 <= B[2] && (side || (y1 > B[1] && y0 <= B[3]));
     const put = (t) => { props.push(t); };
-    for (const k of ["", ...layers.keys()]) for (const t of bins.get((k ? k + "|" : "") + i + ":" + j) ?? []) put(t);
-    if (inside || growing()) for (const R of rules) near(R, x0, side ? 0 : y0, x1, side ? 1 : y1, (q) => { if (R.zone) { const z = R.zone, high = q.up > 0; more.push({ r: R.every / 4, ...z, id: q.id, at: high ? [q.x, q.y, q.up] : [q.x, q.y], from: R.id }); } else if (!byId.has(q.id)) { if (!q.layer) q.ground = world.height(q.x, q.y); put(q); } });
-    if (!side) { const seen = new Set(); streets(x0, y0, x1, y1, (p) => { if (!seen.has(p)) { seen.add(p); const r = p.line.half + p.line.keep; if (Math.max(p.ax, p.bx) + r >= x0 && Math.min(p.ax, p.bx) - r < x1 && Math.max(p.ay, p.by) + r >= y0 && Math.min(p.ay, p.by) - r < y1) parts.push(p); } }); }
+    for (const t of bins.get((layer ? layer + "|" : "") + i + ":" + j) ?? []) put(t);
+    if (inside || growing()) for (const R of rules) if (R.layer === layer) near(R, x0, side ? 0 : y0, x1, side ? 1 : y1, (q) => { if (R.zone) { const z = R.zone, high = q.up > 0; more.push({ r: R.every / 4, ...z, id: q.id, at: high ? [q.x, q.y, q.up] : [q.x, q.y], from: R.id }); } else if (!byId.has(q.id)) { if (!q.layer) q.ground = world.height(q.x, q.y); put(q); } });
+    if (!side && !layer) { const seen = new Set(); streets(x0, y0, x1, y1, (p) => { if (!seen.has(p)) { seen.add(p); const r = p.line.half + p.line.keep; if (Math.max(p.ax, p.bx) + r >= x0 && Math.min(p.ax, p.bx) - r < x1 && Math.max(p.ay, p.by) + r >= y0 && Math.min(p.ay, p.by) - r < y1) parts.push(p); } }); }
     props.sort((a, b) => a.x - b.x || a.y - b.y || (a.id < b.id ? -1 : 1));
-    return { key: side ? String(i) : `${i}:${j}`, i, j, x0, y0: side ? 0 : y0, x1, y1: side ? 0 : y1, props, parts, zones: more, grown: !inside, stamp };
+    return { key: side ? String(i) : `${i}:${j}`, i, j, x0, y0: side ? 0 : y0, x1, y1: side ? 0 : y1, props, parts, zones: more, grown: !inside, layer, stamp };
   }
   const fresh = () => { if (endless && was !== growing()) { was = growing(); links = null; grownKept.clear(); grownAt.clear(); spots.clear(); pieces.clear(); stamp++; } };
 
@@ -357,19 +372,21 @@ export function createWorld(map, { kinds = {}, locked = {}, facts = [], height =
     /** Every area as it was written, and `by` and `from` with it: what was placed by hand first, real data after it. Where two lie over each other the later one shows, as in `on`. */
     areas: () => areas.map((a) => ({ ...a.data, by: a.by, ...(a.from ? { from: a.from } : {}) })),
     zones: () => zones,
+    /** The layers, each as it was written, and `box`: what of it can be seen, in its own lengths. */
+    layers: () => [...layers.values()],
     /** How a kind is: its size, and what the game gave it. `missing`: nobody knows it. */
     kind: (k) => size(k),
     /** Another look, or size, for a kind: a drawing, a model, an STL somebody brought. What the map says of its size stays. */
     use(k, def) { registry[k] = def; build(); return world; },
-    /** Piece (i, j): { props, parts (of streets), zones (that rules laid), x0, y0, x1, y1 }. Always the same for the same map. */
-    at(i, j = 0) { fresh(); const k = i + ":" + j; let p = pieces.get(k); if (!p) { if (pieces.size > 2000) pieces.clear(); pieces.set(k, (p = make(i, j))); } return p; },
+    /** Piece (i, j): { props, parts (of streets), zones (that rules laid), x0, y0, x1, y1 }. Always the same for the same map. layer: a piece of that one, in its own lengths. */
+    at(i, j = 0, layer = null) { fresh(); const k = (layer ? layer + "|" : "") + i + ":" + j; let p = pieces.get(k); if (!p) { if (pieces.size > 2000) pieces.clear(); pieces.set(k, (p = make(i, j, layer))); } return p; },
     /** Which piece a spot lies in: [i, j]. */
     where: (x, y = 0) => [Math.floor(x / S), side ? 0 : Math.floor(y / S)],
-    /** Everything whose middle lies between two places along x, in order (from the side), or in a box. Without `out` the same list each time. layer: what stands on that one. */
+    /** Everything whose middle lies between two places along x, in order (from the side), or in a box. Without `out` the same list each time. layer: what stands on that one, x0 and x1 in its own lengths (what the picture shows of it: the left edge's x times its depth, and a screen's width on). */
     between(x0, x1, { y0 = -Infinity, y1 = Infinity, layer = null, out = out_ } = {}) {
-      out.length = 0; const a = Math.floor(x0 / S), b = Math.floor(x1 / S), c = side ? 0 : Math.floor(Math.max(y0, growing() ? y0 : box[1]) / S), d = side ? 0 : Math.floor(Math.min(y1, growing() ? y1 : box[3]) / S);
+      out.length = 0; const B = layer ? layers.get(layer)?.box ?? box : box, a = Math.floor(x0 / S), b = Math.floor(x1 / S), c = side ? 0 : Math.floor(Math.max(y0, growing() ? y0 : B[1]) / S), d = side ? 0 : Math.floor(Math.min(y1, growing() ? y1 : B[3]) / S);
       if (!num(c) || !num(d)) throw new TypeError("between: endless ground needs y0 and y1 too");
-      for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) for (const t of world.at(i, j).props) if (t.x >= x0 && t.x <= x1 && t.y >= y0 && t.y <= y1 && t.layer === layer) out.push(t);
+      for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) for (const t of world.at(i, j, layer).props) if (t.x >= x0 && t.x <= x1 && t.y >= y0 && t.y <= y1) out.push(t);
       return out;
     },
     /** A thing by its id: what was placed, or real. (What a rule put down is found in its piece.) */
@@ -383,21 +400,23 @@ export function createWorld(map, { kinds = {}, locked = {}, facts = [], height =
     /**
      * Keeps the pieces round somebody: `move(x, y)` says which came and which went since the last time. reach: how far they
      * see. most: how many pieces it may make in one go, the nearest first, so that no picture waits for the ground.
+     * layer: the pieces of that one instead. `move` is still told where somebody is on the road; the layer's own place follows from its depth.
      */
-    walker({ reach = S * 2, keep = reach + S / 2, most = Infinity } = {}) {
+    walker({ reach = S * 2, keep = reach + S / 2, most = Infinity, layer = null } = {}) {
       const here = new Map(), came = [], went = [], news = { came, went, left: 0 }, want = []; let seen = stamp;
       return {
         pieces: here,
         move(x, y = 0) {
+          const L = layer ? layers.get(layer) : null, B = L ? L.box : box; if (L) { x *= L.depth; y *= L.depth; }
           fresh(); came.length = 0; went.length = 0; want.length = 0;
           const far = (p) => long(Math.max(0, p.x0 - x, x - p.x0 - S), side ? 0 : Math.max(0, p.y0 - y, y - p.y0 - S));
           for (const [k, p] of here) if (seen !== stamp || far(p) > keep) { went.push(p); here.delete(k); } seen = stamp;
           for (let i = Math.floor((x - reach) / S); i <= Math.floor((x + reach) / S); i++) for (let j = side ? 0 : Math.floor((y - reach) / S); j <= (side ? 0 : Math.floor((y + reach) / S)); j++) {
             const k = side ? String(i) : `${i}:${j}`; if (here.has(k)) continue; const p = { i, j, x0: i * S, y0: j * S, d: 0 }; p.d = far(p); if (p.d > reach) continue;
-            if (growing() || (p.x0 + S > box[0] && p.x0 <= box[2] && (side || (p.y0 + S > box[1] && p.y0 <= box[3])))) want.push(p);
+            if (growing() || (p.x0 + S > B[0] && p.x0 <= B[2] && (side || (p.y0 + S > B[1] && p.y0 <= B[3])))) want.push(p);
           }
           if (want.length > 1) want.sort((a, b) => a.d - b.d || a.i - b.i || a.j - b.j);
-          for (let n = 0; n < want.length && n < most; n++) { const p = world.at(want[n].i, want[n].j); here.set(p.key, p); came.push(p); }
+          for (let n = 0; n < want.length && n < most; n++) { const p = world.at(want[n].i, want[n].j, layer); here.set(p.key, p); came.push(p); }
           news.left = Math.max(0, want.length - came.length); return news;
         },
       };

@@ -100,8 +100,8 @@ test("world: what is wrong with a map is said in sentences, and never thrown", (
   const proto = createWorld(JSON.parse('{"fried":"map 1","size":[0,0,9,9],"props":[{"id":"__proto__","kind":"constructor","x":1,"y":1}]}')); assert.equal(proto.at(0, 0).props[0].w, 1); assert.equal({}.kind, undefined);
 });
 test("world: asking how high it is makes a few plain numbers and never a list", () => {
-  // (Node keeps a number that a function hands back in 12 bytes, and three are handed on here; a list would be 50 and more. The best of six rounds: the first ones run before the code is made fast.)
-  const w = createWorld(SIDE); let s = 0, each = Infinity; for (let k = 0; k < 6; k++) { const a = process.memoryUsage().heapUsed; for (let i = 0; i < 1e5; i++) s += w.height(i % 1000); const used = (process.memoryUsage().heapUsed - a) / 1e5; if (used >= 0) each = Math.min(each, used); } assert.ok(each < 48, `${each} bytes a question`); assert.ok(s > 0);
+  // (Node keeps a number that a function hands back in 12 bytes, and three or four are handed on here, as the engine pleases; a list on top of them would make it 90 and more. The best of twelve rounds: the first ones run before the code is made fast.)
+  const w = createWorld(SIDE); let s = 0, each = Infinity; for (let k = 0; k < 12; k++) { const a = process.memoryUsage().heapUsed; for (let i = 0; i < 1e5; i++) s += w.height(i % 1000); const used = (process.memoryUsage().heapUsed - a) / 1e5; if (used >= 0) each = Math.min(each, used); } assert.ok(each < 72, `${each} bytes a question`); assert.ok(s > 0);
 });
 
 const walkThrough = (z, from, to, step = 5, dt = 0.05, up = 0) => { const out = []; for (let x = from; from < to ? x <= to : x >= to; x += from < to ? step : -step) for (const e of z.step(dt, { x, up })) out.push({ ...e, at: x }); return out; };
@@ -160,4 +160,28 @@ test("world: its areas are all there for a painter, also those of real data, and
   const w = createWorld(map, { locked: { city: { areas: [lake] } } }), list = w.areas(); assert.deepEqual(list.map((a) => [a.id, a.by, a.from]), [["lawn", "hand", undefined], ["yard", "real", "inside"], ["lake", "real", "city"]]); assert.equal(list[2].name, "The dam"); assert.equal(list[2].deep, 2);
   for (let x = -60; x <= 60; x += 5) for (let y = -60; y <= 60; y += 5) { const top = list.filter((a) => w.shape(a).has(x, y)).at(-1); assert.equal(w.stuff(x, y), top ? top.stuff : "sand", `${x}, ${y}`); }
   list[2].stuff = "lava"; list.length = 0; assert.equal(w.stuff(50, 20), "water", "a painter may do with the list what it likes"); w.lock("city", null); assert.deepEqual(w.areas().map((a) => a.id), ["lawn", "yard"]); w.lock("city", { areas: [lake] }); assert.equal(w.areas().length, 3);
+});
+
+test("world: a layer is filled as far as it is seen, in its own lengths, and by nobody else's measure", () => {
+  const map = { fried: "map 1", form: "side", seed: 7, size: [520, 1280], view: 200, kinds: { house: { w: 60, h: 54 } }, ground: { points: [[520, 0], [1280, 0]] }, layers: [{ id: "hills", depth: 0.25 }, { id: "front", depth: 1.8 }, { id: "moon", depth: 0.1, size: [0, 300] }], rules: ["hills", "front", "moon"].map((layer) => ({ id: layer, kind: "house", every: 90, stray: 0, layer })).concat({ id: "road", kind: "house", every: 90, stray: 0 }) };
+  const w = createWorld(map), ends = (layer, v = w) => { const l = v.between(-3000, 9000, { layer, out: [] }); return [l[0].x, l.at(-1).x]; }, holds = ([a, b], lo, hi) => a >= lo && a < lo + 90 && b <= hi && b > hi - 90;
+  assert.ok(holds(ends("hills"), 130 - 200, 320 + 200), `${ends("hills")}`); assert.ok(holds(ends("front"), 936 - 200, 2304 + 200), `${ends("front")}`); assert.ok(holds(ends("moon"), 0, 300)); assert.ok(holds(ends(null), 520, 1280)); assert.deepEqual(w.problems, []);
+  // Wherever the picture stands, whether it begins at the player, has them in the middle or ends at them: no hole in any layer.
+  for (const l of w.layers()) if (!l.size) for (let cam = 520; cam <= 1280; cam += 20) for (const left of [0, 100, 200]) { const from = cam * l.depth - left, seen = w.between(from, from + 200, { layer: l.id, out: [] }); assert.ok(seen.length >= 2, `${l.id} at ${cam}`); }
+  // Without `view` there is room for a wide screen. Endless ground goes on for layers as well.
+  const { view, ...bare } = map; void view; assert.ok(ends("hills", createWorld(bare))[1] > 320 + 400); const on = createWorld({ ...map, endless: { on: true } }); assert.ok(ends("front", on)[1] > 8800 && ends("hills", on)[0] < -2800);
+});
+
+test("world: the pieces of a layer come and go by the layer's own place, and the road's hold none of it", () => {
+  const map = { fried: "map 1", form: "side", seed: 3, size: [0, 4000], view: 300, kinds: { house: { w: 30, h: 54 }, sign: { w: 4, h: 20 } }, layers: [{ id: "hills", depth: 0.25 }, { id: "front", depth: 2 }], props: [{ id: "tower", kind: "house", x: 900, layer: "hills" }, { id: "pole", kind: "sign", x: 7000, layer: "front" }], rules: [{ id: "h", kind: "house", every: 60, layer: "hills" }, { id: "gate", kind: "sign", beside: { kind: "house", from: 2 }, layer: "hills" }, { id: "yard", kind: "sign", every: 50, layer: "front", in: { x: [1000, 2000] } }] };
+  const w = createWorld(map), road = w.walker({ reach: 300 }), hills = w.walker({ reach: 300, layer: "hills" }), front = w.walker({ reach: 300, layer: "front" }), ids = (k) => [...k.pieces.values()].flatMap((p) => p.props).map((t) => t.id); road.move(3600); hills.move(3600); front.move(3500);
+  assert.deepEqual(ids(road), []); assert.ok(ids(hills).includes("tower")); assert.ok(ids(hills).includes("gate:tower"), "beside what stands on its own layer"); assert.ok(ids(front).includes("pole")); hills.move(400); assert.ok(!ids(hills).includes("tower"));
+  const yard = w.between(0, 9000, { layer: "front", out: [] }).filter((t) => t.from === "yard"); assert.ok(yard.length > 10 && yard.every((t) => t.x >= 1000 && t.x <= 2000), "a shape on a layer is in its own lengths");
+  const say = checkMap({ ...map, view: -1, props: [{ id: "lost", kind: "house", x: 3000, layer: "hills" }], layers: [{ id: "hills", depth: 0.25, size: [0, 1200] }, { id: "front", depth: 2, size: 4 }], rules: [{ id: "a", kind: "sign", every: 9, layer: "hills", on: "grass" }, { id: "b", zone: { r: 3 }, every: 9, layer: "hills" }] }).join("\n");
+  for (const q of [/view has to be more than 0/, /lost is never seen: the layer hills shows 0 to 1200/, /front: size has to be/, /a asks for ground/, /b lays zones on the layer/]) assert.match(say, q);
+});
+
+test("zones: fifty of them cost a step little, and a new run or a saved one reaches each", () => {
+  const list = Array.from({ length: 50 }, (_, i) => ({ id: "z" + i, at: [200 + i * 700, 0, 40], r: 90, holds: "eagle", total: 1 })), z = createZones(list, { seed: 4, form: "side" }), walk = () => { let n = 0; for (let x = 0; x < 35000; x += 40) n += z.step(0.1, { x, up: 30 }).filter((e) => e.type === "come").length; return n; };
+  assert.equal(walk(), 50); z.jump(0); assert.equal(walk(), 0, "each once in a run"); z.run(); assert.equal(walk(), 50); const was = z.save(); z.run(); z.load(was); assert.equal(walk(), 0); z.drop("z7"); z.add({ id: "new", at: [5100, 0, 30], r: 50, holds: "crow" }); z.jump(0); assert.equal(walk(), 1);
 });

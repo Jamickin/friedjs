@@ -1249,8 +1249,9 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - `Math.cos` differs in its last digit between browsers, so sine, cosine and the way a line points are the piece's own.
 - found on the way: water has two heights, its own and its floor's; a clearance belongs to a thing as often as to its kind; a word that nothing reads (`room` for `keep`) has to be said, or an AI's map looks right and isn't.
 - kerbs went across every crossing that grew. A strip asks now whether another street lies there.
+- 2 January, tried in Bat That Ori: a rule on a layer filled the road's length, so hills at a quarter of the speed stood from 520 to 1280 where 130 to 320 is seen, and nothing said so. A layer has its own stretch now (`size` times `depth`, and a screen, `view`), its own pieces and its own walker: those round the player held the layer's things at the road's place, the same slip. `in` and `not` of a rule on a layer were not read at all; they are, in its lengths. A zone's step: the state by the hand, the box first, no words put together: 0.42 us to 0.15 for three, 4.2 to 0.9 for fifty, the same events over 120,000 chance steps.
 - left out: lanes on streets that grew, plots, walking round things, a zone's events over a network, and any look: how a tree is drawn is the game's.
 - not checked: a real browser or phone, Safari, Firefox, a whole game with it, map data as big as the taxi's.
-- tests: `tests/fried-world.test.js` (23), `tests/map-maker-example.test.js` (5).
+- tests: `tests/fried-world.test.js` (26), `tests/map-maker-example.test.js` (5).
 - gates run: see the pull request.
 - consumers migrated: none.
