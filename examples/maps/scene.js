@@ -43,7 +43,7 @@ export function createYard({ size = 128 } = {}) {
   ];
   const bulb = ball(0, 0, 0, 0.12, 6), lampAt = () => { const a = set.time * 0.7; return [0.4 + Math.cos(a) * 3.1, 1.7 + Math.sin(a * 1.7) * 0.5, -1.2 + Math.sin(a) * 1.9]; };
   const yard = {
-    set, look, backing, meshes, whole, renderer,
+    set, look, backing, meshes, whole, renderer, shadows: null,
     /** Pictures of one's own for the wall and the ball, a createMaps or null for the yard's. */
     own(maps) {
       for (const [m, id] of [[maps || stuff.brick, 2], [maps || stuff.brick, 3], [maps || stuff.iron, 8]]) meshes.find((e) => e.id === id).maps = m;
@@ -60,7 +60,7 @@ export function createYard({ size = 128 } = {}) {
       return { scene: { camera, meshes: all, lights, ...day }, a, b };
     },
     draw(grid, aspect = 2) {
-      const { scene, a, b } = yard.at(grid.cols, grid.rows, aspect), out = renderer.render(grid.clear(" ", 0, look.ground), scene, { look, aspect, backing, steps: set.steps });
+      const { scene, a, b } = yard.at(grid.cols, grid.rows, aspect), out = renderer.render(grid.clear(" ", 0, look.ground), scene, { look, aspect, backing, steps: set.steps, shadows: yard.shadows });
       for (let i = 0; i < grid.n; i++) if (renderer.depth[i] === Infinity) grid.bg[i] = quantize(mixColor(a, b, Math.floor(Math.floor(i / grid.cols) / grid.rows * 14) / 8), 5);
       return out;
     },

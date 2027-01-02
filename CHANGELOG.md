@@ -7,6 +7,15 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.74.0] - 2027-01-02
+
+### Added
+- `fried-shadows`: `createShadows({ sun, lamps, soft, dark, also })`, handed to `fried-mesh`'s `render` or `fried-card`'s as `shadows`: models throw shadows on each other and
+  on the ground, from the scene's own sun and lamps. Each character asks the triangles themselves, so an edge is as sharp as the characters are and nothing crawls or
+  leaks; `soft` gives the lights a width. `examples/shadows` is a courtyard to try it in.
+
+Without it everything is drawn as it was.
+
 ## [0.73.0] - 2027-01-02
 
 ### Added

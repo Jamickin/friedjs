@@ -260,8 +260,8 @@ float mapped(int m, uint tri, vec3 N, float z, vec3 at, ivec2 p, inout vec3 colo
     if (straight < 1.) rough = min(1., rough + (1. - straight) * 1.5);
   }
   float gloss = 1. - rough, strong = B.w > 0. && gloss > .05 ? B.w * gloss * gloss : 0., sharp = 1. + gloss * 7.; vec3 e = normalize(d), sum = shade * (1. + .7 * (n.y - N.y)) * open, high = vec3(0.);
-  float c = -dot(n, sun) * open; if (c > 0.) { sum += sunlight * c; if (strong > 0.) high = sunlight * open * strong * glance(-sun - e, n, sharp); }
-  for (int j = 0; j < lit_; j++) { vec3 g = lamps[j * 2].xyz - at; float l = max(1e-6, length(g)), t = dot(n, g) / l, r = l / lamps[j * 2 + 1].w; if (t <= 0.) continue; vec3 far = lamps[j * 2 + 1].rgb * (lamps[j * 2].w / (1. + r * r * 4.)); sum += far * t; if (strong > 0.) high += far * strong * glance(g / l - e, n, sharp); }
+  float c = -dot(n, sun) * open * gets(0); if (c > 0.) { sum += sunlight * c; if (strong > 0.) high = sunlight * open * gets(0) * strong * glance(-sun - e, n, sharp); }
+  for (int j = 0; j < lit_; j++) { vec3 g = lamps[j * 2].xyz - at; float l = max(1e-6, length(g)), t = dot(n, g) / l, r = l / lamps[j * 2 + 1].w; if (t <= 0.) continue; vec3 far = lamps[j * 2 + 1].rgb * (lamps[j * 2].w / (1. + r * r * 4.) * gets(j + 1)); sum += far * t; if (strong > 0.) high += far * strong * glance(g / l - e, n, sharp); }
   if ((has & 16) != 0) { float t = 1. - C.y + C.y * S1.a; sum *= t; high *= t; }
   if ((has & 4) != 0) sum += S2.rgb * C.x;
   float lum = dot(sum, vec3(.3, .59, .11)), shine = dot(high, vec3(.3, .59, .11)) * fade;

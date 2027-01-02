@@ -7,6 +7,7 @@ import { createGrid, TRANSPARENT } from "../addons/fried-grid.js";
 import { createLook } from "../addons/fried-look.js";
 import { createMaps } from "../addons/fried-maps.js";
 import { createMesh } from "../addons/fried-mesh.js";
+import { createShadows } from "../addons/fried-shadows.js";
 import { createApp } from "../examples/graphics-card/app.js";
 import { createScene } from "../examples/graphics-card/scene.js";
 
@@ -157,6 +158,8 @@ test("fried-card: an extra that the card doesn't do is left out, and the rest is
   const { card } = make({}, { refuse: /mapPictures/ }); card.resize(40, 20, 320, 320, 1); assert.equal(card.render(plain, { look }), true); assert.deepEqual(card.without, []);
   assert.equal(card.render(scene, { look }), true, "in the same picture"); assert.deepEqual(card.without, ["maps"]); assert.match(card.trouble.say, /doesn't do the pictures on models, so they are left out/); assert.match(card.trouble.more, /no such thing/); assert.equal(card.render(scene, { look }), true); assert.equal(card.trouble.times, 1, "asked for once");
   card.retry(); assert.deepEqual(card.without, []); card.render(scene, { look }); assert.equal(card.trouble.times, 2);
+  // Of several, only the one that it doesn't do: shadows go, maps stay.
+  const some = make({}, { refuse: /linesOf/ }), sunny = { ...scene, sun: { dir: [0, -1, 0] } }; some.card.resize(40, 20, 320, 320, 1); assert.equal(some.card.render(sunny, { look, shadows: createShadows() }), true); assert.deepEqual(some.card.without, ["shadows"]); assert.match(some.card.trouble.more, /with maps and shadows/);
   // (as a setting: whoever wants to hear of it hears of it)
   const strict = make({ spare: false }, { refuse: /mapPictures/ }).card; strict.resize(40, 20, 320, 320, 1); assert.throws(() => strict.render(scene, { look }), /with maps: 0:7/); assert.deepEqual(strict.without, []);
   // A card lost right after an extra came: without it from then on. Long after: nobody knows why, and it stays.
@@ -207,6 +210,13 @@ test("fried-card: a model with maps that stands still is kept, one that moves go
   for (let k = 0; k < 5; k++) assert.equal(card.render({ camera, meshes: [still, moved()] }, { look }), true); assert.deepEqual([card.stats.held, card.stats.moving], [2, 2]);
   maps.size = 3; card.render({ camera, meshes: [still, moved()] }, { look }); assert.equal(card.stats.moving, 2, "its settings are not part of the model");
   still.maps = null; card.render({ camera, meshes: [still] }, { look }); assert.equal(card.stats.moving, 0, "without them it is written anew where it lies");
+});
+
+test("fried-card: shadows cost nothing until they are asked for, and a lost card gets them again", () => {
+  const { card, calls, fire } = make(), shadows = createShadows(), sun = { dir: [0, -1, 0] }, lights = [{ p: [0, 2, 0] }, { p: [1, 2, 0] }, { p: [2, 2, 0] }], scene = { camera, sun, lights, meshes: [wall(), { ...wall(), emit: true }, { ...wall(), shadow: false }] }, drawn = (o = {}) => { const was = calls.drawArraysInstanced || 0; assert.equal(card.render(scene, { look, ...o }), true); return (calls.drawArraysInstanced || 0) - was; };
+  card.resize(40, 20, 320, 320, 1); assert.equal(drawn(), 0); const made = calls.createProgram; assert.equal(drawn({ shadows: createShadows({ on: false }) }), 0); assert.equal(calls.createProgram, made);
+  assert.equal(drawn({ shadows }), 3, "the wall alone, to the sun and to two lamps"); assert.equal(calls.createProgram, made + 2); shadows.lamps = 0; assert.equal(drawn({ shadows }), 1); assert.equal(drawn({ shadows, layer: { meshes: [wall()] } }), 4, "the scene's and the layer's, onto each other"); assert.equal(drawn({ shadows: createShadows({ lamps: 0, also: [wall()] }) }), 2); const more = calls.createProgram; assert.equal(drawn(), 0); assert.equal(calls.createProgram, more);
+  fire("webglcontextlost"); fire("webglcontextrestored"); assert.equal(drawn({ shadows }), 1); assert.throws(() => card.render(scene, { look, shadows: /** @type {any} */ ({}) }), /shadows come from fried-shadows/);
 });
 
 test("the graphics card example: both ways draw the same drive, and without a card it says so", () => {

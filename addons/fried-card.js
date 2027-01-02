@@ -137,7 +137,8 @@ ivec3 backed(ivec3 c, float tone, vec3 light) {
 // 2. Each character: its light, what the rules say, its glyph and ink, the ground behind it, and the lines.
 // (apart: for a layer, whose models are hidden by the scene's and end where those begin.)
 // maps: the lines that lay pictures on models (fried-maps brings them; without a model that has some, this step is as it is without them).
-const characters = (own, sky, apart, maps = "") => [WHOLE, HEAD + `
+// shadows: the lines that say how much of a light gets to a character (fried-shadows brings them, the same way).
+const characters = (own, sky, apart, maps = "", shadows = "") => [WHOLE, HEAD + `
 uniform usampler2D faces, ids, coarse, coarseIds, fineIds, materials, ramps, skyInks, skyPapers;       // coarse: of whole characters, fine: of small ones; the first two: this step's
 uniform int step_, wide_; uniform vec3 eye, ahead, right, up; uniform vec4 view;      // view: focal length, the middle across and down, a character's height over its width
 uniform vec3 sun, sunlight, shade; uniform ivec3 ground; uniform bool lines; uniform float crease, fade; uniform vec2 far; uniform int per, skies; uniform bool small;
@@ -147,7 +148,7 @@ layout(location = 0) out uvec4 ink; layout(location = 1) out uvec4 paper;
 ${COLOURS}${LOOK}
 struct Spot { vec3 n; float z; uvec3 id; bool has, mine; };
 struct Sky { vec3 way; int glyph; vec3 ink, ground; bool small; };
-struct Cell { float tone; vec3 light, colour; float grain, depth; vec3 at, facing; int id, ramp; bool ground, small, shines; vec4 haze; int glyph; };
+struct Cell { float tone; vec3 light, colour; float grain, depth; vec3 at, facing; int id, ramp; bool ground, small, shines; vec4 haze; int glyph; float sunned; };
 ${own || "void pick(inout Cell c) {}"}
 ${sky || "void sky(inout Sky s) {}"}
 Spot spot(ivec2 p) {
@@ -190,6 +191,7 @@ int ruled(Spot a, ivec2 p, ivec2 size) {
   return k >= 0 ? k : fold(a, p + ivec2(0, s), size, 1);
 }
 bool away(ivec2 c) { ivec2 q = c * wide_ + wide_ / 2; if (texelFetch(coarseIds, q, 0).w == 0u) return false; float z = uintBitsToFloat(texelFetch(coarse, q, 0).w); return z >= far.x && z <= far.y; }
+${shadows || "#define gets(j) 1."}
 ${maps}
 void main() {
   ivec2 size = textureSize(faces, 0), me = ivec2(gl_FragCoord.xy), p = me * step_ + step_ / 2, big = small ? me / per : me;
@@ -209,11 +211,12 @@ void main() {
     ink = uvec4(uvec3(f), uint(code & 255)); paper = uvec4(uvec3(b), uint(code >> 8 | flag)); return;
   }`}
   uvec4 m = material(a.id.x, 0), m2 = material(a.id.x, 1); int g, last = int(m2.y) - 1; ivec3 fg, bg = ground;
-  Cell c = Cell(1., vec3(1.), vec3(rgb(m.x)), .5, a.z, world(p, a.z), a.n, int(m.z), int(m2.x), m2.z != 0u, small, m.w != 0u, vec4(0.), -1);
+  Cell c = Cell(1., vec3(1.), vec3(rgb(m.x)), .5, a.z, world(p, a.z), a.n, int(m.z), int(m2.x), m2.z != 0u, small, m.w != 0u, vec4(0.), -1, 1.);
   if (c.shines) { pick(c); g = int(m.w); fg = shining(ivec3(c.colour)); if (behind > 0.) bg = backed(kind == 1 ? fg : ivec3(c.colour), .6, vec3(1.)); }
   else {
-    vec3 light = shade + sunlight * max(0., -dot(a.n, sun)); float z = a.z, id = float(m.z);
-    for (int k = 0; k < lit_; k++) { vec3 v = lamps[k * 2].xyz - c.at; float d = max(1e-6, length(v)), n = dot(a.n, v) / d, r = d / lamps[k * 2 + 1].w; if (n > 0.) light += lamps[k * 2 + 1].rgb * (lamps[k * 2].w * n / (1. + r * r * 4.)); }
+    ${shadows ? "marks(p); c.sunned = gets(0);" : ""}
+    vec3 light = shade + sunlight * (max(0., -dot(a.n, sun)) * c.sunned); float z = a.z, id = float(m.z);
+    for (int k = 0; k < lit_; k++) { vec3 v = lamps[k * 2].xyz - c.at; float d = max(1e-6, length(v)), n = dot(a.n, v) / d, r = d / lamps[k * 2 + 1].w; if (n > 0.) light += lamps[k * 2 + 1].rgb * (lamps[k * 2].w * n / (1. + r * r * 4.) * gets(k + 1)); }
     light *= fade; float lum = dot(light, vec3(.3, .59, .11)), tone = lum <= 0. ? 0. : 1. - exp(-lum * 1.85), lamp = 0.; if (steps > 0.) tone = floor(tone * steps + .5) / steps;
     ${maps ? "bool laid = m2.w > 0u; if (laid) { tone = mapped(int(m2.w) - 1, a.id.z, a.n, a.z, c.at, p, c.colour, light); c.ground = false; }" : ""}
     if (id < from) {
@@ -330,7 +333,7 @@ void main() {
  * for the card, `void pick(inout Cell c) { ... }` and `void sky(inout Sky s) { ... }`, with the uniforms they read. makeCanvas: for
  * glyphs (Node). changed(): called when the card's memory was lost or is back, so that the page can draw some other way meanwhile,
  * and when a font has arrived. fonts: the FontFaceSet to listen to (the document's own; null for none). spare: whether an extra that the
- * card doesn't do (maps) is left out and the rest drawn; false: it is thrown like anything else.
+ * card doesn't do (shadows, maps) is left out and the rest drawn; false: it is thrown like anything else.
  * @param {{ canvas: any, font?: string, weight?: any, fill?: number, pick?: string, sky?: string, makeCanvas?: (() => any) | null, changed?: (() => void) | null, fonts?: any, spare?: boolean }} options
  */
 export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", fill = 1, pick = "", sky = "", makeCanvas = null, changed = null, fonts = undefined, spare = true }) {
@@ -434,7 +437,8 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
   function begin() {
     const x = gl.getExtension("WEBGL_debug_renderer_info"); called = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); gl.getError();
     const C = {
-      faces: program(FACES, "which face each character shows"), chars: program(characters(pick, sky, false), "the light on the scene"), paint: program(PAINT, "the painting"), apart: null, charsLaid: null, apartLaid: null, // (list: every createMaps in use, and at: its place there. sets: which sheet of `tex` a set of pictures begins at. frames: kept ones first, then this picture's.)
+      faces: program(FACES, "which face each character shows"), steps: {}, paint: program(PAINT, "the painting"), throws: null, cuts: {}, wedges: {},
+      // (list: every createMaps in use, and at: its place there. sets: which sheet of `tex` a set of pictures begins at. frames: kept ones first, then this picture's.)
       maps: { list: [], asked: [], seen: 0, at: new WeakMap(), numbers: new Float32Array(0), listTex: null, rows: 0, tex: null, side: 0, room: 0, used: 0, sets: new WeakMap(), frames: new Float32Array(0), frameTex: null, frameRows: 0, kept: 0, end: 0, from: 0 }, laid: null, smear: null, tell: null,
       none: gl.createVertexArray(), rampTex: texture(), matTex: texture(), empty: texture(), sheets: {}, atlases: {}, asked: [],
       still: { vao: null, buf: null, room: 0, used: 0, serial: 0 }, moving: { vao: null, buf: null, room: 0, data: new Float32Array(0), ints: new Uint32Array(0) }, held: new WeakMap(), met: new WeakSet(), pictures: new WeakMap(),
@@ -570,15 +574,16 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     let frames = -1; if (at.maps && ownWay(e)) { const M = on.maps; if (at.frames < 0 || at.framed !== e.mesh.triangles) { at.frames = M.kept; at.framed = e.mesh.triangles; M.kept += at.framed; } if (framed(e, at.frames)) frames = at.frames; }
     pack(e, F, new Uint32Array(F.buffer), 0, at.first / 3, frames);
     if (S.used * size > S.room) {
-      const old = S.buf, was = S.vao, had = S.room; Object.assign(S, buffer(Math.max(S.used * size, S.room * 2, 1 << 20)));
+      const old = S.buf, was = S.vao, had = S.room; Object.assign(S, buffer(Math.max(S.used * size, S.room * 2, 1 << 20))); on.wedges.still = null;
       if (old) { gl.bindBuffer(gl.COPY_READ_BUFFER, old); gl.copyBufferSubData(gl.COPY_READ_BUFFER, gl.ARRAY_BUFFER, 0, 0, Math.min(had, at.first * size)); gl.deleteBuffer(old); gl.deleteVertexArray(was); }
     }
     gl.bindBuffer(gl.ARRAY_BUFFER, S.buf); gl.bufferSubData(gl.ARRAY_BUFFER, at.first * size, F);
     at.kept = true; stats.held = S.used / 3;
   }
   // Which triangles of `meshes` there are to draw: those the card holds, in runs, and those that go over now (by `send_`, once all of a picture are sorted).
+  // throwing: the same of those that throw shadows, their first triangles and how many, for those that are kept and for those that go over.
   function gather(meshes) {
-    const firsts = [], counts = [], fresh = []; let end = -1, tris = 0, total = 0;
+    const firsts = [], counts = [], fresh = [], throwing = { kept: [], sent: [] }; let end = -1, tris = 0, total = 0;
     for (const e of meshes) {
       let at = on.held.get(e); const n = e.mesh.triangles * 3; if (!n) continue; tris += n / 3;
       if (!at) {
@@ -596,18 +601,49 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
       }
       if (!at.kept) { fresh.push(e); total += n; continue; }
       if (at.first === end) counts[counts.length - 1] += n; else { firsts.push(at.first); counts.push(n); }
-      end = at.first + n;
+      end = at.first + n; if (cutting && !e.emit && e.shadow !== false) run(throwing.kept, at.first / 3, n / 3);
     }
     stats.triangles += tris; stats.moving += total / 3;
-    return { firsts, counts, total, fresh };
+    return { firsts, counts, total, fresh, start: 0, throwing };
   }
-  function send_({ fresh, total }, from) {
-    if (total) {
-      const M = on.moving; if (M.data.length < total * FLOATS) { M.data = new Float32Array(Math.ceil(total * 1.5) * FLOATS); M.ints = new Uint32Array(M.data.buffer); if (M.buf) { gl.deleteBuffer(M.buf); gl.deleteVertexArray(M.vao); } Object.assign(M, buffer(M.data.byteLength)); }
-      let o = 0; for (const e of fresh) { let frames = -1; if (mapsOf(e) && ownWay(e)) { const n = framed(e, on.maps.end); if (n) { frames = on.maps.end; on.maps.end += n; } } o += pack(e, M.data, M.ints, o * FLOATS, 0x80000000 + from + o / 3, frames); }
-      // (Room for these, in steps, not for the most there ever were: the first picture of a game sends all it has.)
-      gl.bindBuffer(gl.ARRAY_BUFFER, M.buf); gl.bufferData(gl.ARRAY_BUFFER, 2 ** Math.ceil(Math.log2(total * FLOATS * 4)), gl.STREAM_DRAW); gl.bufferSubData(gl.ARRAY_BUFFER, 0, M.data, 0, total * FLOATS);
+  const run = (list, first, n) => { const k = list.length; if (k && list[k - 2] + list[k - 1] === first) list[k - 1] += n; else list.push(first, n); };
+  // (All in one go: the scene's, the layer's, and those that only throw shadows. Each list counts its triangles from a number of its own.)
+  function send_(lists) {
+    let total = 0; for (const it of lists) { it.start = total; total += it.total; }
+    if (!total) return;
+    const M = on.moving; if (M.data.length < total * FLOATS) { M.data = new Float32Array(Math.ceil(total * 1.5) * FLOATS); M.ints = new Uint32Array(M.data.buffer); if (M.buf) { gl.deleteBuffer(M.buf); gl.deleteVertexArray(M.vao); } Object.assign(M, buffer(M.data.byteLength)); on.wedges.moving = null; }
+    lists.forEach((it, k) => { let o = it.start; for (const e of it.fresh) { let frames = -1; if (mapsOf(e) && ownWay(e)) { const n = framed(e, on.maps.end); if (n) { frames = on.maps.end; on.maps.end += n; } } if (cutting && !e.emit && e.shadow !== false) run(it.throwing.sent, o / 3, e.mesh.triangles); o += pack(e, M.data, M.ints, o * FLOATS, 0x80000000 + k * 0x10000000 + (o - it.start) / 3, frames); } });
+    // (Room for these, in steps, not for the most there ever were: the first picture of a game sends all it has.)
+    gl.bindBuffer(gl.ARRAY_BUFFER, M.buf); gl.bufferData(gl.ARRAY_BUFFER, 2 ** Math.ceil(Math.log2(total * FLOATS * 4)), gl.STREAM_DRAW); gl.bufferSubData(gl.ARRAY_BUFFER, 0, M.data, 0, total * FLOATS);
+  }
+  // The step that lights characters, in as many kinds as were asked for: for the layer or not, with maps, with shadows. Each is made when it is first needed.
+  const lighting = (apart, maps, gets) => (on.steps[(apart ? 4 : 0) + (maps ? 2 : 0) + (gets ? 1 : 0)] ||= program(characters(pick, apart ? "" : sky, apart, maps, gets), `the light on the ${apart ? "layer" : "scene"}${[maps && "maps", gets && "shadows"].filter(Boolean).map((v, k) => (k ? " and " : ", with ") + v).join("")}`));
+  let cutting = false;
+  // Shadows, onto a sheet as large as S: of each character which lines to which lights something stands in. One sheet to four lines, one on the other in one texture.
+  function throwOnto(k, S, all, sets_, shadows, cam) {
+    const n = Math.ceil(all.length / 4); let D = on.cuts[k];
+    if (!D || D.w !== S.w || D.h !== S.h || D.n < n) {
+      if (D) { gl.deleteTexture(D.tex); gl.deleteFramebuffer(D.f); }
+      D = on.cuts[k] = { w: S.w, h: S.h, n, tex: gl.createTexture(), f: gl.createFramebuffer() }; const A = gl.TEXTURE_2D_ARRAY; gl.activeTexture(gl.TEXTURE0); gl.bindTexture(A, D.tex);
+      for (const [q, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(A, q, v); gl.texStorage3D(A, 1, gl.RGBA8, D.w, D.h, n);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, D.f); for (let q = 0; q < n; q++) gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + q, D.tex, 0, q);
     }
+    const { p, u } = (on.throws ||= program(shadows.card.throws.map((text) => HEAD + text), "where shadows fall")), size = FLOATS * 4;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, D.f); gl.drawBuffers(Array.from({ length: D.n }, (_, q) => gl.COLOR_ATTACHMENT0 + q)); gl.viewport(0, 0, D.w, D.h); for (let q = 0; q < D.n; q++) gl.clearBufferfv(gl.COLOR, q, [0, 0, 0, 0]);
+    gl.useProgram(p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, S.a); const m = S.w / cols, aspect = ch / cw;
+    sets(u, { eye: cam.pos, ahead: cam.fw, right: cam.rt, up: cam.up, lens: [2 * cam.focal / cols, 2 * cam.focal / (rows * aspect), 0], view: [cam.focal * m, S.w / 2, S.h / 2, aspect] }); if (u.faces) gl.uniform1i(u.faces.at, 0);
+    gl.enable(gl.BLEND); gl.blendEquation(gl.MAX); gl.enable(gl.CULL_FACE); gl.cullFace(gl.BACK);
+    all.forEach((l, k) => {
+      sets(u, { line: l.w ? [l.x - cam.pos[0], l.y - cam.pos[1], l.z - cam.pos[2], 1] : [l.x, l.y, l.z, 0], reach: l.w ? l.reach : 0, mark: k });
+      for (const which of ["still", "moving"]) for (const it of sets_) {
+        const runs = it.throwing[which === "still" ? "kept" : "sent"]; if (!runs.length) continue;
+        // (Three corners at once to each wedge, from where they lie one after the other already.)
+        let vao = on.wedges[which]; if (!vao) { vao = on.wedges[which] = gl.createVertexArray(); gl.bindVertexArray(vao); for (let q = 0; q < 3; q++) { gl.enableVertexAttribArray(q); gl.vertexAttribDivisor(q, 1); } } else gl.bindVertexArray(vao);
+        gl.bindBuffer(gl.ARRAY_BUFFER, on[which].buf);
+        for (let r = 0; r < runs.length; r += 2) { for (let q = 0; q < 3; q++) gl.vertexAttribPointer(q, 3, gl.FLOAT, false, size * 3, runs[r] * size * 3 + q * size); gl.drawArraysInstanced(gl.TRIANGLES, 0, 24, runs[r + 1]); stats.calls++; }
+      }
+    });
+    gl.blendEquation(gl.FUNC_ADD); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.cullFace(gl.FRONT);
   }
   const letGo = () => { on.held = new WeakMap(); on.still.used = 0; on.maps.kept = 0; };
   // 1. Faces, onto the sheet S.
@@ -618,7 +654,7 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     gl.useProgram(p); sets(u, { eye: cam.pos, ahead: cam.fw, right: cam.rt, up: cam.up, lens: [2 * focal / cols, 2 * focal / (rows * aspect), near] });
     const { firsts, counts, total } = them; stats.calls += firsts.length + (total ? 1 : 0);
     if (firsts.length) { gl.bindVertexArray(on.still.vao); for (let k = 0; k < firsts.length; k++) gl.drawArrays(gl.TRIANGLES, firsts[k], counts[k]); }
-    if (total) { gl.bindVertexArray(on.moving.vao); gl.drawArrays(gl.TRIANGLES, 0, total); }
+    if (total) { gl.bindVertexArray(on.moving.vao); gl.drawArrays(gl.TRIANGLES, them.start, total); }
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
   }
 
@@ -716,6 +752,7 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
    *                   going dim (null: colours behind them). CSS pixels
    *   ask             true: what lies where comes back in `last`, a picture or two later. "colours": the inks and grounds too
    *   maps            false: every model without its maps (fried-maps)
+   *   shadows         what fried-shadows' createShadows gave: models throw shadows, on each other and on the layer's
    *   steps           how many shades light has (10 on models with maps, as it falls on the others; 0: smooth)
    *   rules           what a `pick` would have said:
    *     from          ids below this have grain and what follows (all)
@@ -736,7 +773,7 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
   const render = (scene, options) => one(() => {
     const o = without(options, leftOut);
     try { return picture(scene, o); } catch (e) {
-      const had = [...inUse], ways = []; if (!spare || !had.length || !(e instanceof Refused) || (e.again && tries + 1 < TRIES) || gl.isContextLost()) throw e;
+      const had = Object.keys(EXTRAS).filter((k) => inUse.includes(k)), ways = []; if (!spare || !had.length || !(e instanceof Refused) || (e.again && tries + 1 < TRIES) || gl.isContextLost()) throw e;
       for (let bits = 1; bits < 1 << had.length; bits++) ways.push(had.filter((_, k) => bits >> k & 1)); ways.sort((a, b) => a.length - b.length);
       for (const some of ways) {
         settle(); let ok; try { ok = picture(scene, without(o, some)); } catch (q) { if (!(q instanceof Refused) || gl.isContextLost()) throw q; continue; }
@@ -746,7 +783,7 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     }
   });
   /** @param {any} scene @param {any} options */
-  function picture(scene, { look, backing = null, ground = look && look.ground, cull = false, fade = 1, small = null, behind = null, layer = null, over = null, blur = null, ask = false, rules = {}, maps = true, steps } = {}) {
+  function picture(scene, { look, backing = null, ground = look && look.ground, cull = false, fade = 1, small = null, behind = null, layer = null, over = null, blur = null, ask = false, rules = {}, maps = true, steps, shadows = null } = {}) {
     if (!look) throw new TypeError("fried-card: render(scene, { look }): it takes its characters and inks from a look, createLook(\"scratch\") say.");
     if (!on) on = begin();
     // (A game that shows ever new places or colours: once most of what is kept is no longer drawn, it is let go of, and what is still there goes over anew.)
@@ -756,16 +793,20 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     const per = small && small.per > 1 ? Math.max(1, Math.min(Math.floor(small.per), Math.floor(cw / 2))) : 1, W = cols * per, H = rows * per, aspect = ch / cw;
     const cam = createCamera(scene.camera, { cols, rows, aspect }), near = Math.max(1e-6, Math.hypot(...scene.camera.look.map((v, i) => v - cam.pos[i])) * 1e-3), odd = per % 2 === 1;
     if (!on.lines) on.lines = LINES.map((c) => slotOf(cp(c)));
-    // 1. Faces. (What a whole character shows is what its middle one of 3 x 3 shows. With 2 x 2 none lies in the middle: once more, for those.)
-    const F = sheet("faces", W, H, gl.RGBA32UI, { deep: true }), C = odd ? F : sheet("coarse", cols, rows, gl.RGBA32UI, { deep: true }), them = gather(scene.meshes || []), top = layer && layer.meshes && layer.meshes.length ? gather(layer.meshes) : null; on.maps.end = on.maps.kept; send_(them, 0);
-    faces(F, them, cam, near, cam.focal, aspect, cull); if (!odd) faces(C, them, cam, near, cam.focal, aspect, cull);
-    if (top) { send_(top, 0x20000000); faces(sheet("layer", cols, rows, gl.RGBA32UI, { deep: true }), top, cam, near, cam.focal, aspect, cull); } else layer = null;
-    // (With maps on some model of this picture the characters are lit by a longer step, made when the first one comes.)
-    const laid = on.maps.seen === pictures; if (laid) { layMaps(); uses("maps"); on.charsLaid ||= program(characters(pick, sky, false, lines), "the light on the scene, with maps"); if (layer) on.apartLaid ||= program(characters(pick, "", true, lines), "the light on the layer, with maps"); }
-    const chars = laid ? on.charsLaid : on.chars;
-    // 2. Characters.
     const sun = scene.sun ? { ...scene.sun, col: tint(scene.sun.col) } : { dir: norm([0, 1, 2].map((k) => cam.rt[k] * 0.55 - cam.up[k] * 0.75 + cam.fw[k] * 0.4)), col: [1, 0.97, 0.92], power: 1.05 }, power = sun.power === undefined ? 1 : sun.power, lamps = (scene.lights || []).map(lightOf);
     if (lamps.length > MOST) { warnOnce(`${lamps.length} lights, and a picture takes ${MOST}: the nearest are used.`); const far = (l) => Math.hypot(...l.p.map((v, k) => v - cam.pos[k])); lamps.sort((a, b) => far(a) - far(b)); lamps.length = MOST; }
+    // (Shadows: which lines there are to which lights, and whether any at all.)
+    if (shadows && (typeof shadows.lines !== "function" || !shadows.card)) throw new TypeError("fried-card: shadows come from fried-shadows: card.render(scene, { look, shadows: createShadows() })");
+    const cut = shadows ? shadows.lines(scene.sun ? sun : null, lamps) : []; cutting = cut.length > 0; if (cutting) uses("shadows");
+    // 1. Faces. (What a whole character shows is what its middle one of 3 x 3 shows. With 2 x 2 none lies in the middle: once more, for those.)
+    const F = sheet("faces", W, H, gl.RGBA32UI, { deep: true }), C = odd ? F : sheet("coarse", cols, rows, gl.RGBA32UI, { deep: true }), them = gather(scene.meshes || []), top = layer && layer.meshes && layer.meshes.length ? gather(layer.meshes) : null, also = cutting && shadows.also && shadows.also.length ? gather(shadows.also) : null; on.maps.end = on.maps.kept; send_([them, ...(top ? [top] : []), ...(also ? [also] : [])]);
+    faces(F, them, cam, near, cam.focal, aspect, cull); if (!odd) faces(C, them, cam, near, cam.focal, aspect, cull);
+    if (top) { faces(sheet("layer", cols, rows, gl.RGBA32UI, { deep: true }), top, cam, near, cam.focal, aspect, cull); } else layer = null;
+    if (cutting) { const list = [them, ...(top ? [top] : []), ...(also ? [also] : [])]; throwOnto("faces", F, cut, list, shadows, cam); if (!odd) throwOnto("coarse", C, cut, list, shadows, cam); if (top) throwOnto("layer", on.sheets.layer, cut, list, shadows, cam); }
+    // (With maps on some model the characters are lit by a longer step, made when the first one comes.)
+    const laid = on.maps.seen === pictures; if (laid) { uses("maps"); layMaps(); }
+    const chars = lighting(false, laid ? lines : "", cutting ? shadows.card.gets : "");
+    // 2. Characters.
     const lampList = new Float32Array(MOST * 8); lamps.forEach((l, k) => lampList.set([...l.p, l.power, ...l.col, l.r], k * 8));
     const { air, veil, beam, height, band, own } = rules, four = (v, make) => { const list = Array.isArray(v) ? v : v ? [v] : []; if (list.length > 4) warnOnce("lift and breath take four ranges of ids at most."); return [0, 1, 2, 3].flatMap((k) => (list[k] ? make(list[k]) : [0, -1, 0, 0])); };
     let skies = 0; if (behind) { if (behind.cols !== cols) throw new RangeError(`fried-card: behind is ${behind.cols} characters wide and the picture ${cols}`); skies = Math.min(rows, behind.rows); send(sheet("behind", cols, rows, gl.RGBA8UI), behind, 0, 0, cols, skies, 0, 0, true); }
@@ -778,24 +819,28 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
       lift: four(rules.lift, (l) => [l.from, l.to, l.least, l.times]), breath: four(rules.breath, (l) => [l.from, l.to === undefined ? 1e9 : l.to, l.within === undefined ? 1e30 : l.within, 0]),
       strip: band ? [band.from === undefined ? 26 : band.from, band.over || 60, band.lit === undefined ? 0.75 : band.lit, band.times === undefined ? 0.9 : band.times] : [0, 1, 0, 0], stripe: band ? [rampOf(band.ramp), slotOf(45), slotOf(58), slotOf(46)] : [-1, 0, 0, 0],
       line: on.lines, lamps: lampList, lit_: lamps.length, steps: steps || 0, finely: steps === undefined ? 10 : steps, mapSide: on.maps.side,
+      ...(cutting ? { darkness: shadows.dark, sheets: Math.ceil(cut.length / 4), linesOf: Array.from({ length: 33 }, (_, j) => [shadows.out.first[j], cut.filter((l) => l.light === j).length]) } : {}),
     };
     // What is the game's own: numbers as they are, pictures each on a unit of its own (from the last one down; one that a number names is left to whoever named it).
     const mine = [], taken = new Set(); if (own) for (const n in own) { const v = own[n]; if (v && v.data && v.width) mine.push([n, pictureOf(v, n)]); else { common[n] = v; const u = chars.u[n]; if (u && u.type === gl.SAMPLER_2D) taken.add(v); } }
     if (matDirty) { matDirty = false; gl.bindTexture(gl.TEXTURE_2D, on.matTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, WIDE, 128, gl.RGBA_INTEGER, gl.UNSIGNED_INT, matData); }
     if (rampDirty) { rampDirty = false; gl.bindTexture(gl.TEXTURE_2D, on.rampTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, LONGEST, LISTS, gl.RED_INTEGER, gl.UNSIGNED_INT, rampData); }
     if (own && !on.told) { on.told = true; for (const n in own) if (!chars.u[n]) warnOnce(`rules.own.${n}: neither pick nor sky has a uniform of that name that it uses.`); }
+    // (Shadows take the first place that the game has not named for itself.)
+    let shade = laid ? 12 : 9; while (cutting && taken.has(shade)) shade++; if (shade > 15) throw new Error("fried-card: no place left for the shadows among the game's own pictures");
     // S: which faces, D: onto what. step: how many of S's points a character of D is wide.
     const work = (what, S, D, step, part) => {
       go(what, D, D.w, D.h); const m = S.w / cols;
       bind(what.u, { faces: S.a, ids: S.b, coarse: C.a, coarseIds: C.b, fineIds: F.b, materials: on.matTex, ramps: on.rampTex, skyInks: skies ? on.sheets.behind.a : null, skyPapers: skies ? on.sheets.behind.b : null });
       if (laid) for (const [n, tex, at, kind] of [["mapPictures", on.maps.tex, 9, gl.TEXTURE_2D_ARRAY], ["mapList", on.maps.listTex, 10, gl.TEXTURE_2D], ["mapFrames", on.maps.frameTex, 11, gl.TEXTURE_2D]]) if (what.u[n]) { gl.activeTexture(gl.TEXTURE0 + at); gl.bindTexture(kind, tex); gl.uniform1i(what.u[n].at, at); }
-      sets(what.u, common); let unit = 16; for (const [n, tex] of mine) if (what.u[n]) { do unit--; while (taken.has(unit)); if (unit < (laid ? 12 : 9)) throw new Error(`fried-card: a scene takes up to seven pictures of the game's own, four beside maps`); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(what.u[n].at, unit); }
+      if (cutting && what.u.cuts) { gl.activeTexture(gl.TEXTURE0 + shade); gl.bindTexture(gl.TEXTURE_2D_ARRAY, on.cuts[S === on.sheets.layer ? "layer" : S === F ? "faces" : "coarse"].tex); gl.uniform1i(what.u.cuts.at, shade); }
+      sets(what.u, common); let unit = 16; for (const [n, tex] of mine) if (what.u[n]) { do unit--; while (taken.has(unit) || (cutting && unit === shade)); if (unit < (laid ? 12 : 9)) throw new Error(`fried-card: a scene takes up to seven pictures of the game's own, four beside maps, one less with shadows`); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(what.u[n].at, unit); }
       const tiny = D === on.sheets.small; sets(what.u, { step_: step, view: [cam.focal * m, S.w / 2, S.h / 2, aspect], per: part ? 1 : per, small: tiny, more: tiny && small.more !== undefined ? small.more : 1 });
       if (tiny && small.outline !== undefined) set(what.u, "lines", small.outline); if (tiny && small.creases !== undefined) set(what.u, "crease", foldAt(small.creases)); fire();
     };
     work(chars, C, sheet("big", cols, rows, gl.RGBA8UI), C.w / cols, false);
     if (per > 1) work(chars, F, sheet("small", W, H, gl.RGBA8UI), 1, false);
-    if (layer) work(laid ? on.apartLaid : on.apart ||= program(characters(pick, "", true), "the light on the layer"), on.sheets.layer, sheet("layerCells", cols, rows, gl.RGBA8UI), 1, true);
+    if (layer) work(lighting(true, laid ? lines : "", cutting ? shadows.card.gets : ""), on.sheets.layer, sheet("layerCells", cols, rows, gl.RGBA8UI), 1, true);
     if (ask) tell(C, !!layer, ask === "colours", cam);
     shown = { per, blur, along: layer && layer.blur, layered: !!layer, wide: C, ...cover(over) };
     paint(shown); prove();
@@ -921,7 +966,7 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
 }
 const TRIES = 3, SOON = 20;
 // What a scene can do without: what `render` is told then, and how a page calls it.
-const EXTRAS = { maps: { none: false, name: "pictures on models" } };
+const EXTRAS = { shadows: { none: null, name: "shadows" }, maps: { none: false, name: "pictures on models" } };
 /** The card doesn't do it. say: that in words for a page. again: whether the next picture may go better. */
 class Refused extends Error { constructor(text, say, again) { super(text); this.say = say; this.again = again; this.more = ""; } }
 const foldAt = (c) => (c === 0 ? 1 : Math.cos((c === undefined ? 40 : c) * Math.PI / 180));

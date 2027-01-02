@@ -3,12 +3,12 @@ type V3 = readonly number[];
 /** fried-grid's grid, as far as this needs it. */
 export interface CardGrid { cols: number; rows: number; n: number; ch: Uint32Array; fg: Uint32Array; bg: Uint32Array; [more: string]: any }
 /** fried-mesh's own. `id` has to be a number for `ids` to give it back. */
-export interface CardModel { mesh: { triangles: number; positions: Float32Array; normals: Float32Array; /** Once a mesh has one, it alone says whether its corners changed: another value whenever they do. */ stamp?: any; [more: string]: any }; color?: number; ramp?: string | readonly (string | number)[]; id?: any; emit?: any; /** fried-maps' createMaps. */ maps?: any; /** The same mesh as it was made, for one that moves: its pictures go with it. */ rest?: any }
+export interface CardModel { mesh: { triangles: number; positions: Float32Array; normals: Float32Array; /** Once a mesh has one, it alone says whether its corners changed: another value whenever they do. */ stamp?: any; [more: string]: any }; color?: number; ramp?: string | readonly (string | number)[]; id?: any; emit?: any; /** fried-maps' createMaps. */ maps?: any; /** The same mesh as it was made, for one that moves: its pictures go with it. */ rest?: any; /** false: it throws no shadow. */ shadow?: boolean }
 export interface CardScene {
   camera: { pos: V3; look: V3; fov?: number };
   meshes: readonly CardModel[];
   sun?: { dir: V3; col?: V3 | number; power?: number };
-  lights?: readonly { p: V3; col?: V3 | number; power?: number; r?: number }[];
+  lights?: readonly { p: V3; col?: V3 | number; power?: number; r?: number; /** It throws shadows (`fried-shadows`); where none says so, the first ones do. */ shadows?: boolean }[];
   ambient?: V3;
   outline?: boolean;
   creases?: number;
@@ -53,6 +53,8 @@ export interface CardOptions {
   maps?: boolean;
   /** How many shades light has: 10 on models with maps, as it falls on the others; 0 is smooth. */
   steps?: number;
+  /** fried-shadows' createShadows. */
+  shadows?: any;
 }
 /** `say`: a sentence for the page. `more`: what there is to know, in lines to copy. `times`: how often in a row it was this. */
 export interface CardTrouble { say: string; more: string; times: number }

@@ -38,6 +38,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-march.js` | a 3D scene made of simple shapes, seen from any angle |
 | `fried-mesh.js` | a 3D model from an STL file |
 | `fried-maps.js` | bricks, boards, metal: pictures on a fried-mesh model, for its light as much as its colour |
+| `fried-shadows.js` | models of a fried-mesh scene throw shadows on each other and on the ground, from its own sun and lamps |
 | `fried-far.js` | a big scene for fried-mesh, seen a long way: far things drawn plainer |
 | `fried-fine.js` | smaller characters where a picture shows what is far off |
 | `fried-card.js` | desktops: a `fried-mesh` scene in very many small characters, drawn by the graphics card |
@@ -2770,7 +2771,7 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   left), `lights` points `{ p, col, power, r }` as fried-march takes them, `ambient` `[r, g, b]`;
   `outline: false` draws no lines; `creases` the angle in degrees between
   two faces that makes their fold a line (40; 0 for none), its glyph
-  picked by which way the fold runs on screen. An entry's `maps` and `rest`, and the options `maps` and `steps`: see `fried-maps`. Every triangle goes onto
+  picked by which way the fold runs on screen. An entry's `maps` and `rest`, and the options `maps` and `steps`: see `fried-maps`. `shadow: false` on an entry, and the option `shadows`: see `fried-shadows`. Every triangle goes onto
   the characters whose middles it covers, the nearest kept (exactly, under
   perspective; one that runs past the eye is cut off there, so a camera can
   stand inside a model); a face is lit as one (facets) and from either side, so a
@@ -2892,6 +2893,68 @@ and "free download", "personal use", NC or no word at all is not free. A photogr
 `examples/maps/` is a yard to try it in: each map on a switch, the hour, a lamp that walks round, how fine the characters and the light are, and pictures of one's own from the device.
 On a wide screen CARD draws it on the graphics card, and TIME BOTH times both ways without and with the maps.
 `node examples/maps/build.mjs` makes it one HTML file. Types are in `addons/fried-maps.d.ts`.
+
+## fried-shadows.js — optional shadows that the models of a fried-mesh scene throw
+
+By itself a model is lit by the way its faces look, and nothing stands in anything's light. With this file models throw shadows, on each other, on
+themselves and on the ground, from the very sun and lamps that the scene has:
+
+```js
+import { createMeshRenderer } from "./addons/fried-mesh.js";
+import { sceneLight } from "./addons/fried-light.js";
+import { createShadows } from "./addons/fried-shadows.js";
+
+const mesh = createMeshRenderer(), shadows = createShadows({ lamps: 1 });
+const drawTown = (grid, camera, meshes, lights, hour, look) => mesh.render(grid, { camera, meshes, lights, ...sceneLight(hour) }, { look, shadows });
+```
+
+The hour moves the sun and the shadows go along: long in the evening, gone with the sun, the moon's at night. On the graphics card it is the same
+object: `card.render(scene, { look, shadows })`. No other module imports this file, and without it everything is drawn as before, as fast.
+
+`createShadows(options)` gives what both take as `shadows`:
+
+| setting | what it is | as it comes |
+| --- | --- | --- |
+| `on` | false: no shadows, and no time spent on them | true |
+| `sun` | whether the scene's `sun` throws any (a scene that names none has a light that goes with the eye: that never does) | true |
+| `lamps` | how many of the scene's `lights` do, at most | 2 |
+| `soft` | how wide the lights are: 0 a hard edge, 1 the softest | 0 |
+| `dark` | how much of a light a shadow takes away. What lies in one still has the `ambient` | 1 |
+| `also` | models that throw shadows and aren't in the picture, `[{ mesh }]` | null |
+
+All of them may be changed at any time.
+
+- **Which lamps**: those that say so, `{ p, col, power, r, shadows: true }`, up to `lamps` of them. Where none says so, the first ones in the list; put the
+  nearest first. Every lamp costs, so choose: the car's own two lights, the lamp that somebody walks under.
+- **What throws none**: a model that shines (`emit`), since a bulb round its lamp would keep in all of its light, and one with `shadow: false`: the glass
+  around a lamp, a ghost, the ground of a large scene where nothing lies under it (that saves its triangles).
+- **`also`** is for a game that hands over only what is in sight. A tower behind the eye throws its shadow into the picture; without it here
+  the shadow would vanish as one turns round.
+- **8-bit to smooth**: with `soft: 0` one line goes from each character to each light, and an edge steps as the characters do. From there up the lights have a width:
+  four lines to 0.5, eight above, and an edge gets softer the farther away the thing is that throws it. It is the number of `fried-smooth`: `shadows.soft = smooth.value`. At most
+  16 lines in all: 16 lights with a hard edge, 4 with four lines, 2 with eight; the lamps that no longer fit throw none.
+- Models with `maps` too: bumps and highlights go dark with the light that makes them.
+
+**No picture of the scene as the light sees it.** That is the usual way, and what goes wrong with shadows mostly comes from it: edges in blocks that crawl as anything moves,
+stripes on lit walls, light under a door. Here each character asks the triangles themselves. An edge lies where it should at every size of
+character, shadows begin at the very foot of things, and while the sun moves a character turns dark once and stays so. Thin things (a wire, a far
+fence) throw shadows as thin as they are, and those are missed between two characters just as the thing itself is.
+
+**What it costs**, ms a picture in today's way (Node 22, one core of a cloud machine), a courtyard of 1,300 triangles and a road of 13,000:
+
+| characters | without | sun | sun, soft 0.5 | sun and a lamp | both soft |
+| --- | --- | --- | --- | --- | --- |
+| courtyard, 4,550 (a phone, 6 x 12) | 0.8 | 1.6 | 3.7 | 2.5 | 7.4 |
+| courtyard, 11,700 (1080 x 780, 6 x 12) | 2.2 | 3.8 | 7.6 | 5.7 | 15 |
+| courtyard, 46,800 (3 x 6) | 8.2 | 13 | 24 | 19 | 44 |
+| road, 4,550 | 1.5 | 3.5 | 9.0 | 4.1 | 11 |
+| road, 11,700 | 3.1 | 5.7 | 13 | 9.8 | 27 |
+
+A phone is several times slower than this. On a phone keep `soft: 0`, let only the sun throw shadows (`lamps: 0`), and in a scene of more than a few thousand triangles start with
+`on: false` and let the player switch them on. On the graphics card the processor has next to nothing to do; `examples/shadows/` has a button that times both ways.
+
+`examples/shadows/` is a courtyard to try it in: a pergola, a tree, a fence, a lamp, somebody who walks through, the hour, and how soft the edge is.
+`node examples/shadows/build.mjs` makes it one HTML file. Types are in `addons/fried-shadows.d.ts`.
 
 ## fried-far.js — optional far view for a big fried-mesh scene
 
@@ -3171,7 +3234,9 @@ const drawMist = (card, scene, look) => card.render(scene, { look, rules: { own:
 - A `Cell` to read and write: `tone`, `light` (r, g, b), `colour` (0 to 255), `grain` (0 to
   1), `ramp`, `ground` (takes its characters from its grain), `haze` (a colour, 0 to 255, and how much
   of it, over ink and ground, last of all), `glyph` (-1: as the ramp says). To read: `depth`,
-  `at` (in the world), `facing`, `id`, `small`, `shines`.
+  `at` (in the world), `facing`, `id`, `small`, `shines`, and `sunned`: how much of the sun
+  gets here past what `shadows` throws, 1 all of it, 0 none of it (never less than the shadows' `dark` leaves; 1 without shadows or a sun, and on
+  what faces away from it or shines itself). `light` has it in it already; it is for a game that draws its own shadows.
 - `card.glyph("=")` and `card.ramp(list)` give the numbers that glyphs and ramps have there.
 - The sky goes the same way: `void sky(inout Sky s)`, called where no model is. `way` (a direction in the
   world), `ground` and `ink` (0 to 255), `glyph`, `small`.
@@ -3195,7 +3260,7 @@ moment, or the card refuses something once. Thrown: it won't be done, whoever as
 refused). And `card.trouble`, null or `{ say, more, times }`: `say` is a sentence for the page, `more` has what there is to know in lines to copy
 (why, which card and browser, the size, what each step took to make), `times` how often in a row it was this. What is thrown has `say` and `more` too.
 
-An extra (`maps`) that the card doesn't do is left out, in the same picture, and the rest is drawn: `card.without` is then `["maps"]`, and `card.trouble.say`
+An extra (`shadows`, `maps`) that the card doesn't do is left out, in the same picture, and the rest is drawn: `card.without` is then `["maps"]`, and `card.trouble.say`
 has the sentence for it. So is one that had just come when the browser took the card away. `card.retry()` tries them once more; `createCardRenderer({ spare: false })` throws instead.
 
 ```js
@@ -3228,8 +3293,11 @@ up that one picture. A model that moves and has `rest` or `uv` sends how its pic
 processor's. All sets lie on sheets as large as the largest picture among them: half a MB for each set where that is 128 pixels, 2 MB at 256, with room for as many again. Beside
 maps there is place for four pictures of the game's own.
 
-The same sums stand in two places, so a change to how `fried-mesh`, `fried-look`, `fried-maps` or
-`fried-backing` choose a character is made here too. `node tests/helpers/card-compare.mjs` draws some forty-five
+**Shadows** (`fried-shadows`) too: `card.render(scene, { look, shadows })`, the same object as `fried-mesh` takes. The models of `layer` and of the
+scene throw them on each other, and small characters get their own. They take one of the places for the game's own pictures.
+
+The same sums stand in two places, so a change to how `fried-mesh`, `fried-look`, `fried-maps`, `fried-shadows` or
+`fried-backing` choose a character is made here too. `node tests/helpers/card-compare.mjs` draws some fifty-seven
 scenes both ways and compares them to the pixel, on Mesa's software card (Linux
 with gcc, Xvfb and Mesa); `npm test` runs it where that is there.
 
@@ -4356,7 +4424,7 @@ fails, and records the version, the commit and each file's hash in
 the consumer's lock file (fried.lock.json). It warns when a copied file imports one that isn't in the
 list (`fried-grid-ui`, `fried-look`, `fried-cycle`, `fried-fire`, `fried-fluid` and
 `fried-march` need `fried-grid`; `fried-elements` needs grid, fire, fluid and light; `fried-mesh` needs grid, look, raster and
-march, `fried-far` needs `fried-mesh`, `fried-maps` needs mesh and grid, and `fried-fine` needs `fried-grid`; `fried-drivers` needs `fried-minds`, `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
+march, `fried-far` needs `fried-mesh`, `fried-maps` needs mesh and grid, `fried-shadows` nothing but is for mesh and card, and `fried-fine` needs `fried-grid`; `fried-drivers` needs `fried-minds`, `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
 stops, names the file and the command that shows the change, and writes
 nothing. Make the change here and sync again, or pass `--overwrite` to drop
 it. Also `--dry-run`, `--no-test` and `--force` (keep the new files even when
