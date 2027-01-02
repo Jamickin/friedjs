@@ -2842,9 +2842,9 @@ All of it is JSON. Only `fried` is needed; what is left out is empty or off.
 | `high` | how high the sky goes, in the same unit. `world.high` |
 | `kinds` | `{ tree: { w, d, h, keep } }`: how big each kind is, and how much is kept free round it. How it looks is the game's: `createWorld(map, { kinds })` |
 | `ground` | `{ stuff, base, hills: [[high, long]], waves: [[high, long]], points: [[x, h]], grid: [x0, y0, nx, ny, step], h: [..], mounds: [{ at, r, high }] }`: added together. `points` is a side map's own line (the curve never goes over or under them), `hills` are never twice the same, `waves` always are, `grid` measured heights from the south (`times: 0.01` and `steps: true` if each is in cm and the step from the one before) |
-| `areas` | `[{ id, stuff, SHAPE, level, soft, deep, shore }]`: other ground (grass, tar, water). With `level` the ground is brought to that height there, over `soft` round it. With `deep` it is water: `height` is the water's own, `world.floor(x)` what lies under it. What else you write on an area stays on it, so a `surface` for `fried-body` can stand there: `world.on(x).surface`. The last one wins |
+| `areas` | `[{ id, stuff, SHAPE, level, soft, deep, shore }]`: other ground (grass, tar, water). With `level` the ground is brought to that height there, over `soft` round it. With `deep` (a depth, not a colour) it is water: `height` is the water's own, `world.floor(x)` what lies under it. What else you write on an area stays on it, so a `surface` for `fried-body` can stand there: `world.on(x).surface`. The last one wins |
 | `lines` | `[{ id, kind, name, wide, keep, points: [[x, y], ..] }]`: streets, rivers, fences. `keep`: how much beside them stays free (a verge) |
-| `layers` | `[{ id: "hills", depth: 0.25 }, { id: "front", depth: 1.8 }]`: what stands behind and before, going by at a quarter of the speed or faster than the road. A thing or a rule goes there with `layer: "front"`, and then every length of it is that layer's own: its x, and the shapes of `in` and `not`. A layer is filled as far as it is seen, the map's size times its `depth` and a screen's width more at either end: of 520 to 1280 the hills at 0.25 show 130 to 320 and a screen. `size: [x0, x1]` on a layer says it outright |
+| `layers` | `[{ id: "hills", depth: 0.25 }, { id: "front", depth: 1.8 }]`: what stands behind and before, going by at a quarter of the speed or faster than the road. A thing or a rule goes there with `layer: "front"`, and then every length of it is that layer's own (`depth` left out is 1, the road's own speed): its x, and the shapes of `in` and `not`. A layer is filled as far as it is seen, the map's size times its `depth` and a screen's width more at either end: of 520 to 1280 the hills at 0.25 show 130 to 320 and a screen. `size: [x0, x1]` on a layer says it outright |
 | `view` | how wide the screen is, in the same unit, for the layers. Left out, there is room for a wide one |
 | `props` | `[{ id, kind, x, y, up, turn, size, keep, .. }]`: placed by hand. `keep`: nothing is filled in within so much of it. Whatever else you write on one stays on it |
 | `zones` | where something can happen: see `fried-zones.js` |
@@ -2989,7 +2989,9 @@ zones.load(zones.save());
 | `edge` | how far out they have to be to count as gone, so standing on the edge does not set it off again and again |
 | `leave` | `"stay"`, or `"go"`: what came is taken back when they leave |
 | `needs` | a fact that has to be true first: `"met-the-chief"` |
-| `spot` | where in the zone: `"any"`, `"middle"`, `"player"`, `"ahead"` of them. Or `{ where: "ahead", up: [60, 90] }`: higher than the zone itself |
+| `spot` | where in the zone: `"any"`, `"middle"`, `"player"`, `"ahead"` of them. Or `{ where: "ahead", up: [60, 90] }`: higher than the zone itself. Or one of a few places, `{ at: [290, 388, 590] }` from the side, `{ at: [[4, 9], [12, 30]] }` on a land, a third number for `up` |
+
+What a zone holds need not be a thing. Wind, load shedding, a song: give it a name in `kinds` with nothing in it, `kinds: { wind: {} }`, and what the game wants to know in the zone's `data`, `{ up: 74 }`. It comes as anything else does, as `e.kind` and `e.zone.data`, with the same odds and limits; a `"start"` zone has it there from the beginning.
 
 Every throw belongs to the seed, the zone's id, the number of the visit and the run. One more zone changes no other.
 

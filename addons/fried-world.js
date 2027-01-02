@@ -32,6 +32,7 @@ const MOST = 4096;         // spots a rule may try in one piece: more is a slip 
 
 /* ---- what is wrong with a map, in plain sentences ---- */
 const PARTS = ["fried", "name", "unit", "form", "seed", "size", "view", "high", "piece", "kinds", "ground", "areas", "lines", "layers", "props", "zones", "rules", "without", "locked", "endless", "joins", "data"];
+const SPOTS = ["any", "middle", "player", "ahead"];
 // What a rule, a zone and the ground can have: any other word in one is a slip of the pen, and nothing would read it.
 const SHAPE = ["at", "r", "box", "turn", "poly", "along", "from", "to", "wide", "x", "y", "up"], WORDS = {
   rule: ["id", "kind", "every", "in", "not", "on", "odds", "keep", "apart", "beside", "y", "up", "turn", "size", "zone", "stray", "layer", "data"],
@@ -55,14 +56,15 @@ export function checkMap(map, { kinds = {}, locked = {}, facts = null } = {}) {
   const id = (what, q, i) => { const name = typeof q?.id === "string" && q.id ? q.id : null; if (!name) { if (what !== "area") say(`${what} number ${i + 1} has no id.`); return `${what} number ${i + 1}`; } if (ids.has(name)) say(`Two things are called ${name}: a ${ids.get(name)} and a ${what}.`); ids.set(name, what); return name; };
   const words = (n, q, what) => { for (const k of Object.keys(q)) if (!WORDS[what].includes(k)) say(`${n}: nothing reads ${k}. ${what === "ground" ? "It" : `A ${what}`} can have: ${WORDS[what].join(", ")}.`); };
   if (real(map.ground)) words("ground", map.ground, "ground");
+  const size_ = nums(map.size, side ? 2 : 4) ? Math.max(Math.abs(map.size[side ? 1 : 2] - map.size[0]), side ? 0 : Math.abs(map.size[3] - map.size[1])) : 0;
   const layer = (src) => {
     list(src.lines).forEach((l, i) => { const n = id("line", l, i); if (!real(l) || !Array.isArray(l.points) || l.points.length < 2 || !l.points.every((p) => nums(p, side ? 1 : 2))) say(`${n} needs two points or more, [x, y] each.`); else { lines.add(l.id); kindsOfLine.add(l.kind); } });
-    list(src.areas).forEach((a, i) => { const n = id("area", a, i); if (!real(a)) return say(`${n} isn't an area.`); where.add(a.id); const f = shapeFault(a, side); if (f) say(`${n}: ${f}.`); else if (a.along !== undefined && !lines.has(a.along)) say(`${n} goes along ${a.along}, and there is no such line.`); });
+    list(src.areas).forEach((a, i) => { const n = id("area", a, i); if (!real(a)) return say(`${n} isn't an area.`); where.add(a.id); const f = shapeFault(a, side); if (f) say(`${n}: ${f}.`); else if (a.along !== undefined && !lines.has(a.along)) say(`${n} goes along ${a.along}, and there is no such line.`); if (real(a) && a.deep > (size_ > 0 ? size_ : Infinity)) say(`${n} is ${a.deep} deep, deeper than the map is long: deep is how far down its water goes.`); });
     list(src.props).forEach((p, i) => { const n = id("thing", p, i); if (!real(p)) return; if (typeof p.kind !== "string") say(`${n} has no kind.`); else if (!known(p.kind)) say(`${n} is a ${p.kind}, and no kind has that name.`); for (const k of ["x", "y", "up", "turn", "size"]) if (p[k] !== undefined ? !num(p[k]) : k === "x" || (k === "y" && !side)) say(`${n}: ${k} has to be a number.`); if (p.up < 0) say(`${n} stands in the ground: its up is ${p.up}.`); });
   };
   for (const k of Object.keys(all)) { if (real(all[k])) layer(all[k]); else say(`locked ${k} isn't an object.`); }
   layer(map);
-  const layers = new Set(list(map.layers).map((l, i) => { if (!real(l) || !num(l.depth) || l.depth <= 0) say(`layer number ${i + 1} needs an id and a depth over 0.`); else if (l.size !== undefined && !nums(l.size, side ? 2 : 4)) say(`The layer ${l.id}: size has to be ${side ? "[x0, x1]" : "[x0, y0, x1, y1]"}, in its own lengths.`); return l?.id; }));
+  const layers = new Set(list(map.layers).map((l, i) => { if (!real(l) || typeof l.id !== "string") say(`layer number ${i + 1} needs an id.`); else if (l.depth !== undefined && !(l.depth > 0)) say(`The layer ${l.id}: depth has to be more than 0.`); else if (l.size !== undefined && !nums(l.size, side ? 2 : 4)) say(`The layer ${l.id}: size has to be ${side ? "[x0, x1]" : "[x0, y0, x1, y1]"}, in its own lengths.`); return l?.id; }));
   if (map.view !== undefined && !(map.view > 0)) say("view has to be more than 0: how wide the screen is.");
   for (const p of list(map.props)) if (p?.layer !== undefined && !layers.has(p.layer)) say(`${p.id} is on the layer ${p.layer}, and there is no such layer.`);
   const held = (n, h, what) => { if (typeof h === "string") h = [[h, 1]]; if (!Array.isArray(h) || !h.length) return say(`${n}: ${what} has to be a name, or a list of [name, weight].`); for (const q of h) { const k = Array.isArray(q) ? q[0] : q; if (!known(k)) say(`${n}: no kind is called ${k}.`); if (Array.isArray(q) && !(q[1] >= 0)) say(`${n}: ${k} needs a weight.`); } };
@@ -73,6 +75,10 @@ export function checkMap(map, { kinds = {}, locked = {}, facts = null } = {}) {
     if (z.odds !== undefined && !(z.odds >= 0 && z.odds <= 1)) say(`${n}: odds go from 0 to 1.`);
     if (z.every !== undefined && !(z.every > 0)) say(`${n}: every has to be seconds, more than 0.`);
     if (z.holds !== undefined) held(n, z.holds, "holds");
+    const s = z.spot; if (s !== undefined) {
+      if (typeof s === "string" ? !SPOTS.includes(s) : !real(s) || (s.where !== undefined && !SPOTS.includes(s.where))) say(`${n}: spot has to be one of ${SPOTS.join(", ")}, or { at: [places] }.`);
+      else if (real(s)) { for (const k of Object.keys(s)) if (!["where", "up", "at"].includes(k)) say(`${n}: nothing reads ${k} in spot. It can have: where, up, at.`); if (s.at !== undefined && !(Array.isArray(s.at) && s.at.length && s.at.every((p) => (side && num(p)) || nums(p, 2) || nums(p, 3)))) say(`${n}: at in spot has to be a list of places, ${side ? "an x each, or [x, 0, up]" : "[x, y] or [x, y, up] each"}.`); }
+    }
     for (const p of list(z.props)) if (!known(p?.kind)) say(`${n}: no kind is called ${p?.kind}.`);
   };
   list(map.zones).forEach((z, i) => { const n = id("zone", z, i); if (real(z)) { where.add(z.id); zone(z, n); } });
@@ -97,7 +103,7 @@ export function checkMap(map, { kinds = {}, locked = {}, facts = null } = {}) {
   for (const z of list(map.zones)) if (real(z) && !shapeFault(z, side) && z.along === undefined) { const c = createShape(z, { form: map.form }), low = c.ball && z.at ? z.at[2] - z.r : z.up ? z.up[0] : -Infinity; if (reach && map.endless?.on !== true && (c.box[2] < box[0] || c.box[0] > box[2] || (!side && (c.box[3] < box[1] || c.box[1] > box[3])))) say(`Nobody can reach the zone ${z.id}: it lies outside the map.`); else if (num(map.high) && low > map.high) say(`Nobody can reach the zone ${z.id}: it lies higher than the map goes.`); }
   if (reach) for (const p of list(map.props)) if (real(p) && !p.layer && num(p.x) && (p.x < box[0] || p.x > box[2] || (!side && (p.y < box[1] || p.y > box[3])))) say(`${p.id} lies outside the map's size.`);
   // (Only where the map itself says how far a layer is seen.)
-  if (reach && map.endless?.on !== true) for (const l of list(map.layers)) if (real(l) && l.depth > 0 && (l.size || map.view > 0)) { const b = layerBox(l, box, map.view, side); for (const p of list(map.props)) if (real(p) && p.layer === l.id && num(p.x) && (p.x < b[0] || p.x > b[2])) say(`${p.id} is never seen: the layer ${l.id} shows ${Math.round(b[0])} to ${Math.round(b[2])}, in its own lengths.`); }
+  if (reach && map.endless?.on !== true) for (const l of list(map.layers)) if (real(l) && (l.size || map.view > 0)) { const b = layerBox(l, box, map.view, side); for (const p of list(map.props)) if (real(p) && p.layer === l.id && num(p.x) && (p.x < b[0] || p.x > b[2])) say(`${p.id} is never seen: the layer ${l.id} shows ${Math.round(b[0])} to ${Math.round(b[2])}, in its own lengths.`); }
   return out;
 }
 /**
@@ -199,9 +205,9 @@ export function createWorld(map, { kinds = {}, locked = {}, facts = [], height =
     box = boxOf(map, data); without = new Set(list(map.without)); endless = real(map.endless) && map.endless.on === true ? map.endless : null; was = growing(); problems = null; layers = new Map(list(map.layers).filter(real).map((l) => [l.id, { ...l, depth: l.depth > 0 ? l.depth : 1, box: layerBox(l, box, map.view > 0 ? map.view : S * 8, side) }]));
     lines = createLines(Math.max(S, 1)); const line = (l, by, from) => { if (!real(l) || !Array.isArray(l.points) || lines.all.has(l.id)) return; const points = l.points.filter((p) => nums(p, side ? 1 : 2)); if (points.length < 2) return; const wide = l.wide > 0 ? l.wide : 0; lines.add({ ...l, points, wide, half: wide / 2, keep: l.keep > 0 ? l.keep : 0, by, ...(from ? { from } : {}) }); };
     for (const k of Object.keys(data)) for (const l of list(data[k].lines)) line(l, "real", k); for (const l of list(map.lines)) line(l, "hand");
-    const area = (a, by, from) => (real(a) && !shapeFault(a, side) ? [{ data: a, by, from, shape: shape(a), soft: a.soft > 0 ? a.soft : 0, level: num(a.level) ? a.level : null }] : []);
+    const area = (a, by, from) => (real(a) && !shapeFault(a, side) ? [{ data: a, by, from, shape: shape(a), plain: side && a.along === undefined && !a.poly && !(a.at?.length > 2), soft: a.soft > 0 ? a.soft : 0, level: num(a.level) ? a.level : null }] : []);
     areas = [...list(map.areas).flatMap((a) => area(a, "hand")), ...Object.entries(data).flatMap(([id, d]) => list(d.areas).flatMap((a) => area(a, "real", id)))];
-    ground = createGround(real(map.ground) ? map.ground : {}, { seed: code(seed, "ground"), side, height });
+    cuts = null; lo = hi = NaN; ground = createGround(real(map.ground) ? map.ground : {}, { seed: code(seed, "ground"), side, height });
     // Real data: what it covers, and its own heights there.
     real_ = Object.entries(data).map(([id, d]) => { const g = real(d.ground) ? createGround(d.ground, { seed: code(seed, id), side, height: null }) : null, c = real(d.covers) && !shapeFault(d.covers, side) ? d.covers : g?.grid ? { box: side ? [g.grid.box[0], g.grid.box[2]] : g.grid.box } : null; return { id, data: d, ground: g, covers: c ? shape(c) : null, soft: d.soft > 0 ? d.soft : g?.grid ? g.grid.step * 2 : S }; });
     levels = areas.filter((a) => a.level !== null && a.by === "hand"); realLevels = areas.filter((a) => a.level !== null && a.by === "real"); heights = real_.filter((r) => r.ground && r.covers);
@@ -220,6 +226,22 @@ export function createWorld(map, { kinds = {}, locked = {}, facts = [], height =
     }).filter((r) => r.zone || r.choice.length).slice(0, 1024); rules.forEach((r, n) => { r.n = n; });
     grow = endless && real(endless.roads) && !side && endless.roads.every > 0 ? { kind: "street", wide: 7, wander: 0, odds: 1, keep: 0, ...endless.roads, code: code(seed, "roads") } : null;
     grownKept = new Map(); links = null;
+  }
+  // From the side what the ground is changes at a few places only: the ends of its areas, in order. Between two of them the answer is known.
+  // (Right at an end, and in a shape that isn't a plain stretch, the shapes are asked themselves.)
+  let cuts = null, known_ = [], at_ = 0, lo = NaN, hi = NaN, last_ = null;
+  const nowhere = {}, lying = (x, y) => { for (let i = areas.length - 1; i >= 0; i--) { const a = areas[i], b = a.shape.box, e = 1e-6 * (1 + Math.abs(x)); if (x >= b[0] - e && x <= b[2] + e && a.shape.has(x, y)) return a.data; } return null; };
+  function stretches() {
+    const c = new Set(); for (const a of areas) for (const v of [a.shape.box[0], a.shape.box[2]]) if (num(v) && v > -Infinity && v < Infinity) c.add(v); cuts = Float64Array.from(c).sort(); known_ = new Array(cuts.length + 1).fill(undefined); at_ = 0; lo = hi = NaN;
+  }
+  function onSide(x, y) {
+    if (x > lo && x < hi) return last_;
+    if (!cuts) stretches(); const n = cuts.length; if (!(x === x)) return null;
+    while (at_ < n && x >= cuts[at_]) at_++; while (at_ > 0 && x < cuts[at_ - 1]) at_--;
+    const a = at_ ? cuts[at_ - 1] : -Infinity, b = at_ < n ? cuts[at_] : Infinity, ea = 1e-6 * (1 + Math.abs(a)), eb = 1e-6 * (1 + Math.abs(b)), from = at_ ? a + ea : a, to = at_ < n ? b - eb : b;
+    if (!(x > from && x < to)) return lying(x, y);
+    let v = known_[at_]; if (v === undefined) { v = areas.some((q) => !q.plain && !(q.shape.box[0] >= b) && !(q.shape.box[2] <= a)) ? nowhere : lying(x, y); known_[at_] = v; }
+    if (v === nowhere) return lying(x, y); lo = from; hi = to; return (last_ = v);
   }
   let widest = 0, byId = new Map(), grownKept = new Map(), levels = [], realLevels = [], heights = [];
   const cell = (t) => (t.layer ? t.layer + "|" : "") + Math.floor(t.x / S) + ":" + (side ? 0 : Math.floor(t.y / S));
@@ -361,7 +383,7 @@ export function createWorld(map, { kinds = {}, locked = {}, facts = [], height =
     /** How steep it is: [along x, along y], units up for each unit on. (`out`: a list to write into.) */
     slope(x, y = 0, out = [0, 0]) { const e = S / 64; out[0] = (world.height(x + e, y) - world.height(x - e, y)) / (2 * e); out[1] = side ? 0 : (world.height(x, y + e) - world.height(x, y - e)) / (2 * e); return out; },
     /** The area a spot lies in, as the map has it (with whatever else was written on it), the street, or the ground itself. */
-    on(x, y = 0) { for (let i = areas.length - 1; i >= 0; i--) if (areas[i].shape.has(x, y)) return areas[i].data; if (!side) { const r = world.road(x, y, 0); if (r) return r.line; } return map.ground ?? {}; },
+    on(x, y = 0) { const q = side ? onSide(x, y) : lying(x, y); if (q) return q; if (!side) { const r = world.road(x, y, 0); if (r) return r.line; } return map.ground ?? {}; },
     /** What the ground is there: an area's `stuff`, a street's `stuff` or kind, or the ground's own. */
     stuff(x, y = 0) { const q = world.on(x, y); return q.stuff ?? (q.parts ? q.kind : map.ground?.stuff) ?? ""; },
     /** The nearest street, river or fence whose edge is no farther than `reach`: { line, d: from its middle, x, y, along, ux, uy }, or null. The same object each time. kind: only that one. */

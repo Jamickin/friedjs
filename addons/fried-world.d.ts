@@ -10,7 +10,7 @@ export interface LineData { id: string; kind?: string; name?: string; wide?: num
 export interface PropData { id: string; kind: string; x: number; y?: number; up?: number; turn?: number; size?: number; keep?: number; layer?: string; [yours: string]: any }
 export interface ZoneData extends ShapeData {
   id: string; holds?: Choice; when?: "start" | "arrive"; odds?: number; count?: Span; most?: number; total?: number; every?: number; rest?: number; edge?: number;
-  leave?: "stay" | "go"; needs?: string | readonly string[]; spot?: string | { where?: string; up?: Span }; props?: readonly Partial<PropData>[]; data?: any;
+  leave?: "stay" | "go"; needs?: string | readonly string[]; /** at: one of these places; from the side an x is enough. */ spot?: string | { where?: string; up?: Span; at?: readonly (number | readonly number[])[] }; props?: readonly Partial<PropData>[]; data?: any;
 }
 export interface RuleData {
   id: string; kind?: Choice; zone?: Partial<ZoneData>; every?: number; in?: string | ShapeData | readonly (string | ShapeData)[]; not?: string | ShapeData | readonly (string | ShapeData)[]; on?: string | readonly string[];
@@ -18,7 +18,7 @@ export interface RuleData {
   y?: Span; up?: Span; turn?: Span | "any"; size?: Span; layer?: string; data?: any;
 }
 /** depth: how fast it goes by, beside the road. size: how much of it there is, in its own lengths; left out, what the map's size shows of it. */
-export interface LayerData { id: string; depth: number; size?: readonly number[]; [yours: string]: any }
+export interface LayerData { id: string; /** left out: 1, as the road */ depth?: number; size?: readonly number[]; [yours: string]: any }
 export interface LockedData { covers?: ShapeData; soft?: number; ground?: GroundData; areas?: readonly AreaData[]; lines?: readonly LineData[]; props?: readonly PropData[] }
 export interface MapData {
   fried: string; name?: string; unit?: string; form?: "side" | "land"; seed?: number; size?: readonly number[]; high?: number; piece?: number;
@@ -52,7 +52,7 @@ export interface World {
   kind(name: string): KindSize & { id: string; w: number; d: number; h: number; keep: number; missing: boolean };
   use(name: string, kind: KindSize): World;
   at(i: number, j?: number, layer?: string | null): Piece;
-  layers(): (LayerData & { box: number[] })[];
+  layers(): (LayerData & { depth: number; box: number[] })[];
   where(x: number, y?: number): number[];
   between(x0: number, x1: number, options?: { y0?: number; y1?: number; layer?: string | null; out?: Thing[] }): Thing[];
   thing(id: string): Thing | null;

@@ -185,3 +185,34 @@ test("zones: fifty of them cost a step little, and a new run or a saved one reac
   const list = Array.from({ length: 50 }, (_, i) => ({ id: "z" + i, at: [200 + i * 700, 0, 40], r: 90, holds: "eagle", total: 1 })), z = createZones(list, { seed: 4, form: "side" }), walk = () => { let n = 0; for (let x = 0; x < 35000; x += 40) n += z.step(0.1, { x, up: 30 }).filter((e) => e.type === "come").length; return n; };
   assert.equal(walk(), 50); z.jump(0); assert.equal(walk(), 0, "each once in a run"); z.run(); assert.equal(walk(), 50); const was = z.save(); z.run(); z.load(was); assert.equal(walk(), 0); z.drop("z7"); z.add({ id: "new", at: [5100, 0, 30], r: 50, holds: "crow" }); z.jump(0); assert.equal(walk(), 1);
 });
+
+// The first 800 m of Church Street, a map made by hand for Bat That Ori: its ground, its areas, some of its things and its zones, word for word but for the colours.
+const CHURCH = {
+  fried: "map 1", name: "Church Street", form: "side", seed: 1, unit: "a quarter of a metre", high: 4800, size: [0, 3200], endless: { on: false }, layers: [{ id: "row" }, { id: "loose", depth: 1 }], joins: { left: "kitchen", right: "market" },
+  kinds: { trampoline: { w: 40, h: 14 }, gnome: { w: 12, h: 18 }, taxi: { w: 58, h: 28 }, perch: { w: 12, h: 8 }, cottage: { w: 70, h: 56 }, hall: { w: 110, h: 70 }, pot: { w: 12, h: 12 }, crumb: { w: 14, h: 14 }, dog: { w: 30, h: 20 }, eagle: { w: 44, h: 20 }, taxis: {}, wind: {} },
+  ground: { points: [[0, 0], [330, 0], [430, 5], [560, 2], [700, 8], [800, 8], [800, 8], [1050, 8], [1100, 14], [1320, 14], [1360, 10], [1600, 10], [1600, 10], [1800, 6], [2200, 6], [2400, 12], [2400, 12], [2700, 34], [2800, 40], [2970, 40], [3200, 24]] },
+  areas: [["stoep-lawn", "lawn", 60, 360], ["stoep-wet", "wet", 360, 430], ["stoep-lawn-2", "lawn", 430, 640], ["solly-paving", "paving", 890, 1270], ["church-paving", "paving", 2800, 2980]].map(([id, stuff, a, b]) => ({ id, stuff, box: [a, b], surface: { id: stuff } })),
+  lines: [{ id: "stoep-wire", kind: "wire", points: [[540, 92], [780, 92]], sag: 9 }],
+  props: [["stoep-trampoline", "trampoline", 214], ["stoep-gnome", "gnome", 292], ["solly-taxi", "taxi", 1172], ["rank-taxi", "taxi", 1696], ["rank-taxi-2", "taxi", 1768], ["rank-taxi-3", "taxi", 1840]].map(([id, kind, x]) => ({ id, kind, x })).concat({ id: "solly-perch", kind: "perch", x: 1240, on: "wire" }, { id: "stoep-cottage", kind: "cottage", x: 312, layer: "row" }, { id: "church-hall", kind: "hall", x: 3048, layer: "row" }, { id: "stoep-loose", kind: "pot", x: 262, many: 2, layer: "loose" }, { id: "stoep-crumb", kind: "crumb", x: 250, up: 70 }),
+  zones: [
+    { id: "stoep-raya", holds: "dog", when: "start", box: [0, 800], spot: { at: [330, 440, 690] } }, { id: "rank-leaving", box: [1660, 2220], holds: "taxis", odds: 0.75, total: 1, edge: 30 },
+    { id: "church-tower", at: [2870, 0, 150], r: 120, holds: "eagle", odds: 0.38, total: 1, edge: 30 }, { id: "church-wind", at: [2906], r: 43, up: [0, 360], holds: "wind", when: "start", data: { wide: 86, up: 74 } },
+  ],
+};
+
+test("world: a street made by hand for a real game: nothing wrong with it, and the ground is what it says", () => {
+  const w = createWorld(CHURCH); assert.deepEqual(w.problems, []); assert.deepEqual(w.layers().map((l) => l.depth), [1, 1], "a layer that says nothing goes by as the road does"); assert.deepEqual(w.between(0, 3200, { layer: "row", out: [] }).map((t) => t.id), ["stoep-cottage", "church-hall"]);
+  // Asked about one place after another, near and far, right at the ends too: always the last area that has it.
+  const slow = (x) => CHURCH.areas.filter((a) => x >= a.box[0] && x <= a.box[1]).at(-1) ?? CHURCH.ground, ask = (x) => assert.equal(w.on(x), slow(x), `${x}`);
+  for (let x = -20; x < 3220; x += 3.3) { ask(x); ask((x * 7919) % 3200); } for (const a of CHURCH.areas) for (const e of a.box) for (const d of [0, 1e-9, -1e-9, 1e-4, -1e-4]) ask(e + d);
+  assert.equal(w.on(300).surface.id, "lawn"); w.lock("works", { areas: [{ id: "hole", stuff: "mud", box: [290, 310] }] }); assert.equal(w.stuff(300), "mud", "and what was remembered is forgotten when the map changes"); w.change({ ...CHURCH, areas: [] }); assert.equal(w.stuff(300), "mud", "(what is locked stays)"); assert.equal(w.stuff(100), "");
+  assert.match(checkMap({ ...CHURCH, areas: [{ id: "lawn", box: [0, 9], deep: 5934908 }], layers: [{ depth: 1 }, { id: "row", depth: 0 }, { id: "loose" }] }).join("\n"), /lawn is 5934908 deep[^]*layer number 1 needs an id[^]*The layer row: depth has to be more than 0/);
+});
+
+test("zones: a spot that is one of a few places, and what comes may be no thing at all", () => {
+  const w = createWorld(CHURCH), z = createZones(w), dogs = new Set(); let wind = 0;
+  for (let run = 0; run < 40; run++) { z.run(run); for (const e of z.step(0, { x: 100 })) { if (e.kind === "dog") dogs.add(e.x); if (e.kind === "wind") { wind++; assert.equal(e.zone.data.up, 74); } } } assert.deepEqual([...dogs].sort((a, b) => a - b), [330, 440, 690]); assert.equal(wind, 40);
+  const where = (spot, count, form = "side") => { const q = createZones([{ id: "a", when: "start", holds: "dog", count, spot, box: form === "land" ? [0, 0, 9, 9] : [0, 9] }], { seed: 3, form }); return q.step(0, { x: 0, y: 0 }).filter((e) => e.type === "come").map((e) => [e.x, e.y, e.up]); };
+  assert.equal(new Set(where({ at: [1, 2, 3, 4] }, 4).map(String)).size, 4, "none twice while another is free"); assert.equal(where({ at: [1, 2] }, 5).length, 5); assert.deepEqual(where({ at: [[5, 0, 60]] }, 1), [[5, 0, 60]]); assert.deepEqual(where({ at: [[5, 7]], up: 20 }, 1, "land"), [[5, 7, 20]]);
+  const say = (spot, form = "side") => checkMap({ fried: "map 1", form, size: form === "side" ? [0, 9] : [0, 0, 9, 9], zones: [{ id: "a", r: 2, at: [3, 3], spot }] }).join(); assert.equal(say({ at: [3] }), ""); assert.match(say({ at: 3 }), /list of places/); assert.match(say({ at: [3] }, "land"), /\[x, y\]/); assert.match(say("midle"), /spot has to be one of any, middle/); assert.match(say({ were: "any" }), /nothing reads were/);
+});

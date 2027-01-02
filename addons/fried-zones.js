@@ -52,8 +52,13 @@ export function createZones(source, { seed, form, facts, odds = null, reach = 0,
   const say = (type, q, more) => { events.push({ type, zone: q.z, ...more }); };
   function gone(q, s) { for (const id of s.alive) say("gone", q, { id }); s.alive.length = 0; }
   function leave(q) { q.inside = false; const s = q.s; s.rest = q.z.rest > 0 ? q.z.rest : 0; if (q.z.leave === "go") gone(q, s); say("out", q); }
-  function spotIn(q, next) {
+  function spotIn(q, next, used) {
     const how = real(q.z.spot) ? q.z.spot : { where: q.z.spot }, at = who ?? { x: 0, y: 0, up: 0 }; let p = null;
+    if (Array.isArray(how.at) && how.at.length) {
+      // One of a few places: none of them twice in one go while another is free.
+      const n = how.at.length; if (used.length >= n) used.length = 0; let k = Math.min(n - 1, Math.floor(next() * n)); while (used.includes(k)) k = (k + 1) % n; used.push(k);
+      const c = how.at[k], up = num(c) ? undefined : c[2]; return [num(c) ? c : c[0], num(c) || side ? 0 : c[1], up ?? (Array.isArray(how.up) ? how.up[0] + (how.up[1] - how.up[0]) * next() : num(how.up) ? how.up : 0)];
+    }
     if (how.where === "player") p = [at.x, at.y, at.up];
     else if (how.where === "middle") { const b = q.shape.box; p = b[2] - b[0] < Infinity && b[3] - b[1] < Infinity ? (side && q.z.poly ? [(b[0] + b[2]) / 2, 0, (b[1] + b[3]) / 2] : [(b[0] + b[2]) / 2, side ? 0 : (b[1] + b[3]) / 2, q.z.at?.[2] ?? q.shape.up?.[0] ?? 0]) : null; }
     else if (how.where === "ahead") { let best = -Infinity; for (let k = 0; k < 10; k++) { const c = q.shape.spot(next); if (!c) break; const far = (c[0] - at.x) * dx + (c[1] - at.y) * dy; if (far > best) { best = far; p = c; } } }
@@ -67,8 +72,8 @@ export function createZones(source, { seed, form, facts, odds = null, reach = 0,
     const room = () => s.alive.length < (z.most ?? Infinity) && s.made < (z.total ?? Infinity), come = (kind, x, y, up, more) => { const id = `${z.id}#${run ? run + "." : ""}${++s.made}`; s.alive.push(id); say("come", q, { ...more, kind, x, y, up, id }); };
     for (const p of Array.isArray(z.props) ? z.props : []) if (room() && real(p)) come(p.kind, p.x, p.y ?? 0, p.up ?? 0, p);
     if (!q.sum) return;
-    const c = z.count ?? 1, many = Array.isArray(c) ? c[0] + Math.floor(next() * (c[1] - c[0] + 1)) : c;
-    for (let k = 0; k < many && room(); k++) { let w = next() * q.sum, kind = q.holds[q.holds.length - 1][0]; for (const h of q.holds) if ((w -= h[1]) < 0) { kind = h[0]; break; } const p = spotIn(q, next); come(kind, p[0], p[1], p[2]); }
+    const c = z.count ?? 1, used = [], many = Array.isArray(c) ? c[0] + Math.floor(next() * (c[1] - c[0] + 1)) : c;
+    for (let k = 0; k < many && room(); k++) { let w = next() * q.sum, kind = q.holds[q.holds.length - 1][0]; for (const h of q.holds) if ((w -= h[1]) < 0) { kind = h[0]; break; } const p = spotIn(q, next, used); come(kind, p[0], p[1], p[2]); }
   }
   // Whether they are in it, or went through it since the last step: looked at as often as it is thin.
   function passes(q, a, b) {
