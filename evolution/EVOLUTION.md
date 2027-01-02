@@ -1238,3 +1238,18 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-card.test.js` (16), one more in `tests/fried-far.test.js`, three more in `tests/fried-mesh.test.js`, one line in `tests/fried-look.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 121. A card that is taken away for a moment (unreleased)
+- id: 121 (103 to 120 are drafts beside it)
+- date: 2027-01-02
+- friction evidence: James, in his notes, of the taxi: "Swapping to GPU got message Graphics card gave up." The taxi says that one sentence for three different things, and why it was stood in the console alone.
+- looked for it in the files the taxi carries, on Mesa's software card with a browser's rules laid on top (pictures a step, numbers, corners past the end of a buffer, things used after they were thrown away, an error asked for after each call): eight mixes of shadows, wet roads and maps, each with a switch from the processor, and 100 changes at random on the road. None failed. What can't be run here is the compiler for Direct3D, which a browser on Windows hands the card's steps to.
+- found on the way: a browser can take a card away in the middle of a picture and says so only after it. Until then `fenceSync` gives null, and asking about null throws; the page took that for the end. Made up in a test (`fried-card: a card that goes away in the middle of a picture`), at the first step, at the last and while it draws: the old file throws in the picture after it, this one misses pictures until the card is back. Whether that is what James met isn't known.
+- change, `addons/fried-card.js`: every picture goes through `one`, which asks first whether the card is there, takes what breaks off while it is going for a picture missed, and puts the card's settings back in order after one that broke off. `card.trouble` and what is thrown say why, in a sentence and in lines to copy.
+- asked again after a new step or another size (`getError`): a refusal there left the page dark and nobody was told. Not at every picture, because asking holds the page up.
+- a step refused without a word of why is a card that is going, so the next picture tries it again; with a word of why it is thrown at once.
+- not changed: the pictures, the steps themselves and how often the card is asked in a game that runs.
+- not checked: a real card that is taken away; Windows; Safari, Firefox.
+- tests: two more in `tests/fried-card.test.js`, and more in the one on mistakes in a game's own lines.
+- gates run: see the pull request.
+- consumers migrated: `examples/graphics-card`.

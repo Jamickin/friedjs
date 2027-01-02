@@ -50,10 +50,14 @@ export interface CardOptions {
   ask?: boolean | "colours";
   rules?: CardRules;
 }
+/** `say`: a sentence for the page. `more`: what there is to know, in lines to copy. `times`: how often in a row it was this. */
+export interface CardTrouble { say: string; more: string; times: number }
+/** What `render` and `draw` throw where the card won't do it. */
+export interface CardRefusal extends Error { say: string; more: string }
 export interface CardSeen { cols: number; rows: number; depth: Float32Array; ids: Int32Array; fg: Uint32Array | null; bg: Uint32Array | null; eye: { project(p: V3): number[] | null; [more: string]: any }; picture: number }
 export interface CardRenderer {
   resize(cols: number, rows: number, cssWidth: number, cssHeight: number, ratio?: number): boolean;
-  /** false: nothing was drawn (no size yet, or the card's memory is lost). */
+  /** false: this picture wasn't drawn (no size yet, the card's memory is lost, or it refused once): draw it the other way and ask again at the next. What is no use to ask again is thrown: a `CardRefusal`. */
   render(scene: CardScene, options: CardOptions): boolean;
   draw(grid: CardGrid, options?: { small?: any; blur?: CardBlur | null; over?: CardGrid | { grid: CardGrid } | null }): boolean;
   again(): boolean;
@@ -67,6 +71,8 @@ export interface CardRenderer {
   readonly last: CardSeen | null;
   readonly picture: number;
   readonly lost: boolean;
+  /** What went wrong last. */
+  readonly trouble: CardTrouble | null;
   readonly cell: { w: number; h: number };
   readonly name: string;
   readonly stats: { triangles: number; calls: number; moving: number; held: number };
