@@ -1266,3 +1266,41 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-break.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 131. What floats (no number yet)
+- id: 131
+- date: 2027-01-02
+- friction evidence: the same words of James (entry 130). `fried-body`'s water (draft 73) carries a ball by how deep it lies; a ship has a length, a list and an inside.
+- change: `addons/fried-float.js`. It needs nothing of `fried-solid`: any object with a shape and a weight will do, and its test has one of its own.
+- why all forces go into one small sum (three by three) solved at once: pushed by what was true before the step, a light box on water jumps off it, and the more so the larger the step. As it is, 1 kg/m³ stays down at 10 steps a second.
+- why it takes gravity over (`borne`): what floats has to move water as well as itself. Gravity added for the thing alone, a slice of the step at a time, left it with a speed of 6 cm/s in its numbers while it lay still, and half a centimetre off.
+- why what bobs sends out waves (`ripple`): drag goes with the square of the speed, so a small bob would never end.
+- measured: draught within a millimetre of what Archimedes says, a beam half as heavy as water on its corner at 45 degrees, water through a hole as Torricelli has it.
+- not checked: a real phone, Safari, Firefox, any game with it.
+- tests: `tests/fried-float.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 133. Water that goes somewhere (no number yet)
+- id: 133
+- date: 2027-01-02
+- friction evidence: the same words of James (entry 130). `fried-fluid` has a current for the water it draws; a thing off that picture had none to ask.
+- change: `addons/fried-current.js`. Plain pieces that add up and no grid, so it reaches as far as the world does and costs nothing where nobody asks.
+- why a swirl that turns like a wheel inside and ever more slowly outside: that is how real ones go (Kaufmann, 1962), and nothing in its middle is infinitely fast.
+- why the tide stands still at its highest: in a bay it does, and it gives a game its turn of the tide.
+- not checked: a real phone, Safari, Firefox, any game with it.
+- tests: `tests/fried-current.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 134. A ship to break (no number yet)
+- id: 134
+- date: 2027-01-02
+- friction evidence: four modules that were never used together. Each had its own tests and all of them passed.
+- change: `examples/ship/`, a ship of 35 parts with three rooms, and `tests/helpers/hull-cost.mjs`, which times all four.
+- found by it in the modules: things that touched each other afloat on a calm sea fell asleep there and stayed behind when the sea rose. What swims doesn't sleep now; what lies on the bottom does.
+- found by it: cargo dropped from 4 m goes through the deck. That is right, 1 t from there brings 40 kJ and a plank holds 7; so the page lets it down from just over what lies there.
+- not checked: a real phone, Safari, Firefox, how it sounds.
+- tests: `tests/ship-page.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.

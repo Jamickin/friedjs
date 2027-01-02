@@ -14,6 +14,10 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
   whom and how hard, `meet` is asked before, `part` takes a thing apart. A cannonball doesn't jump a plank, however fast, and a crate doesn't catch on the seams of a deck.
 - `fried-break`: things that come apart where they are hit. `createBreaks(solids, { seed })`, `hit(body, { x, y, kick })` -> null or the pieces; `solids.meet = breaks.meet` for what flies into them. `TOUGH` has what a square metre of crack costs in glass,
   stone, wood and iron. A hull's rooms go with their walls and are open where those are gone.
+- `fried-float`: what the water does to things. `createFloat({ level, flow }).push(list, dt)` before every step: each part is held up by what it pushes aside, so a plank lies flat and a hull tilts with its load. `rooms` with `gaps` fill, run into each
+  other, and take a hull down.
+- `fried-current`: streams, swirls and tides that add up. `createCurrent({ parts })`, `at(x, y)`, `drift(points, dt)` for foam that shows how it goes, `arrow` for a chart.
+- `examples/ship/`: a small ship sawn open, to shoot holes in, load, blow up and pump dry, in a swell or a storm, with all four of them.
 
 Nothing that was there changes.
 

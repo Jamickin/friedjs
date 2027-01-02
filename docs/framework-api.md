@@ -50,6 +50,8 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-body.js` | things with weight: they fall, bounce, roll, slide, stick, squash, are hit and knock into each other |
 | `fried-solid.js` | things with corners: crates, planks, walls and hulls that stack, slide, tip over and are hit |
 | `fried-break.js` | things that come apart where they are hit, into pieces with their own weight |
+| `fried-float.js` | what the water does to things: they float, tilt, drift, fill by a hole and sink |
+| `fried-current.js` | water or air that goes somewhere: streams, swirls, tides |
 | **Text, sites and records** | |
 | `fried-epub.js` | reading an EPUB book as plain paragraphs |
 | `fried-lexicon.js` | names in a text that can be tapped, a note for each |
@@ -2586,6 +2588,76 @@ The nearest crack is offered all of it, those further off less and less of what 
 **Simplified**: a thing at rest never breaks under its own weight, however long and thin, so a ship doesn't break her back on a rock unless she hits it; cracks run along seams and across the part that was hit, and not through the middle of a part next to it; nothing bends or dents.
 
 **What it costs** (Node 22, a cloud machine, no phone): nothing until a blow falls. The seams once 0.06 ms for 12 parts, 0.8 for 48, 1.9 for 200; a blow that breaks it 0.3, 0.7 and 3.4. Types are in `addons/fried-break.d.ts`.
+
+## fried-float.js — optional buoyancy: what the water does to things, and to a hull with a hole in it
+
+Reach for it when things have to float, drift, tilt with their load, fill and sink. Rules only: `fried-fluid` draws water,
+this says what it does to what lies in it. It works on `fried-solid`'s things and on any object with the same few fields.
+
+```js
+import { createFloat, SEA } from "./addons/fried-float.js";
+
+const sea = createFloat({ level: (x) => 0.2 * Math.sin(x), flow: (x, y, out) => { out.x = 0.5; out.y = 0; } }), dt = 1 / 60;
+// A box of wood, 4 m long, 1 m high and hollow, that weighs 1200 kg: with fried-solid `solids.add` makes one, here it is made by hand.
+const plank = (x0, y0, x1, y1) => ({ points: [x0, y0, x1, y0, x1, y1, x0, y1], deep: 2 });
+const hull = { x: 0, y: 1, angle: 0, vx: 0, vy: 0, spin: 0, mass: 1200, turns: 2400, cx: 0, cy: 0.3, shapes: [plank(-2, 0, 2, 0.2), plank(-2, 0.2, -1.8, 1), plank(1.8, 0.2, 2, 1)], rooms: [{ ...plank(-1.8, 0.2, 1.8, 1), water: 0, gaps: [] }] };
+sea.hole(hull.rooms[0], 1, 0.2, 0.3);                                  // 0.3 m wide, in her bottom
+for (let i = 0; i < 600; i++) {
+  sea.push([hull], dt);                                                // with fried-solid: sea.push(solids.list, solids.stepTime); solids.step();
+  if (!hull.borne) hull.vy -= SEA.gravity * dt; hull.borne = false;
+  hull.x += hull.vx * dt; hull.y += hull.vy * dt; hull.angle += hull.spin * dt;
+}
+hull.inside;                                                          // kg of water in her
+```
+
+**How it works.** A bath that is full to the brim runs over when you get in, by as much as you are big. Water pushes up with the weight of what ran over, and that is all there is to it: a thing goes down until what it
+pushes aside weighs as much as it does. So each part is cut off at the waterline, and what lies under it is pushed up at its own middle: that is why a hull tilts with its load, a plank lies flat, and a square beam half as heavy as water lies on its corner (real ones do).
+A hull is mostly air, so it pushes aside much more than it weighs. Let the sea into that air and it no longer does.
+
+- `createFloat({ level, flow, ... })`. `level`: how high the water stands, a number or a function of x, so waves are yours to choose (`fried-fluid`'s swell, two sines, a tide). `flow(x, y, out)`: how it goes, m/s (`fried-current`'s `at`). All can be changed at any time.
+- `SEA` has the other settings and what is normal: `thick` 1000 kg/m³ (1025 for the sea, 1400 for honey), `gravity`, `front` 1 and `back` 0.3 (what a face that goes through the water costs, before it and behind it), `skin` 0.02 (along it), `ripple` 0.25 (what bobs sends waves out and comes to rest),
+  `along` 0.5 (water that has to move with it), `leak` 0.6 (how much of the water that could come in by a hole does).
+- `sea.push(solids.list, dt)` before every step. What sleeps is left out: after the water has risen call `solids.wake()`. Afterwards each thing has `wet` (0 to 1) and `wasWet` (a splash: the first step over 0), and `inside`, kg of water in its rooms.
+- **Rooms**: `rooms` on a thing are its hollow places: `{ points, deep, water, gaps }`, `water` in m³, which a pump may take out. `gaps` are where there is no wall: `{ x0, y0, x1, y1, deep, to }` in the thing's own coordinates; `to` is the number of the room behind it, or the sea.
+  Water comes in as fast as the height of the sea over the hole sends it, runs level in there however the hull lies, and weighs where it is. `fried-break` finds the gaps of a broken hull by itself.
+- `sea.hole(room, x, y, long, deep)` -> a gap, there. `sea.air(body)` -> m³ of air left. `sea.at(x)` -> how high the water stands. `sea.lies(density)` -> how much of such a thing is under water; over 1 it goes down.
+
+**Without `fried-solid`** a thing needs `x`, `y`, `angle`, `vx`, `vy`, `spin`, `mass`, `turns`, `cx`, `cy` (the middle of its weight in its own coordinates) and `shapes` with `points` and `deep`. Where `borne` is true after `push`, its weight is in its speed already: add no gravity in that step, and set it to false.
+
+**What is real**: what floats lies within a millimetre of where the sum says, and water comes in by a hole as in the school book (Torricelli, times `leak`). **Simplified**: the sea doesn't feel the ship, so no wake; air never stays caught in a room, so a diving bell fills; water in a room is always level and never sloshes;
+the faces of the parts are all there is, so a hull that isn't smooth in the picture isn't smooth in the water either. From above a ship is always in the water: give her a drag of her own there. 3D would need the same cuts through a solid, by a plane in place of a line.
+
+**What it costs** (Node 22, a cloud machine, no phone): 0.005 ms a step for 12 things in waves, 0.02 for 50, 0.08 for 200. Types are in `addons/fried-float.d.ts`.
+
+## fried-current.js — optional currents: water or air that goes somewhere
+
+Reach for it when things should drift: a river, a whirlpool, a tide, a wind over a field. A few plain pieces that add up, to ask at any point and to draw. For water that is stirred and has waves of its own there is `fried-fluid`.
+
+```js
+import { arrow, createCurrent, KINDS } from "./addons/fried-current.js";
+
+const current = createCurrent({ parts: [{ kind: "stream", y: -1, flowX: 1.2, wide: 6 }, { kind: "tide", flowX: 0.8, period: 60, high: 0.5 }] });
+const whirl = current.add({ kind: "swirl", x: 30, y: -4, speed: 3, radius: 2, pull: 0.5 });
+current.step(1 / 60);
+const w = current.at(31, -4);                                          // m/s: w.x, w.y
+arrow(w.x, w.y);                                                       // the arrow for a chart
+current.drift([{ x: 1, y: -1 }], 1 / 60);                              // a leaf goes along
+KINDS.length;                                                          // stream, swirl, tide
+```
+
+- `createCurrent({ parts, bed, top })`. `KINDS` has the three kinds of pieces there are. They are plain objects in `current.parts`, and every number in them can be changed at any time:
+  - `stream`: `x`, `y` a point in its middle, `flowX`, `flowY` m/s there, `wide` from bank to bank (everywhere if left out). Fastest in the middle and nothing at the banks.
+  - `swirl`: `x`, `y`, `speed` m/s at `radius`, where it is fastest (below 0 it goes round clockwise), `pull` m/s towards its middle there, `reach`, where nothing is left of it. Inside it turns like a wheel, outside ever more slowly.
+  - `tide`: `flowX`, `flowY` at its strongest, `period` s from flood to flood, `high` m it rises and falls, `from` s it is ahead. It runs fastest at half height and stands still when it turns.
+- `current.at(x, y, out)` -> `out.x`, `out.y`. It can be handed on by itself: `createFloat({ flow: current.at })`. `current.high`: how high the tides stand now, to add to the water's level.
+- **The bottom**: `bed` (a number or a function of x) and `top`: from the side, the water goes slower the nearer the bottom it is. `current.strength`: all of it times this.
+- `current.add(part)`, `current.remove(part)`, `current.step(dt)`, `current.time`, which can be set.
+- `current.drift(points, dt)` moves `{ x, y }` along: foam or leaves that show how it goes. `arrow(x, y, least)` -> one of eight arrows, or a dot.
+
+`examples/ship/` has all four of `fried-solid`, `fried-float`, `fried-break` and this one on one page: a small ship to shoot at, load, blow up and sink.
+
+It is the same field from the side and from above: a swirl is a whirlpool from above, and water that turns over from the side. **Simplified**: the pieces don't know of each other, of rocks or of the shore, and nothing that swims stirs them. In 3D a swirl would need an axis, the rest stays.
+1000 questions to three pieces take 0.05 ms (Node 22, a cloud machine, no phone). Types are in `addons/fried-current.d.ts`.
 
 ## fried-epub.js — optional: an EPUB book read into plain paragraphs
 
