@@ -3024,8 +3024,8 @@ function createView(cardCanvas, canvas) {
   driver that restarted) and when a font has arrived: draw again then.
 - `card.resize(cols, rows, cssWidth, cssHeight, devicePixelRatio)`, as `fried-grid`'s.
 - `card.render(scene, options)`: `scene` is `fried-mesh`'s (`camera`, `meshes`,
-  `sun`, `lights`, up to 32, `ambient`, `outline`, `creases`). false when nothing was
-  drawn: draw the other way then. A model object that is handed in again stays
+  `sun`, `lights`, up to 32, `ambient`, `outline`, `creases`). false when this picture wasn't
+  drawn: draw it the other way, and ask again at the next one. What is no use to ask again is thrown. A model object that is handed in again stays
   in the card's memory; one made anew each picture is sent each picture, and so is
   one whose `positions` are written over where they stand. That is seen by a look at
   24 of its corners each picture. A mesh with a `stamp` (`mesh.stamp = 1`) is not looked at, which saves most of the processor's time in a scene of
@@ -3105,6 +3105,19 @@ later. `card.last` is null, or `{ cols, rows, depth, ids, fg, bg, eye, picture }
 `fried-mesh`'s, `eye` the camera that picture was seen by (`eye.project(p)`), `fg` and `bg` only
 with `ask: "colours"`. `card.hides([x, y, z], slack)` says from it whether something stands before a spot; false
 while nothing is known. `card.picture` counts pictures. Ids have to be numbers.
+
+**When something goes wrong** a page has three answers. false: this picture not, the next one can go well; a browser takes a card away for a
+moment, or the card refuses something once. Thrown: it won't be done, whoever asks (a step that the card doesn't take, or three pictures in a row
+refused). And `card.trouble`, null or `{ say, more, times }`: `say` is a sentence for the page, `more` has what there is to know in lines to copy
+(why, which card and browser, the size, what each step took to make), `times` how often in a row it was this. What is thrown has `say` and `more` too.
+
+```js
+function drawRoad(page, scene, options) {
+  let done = false;
+  try { done = !!page.card && page.card.render(scene, options); } catch (e) { page.card = null; page.say(e.say || "The graphics card can't draw this.", e.more || e.message); }
+  if (!done) page.drawTheOtherWay(scene, options);          // this picture only, unless it was thrown
+}
+```
 
 - `card.lost`: the card's memory is gone for now; it mends itself. `card.name`: what
   the browser calls the card. `card.stats`: `{ triangles, calls, moving, held }`. `card.finish()` waits

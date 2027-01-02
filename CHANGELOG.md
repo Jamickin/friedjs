@@ -7,6 +7,20 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.71.0] - 2027-01-02
+
+### Added
+- `fried-card`: `card.trouble`, null or `{ say, more, times }`: what went wrong last, as a sentence for the page and as lines to copy (why, which card
+  and browser, the size, how long each step took to make). What `render` throws has `say` and `more` too.
+
+### Changed
+- `fried-card`: a picture that the card refuses gives false, and the next one is tried; the third in a row throws. Until now the first one threw.
+- `fried-card`: whether the card took all it was told is asked again after a new step or another size, and not at the first picture alone.
+
+### Fixed
+- `fried-card`: a card that the browser takes away in the middle of a picture, most of all while it gets ready, threw at the next one, and a page gave it up for good. It
+  costs that picture now, and the drawing goes on once the card is back.
+
 ## [0.70.0] - 2027-01-02
 
 ### Added
