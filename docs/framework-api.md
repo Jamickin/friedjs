@@ -44,6 +44,8 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-zones.js` | places where something can happen: an eagle when somebody comes near |
 | `fried-world-edit.js` | changing a map: place, move, undo, as text, what differs |
 | `fried-world-mesh.js` | a `fried-world` in 3D, with anybody's models in it |
+| `fried-streets.js` | how a map's streets hang together: where they meet, which ends lead nowhere, the next cross street |
+| `fried-blocked.js` | what on a map is in the way, how deep, and which way is out |
 | `fried-shape.js` | where something is, as plain data, and dice that always fall the same way |
 | `fried-terrain.js` | ground with height, known only in places: a map to uncover, hills to tilt and turn |
 | `fried-atlas.js` | any map drawn from above: pan, zoom, turn, names, marks, ways; the look is swapped |
@@ -568,7 +570,7 @@ own file, in the same game too, so nothing has to be changed for the names.
 | `fried.flow` | water | `fried-fluid`, `fried-swell`, `fried-current` | |
 | `fried.burn` | fire, sparks, smoke | `fried-fire`, `fried-burst` | |
 | `fried.drive` | cars | `fried-drivers`, `fried-minds`, `fried-engine` | |
-| `fried.land` | maps and ground | `fried-atlas`, `fried-atlas-looks`, `fried-minimap`, `fried-world`, `fried-zones`, `fried-shape`, `fried-world-edit` | `fried-terrain`, `fried-atlas-tilt`, `fried-world-mesh` |
+| `fried.land` | maps and ground | `fried-atlas`, `fried-atlas-looks`, `fried-minimap`, `fried-world`, `fried-zones`, `fried-shape`, `fried-world-edit` | `fried-terrain`, `fried-atlas-tilt`, `fried-world-mesh`, `fried-streets`, `fried-blocked` |
 | `fried.glow` | light | `fried-light`, `fried-day`, `fried-shadows` | `fried-reflections`, `fried-relief` |
 | `fried.clay` | 3D models | `fried-march`, `fried-mesh` | `fried-far`, `fried-card`, `fried-maps` |
 
@@ -3877,12 +3879,13 @@ in its own `dist` folder (or at a path you give it).
 
 ## fried-world.js — optional maps: a map as plain data, and the world made of it
 
-A map is JSON that a person, an editor or an AI can write; `createWorld` turns it into a world that answers questions. Five small files:
+A map is JSON that a person, an editor or an AI can write; `createWorld` turns it into a world that answers questions. Small files, each of use without the ones after it:
 
 - `fried-world.js`: ground, things, streets, filling in, real data that stays as it is, endless ground.
 - `fried-zones.js`: who is in which zone, and what happens there and when.
 - `fried-world-edit.js`: place, move, take away, undo, text, differences.
 - `fried-world-mesh.js`: the same world as models for `fried-mesh`, `fried-far` and `fried-card`.
+- `fried-streets.js`, `fried-blocked.js`: where streets meet, and what is in the way. For whoever drives there.
 - `fried-shape.js`: the shapes and the dice the others stand on.
 
 Nothing here draws, keeps time or asks `Math.random`. (Not `fried-maps`: pictures on models.)
@@ -3903,13 +3906,13 @@ All of it is JSON. Only `fried` is needed; what is left out is empty or off.
 | `name`, `unit`, `form`, `seed` | the same data and the same seed always give the same world, in whatever order it is looked at |
 | `size` | what is made: `[x0, y0, x1, y1]`, from the side `[x0, x1]`. Past it is nothing, or endless ground |
 | `high` | how high the sky goes, in the same unit. `world.high` |
-| `kinds` | `{ tree: { w, d, h, keep } }`: how big each kind is, and how much is kept free round it. How it looks is the game's: `createWorld(map, { kinds })` |
-| `ground` | `{ stuff, base, hills: [[high, long]], waves: [[high, long]], points: [[x, h]], grid: [x0, y0, nx, ny, step], h: [..], mounds: [{ at, r, high }] }`: added together. `points` is a side map's own line (the curve never goes over or under them), `hills` are never twice the same, `waves` always are, `grid` measured heights from the south (`times: 0.01` and `steps: true` if each is in cm and the step from the one before) |
-| `areas` | `[{ id, stuff, SHAPE, level, soft, deep, shore }]`: other ground (grass, tar, water). With `level` the ground is brought to that height there, over `soft` round it. With `deep` (a depth, not a colour) it is water: `height` is the water's own, `world.floor(x)` what lies under it. What else you write on an area stays on it, so a `surface` for `fried-body` can stand there: `world.on(x).surface`. The last one wins |
-| `lines` | `[{ id, kind, name, wide, keep, points: [[x, y], ..] }]`: streets, rivers, fences. `keep`: how much beside them stays free (a verge) |
+| `kinds` | `{ tree: { w, d, h, keep } }`: how big each kind is, and how much is kept free round it. `solid: true`, or `"round"`: in the way, for `fried-blocked.js`. `floor`: how high one floor is (3). How it looks is the game's: `createWorld(map, { kinds })` |
+| `ground` | `{ stuff, base, hills: [[high, long]], waves: [[high, long]], points: [[x, h]], grid: [x0, y0, nx, ny, step], h: [..], mounds: [{ at, r, high }] }`: added together. `points` is a side map's own line (the curve never goes over or under them), `hills` are never twice the same, `waves` always are, `grid` measured heights from the south (`times: 0.01` and `steps: true` if each is in cm and the step from the one before). `at: (x, y) => height` instead, in data handed to `createWorld` beside the map: a game's own heights |
+| `areas` | `[{ id, stuff, SHAPE, level, soft, deep, shore }]`: other ground (grass, tar, water). With `level` the ground is brought to that height there, over `soft` round it. With `deep` (a depth, not a colour) it is water: `height` is the water's own, `world.floor(x)` what lies under it. What else you write on an area stays on it, so a `surface` for `fried-body` can stand there: `world.on(x).surface`. With `open: true` nothing is filled in there and no wall is in the way: a yard's entrance. The last one wins |
+| `lines` | `[{ id, kind, name, wide, keep, points: [[x, y], ..] }]`: streets, rivers, fences. `keep`: how much beside them stays free (a verge). More that a street can say: see "Streets that say more" |
 | `layers` | `[{ id: "hills", depth: 0.25 }, { id: "front", depth: 1.8 }]`: what stands behind and before, going by at a quarter of the speed or faster than the road. A thing or a rule goes there with `layer: "front"`, and then every length of it is that layer's own (`depth` left out is 1, the road's own speed): its x, and the shapes of `in` and `not`. A layer is filled as far as it is seen, the map's size times its `depth` and a screen's width more at either end: of 520 to 1280 the hills at 0.25 show 130 to 320 and a screen. `size: [x0, x1]` on a layer says it outright |
 | `view` | how wide the screen is, in the same unit, for the layers. Left out, there is room for a wide one |
-| `props` | `[{ id, kind, x, y, up, turn, size, keep, .. }]`: placed by hand. `keep`: nothing is filled in within so much of it. Whatever else you write on one stays on it |
+| `props` | `[{ id, kind, x, y, up, turn, size, keep, .. }]`: placed by hand. `keep`: nothing is filled in within so much of it. `w`, `d`, `h` or `floors`: its own size, where it isn't its kind's. `poly: [[x, y], ..]`: its outline, for a building that isn't a box. In place of x and y, `along: "main", s: 120, side: "left", off: 2`: so far along a street. Whatever else you write on one stays on it |
 | `zones` | where something can happen: see `fried-zones.js` |
 | `rules` | how the rest is filled in, see below |
 | `without` | `["trees:12:5"]`: filled-in things taken away by hand |
@@ -3939,7 +3942,8 @@ Locked data, then what was placed by hand, then the rules in the order they stan
 | `stray` | how far from its even spot it may stand, 0 (a row) to 1. 0.9, beside a street 0 |
 | `layer`, `data` | the layer it belongs to; whatever the game wants to find on each |
 | `apart` | at least that far from its own kind |
-| `beside` | `{ line: "street", from, to }`: along streets of that kind, so far from the kerb, one each `every`, on both sides (`side: "left"`), turned to the street. Lamps, houses, walls. Or `{ kind: "roof", from }`: one by each such thing that real data or a hand put there, on the side where the street is: gates |
+| `beside` | `{ line: "street", from, to }`: along streets of that kind, so far from the kerb, one each `every`, on both sides (`side: "left"`), turned to the street. Lamps, houses, walls. Or `{ kind: "roof", from }`: one by each such thing that real data or a hand put there, on the side where the street is: gates. `of: "verge"`: from where the verge ends and not from the kerb. `row: true`: pieces of a wall, which may touch each other. `halves: 12`: none between the two halves of a street that lie no more than 12 apart |
+| `path` | in place of `kind`, with `beside: { kind: "house", to: 30 }`: a driveway from each house to the nearest street. See "Driveways" |
 | `y`, `up`, `turn`, `size` | a number, or `[from, to]`. `turn: "any"` |
 | `zone` | in place of `kind`: lays zones and not things, so that endless ground has them too |
 
@@ -3947,6 +3951,8 @@ Locked data, then what was placed by hand, then the rules in the order they stan
 `{ "on": true, "needs": "streets-loaded", "rules": ["trees"], "roads": { "kind": "street", "wide": 7, "every": 120, "wander": 25, "odds": 0.8 } }`
 
 Past `size` the ground goes on by the map's own hills and rules (those without an `in`, or the ones you list). `needs` is the second setting: nothing grows until that fact is true. `roads` lets streets grow too, from the ends of those there are. It comes and goes in pieces round the player. What was placed stays as it is, and when real data for a spot turns up (`world.lock(id, data)`), it takes the place of what had grown there.
+
+A street that goes on is a new one with a name of its own. With `carry: true` in `roads` its first stretch keeps the name, the width, the verge and the way of the one it goes on from.
 
 ### In a game
 
@@ -4023,6 +4029,89 @@ street crosses an area, `on` and `stuff` give the area (a zebra on the road) and
 
 Not checked: a real phone, Safari, Firefox, a whole game with it.
 
+### What map data leaves out
+
+Real data has streets, houses and heights, and hardly ever what is between them. All of this is a setting; a map that uses none of it is the map it was.
+`examples/map-fill/` shows it: the same streets with the data alone and filled in, from behind a taxi and from above.
+
+```js
+import { createWorld } from "./addons/fried-world.js";
+const data = {                                     // what is real. It stands beside the map, is never in its text, and nothing changes it
+  streets: { covers: { box: [-200, -200, 200, 200] }, lines: [{ id: "main", name: "Main Road", kind: "street", wide: 7, verge: [3.5, 2], points: [[-200, 0], [200, 10]] }] },
+  houses: { props: [{ id: "h1", kind: "house", x: 20, y: 22, turn: 183, w: 14, d: 9, floors: 2 }, { id: "hall", kind: "house", poly: [[60, 20], [84, 20], [84, 40], [70, 34]] }] },
+  heights: { ground: { at: (x, y) => 2 * Math.sin(x / 60) } } };
+const map = { fried: "map 1", seed: 7, size: [-200, -200, 200, 200], kinds: { house: { w: 11, d: 8, h: 6, solid: true }, wall: { w: 4, d: 0.3, h: 2, solid: true }, gate: { w: 3, d: 0.2, h: 1.6 }, tree: { w: 5, h: 7, solid: "round" } },
+  rules: [
+    { id: "drives", path: { kind: "drive", wide: 3, along: [-0.3, 0.3], gate: "gate" }, beside: { kind: "house", to: 30 } },
+    { id: "walls", kind: "wall", every: 4, beside: { line: "street", of: "verge", from: 0.3, row: true } },
+    { id: "gardens", kind: "tree", every: 14, not: ["houses-covered"] } ], zones: [{ id: "houses-covered", box: [60, 20, 84, 40] }] };
+const world = createWorld(map, { locked: data });
+world.line("main").name;  world.road(20, 6, 4).past;              // how far beyond the kerb and the verge: below 0 in between
+```
+
+- **Each sort of data by itself.** `locked` holds as many as you like, each with a `covers` of its own: no rule's streets grow where `streets` covers, and trees still fill in there. `in` and `not` of a rule may name one of them: its `covers` is the place.
+- **Driveways**: a rule with `path: { kind, wide, stuff, line, along, gate }`. Each thing of `beside.kind` gets one to the nearest street no farther than `beside.to`, where nothing real stands in the way. `along`: where on the house it begins, -0.5 to 0.5. `gate`: a kind, put where the verge ends. `line`: only to streets of this kind. They are laid once, when the world is made, as lines with `path: true`, `of` (the house) and `to` (the street), and everything after them keeps clear: so a wall has its hole.
+- **A thing so far along a street**: `along`, `s`, `side` (`"left"`, `"right"`, `"middle"`), `off` from the kerb. It faces the street, and moves with it.
+
+#### Streets that say more
+
+| on a line | what |
+|---|---|
+| `verge` | from the kerb to where the walls stand: a number, or `[left, right]`. Left and right as the line goes |
+| `oneWay: true` | it goes the way its points go. An avenue of two halves is two lines |
+| `circle: { at, r, way: "right" }` | in place of `points`: closed, and one way |
+| `level: 1`, `up: 6` | over the others, by so much; `up: [0, 6, 6, 0]` is a ramp, one for each point. Streets of two levels don't meet and trees may stand under them |
+| `solid: true` | a wall or a fence, for `fried-blocked.js` |
+| anything else | stays on it: `lanes`, `bus`, `speed` |
+
+- `world.stand(x, y, from)`: how high one stands, on a deck too if it isn't higher than `from`, the height one has now. `height` is the ground's. `world.road(x, y, reach, kind, level)` looks on one level, 0 if you say none.
+- `world.road(..)` says more: `left` (which side of it one is on), `past`. `world.widest` is half of the widest street. `world.parts(i, j)` are the stretches of streets in a piece without filling it in. `world.placed()` is every thing that was there before the rules, with the gates of driveways.
+- **In slices of time**: `world.walker({ reach, keep }).move(x, y, 1)` makes pieces for about 1 ms and goes on next time; `left` says how many are still to come. They are the same pieces, whatever the slices. One piece is never split, so the worst is as long as the slowest piece.
+
+| what it costs, ms (Node 22, a cloud machine; a made-up town of 1,025 houses, 165 outlines, 48 streets, pieces of 100 x 100 m) | |
+|---|---|
+| the world made, with 544 driveways / `createNet` | 67 / 15, once |
+| a piece filled in, the middle one / one in ten takes more than / the worst | 0.28 / 0.73 / 8.4 |
+| slices of 0.5 ms at 66 m/s: one in a hundred takes more than / the worst | 0.63 / 3.3 |
+| `blocked.at` along a street | 0.0001 to 0.0002 |
+
+What it doesn't do: a street that grows from two halves goes on as one of two ways. Lanes, turns at a crossing and who goes first are the game's. Real data that lies a little farther out is better than anything filled in: load a wider band first.
+
+## fried-streets.js — optional: how a map's streets hang together
+
+```js
+import { createNet } from "./addons/fried-streets.js";
+const net = createNet([{ id: "main", name: "Main Road", wide: 7, points: [[0, 0], [200, 0]] }, { id: "mill", name: "Mill Lane", wide: 6, points: [[90, 1.5], [90, 80]] }], { within: 2 });      // or a fried-world
+net.joins;                                         // [{ id, x, y, ways: 3, arms: [{ line, s, end, ux, uy }] }]
+net.cross("main", 60);                             // the nearest street with another name: { name: "Mill Lane", line, join, far: 30 }
+net.next("main", 60, 1);                           // the next join on from there; -1: the one before. null: none
+net.of("main");  net.ends();                       // the joins on a street; the ends that lead nowhere
+net.spot("main", 60, { side: "left", off: 1.4 });  // beside it: { x, y, turn, ux, uy, s }, its face to the street
+net.nearest("main", 62, 3);                        // { s: 62, d: 3, left: true, x, y, ux, uy }
+```
+
+- `createNet(source, { within, kinds })`: `within` joins streets that stop short of each other, as map data often does (0.5). `kinds`: only these. Streets of two levels don't meet; a driveway isn't a street.
+- An arm's `end` is `"first"` or `"last"` where its street begins or stops there, null where it goes through. `ux, uy` is the way the street goes.
+- Made once for a whole map, and not kept up to date: make another after a change. Streets of endless ground aren't in it.
+
+Types are in `addons/fried-streets.d.ts`.
+
+## fried-blocked.js — optional: what on a map is in the way
+
+```js
+import { createBlocked } from "./addons/fried-blocked.js";
+import { createWorld } from "./addons/fried-world.js";
+const world = createWorld({ fried: "map 1", size: [-50, -50, 50, 50], kinds: { house: { w: 10, d: 8, h: 6, solid: true } }, props: [{ id: "home", kind: "house", x: 0, y: 0 }] });
+const blocked = createBlocked(world), hit = blocked.at(4.8, 1);      // null, or { deep: 0.2, ux: 1, uy: 0, thing, line }: how deep, and the shortest way out
+blocked.at(4.8, 1, 9);                             // at a height of 9: nothing there, the house is 6 high
+```
+
+- Solid is a thing whose kind says `solid`, and a line that says so (a wall, a fence). Outlines count as they are drawn. A driveway and an area with `open: true` are holes in such a line.
+- `createBlocked(world, { cell, solid })`: `solid: (kind, thing) => true, "round" or false` is the game's own say, undefined leaves it to the kind. `cell`: how wide the squares are in which answers are kept.
+- The same object comes back each time. The first question near something new makes the pieces round it: let a walker run ahead of whoever drives fast.
+
+Types are in `addons/fried-blocked.d.ts`.
+
 ## fried-zones.js — optional places where something can happen
 
 An eagle when somebody comes near, washing on its line once in three visits, a word when they walk through a door. `createZones(world, options)` watches the zones of a `fried-world`, or a list of zones by itself. It says that something happens; the game does it.
@@ -4051,12 +4140,14 @@ zones.load(zones.save());
 | `most` | how many of its things there may be at once. `zones.done(id)` frees a place |
 | `total` | how many in one run |
 | `props` | things with a spot of their own that come when it fires: the washing on its line |
+| `wake` | its things come while the player is no farther off than this, and not when they walk in: people already stand at the stop. `in` and `out` are still said |
+| `unseen` | nothing comes nearer to the player than this, so nobody appears before their eyes. `done` ones come back after `every`, out of sight |
 | `every` | while the player stays: again after so many seconds |
 | `rest` | after they have left: so many seconds before it can happen again |
 | `edge` | how far out they have to be to count as gone, so standing on the edge does not set it off again and again |
 | `leave` | `"stay"`, or `"go"`: what came is taken back when they leave |
 | `needs` | a fact that has to be true first: `"met-the-chief"` |
-| `spot` | where in the zone: `"any"`, `"middle"`, `"player"`, `"ahead"` of them. Or `{ where: "ahead", up: [60, 90] }`: higher than the zone itself. Or one of a few places, `{ at: [290, 388, 590] }` from the side, `{ at: [[4, 9], [12, 30]] }` on a land, a third number for `up` |
+| `spot` | where in the zone: `"any"`, `"middle"`, `"player"`, `"ahead"` of them. Or `{ where: "ahead", up: [60, 90] }`: higher than the zone itself. Or one of a few places, `{ at: [290, 388, 590] }` from the side, `{ at: [[4, 9], [12, 30]] }` on a land, a third number for `up`. In a zone `along` a street, `{ where: "kerb", side: "left", off: 1.4 }`: beside it, so far from the kerb, with `turn`, `line`, `s` and `side` in what comes. `side` can be `"right"`, `"both"`, or `"near"`: where the player is |
 
 What a zone holds need not be a thing. Wind, load shedding, a song: give it a name in `kinds` with nothing in it, `kinds: { wind: {} }`, and what the game wants to know in the zone's `data`, `{ up: 74 }`. It comes as anything else does, as `e.kind` and `e.zone.data`, with the same odds and limits; a `"start"` zone has it there from the beginning.
 
@@ -4105,6 +4196,8 @@ models.hit([0, 20, 0], [0, -1, -1]);               // the spot on the ground und
 
 `step: 0` makes no ground, for a game that draws its own; `height: (x, y) => ..` says how high things stand then. `lift: 2` draws hills twice as steep.
 
+A thing with an outline (`poly`) is drawn as walls of its height with a flat roof, in its kind's `color` and `roof`. A thing with a size of its own gets its kind's model stretched to it. A street with a `level` is a deck: in `stuff`, `thick` is how thick, `under` its colour from below. `models.plain(box, { step })` is the ground and the streets of a box alone, for what is far off.
+
 - `createModels(world, options)`: pieces, single things and the ground under a finger. What was made is kept until the map changes.
 - `block(w, h, d, at)`, `roof(w, h, d, at, hip)`, `cone(w, h, { at, sides, top })`: three plain solids to make houses, trees and poles of, standing on the ground, `at` so much above it.
 
@@ -4124,6 +4217,7 @@ const next = dice(7);  next();  next();            // a row of them from one see
 
 - `createShape(data, { form, line })`: any SHAPE of a `fried-world` map. `shapeFault(data, side)`: what is wrong with one, as a sentence, or nothing.
 - `roll(a, b, c, d)`: a number from 0 up to 1 out of up to four others. `code(..parts)`: words and numbers made into one number for it. `dice(seed)`: one throw after another.
+- `kerb(line, s, { side, off, of })`: the spot so far along a line, beside it. `nearestOn(line, x, y)`: the other way round. `vergeOf(line, left)`: its verge on that side. `wayOf(x, y)`: the way something points, in degrees.
 - `sin(degrees)`, `cos(degrees)`: the same last digit in every browser, which `Math.sin` doesn't promise.
 
 Types are in `addons/fried-shape.d.ts`.
@@ -5819,7 +5913,7 @@ the consumer's lock file (fried.lock.json). Without `needs` it warns when a copi
 list, and the app opens as a blank page until it is there (`fried-grid-ui`, `fried-look`, `fried-backing`, `fried-cycle`, `fried-fire`, `fried-fluid`,
 `fried-march`, `fried-fine` and `fried-smooth` need `fried-grid`; `fried-elements` needs grid, fire, fluid and light; `fried-mesh` needs grid, look, raster and
 march, `fried-far` and `fried-maps` need `fried-mesh`, `fried-card` needs grid, look and march, `fried-reflections` needs `fried-march`; `fried-gilt` needs grid and ornate;
-`fried-panel` needs grid, grid-ui, pointer, day and peek; `fried-drivers` needs `fried-minds`, `fried-world` and `fried-zones` need `fried-shape`,
+`fried-panel` needs grid, grid-ui, pointer, day and peek; `fried-drivers` needs `fried-minds`, `fried-world`, `fried-zones`, `fried-streets` and `fried-blocked` need `fried-shape`,
 `fried-world-edit` needs `fried-world`, `fried-world-mesh` needs shape and mesh, `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
 stops, names the file and the command that shows the change, and writes
 nothing. Make the change here and sync again, or pass `--overwrite` to drop

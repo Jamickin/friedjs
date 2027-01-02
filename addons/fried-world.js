@@ -336,6 +336,7 @@ export function createWorld(map, { kinds = {}, locked = {}, facts = [], height =
     return !R.on || !!R.layer || [].concat(R.on).includes(world.stuff(x, y));
   };
   // Whether a round thing at a spot is clear of what was there before it: real data and the hand's, streets, and the rules that stand before its own.
+  const ends = (q, hit) => { const c = cos(q.turn) * q.w / 2, s = sin(q.turn) * q.w / 2; return hit(q.x, q.y) || hit(q.x - c, q.y - s) || hit(q.x + c, q.y + s); };
   // Every thing that was placed, in each small square that it or what it keeps free comes into.
   function reached(t) { const G = S / 4, R = side ? t.w / 2 + t.keep : long(t.w, t.d) / 2 + t.keep; for (let i = Math.floor((t.x - R) / G); i <= Math.floor((t.x + R) / G); i++) for (let j = side ? 0 : Math.floor((t.y - R) / G); j <= (side ? 0 : Math.floor((t.y + R) / G)); j++) { const k = (t.layer ? t.layer + "|" : "") + i + ":" + j, b = reaches.get(k); if (b) b.push(t); else reaches.set(k, [t]); } }
   const overUp = (a, b) => a.up < b.up + b.h && b.up < a.up + a.h;
@@ -376,12 +377,13 @@ export function createWorld(map, { kinds = {}, locked = {}, facts = [], height =
     }
   }
   function clear(R, q, r, street) {
-    const reach = r + R.keep, G = S / 4;
+    // (A piece of wall is long and thin: not a round thing, but its whole length counts.)
+    if (q.row !== undefined) r = q.w / 2; const reach = r + R.keep, G = S / 4;
     for (let i = Math.floor((q.x - reach) / G); i <= Math.floor((q.x + reach) / G); i++) for (let j = side ? 0 : Math.floor((q.y - reach) / G); j <= (side ? 0 : Math.floor((q.y + reach) / G)); j++) {
-      const b = reaches.get((R.layer ? R.layer + "|" : "") + i + ":" + j); if (b) for (const t of b) { if (!overUp(t, q) && !t.keep) continue; const free = Math.max(t.keep, R.keep); if (side ? Math.abs(t.x - q.x) < t.w / 2 + r + free && Math.abs(t.y - q.y) < (t.d + q.d) / 2 : boxed(t, q.x, q.y) < r + free) return false; }
+      const b = reaches.get((R.layer ? R.layer + "|" : "") + i + ":" + j); if (b) for (const t of b) { if (!overUp(t, q) && !t.keep) continue; const free = Math.max(t.keep, R.keep); if (q.row !== undefined) { if (ends(q, (x, y) => boxed(t, x, y) < free)) return false; } else if (side ? Math.abs(t.x - q.x) < t.w / 2 + r + free && Math.abs(t.y - q.y) < (t.d + q.d) / 2 : boxed(t, q.x, q.y) < r + free) return false; }
     }
-    if (!side && !R.layer && q.up <= 0) { let ok = true; streets(q.x - r, q.y - r, q.x + r, q.y + r, (p) => { if (!ok || p.line.path || (p.line.level && !(p.line.level > 0 && Math.min(p.u0 ?? 0, p.u1 ?? 0) < q.up + q.h))) return; const m = p.line.half + r + (street && p.line === street ? 0 : Math.max(freeBy(p, q.x, q.y), R.keep)) - (street && p.line === street ? 1e-6 : 0); if (toPart(p, q.x, q.y) < m * m) ok = false; }); if (!ok || !keepsOpen(q)) return false; }
-    for (let n = 0; n < R.n; n++) { const Q = rules[n]; if (!Q || Q.zone || Q.layer !== R.layer) continue; let ok = true; near(Q, q.x - r - Q.radius - R.keep, q.y - r - Q.radius - R.keep, q.x + r + Q.radius + R.keep, q.y + r + Q.radius + R.keep, (t) => { if (!ok || !overUp(t, q)) return; const m = t.r + r + Math.max(t.keep, R.keep); if (side ? Math.abs(t.x - q.x) < m && Math.abs(t.y - q.y) < (t.d + q.d) / 2 : (t.x - q.x) * (t.x - q.x) + (t.y - q.y) * (t.y - q.y) < m * m) ok = false; }); if (!ok) return false; }
+    if (!side && !R.layer && q.up <= 0) { let ok = true; streets(q.x - r, q.y - r, q.x + r, q.y + r, (p) => { if (!ok || p.line.path || (p.line.level && !(p.line.level > 0 && Math.min(p.u0 ?? 0, p.u1 ?? 0) < q.up + q.h))) return; if (q.row !== undefined) { const m = p.line.half + Math.max(freeBy(p, q.x, q.y), R.keep); if (p.line !== street && ends(q, (x, y) => toPart(p, x, y) < m * m)) ok = false; return; } const m = p.line.half + r + (street && p.line === street ? 0 : Math.max(freeBy(p, q.x, q.y), R.keep)) - (street && p.line === street ? 1e-6 : 0); if (toPart(p, q.x, q.y) < m * m) ok = false; }); if (!ok || !keepsOpen(q)) return false; }
+    for (let n = 0; n < R.n; n++) { const Q = rules[n]; if (!Q || Q.zone || Q.layer !== R.layer) continue; let ok = true; near(Q, q.x - r - Q.radius - R.keep, q.y - r - Q.radius - R.keep, q.x + r + Q.radius + R.keep, q.y + r + Q.radius + R.keep, (t) => { if (!ok || !overUp(t, q)) return; if (t.row !== undefined || q.row !== undefined) { const free = Math.max(t.keep, R.keep); if (q.row === undefined ? boxed(t, q.x, q.y) < r + free : t.row === undefined ? boxed(q, t.x, t.y) < t.r + free : ends(q, (x, y) => boxed(t, x, y) < free)) ok = false; return; } const m = t.r + r + Math.max(t.keep, R.keep); if (side ? Math.abs(t.x - q.x) < m && Math.abs(t.y - q.y) < (t.d + q.d) / 2 : (t.x - q.x) * (t.x - q.x) + (t.y - q.y) * (t.y - q.y) < m * m) ok = false; }); if (!ok) return false; }
     return true;
   }
   // What a rule would put at one of its spots, before its own kind has a say: kept, since its neighbours ask for it too.
@@ -545,6 +547,8 @@ export function createWorld(map, { kinds = {}, locked = {}, facts = [], height =
       for (let i = a; i <= b; i++) for (let j = c; j <= d; j++) for (const t of world.at(i, j, layer).props) if (t.x >= x0 && t.x <= x1 && t.y >= y0 && t.y <= y1) out.push(t);
       return out;
     },
+    /** Everything that somebody placed or real data has, wherever it stands, as it stands in the world: real data first. */
+    placed: () => fixed,
     /** A thing by its id: what was placed, or real. (What a rule put down is found in its piece.) */
     thing: (id) => byId.get(id) ?? null,
     /** Whether a spot is part of the world just now: in the map's size, or anywhere once endless ground grows. */

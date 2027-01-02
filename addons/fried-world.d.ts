@@ -70,6 +70,7 @@ export interface World {
   parts(i: number, j?: number): LinePart[];
   where(x: number, y?: number): number[];
   between(x0: number, x1: number, options?: { y0?: number; y1?: number; layer?: string | null; out?: Thing[] }): Thing[];
+  placed(): readonly Thing[];
   thing(id: string): Thing | null;
   inside(x: number, y?: number): boolean;
   lock(id: string, data: LockedData | null): World;

@@ -1785,3 +1785,20 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-front.test.js`: every control pressed at twelve sizes; one more in `tests/fried-custom.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 165. What map data leaves out
+- id: 165
+- date: 2027-01-02
+- friction evidence: James, Dec 29: maps so that "we can then even build the areyeng map better by filling in what the map data doesn't provide". The taxi game read how 0.95.0 works and answered with a list: what its real Joburg has that the format couldn't say, and what it would still have to make by itself.
+- taken, as it suits any game: verges, one-way halves, circles, decks, joins, heights and solid things as questions, outlines and sizes of their own, driveways as holes in a wall, things so far along a street, streets that keep their name when they grow, people who stand there before one arrives, and making ground in slices of time.
+- left to the game: lanes, turns at a crossing, who goes first, lights, moods, money, and how any of it looks.
+- was there already: a piece of any size, heights drawn lower than they are driven, each sort of real data with a place of its own that it covers.
+- change: `addons/fried-world.js`, `fried-zones.js`, `fried-shape.js`, `fried-world-edit.js`, `fried-world-mesh.js`, `fried-atlas.js`, all by new words; new `addons/fried-streets.js`, `addons/fried-blocked.js`, `examples/map-fill/`.
+- driveways are laid once, when the world is made, and not piece by piece: a wall has to know of them from either side of a piece's edge.
+- a net of streets is a file of its own and not a part of the world: most maps never ask, and whoever asks has a use for it only once.
+- found on the way: a thing beside a street stood twice in bends, 82 lamps where there should be 68. A wall was taken for a round thing 4 m wide, so that a tree knocked it out from 2 m off. Filling a square of 100 m took 1.7 ms and takes 0.28.
+- measured: see the docs. The same 11 maps before and after: 1,097 pieces, 39,239 things, 44,000 heights, 1,242 models and 103 zone events the same, but for the doubles.
+- not checked: the taxi's own data (its houses are not ours to copy, so a made-up town of the same size stood in), a real browser, a real phone, a whole game.
+- tests: `tests/fried-map-fill.test.js`, `tests/map-fill-example.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none. The taxi game tries it first.

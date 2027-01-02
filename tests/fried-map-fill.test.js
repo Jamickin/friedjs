@@ -8,6 +8,8 @@ import { createZones } from "../addons/fried-zones.js";
 import { createNet } from "../addons/fried-streets.js";
 import { createBlocked } from "../addons/fried-blocked.js";
 import { createModels } from "../addons/fried-world-mesh.js";
+import { createAtlas, createMapView, SORT_NAMES } from "../addons/fried-atlas.js";
+import { createGrid } from "../addons/fried-grid.js";
 import { createEdit, fromText, toText } from "../addons/fried-world-edit.js";
 
 const KINDS = { house: { w: 12, d: 9, h: 3.2, solid: true }, big: { w: 20, h: 9, solid: true }, wall: { w: 4, d: 0.3, h: 2, solid: true }, gate: { w: 3, d: 0.2, h: 1.8 }, lamp: { w: 0.3, h: 6, solid: "round" }, tree: { w: 4, h: 6, solid: "round" }, person: { w: 0.6, h: 1.7 }, sign: { w: 3, d: 0.2, h: 1, solid: true } };
@@ -144,6 +146,14 @@ test("fill: a building from its outline, a model made to a house's own size, a d
   const [hx, hy] = size(m.thing({ ...w.thing("h0"), turn: 0 })); assert.ok(Math.abs(hx[1] - hx[0] - 15) < 1e-4 && Math.abs(hy[1] - hy[0] - 6) < 1e-4);
   const piece = m.piece(w.at(1, -1)), deck = piece.meshes.find((q) => q.color === 5), below = piece.meshes.find((q) => q.color === 6); assert.ok(deck && below); assert.ok(deck.mesh.min[1] > w.height(120, -30) + 3);
   const far = m.plain([-200, -200, 200, 200], { step: 50 }); assert.ok(far.meshes.reduce((n, q) => n + q.mesh.triangles, 0) < 800); assert.ok(!far.meshes.some((q) => q.color === 4)); assert.ok(far.meshes.some((q) => q.color === 3) && far.meshes.some((q) => q.color === 1));
+});
+
+test("fill: fried-atlas draws an outline as it is, and the driveways", () => {
+  for (const source of [world(), { size: MAP.size, kinds: KINDS, lines: LINES.slice(0, 4), props: [...HOUSES, ...LOCKED.big.props] }]) {
+    const a = createAtlas(source, { look: { ground: 0, ink: 0xffffff, cell(c) { c.ch = 48 + c.sort; } }, as: { big: "building", gate: null, lamp: null, person: null, motorway: null } }), g = createGrid(60, 30), at = (x, y) => { const v = createMapView({ cols: 60, rows: 30, unit: 0.5, x, y }); a.draw(g, v); const [u, w] = v.to(x, y); return SORT_NAMES[g.ch[Math.floor(w) * 60 + Math.floor(u)] - 48]; };
+    assert.equal(at(152, 50), "building"); assert.equal(at(178, 80), "building"); assert.notEqual(at(146, 84), "building", "the corner that the outline leaves");
+    if (source.lines instanceof Function) { const d = source.line("drive:h0"), [p, q] = d.points; assert.equal(at((p[0] + q[0]) / 2, (p[1] + q[1]) / 2), "road"); }
+  }
 });
 
 test("fill: what is wrong is said in sentences", () => {

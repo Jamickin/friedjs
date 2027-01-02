@@ -39,7 +39,7 @@ export const SORT_NAMES = Object.keys(SORTS);
 const KNOWN = {
   land: "ground earth dirt soil mud clay stuff", grass: "green park meadow lawn pitch golf garden", sand: "beach desert dune", field: "farm crop crops plough", rock: "stone cliff mountain scree",
   trees: "tree forest wood woods bush bushes", water: "river lake sea stream pond canal dam ocean", floor: "room plaza square paving pavement deck", path: "footpath track trail steps", rail: "railway train tram",
-  road: "street tar asphalt lane residential zebra service link secondary tertiary", main: "highway motorway primary avenue boulevard", wall: "fence hedge gate barrier", building: "house roof hut church shop block mill tower school station",
+  road: "street tar asphalt lane drive driveway residential zebra service link secondary tertiary", main: "highway motorway primary avenue boulevard", wall: "fence hedge gate barrier", building: "house roof hut church shop block mill tower school station",
 };
 const TABLE = new Map(SORT_NAMES.map((n) => [n, SORTS[n]])); for (const [sort, names] of Object.entries(KNOWN)) for (const n of names.split(" ")) TABLE.set(n, SORTS[sort]);
 
@@ -69,7 +69,7 @@ export function mapSource(map, { as = {}, kinds = {} } = {}) {
     areas = (world && typeof world.areas === "function" ? world.areas() : [...list(m.areas), ...parts.slice(0, -1).flatMap((d) => list(d.areas))]).filter((a) => a && typeof a === "object").map((a) => ({ what: a, sort: sortOf(a.stuff ?? a.kind, SORTS.land), name: a.name, color: a.color, shape: a }));
     lines = (world ? world.lines() : all("lines")).map(lineOf).filter(Boolean).sort((a, b) => a.sort - b.sort);
     // (A world's own list of things has those its rules put down; it is asked tile by tile.)
-    things = world ? [] : all("props").filter((p) => p && num(p.x) && !p.layer).map(thingOf).filter(Boolean);
+    things = world ? [] : all("props").filter((p) => p && (num(p.x) || (drawn(p) && !side)) && !p.layer).map(thingOf).filter(Boolean);
     ruled = 0; if (world) for (const r of list(m.rules)) for (const k of [].concat(r?.kind ?? [])) { const q = sizeOf(Array.isArray(k) ? k[0] : k); ruled = Math.max(ruled, (q.w > q.d ? q.w : q.d) * (Math.max(...[].concat(r.size ?? 1)))); }
     height = world ? (side ? (x) => world.height(x) : (x, y) => world.height(x, y)) : typeof map.height === "function" ? (side ? (x) => map.height(within(x, 0), 0) : (x, y) => map.height(within(x, 0), within(y, 1))) : plainHeight([...parts].reverse().map((d) => d.ground));
     const size = world ? world.size : m.size;
@@ -78,7 +78,12 @@ export function mapSource(map, { as = {}, kinds = {} } = {}) {
     if (side) { let lo = Infinity, hi = -Infinity; const n = 64; for (let i = 0; i <= n; i++) { const x = box[0] + (box[2] - box[0]) * i / n, h = height ? height(x, 0) : 0, f = world ? world.floor(x) : h; lo = Math.min(lo, h, f); hi = Math.max(hi, h); } for (const t of things) hi = Math.max(hi, (height ? height(t.x, 0) : 0) + t.up + t.h); const high = num(m.high) ? m.high : Math.max(hi - lo, (box[2] - box[0]) / 8) * 1.25; box = [box[0], lo - Math.max(1e-6, high * 0.12), box[2], lo + high]; }
   }
   const lineOf = (l) => { const points = list(l?.points).filter((p) => nums(p, side ? 1 : 2)).map((p) => [p[0], p[1] ?? 0]), sort = sortOf(l?.stuff ?? l?.kind, SORTS.road); return points.length < 2 || sort < 0 ? null : { what: l, id: l.id, sort, name: l.name, color: l.color, points, half: l.wide > 0 ? l.wide / 2 : 0, box: [Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1])), Math.max(...points.map((p) => p[0])), Math.max(...points.map((p) => p[1]))] }; };
-  const thingOf = (p) => { const sort = sortOf(p.kind, SORTS.thing); if (sort < 0) return null; const q = world ? p : sizeOf(p.kind), s = world ? 1 : num(p.size) ? p.size : 1; return { what: p, sort, name: p.name, color: p.color, x: p.x, y: p.y ?? 0, up: p.up ?? 0, turn: p.turn ?? 0, w: q.w * s, d: q.d * s, h: q.h * s }; };
+  const thingOf = (p) => {
+    const sort = sortOf(p.kind, SORTS.thing); if (sort < 0) return null; const q = world ? p : sizeOf(p.kind), s = world ? 1 : num(p.size) ? p.size : 1, t = { what: p, sort, name: p.name, color: p.color, x: p.x, y: p.y ?? 0, up: p.up ?? 0, turn: p.turn ?? 0, w: q.w * s, d: q.d * s, h: q.h * s, poly: null }; if (!drawn(p) || side) return t;
+    // (A building with an outline of its own: a world has put it where it stands, plain data is put there here.)
+    if (world) t.poly = p.poly; else { const b = [Infinity, Infinity, -Infinity, -Infinity]; for (const [x, y] of p.poly) { b[0] = Math.min(b[0], x); b[1] = Math.min(b[1], y); b[2] = Math.max(b[2], x); b[3] = Math.max(b[3], y); } const cx = (b[0] + b[2]) / 2, cy = (b[1] + b[3]) / 2; if (!num(p.x)) { t.x = cx; t.y = cy; } t.w = (b[2] - b[0]) * s; t.d = (b[3] - b[1]) * s; t.turn = 0; t.poly = p.poly.map(([x, y]) => [t.x + (x - cx) * s, t.y + (y - cy) * s]); } return t;
+  };
+  const drawn = (p) => list(p?.poly).length > 2 && p.poly.every((q) => nums(q, 2));
   const lineAt = (id) => lines.find((l) => l.id === id) ?? null;
   const grown = new Map();
   const fresh = () => { const s = world ? world.stamp : num(map.stamp) ? map.stamp : 0; if (s !== stamp) { stamp = s; grown.clear(); read(); } return stamp; };
@@ -106,11 +111,16 @@ export function mapSource(map, { as = {}, kinds = {} } = {}) {
       if (ruled < least || (S.endless && tooFar(x0, y0, x1, y1))) { for (const p of fixed()) if (p.x >= x0 && p.x <= x1 && (side || (p.y >= y0 && p.y <= y1))) take(p); return; }
       for (const p of side ? world.between(x0, x1, { out: [] }) : world.between(x0, x1, { y0, y1, out: [] })) take(p);
     },
+    /** What was placed and is so large that it reaches into a box from more than `more` outside it: a stadium, seen from close by. */
+    largeIn(x0, y0, x1, y1, more, each) {
+      if (large === null || largeAt !== stamp) { largeAt = stamp; large = (world ? fixed().map(thingOf).filter(Boolean) : things).map((t) => [t, Math.sqrt(t.w * t.w + t.d * t.d) / 2]).sort((a, b) => b[1] - a[1]); }
+      for (const [t, r] of large) { if (r <= more) return; if (t.x < x0 - r || t.x > x1 + r || (!side && (t.y < y0 - r || t.y > y1 + r))) continue; if (t.x < x0 - more || t.x > x1 + more || (!side && (t.y < y0 - more || t.y > y1 + more))) each(t); }
+    },
   };
   // (Endless ground is made when it is asked for: seen from high up that is all of it, and the page would stand still.)
   const tooFar = (x0, y0, x1, y1) => { const p = world.piece, n = ((x1 - x0) / p + 1) * (side ? 1 : (y1 - y0) / p + 1); if (n > 600) warnOnce("endless ground is seen from so far off that what grows there is left out. Give the view a `most`, or the world larger pieces."); return n > 600; };
-  let kept = null, keptAt = NaN;
-  const fixed = () => { if (keptAt !== stamp) { const m = data(); keptAt = stamp; kept = [...Object.values(m.locked ?? {}), m].flatMap((d) => list(d?.props)).map((p) => world.thing(p?.id)).filter((p) => p && !p.layer); } return kept; };
+  let kept = null, keptAt = NaN, large = null, largeAt = NaN;
+  const fixed = () => { if (keptAt !== stamp) { const m = data(); keptAt = stamp; if (typeof world.placed === "function") return (kept = world.placed().filter((p) => !p.layer)); kept = [...Object.values(m.locked ?? {}), m].flatMap((d) => list(d?.props)).map((p) => world.thing(p?.id)).filter((p) => p && !p.layer); } return kept; };
   read(); stamp = world ? world.stamp : num(map.stamp) ? map.stamp : 0;
   return S;
 }
@@ -273,7 +283,7 @@ export function createAtlas(map, { look, as, kinds, colors = {}, backing, most =
     const { rx, ry, fx, fy } = f, pen = { W, H, sort, who, dir, sx, sy, thin: !!L.thin };
     const px = (x, y) => (x * rx + y * ry - P0) / ux, py = (x, y) => (Q0 - x * fx - y * fy) / uy, flat = (P) => P.map(([x, y]) => [px(x, y), py(x, y)]);
     const cs = [[P0, Q0], [P0 + W * ux, Q0], [P0, Q0 - H * uy], [P0 + W * ux, Q0 - H * uy]].map(([p, q]) => [p * rx + q * fx, p * ry + q * fy]), x0 = Math.min(...cs.map((c) => c[0])), x1 = Math.max(...cs.map((c) => c[0])), y0 = Math.min(...cs.map((c) => c[1])), y1 = Math.max(...cs.map((c) => c[1]));
-    const box = source.box, base = source.base(), one = (q) => all.push(q) - 1, least = ux * 0.5;
+    const box = source.box, base = source.base(), one = (q) => all.push(q) - 1, least = ux * 0.5, on_ = [];
     if (side) {
       const inside = (s, x) => { const b = shapeBox(s, true); return b && x >= b[0] && x <= b[2]; };
       for (let i = 0; i < W; i++) {
@@ -292,20 +302,23 @@ export function createAtlas(map, { look, as, kinds, colors = {}, backing, most =
         else fillPoly(pen, flat(s.box ? corners(s) : s.poly ?? [[clamp(b[0], x0, x1), clamp(b[1], y0, y1)], [clamp(b[2], x0, x1), clamp(b[1], y0, y1)], [clamp(b[2], x0, x1), clamp(b[3], y0, y1)], [clamp(b[0], x0, x1), clamp(b[3], y0, y1)]]), q.sort, w);
       }
       B.under.set(sort.subarray(0, n));
-      const on_ = []; source.linesIn(x0, y0, x1, y1, (l) => on_.push(l)); on_.sort((a, b) => a.sort - b.sort);
-      for (const l of on_) fatLine(pen, flat(l.points), l.half, ux, uy, l.sort, one(l), 1);
+      source.linesIn(x0, y0, x1, y1, (l) => on_.push(l)); on_.sort((a, b) => a.sort - b.sort);
+      for (const l of on_) if (!(l.what.level > 0)) fatLine(pen, flat(l.points), l.half, ux, uy, l.sort, one(l), 1);
     }
     const more = Math.max(W * ux, H * uy) * 0.5; // (A thing whose middle lies outside may reach in.)
-    source.thingsIn(x0 - more, y0 - more, x1 + more, y1 + more, least, (t) => {
+    const thing = (t) => {
       const w = one(t);
       if (side) { const h = (source.height ? source.height(t.x, 0) : 0) + t.up, b = [px(t.x - t.w / 2, h), py(0, h + t.h), px(t.x + t.w / 2, h), py(0, h)]; if (!fillPoly(pen, [[b[0], b[1]], [b[2], b[1]], [b[2], b[3]], [b[0], b[3]]], t.sort, w)) spot(pen, px(t.x, h), py(0, h + t.h / 2), t.sort, w); return; }
+      if (t.poly) { if (!fillPoly(pen, flat(t.poly), t.sort, w)) spot(pen, px(t.x, t.y), py(t.x, t.y), t.sort, w); return; }
       if (t.sort === SORTS.trees) { fillRound(pen, px(t.x, t.y), py(t.x, t.y), t.w / 2 / ux, t.w / 2 / uy, t.sort, w) || spot(pen, px(t.x, t.y), py(t.x, t.y), t.sort, w); return; }
       // (One that stands nearly straight, or is only a few characters wide, is set on whole ones: two houses of a size are then drawn the same.)
       const off = (((t.turn - 90 + Math.atan2(fy, fx) / RAD) % 90) + 135) % 90 - 45; if (Math.abs(off) < 15 || (sx * sy === 1 && t.w < ux * 9 && t.d < ux * 9)) {
         const across = Math.abs(Math.cos(t.turn * RAD) * rx + Math.sin(t.turn * RAD) * ry) > 0.7, a = Math.max(1, Math.round((across ? t.w : t.d) / ux)), b = Math.max(1, Math.round((across ? t.d : t.w) / uy)), i = Math.round(px(t.x, t.y) - a / 2 + 1e-6), j = Math.round(py(t.x, t.y) - b / 2 + 1e-6); fillPoly(pen, [[i, j], [i + a, j], [i + a, j + b], [i, j + b]], t.sort, w); return;
       }
       if (!fillPoly(pen, flat(corners({ box: [t.x - t.w / 2, t.y - t.d / 2, t.x + t.w / 2, t.y + t.d / 2], turn: t.turn })), t.sort, w)) spot(pen, px(t.x, t.y), py(t.x, t.y), t.sort, w);
-    });
+    };
+    source.thingsIn(x0 - more, y0 - more, x1 + more, y1 + more, least, thing); source.largeIn(x0, y0, x1, y1, more, thing);
+    for (const l of on_) if (l.what.level > 0) fatLine(pen, flat(l.points), l.half, ux, uy, l.sort, one(l), 1); // (A street on a deck lies over what stands under it.)
 
     // ---- what lies where, a character at a time
     const C = TW + 2, R = TH + 2, main = B.main, own = B.own, way = B.way;
