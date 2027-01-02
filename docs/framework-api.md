@@ -3589,7 +3589,7 @@ Metres, seconds, kilograms, y up. `toward` is degrees on the ground: 0 along x, 
 - `hulls.pump(ship, kg)`, `hulls.mend(ship)` (holes stopped, pumped dry; what is gone stays gone), `hulls.shed(parts)` (off for good, as with an axe).
 - `hulls.dry(x, z)`: is that inside a hull that is dry there? `createSeaMesh(sea, { skip: hulls.dry })`, and no sea is seen in an open hold.
 - `hulls.set(feel)`, at any time: `haste` how many times faster water runs, `tough` how much more everything bears, `fling` how much further a blast throws, `hinge` a seam holds like a hinge once this much of it is left (0: it snaps), `ram` how much a bump damages. `FEELS.real` is as life is, a shot ship takes a quarter of an hour to go; `FEELS.arcade` as in a film, half a minute.
-- `hulls.events`, which the game empties: `hit`, `smash` (beaten to bits), `snap` (a spar goes through), `torn` (a large piece comes off), `back` (she breaks her back), `parted` (a hinge gives), `rope`, `bump`, `blast`, `splash`, `dust`. Each has `x`, `y`, `z`.
+- `hulls.events`, which the game empties: `fire`, `hit`, `smash` (beaten to bits), `snap` (a spar goes through), `torn` (a large piece comes off), `back` (she breaks her back), `parted` (a hinge gives), `rope`, `bump`, `blast`, `splash`, `dust`. Each has `x`, `y`, `z`.
 - `rehearse(plan, { times, ...options })`: a battle nobody sees, 0.2 s, for while the game is loading. A browser runs code slowly the first few times, and the first blast of a game would stutter.
 - `matter(name, stuff)`: what the sums use of a stuff in `fried-materials`. `HULLS`: what holds for all ships, and which of it was tuned.
 - For who draws or plays with the numbers, by body: `hulls.on`, `pos`, `quat` (x, y, z, w), `vel`, `spin`, `rot`, `wet`, `parts`; by part: `hulls.of`, `half`, `mark`, `made`, `hp`, and `at`, `ax`, `box`, which are fresh after `hulls.spread(body)`.
@@ -3654,10 +3654,12 @@ const hits = hulls.events.filter((e) => e.what === "hit");      // { x, y, z, pa
 ```
 
 - `SHOT[4]`, `6`, `9`, `12`, `18`, `24`: round shot by its weight in pounds, as `{ mass, radius }`, with the widths British guns of the early 1700s fired.
-- `createShots(hulls, { most, gravity })`. `most` 200: balls in the air at once.
+- `createShots(hulls, { most, gravity, pace })`. `most` 200: balls in the air at once.
+- **`pace`**, and `shots.pace` while they fly: how fast the eye sees shot go, a number above 0 up to 1. A true ball is over a hundred metres in a quarter of a second and nobody sees it. `PACE.real` is 1, `PACE.arcade` 0.1: the same way through the same planks with the same damage, in ten times the time. Close by, smaller still: `examples/hulls/` fires from 20 metres at 0.025, and a ball takes over a second. What is fired at moves on meanwhile, so lead it, or go without.
 - `shots.fire({ at, v, mass, radius, who })`: `v` in m/s along x, y and z. `who` comes back with its events.
 - `shots.aim(from, to, { speed, mass, radius })` -> the `v` that brings it down there, drop and air counted in, within half a metre at 400 m. Add the gunner's own error to it.
-- `shots.step()`, before `hulls.step()`. `shots.list`: those in the air, `{ x, y, z, vx, vy, vz }`, for who draws them.
+- `shots.step()`, before `hulls.step()`. `shots.list`: those in the air, `{ x, y, z, vx, vy, vz, mass, radius, who, age, straight }`, for who draws them or hangs a word on them. The eye sees one go at `vx * shots.pace`; `straight` is how many metres of its way lie straight behind it.
+- Each shot fired is also in `hulls.events`, as `{ what: "fire" }` with `x, y, z, dx, dy, dz, much, who`, where the shot leaves and which way, for a flash, smoke and a bang.
 - `ballDrag(speed)`: how hard the air holds a ball. `BALL`: how large holes are and what a spar or a sail suffers, tuned.
 
 Oak springs back behind a ball: the hole it goes in by is half its size, the one it comes out by all of it. Ten balls in the air take 0.01 ms. Left out: bar shot, grape and shells; `hulls.blast` does for the last. Types are in `addons/fried-shot.d.ts`.
@@ -3668,7 +3670,7 @@ Every part with the very corners it was given, so what is seen is what floats an
 
 ```js
 import { createHulls } from "./addons/fried-hulls.js";
-import { createHullMesh } from "./addons/fried-hulls-mesh.js";
+import { createHullMesh, createShotMesh } from "./addons/fried-hulls-mesh.js";
 
 const hulls = createHulls({ ground: 0 }); hulls.add({ stuff: "oak", at: [0, 1, 0], half: [0.5, 0.5, 0.5] });
 const wood = createHullMesh(hulls, { colors: { oak: 0x8a5a32, canvas: 0xe9dfc4 }, paint: (part, h) => (h.ship[h.of[part]] === 2 ? 0x223344 : null) });   // ship 2 is painted dark
@@ -3681,6 +3683,8 @@ console.log(wood.triangles);                     // 12
 - `wood.draw(alpha, only)`: `alpha` 1 for the last step, less for a picture between two steps. 8-bit: always 1, fifteen times a second. `only(body)`: false leaves one out.
 - `wood.thick` 0.1 m: how thick ropes are drawn. Thinner than a character they come out as a row of dots, so set it in each picture to how wide a character is where the ropes are.
 - `wood.repaint()`: asks for every colour again, for a light that changes or a ship that is being built.
+- `tie.hidden = true` on what `hulls.tie` gives: holds, and isn't drawn.
+- `createShotMesh(shots, { color, trail, big, least, long, ...own })`: the balls of `fried-shot`, larger than life and with a trail, or nobody would see one. `big` 3: times as wide as it is; `least` 1.8: and never lower than so many rows of characters, however far off; `long` 7 m of `trail`, two colours from the ball back, null for none. `balls.draw(eye, { rows }, alpha)` in each picture, then `...balls.meshes` in the scene.
 
 0.03 ms for a ship, 12 triangles a part. Types are in `addons/fried-hulls-mesh.d.ts`.
 

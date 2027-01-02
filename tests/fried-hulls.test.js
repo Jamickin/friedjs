@@ -6,8 +6,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import { createHulls, FEELS, HULLS, matter, rehearse } from "../addons/fried-hulls.js";
 import { bothSides, checkShip, readShip, shapeOf, YARD } from "../addons/fried-shipyard.js";
-import { ballDrag, createShots, SHOT } from "../addons/fried-shot.js";
-import { createHullMesh } from "../addons/fried-hulls-mesh.js";
+import { ballDrag, createShots, PACE, SHOT } from "../addons/fried-shot.js";
+import { createHullMesh, createShotMesh } from "../addons/fried-hulls-mesh.js";
 import { blown, createSea } from "../addons/fried-sea.js";
 import { createMaterials, MATERIALS } from "../addons/fried-materials.js";
 import { ketch, raft, wharf } from "../examples/hulls/ships.js";
@@ -65,6 +65,17 @@ test("a ball goes in on one side and out on the other, once each", () => {
 test("aim comes down where it is told, a flat ball skips, and wrong shot is refused", () => {
   const sea = calm(), hulls = createHulls({ sea, ground: -40 }), shots = createShots(hulls); for (const far of [60, 200, 420]) { const at = [0, 4, 0], to = [far * 0.8, 1, far * 0.6], s = shots.fire({ at, v: shots.aim(at, to, SHOT[12]), ...SHOT[12] }); let best = Infinity; for (let i = 0; i < 400 && shots.list.length; i++) { const x = s.x, y = s.y, z = s.z; shots.step(); for (let k = 0; k <= 20; k++) best = Math.min(best, Math.hypot(x + ((s.x - x) * k) / 20 - to[0], y + ((s.y - y) * k) / 20 - to[1], z + ((s.z - z) * k) / 20 - to[2])); } assert.ok(best < 0.5, `${far} m: ${best}`); }
   hulls.events.length = 0; const s = shots.fire({ at: [0, 1, 0], v: [300, -4, 0], ...SHOT[6] }); for (let i = 0; i < 300 && shots.list.length; i++) shots.step(); assert.ok(s.skips > 0 && hulls.events.some((e) => e.what === "splash")); assert.ok(ballDrag(100) < 0.3 && ballDrag(400) > 0.85); near(SHOT[24].mass, 10.886, 0.01); assert.throws(() => shots.fire(/** @type {any} */ ({ at: [0, 0, 0] })), /fire:/); assert.throws(() => createShots(/** @type {any} */ ({})), /createShots/);
+});
+
+test("at an arcade pace a ball takes ten times as long, goes the same way and does the same damage", () => {
+  const fly = (pace) => { const hulls = createHulls({ ground: 0, step: 1 / 60 }), shots = createShots(hulls, { pace }), wall = readShip({ parts: [0, 1, 2].map((k) => ({ name: `plank ${k}`, stuff: "oak", role: "skin", fixed: true, panel: [[40 + k, 0, -3], [40 + k, 0, 3], [40 + k, 5, 3], [40 + k, 5, -3]], thick: 0.1 })) }); hulls.launch(wall, { x: 20, z: 0 }); shots.fire({ at: [0, 2, 0], v: [300, 2, 1], ...SHOT[24], who: 3 }); const hits = []; let n = 0, s = shots.list[0]; for (; n < 4000 && shots.list.length && s.x < 60; n++) { shots.step(); hulls.step(); for (const e of hulls.events) if (e.what === "hit") hits.push(e); hulls.events.length = 0; } return { n, s, hits }; }, real = fly(PACE.real), slow = fly(PACE.arcade);
+  assert.equal(real.hits.length, 3); assert.equal(slow.hits.length, 3); slow.hits.forEach((e, i) => { near(e.y, real.hits[i].y, 0.02); near(e.energy, real.hits[i].energy, real.hits[i].energy * 0.02); }); assert.ok(slow.n > 7 * real.n, `${slow.n} steps, not ${real.n}`); near(slow.s.y, real.s.y, 0.15); assert.throws(() => createShots(loose(), { pace: 0 }), /pace/); const shots = createShots(loose()); assert.throws(() => { shots.pace = 2; }, /pace/); shots.pace = 0.5; assert.equal(shots.pace, 0.5);
+});
+
+test("a ball is drawn large enough to be seen however far off, in front of its trail, and says where it was fired", () => {
+  const h = loose(), shots = createShots(h, { pace: 0.1 }), balls = createShotMesh(shots, { least: 2, long: 6 }); shots.fire({ at: [0, 5, 0], v: [300, 0, 0], ...SHOT[6], who: 2 }); const e = h.events.find((q) => q.what === "fire"); assert.ok(e && e.who === 2 && e.dx === 1 && e.y === 5); for (let i = 0; i < 30; i++) shots.step();
+  for (const far of [10, 60, 200]) { balls.draw({ pos: [shots.list[0].x, 5, far], look: [0, 5, 0], fov: 50 }, { rows: 40 }); const [ball, hot, smoke] = balls.meshes.map((q) => q.mesh); assert.equal(ball.triangles, 6); assert.equal(hot.triangles + smoke.triangles, 4); let hi = -99, lo = 99; for (let k = 1; k < 54; k += 3) { hi = Math.max(hi, ball.positions[k]); lo = Math.min(lo, ball.positions[k]); } const row = (2 * far * Math.tan((25 * Math.PI) / 180)) / 40; assert.ok(hi - lo > 1.6 * row, `${far} m: ${hi - lo} high, a row is ${row}`); let back = 99; for (let k = 0; k < 18; k += 3) back = Math.min(back, smoke.positions[k]); near(shots.list[0].x - back, 6, 0.1); }
+  assert.equal(createShotMesh(shots, { trail: null }).meshes.length, 1); shots.list.length = 0; balls.draw({ pos: [0, 5, 9] }, { rows: 40 }); assert.ok(balls.meshes.every((q) => q.mesh.triangles === 0)); assert.throws(() => createShotMesh(/** @type {any} */ ({})), /createShotMesh/);
 });
 
 test("a blast goes outwards over the steps, never more of it in one than `batch`, and throws less than a storm of numbers", () => {

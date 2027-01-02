@@ -8,6 +8,7 @@
 //   import { createHullMesh } from "./fried-hulls-mesh.js";
 //   const wood = createHullMesh(hulls, { colors: { oak: 0x8a5a32, pine: 0xc69a5c, "cast iron": 0x3c4248, canvas: 0xe9dfc4 } });
 //   wood.draw(alpha);                                     // each picture; alpha: how far it is from one step to the next, 1 for the last
+//   const balls = createShotMesh(shots);                  // and those of fried-shot, big enough to follow, each with a trail
 //   renderer.render(grid, { camera, meshes: [...cloth.meshes, ...wood.meshes], ...sceneLight(hour) }, { look, backing });
 //
 // A part's own `color` in the list goes first, then what `paint(part, hulls)`
@@ -63,7 +64,7 @@ export function createHullMesh(hulls, { colors = {}, paint = null, ropes = 0xd9c
           const P = f.P, N = f.N; let o = f.n * 9, m = f.n * 3; f.n += 12; for (let s = 0; s < 6; s++) { const e = p * 18 + s * 3, u = sides[e], v = sides[e + 1], t = sides[e + 2], nx = r0 * u + r1 * v + r2 * t, ny = r3 * u + r4 * v + r5 * t, nz = r6 * u + r7 * v + r8 * t, h = c + s * 4, a = order[h], d = order[h + 1], g = order[h + 2], j = order[h + 3]; P[o] = P[o + 9] = C[a]; P[o + 1] = P[o + 10] = C[a + 1]; P[o + 2] = P[o + 11] = C[a + 2]; P[o + 3] = C[d]; P[o + 4] = C[d + 1]; P[o + 5] = C[d + 2]; P[o + 6] = P[o + 12] = C[g]; P[o + 7] = P[o + 13] = C[g + 1]; P[o + 8] = P[o + 14] = C[g + 2]; P[o + 15] = C[j]; P[o + 16] = C[j + 1]; P[o + 17] = C[j + 2]; o += 18; N[m] = N[m + 3] = nx; N[m + 1] = N[m + 4] = ny; N[m + 2] = N[m + 5] = nz; m += 6; }
         }
       }
-      if (ropes !== null) for (const t of hulls.ties) if (!t.hinge && (t.a < 0 || hulls.used[t.a]) && (t.b < 0 || hulls.used[t.b])) rope(fillOf(ropes), t, alpha);
+      if (ropes !== null) for (const t of hulls.ties) if (!t.hinge && !t.hidden && (t.a < 0 || hulls.used[t.a]) && (t.b < 0 || hulls.used[t.b])) rope(fillOf(ropes), t, alpha);
       wood.triangles = 0; for (const f of fills.values()) { f.entry.mesh.triangles = f.n; f.entry.mesh.stamp++; wood.triangles += f.n; } return wood;
     },
     /** Looks at every part's colour again: after `paint` has come to say something else. */
@@ -71,3 +72,35 @@ export function createHullMesh(hulls, { colors = {}, paint = null, ropes = 0xd9c
   };
   return wood;
 }
+
+/**
+ * The balls of fried-shot, for the eye: each bigger than it is, never smaller than it can be seen, and with a trail behind it. They face the eye, and glow.
+ * @param {any} shots  what createShots() gives
+ * @param {{ color?: number, trail?: readonly number[] | null, big?: number, least?: number, long?: number, most?: number, id?: number | string, [own: string]: any }} [options]
+ * big: how many times its own size (3). least: and no less than so many rows of characters high (1.8). trail: two colours, next to the ball and behind that, null for none; long: how many metres of it (7). most: balls drawn at once (64).
+ */
+export function createShotMesh(shots, { color = 0xfff3cf, trail = [0xffb648, 0xc9c3b8], big = 3, least = 1.8, long = 7, most = 64, id = 1617, ...own } = {}) {
+  if (!shots || !Array.isArray(shots.list)) throw new TypeError("createShotMesh: it takes the shots, what createShots() of fried-shot.js gives");
+  const fill = (name, c, each, n) => { const P = new Float32Array(most * each * 9), N = new Float32Array(most * each * 3); return { n: 0, P, N, entry: { mesh: { name, triangles: 0, positions: P, normals: N, stamp: 0 }, color: c, id: typeof id === "number" ? id + n : `${id} ${n}`, shadow: false, emit: true, ...own } }; };
+  const ball = fill("shot", color, 6, 0), tails = trail ? trail.slice(0, 2).map((c, n) => fill("trail", c, 2, n + 1)) : [], all = [ball, ...tails];
+  function put(f, ax, ay, az, bx, by, bz, cx, cy, cz, nx, ny, nz) { const P = f.P, N = f.N, o = f.n * 9, m = f.n++ * 3; P[o] = ax; P[o + 1] = ay; P[o + 2] = az; P[o + 3] = bx; P[o + 4] = by; P[o + 5] = bz; P[o + 6] = cx; P[o + 7] = cy; P[o + 8] = cz; N[m] = nx; N[m + 1] = ny; N[m + 2] = nz; }
+  return {
+    /** For a scene's `meshes`: the same list every time. */
+    meshes: all.map((f) => f.entry),
+    /** `eye`: { pos, look, fov }, as the scene has it; `view`: { rows }, how many rows of characters high the picture is. `alpha`: as for the hulls. */
+    draw(eye, { rows }, alpha = 1) {
+      for (const f of all) f.n = 0; const a = eye.pos, far0 = (shots.stepTime || 1 / 60) * shots.pace * (1 - alpha), row = (2 * Math.tan(((eye.fov || 40) * Math.PI) / 360)) / rows;
+      for (let k = Math.max(0, shots.list.length - most); k < shots.list.length; k++) {
+        const s = shots.list[k], x = s.x - s.vx * far0, y = s.y - s.vy * far0, z = s.z - s.vz * far0; let nx = a[0] - x, ny = a[1] - y, nz = a[2] - z; const d = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1; if (d < 1) continue; nx /= d; ny /= d; nz /= d;
+        const r = Math.max(s.radius * big, 0.5 * least * row * d), flat = Math.sqrt(nx * nx + nz * nz) || 1, rx = flat > 0.05 ? nz / flat : 1, rz = flat > 0.05 ? -nx / flat : 0, ux = ny * rz, uy = nz * rx - nx * rz, uz = -ny * rx;
+        for (let i = 0; i < 6; i++) { const [p, q] = ROUND6[i], [u, v] = ROUND6[(i + 1) % 6]; put(ball, x, y, z, x + (rx * p + ux * q) * r, y + uy * q * r, z + (rz * p + uz * q) * r, x + (rx * u + ux * v) * r, y + uy * v * r, z + (rz * u + uz * v) * r, nx, ny, nz); }
+        // Its trail: a ribbon back along the way it came, broad at the ball.
+        const v = Math.sqrt(s.vx * s.vx + s.vy * s.vy + s.vz * s.vz), L = Math.min(long, s.straight); if (!tails.length || !(v > 1) || L < 0.3) continue; const dx = s.vx / v, dy = s.vy / v, dz = s.vz / v; let sx = dy * nz - dz * ny, sy = dz * nx - dx * nz, sz = dx * ny - dy * nx; const l = Math.sqrt(sx * sx + sy * sy + sz * sz); if (l < 0.05) continue; sx /= l; sy /= l; sz /= l;
+        // (As broad on the picture at its far end as its share says, also where that end is nearer to the eye: it never hides the ball.)
+        const seen = (q) => { const X = a[0] - x + dx * q, Y = a[1] - y + dy * q, Z = a[2] - z + dz * q; return Math.sqrt(X * X + Y * Y + Z * Z) / d; }; let from = r * 0.9, w = r * 0.5; tails.forEach((f, i) => { const to = i === tails.length - 1 ? L : L * 0.45, e = Math.max(r * (i ? 0.16 : 0.34), 0.22 * row * d) * seen(to), ax = x - dx * from, ay = y - dy * from, az = z - dz * from, bx = x - dx * to, by = y - dy * to, bz = z - dz * to; put(f, ax - sx * w, ay - sy * w, az - sz * w, ax + sx * w, ay + sy * w, az + sz * w, bx + sx * e, by + sy * e, bz + sz * e, nx, ny, nz); put(f, ax - sx * w, ay - sy * w, az - sz * w, bx + sx * e, by + sy * e, bz + sz * e, bx - sx * e, by - sy * e, bz - sz * e, nx, ny, nz); from = to; w = e; });
+      }
+      for (const f of all) { f.entry.mesh.triangles = f.n; f.entry.mesh.stamp++; } return this;
+    },
+  };
+}
+const ROUND6 = [[1, 0], [0.5, 0.866], [-0.5, 0.866], [-1, 0], [-0.5, -0.866], [0.5, -0.866]];

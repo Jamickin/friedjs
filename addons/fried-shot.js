@@ -14,11 +14,13 @@
 // hard the air holds them back, how deep they go into oak (fried-materials'
 // `stops`). Left out: that they spin, and that iron shatters.
 
+/** How fast the eye sees shot fly, by how fast it does: `shots.pace` takes one of these, or any number above 0 up to 1. A true ball is over a hundred metres in a quarter of a second, and nobody sees it go. At a tenth it goes the very same way through the very same planks, and takes ten times as long. */
+export const PACE = Object.freeze({ real: 1, arcade: 0.1 });
 const LB = 0.45359237, INCH = 0.0254;
 /** Round shot by its weight in pounds: kg, and metres from its middle to its side. (Widths as Borgard gives them for British guns of the early 1700s.) */
 export const SHOT = Object.freeze(Object.fromEntries([[4, 3.05], [6, 3.49], [9, 4], [12, 4.4], [18, 5.04], [24, 5.55]].map(([n, wide]) => [n, Object.freeze({ mass: n * LB, radius: (wide * INCH) / 2 })])));
-/** in, out: how large the hole is where it goes in (oak springs back behind it) and where it comes out, by its own size; spar: how much of a spar's width one takes; cloth: m² that a sail tears. All tuned. stopped: m/s, slower than this it stays where it is; water: what is left of its speed after a step under water. */
-export const BALL = Object.freeze({ in: 0.5, out: 1, spar: 1.6, cloth: 420, stopped: 15, water: 0.86, skips: 2, flat: 0.12, air: 1.204, sound: 343, lasts: 12 });
+/** in, out: how large the hole is where it goes in (oak springs back behind it) and where it comes out, by its own size; spar: how much of a spar's width one takes; cloth: m² that a sail tears. All tuned. stopped: m/s, slower than this it stays where it is; water: how fast water stops it, by its speed a second. */
+export const BALL = Object.freeze({ in: 0.5, out: 1, spar: 1.6, cloth: 420, stopped: 15, water: 9.77, skips: 2, flat: 0.12, air: 1.204, sound: 343, lasts: 12 });
 // How hard air holds a ball back, by its speed over that of sound: a fifth when slow, near one when it is faster (the shape measured by Miller and Bailey, 1979, read by hand).
 const AT = [0, 0.5, 0.7, 0.8, 0.9, 1, 1.2, 1.5, 2], IS = [0.2, 0.25, 0.35, 0.5, 0.65, 0.8, 0.92, 1, 0.98];
 /** That number for a speed in m/s. */
@@ -27,14 +29,15 @@ export function ballDrag(speed) { const m = speed / BALL.sound; for (let i = 1; 
 /**
  * Balls among the bodies of fried-hulls.
  * @param {any} hulls  what createHulls() gives
- * @param {{ most?: number, gravity?: number }} [options]  most: balls in the air at once (200): the oldest goes first
+ * @param {{ most?: number, gravity?: number, pace?: number }} [options]  most: balls in the air at once (200): the oldest goes first. pace: 1 as life is, PACE.arcade for the eye
  */
-export function createShots(hulls, { most = 200, gravity = 9.81 } = {}) {
+export function createShots(hulls, { most = 200, gravity = 9.81, pace = 1 } = {}) {
   if (!hulls || typeof hulls.meet !== "function" || typeof hulls.hurt !== "function") throw new TypeError("createShots: it takes the hulls, what createHulls() of fried-hulls.js gives");
+  const paced = (v) => { if (!(v > 0 && v <= 1)) throw new RangeError(`fried-shot: pace is ${v}; it is a number above 0 and up to 1: PACE.real, PACE.arcade`); return v; }; pace = paced(pace);
   const dt = hulls.stepTime, /** @type {any[]} */ list = [], sea = hulls.sea, holds = (s, v) => (0.5 * BALL.air * ballDrag(v) * 3.141592653589793 * s.radius * s.radius * v) / s.mass;
   function fire({ at, v, mass, radius, who = 0 }) {
     if (!Array.isArray(at) || !Array.isArray(v) || ![...at, ...v].every(Number.isFinite) || !(mass > 0) || !(radius > 0)) throw new TypeError("fire: { at: [x, y, z], v: [x, y, z] in m/s, mass: kg, radius: m, who }; ...SHOT[24] has the last two");
-    if (list.length >= most) list.shift(); const s = { x: at[0], y: at[1], z: at[2], vx: v[0], vy: v[1], vz: v[2], mass, radius, who, age: 0, hits: 0, skips: 0, wet: false, last: -1, holed: false }; list.push(s); return s;
+    if (list.length >= most) list.shift(); const s = { x: at[0], y: at[1], z: at[2], vx: v[0], vy: v[1], vz: v[2], mass, radius, who, age: 0, hits: 0, skips: 0, wet: false, last: -1, holed: false, straight: 0 }; list.push(s); const l = 1 / (Math.sqrt(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]) || 1); hulls.tell({ what: "fire", x: s.x, y: s.y, z: s.z, dx: s.vx * l, dy: s.vy * l, dz: s.vz * l, much: mass, who }); return s;
   }
   /** How to fire so that a ball from `a` comes down on `b`: its speed along x, y and z. It is worked out by flying it. */
   function aim(a, b, { speed = 450, mass = SHOT[24].mass, radius = SHOT[24].radius } = {}) {
@@ -43,11 +46,11 @@ export function createShots(hulls, { most = 200, gravity = 9.81 } = {}) {
     const l = Math.sqrt(far * far + up * up); c = far / l; e = up / l; return [(c * speed * dx) / far, e * speed, (c * speed * dz) / far];
   }
   function step() {
-    for (let n = list.length - 1; n >= 0; n--) {
-      const s = list[n], k = holds(s, Math.sqrt(s.vx * s.vx + s.vy * s.vy + s.vz * s.vz)); s.vx -= k * s.vx * dt; s.vy -= (k * s.vy + gravity) * dt; s.vz -= k * s.vz * dt; s.age += dt; let left = dt, gone = false; if (s.wet) { s.vx *= BALL.water; s.vy *= BALL.water; s.vz *= BALL.water; }
-      for (let turns = 0; turns < 12 && left > 1e-5; turns++) {
+    const h = dt * pace, wet = 1 / (1 + BALL.water * h); for (let n = list.length - 1; n >= 0; n--) {
+      const s = list[n], k = holds(s, Math.sqrt(s.vx * s.vx + s.vy * s.vy + s.vz * s.vz)); s.vx -= k * s.vx * h; s.vy -= (k * s.vy + gravity) * h; s.vz -= k * s.vz * h; s.age += h; let left = h, gone = false; if (s.wet) { s.vx *= wet; s.vy *= wet; s.vz *= wet; } s.straight += Math.sqrt(s.vx * s.vx + s.vy * s.vy + s.vz * s.vz) * h;
+      for (let turns = 0; turns < 12 && left > 1e-5 * pace; turns++) {
         const dx = s.vx * left, dy = s.vy * left, dz = s.vz * left, met = hulls.meet(s.x, s.y, s.z, dx, dy, dz, s.last), best = met ? met.share : 1;
-        if (sea && !s.wet) { const y = sea.level(s.x + dx, s.z + dz), end = s.y + dy; if (end < y && (!sea.deep || sea.deep(s.x + dx, s.z + dz) > 0)) { const t = s.y <= y ? 0 : (s.y - y) / (s.y - end); if (t < best) { const v = Math.sqrt(s.vx * s.vx + s.vy * s.vy + s.vz * s.vz); hulls.tell({ what: "splash", x: s.x + dx * t, y, z: s.z + dz * t, much: 1, who: s.who }); if (-s.vy < BALL.flat * v && s.skips < BALL.skips) { s.skips++; s.x += dx * t; s.y = y + 0.05; s.z += dz * t; s.vy = Math.abs(s.vy) * 0.5; s.vx *= 0.75; s.vz *= 0.75; left *= 1 - t; continue; } s.wet = true; } } }
+        if (sea && !s.wet) { const y = sea.level(s.x + dx, s.z + dz), end = s.y + dy; if (end < y && (!sea.deep || sea.deep(s.x + dx, s.z + dz) > 0)) { const t = s.y <= y ? 0 : (s.y - y) / (s.y - end); if (t < best) { const v = Math.sqrt(s.vx * s.vx + s.vy * s.vy + s.vz * s.vz); hulls.tell({ what: "splash", x: s.x + dx * t, y, z: s.z + dz * t, much: 1, who: s.who }); if (-s.vy < BALL.flat * v && s.skips < BALL.skips) { s.skips++; s.x += dx * t; s.y = y + 0.05; s.z += dz * t; s.vy = Math.abs(s.vy) * 0.5; s.vx *= 0.75; s.vz *= 0.75; left *= 1 - t; s.straight = 0; continue; } s.wet = true; } } }
         if (!met) { s.x += dx; s.y += dy; s.z += dz; break; }
         const p = met.part, b = met.body, m = hulls.made[p], thick = met.thick; s.x += dx * best; s.y += dy * best; s.z += dz * best; left *= 1 - best; const v = Math.sqrt(s.vx * s.vx + s.vy * s.vy + s.vz * s.vz), E = 0.5 * s.mass * v * v, ux = s.vx / v, uy = s.vy / v, uz = s.vz / v, area = 3.141592653589793 * s.radius * s.radius, spent = Math.min(E, m.stops * area * thick * Math.sqrt(dx * dx + dy * dy + dz * dz)), keep = Math.sqrt(1 - spent / E), J = s.mass * v * (1 - keep), through = keep > 0.05;
         hulls.tell({ what: "hit", x: s.x, y: s.y, z: s.z, dx: ux, dy: uy, dz: uz, kind: m.name, part: p, energy: spent, who: s.who }); hulls.kick(b, ux * J, uy * J, uz * J, s.x, s.y, s.z); s.last = p; s.hits++;
@@ -61,5 +64,10 @@ export function createShots(hulls, { most = 200, gravity = 9.81 } = {}) {
       const g = hulls.ground, y = typeof g === "function" ? g(s.x, s.z) : g === null ? -1e9 : g; if (gone || s.y < y || s.age > BALL.lasts || !(s.y === s.y)) { if (!gone && s.y < y && !s.wet) hulls.tell({ what: "dust", x: s.x, y, z: s.z, who: s.who }); list.splice(n, 1); }
     }
   }
-  return { /** The balls in the air: { x, y, z, vx, vy, vz, mass, radius, who, age }. */ list, fire, aim, step };
+  return {
+    /** The balls in the air: { x, y, z, vx, vy, vz, mass, radius, who, age, straight }. Times `pace`, vx, vy and vz are how fast the eye sees it go; `straight`: so many metres of its way lie straight behind it. */
+    list, fire, aim, step, stepTime: dt,
+    /** How fast they are seen to fly: 1 as life is. What they hit, and how hard, is the same. It can be set while they fly. */
+    get pace() { return pace; }, set pace(v) { pace = paced(v); },
+  };
 }

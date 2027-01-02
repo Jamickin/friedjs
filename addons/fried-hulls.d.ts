@@ -63,13 +63,13 @@ export interface Ship {
 }
 /** What happened, for the eye and the ear. */
 export interface HullEvent {
-  what: "hit" | "smash" | "snap" | "torn" | "back" | "parted" | "rope" | "bump" | "blast" | "splash" | "dust" | (string & {});
+  what: "hit" | "smash" | "snap" | "torn" | "back" | "parted" | "rope" | "bump" | "blast" | "splash" | "dust" | "fire" | (string & {});
   x: number; y: number; z: number; dx?: number; dy?: number; dz?: number;
   /** The stuff. */
   kind?: string; part?: number; /** J */ energy?: number; much?: number; many?: number; powder?: number; who?: number; ship?: number;
 }
 /** A rope, or a joint. Ends: parts, or -1 for the world. */
-export interface HullTie { readonly a: number; readonly b: number; long: number; /** N */ strong: number; readonly hinge: boolean }
+export interface HullTie { readonly a: number; readonly b: number; long: number; /** N */ strong: number; readonly hinge: boolean; /** fried-hulls-mesh doesn't draw it. */ hidden?: boolean }
 /** The first part on a way. `share`: 0 to 1 of it; `past`: where it is out again; `thick`: how much of the way is stuff. It is the same object every time. */
 export interface HullMet { part: number; body: number; share: number; past: number; thick: number }
 export interface Hulls {

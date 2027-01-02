@@ -1,5 +1,6 @@
 // Types for fried-hulls-mesh.js, for consumers written in TypeScript.
 import type { Hulls } from "./fried-hulls.js";
+import type { Shots } from "./fried-shot.js";
 import type { MeshModel } from "./fried-mesh.js";
 export interface HullMeshOptions {
   /** By stuff, 0xRRGGBB. */
@@ -26,3 +27,20 @@ export interface HullMesh {
   repaint(): HullMesh;
 }
 export function createHullMesh(hulls: Hulls, options?: HullMeshOptions): HullMesh;
+export interface ShotMeshOptions {
+  color?: number;
+  /** Two colours, next to the ball and behind that; null for none. */
+  trail?: readonly number[] | null;
+  /** How many times its own size it is drawn (3). */
+  big?: number;
+  /** And no less than so many rows of characters high (1.8). */
+  least?: number;
+  /** Metres of trail (7). */
+  long?: number;
+  most?: number;
+  id?: number | string;
+  [own: string]: any;
+}
+export interface ShotMesh { readonly meshes: MeshModel[]; draw(eye: { pos: readonly number[]; fov?: number }, view: { rows: number }, alpha?: number): ShotMesh }
+/** The balls of fried-shot, big enough to follow. */
+export function createShotMesh(shots: Shots, options?: ShotMeshOptions): ShotMesh;
