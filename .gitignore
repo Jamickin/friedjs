@@ -11,4 +11,7 @@ examples/sprite-scaling/dist/
 examples/shutter/dist/
 examples/engines/dist/
 examples/far-road/dist/
+examples/graphics-card/dist/
 examples/depth/dist/
+examples/wind/dist/
+examples/foley/dist/
