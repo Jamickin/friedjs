@@ -7,6 +7,23 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.109.0] - 2027-01-02
+
+### Changed
+- Less work and far less rubbish for the same water and fire.
+  - `fried-sea-mesh`: a picture of the open sea throws away a fifteenth of what it did, one off a coast a quarter, and both are worked out a fifth to a third sooner.
+  - `fried-sea`: another `tide` on an open sea costs next to nothing (0.5 ms before), and off a coast `level` and `moves` take a sixth to a fifth less time.
+  - `fried-fluid`: with walls a step throws away a tenth of what it did.
+  - `fried-fire`: a flame is worked out in a little over half the time.
+
+### Added
+- `fried-sea`: `sea.line` fills a list with the depths too, as its ninth argument; `line` of `createGusts` does a row of spots at once.
+
+### Fixed
+- `fried-fluid`: one `NaN` in `splash`, `stir` or `moveRock` spread through all of the water and left nothing of it, without a word. Such a call is left out now, and the console says so once.
+- `fried-current`: a `step(NaN)` stopped all flow for good. `fried-sea`: a `step(Infinity)` is refused; it had turned every height into no number.
+- `fried-sea`: off a coast `moves` used `Math.hypot`, which browsers may round differently, where the sea promises every player the same. In the last digit it now says something else than before.
+
 ## [0.108.0] - 2027-01-02
 
 ### Changed

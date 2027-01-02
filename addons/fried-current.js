@@ -47,7 +47,7 @@ export function createCurrent({ parts = [], bed = null, top = 0 } = {}) {
       const p = { ...normal, ...o }; if (p.kind === "tide") Object.defineProperty(p, "now", { value: 0, writable: true }); list.push(p); tides(); return p;
     },
     remove(p) { const i = list.indexOf(p); if (i >= 0) list.splice(i, 1); tides(); return i >= 0; },
-    step(dt) { time += dt; tides(); return current; },
+    step(dt) { time = num(time + dt) || time; tides(); return current; },
 
     /** How the water goes at (x, y), m/s, into `out`. Needs no `current.` before it, so it can be handed on as it is. */
     at(x, y, out = /** @type {any} */ ({})) {

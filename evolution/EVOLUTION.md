@@ -1952,3 +1952,18 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-same-sums.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 175. The same water for less (0.109.0)
+- id: 175
+- date: 2027-01-02
+- friction evidence: James: "Then I'd like you to do a optimization, performance, clarity, usability, modularity, a esthetic, ui, all modules pass please". His pirate game draws `fried-sea` in every picture on a phone.
+- change: `fried-sea`, `fried-sea-mesh`, `fried-fluid`, `fried-fire`, `fried-current`.
+- why the cloth of the sea cost so much: each triangle went from function to function as twelve numbers, and each of those is a small object to clear away. The corners lie in one list now and the functions are told where in it.
+- a flame is mostly cold cells, and a cold cell has nothing to cool. A fluid asks about walls only for what is carried out of its own character.
+- why a warning and not an error for `NaN`: a game that has such a number somewhere plays on today until the water is gone. An error would stop it at a place where nothing could be seen before.
+- cheaper still, and up to a game since it changes the picture: off a coast `grain: 8` halves the cloth's time, and with five waves it is less than half again.
+- measured: in Node on a cloud machine.
+- not checked: a phone, a browser, What Floats.
+- tests: `tests/fried-same-water.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.

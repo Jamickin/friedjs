@@ -315,19 +315,31 @@ export function createFluid(cols, rows, opts = {}) {
     for (let i = 0; i < nx; i++) v[ny * nx + i] = v[i];
   }
 
+  // A number that isn't one (NaN, for the most part, out of a game's own sum) would spread through all of the water in a few steps and leave nothing of it: what was asked
+  // for is left out then, and said once.
+  const said = new Set();
+  function odd(what, numbers) {
+    for (const k in numbers) if (!Number.isFinite(numbers[k])) {
+      if (!said.has(what + k)) { said.add(what + k); console.warn(`fried-fluid: ${what} was given ${k} ${numbers[k]}, which is no number to work with, so nothing was done.`); }
+      return true;
+    }
+    return false;
+  }
+
   // How far along the straight way from one place to another (in characters) no wall is in the
   // way: 1 is all of it. A step across a corner between two wall characters is stopped too, so
-  // a wall one character thick holds at any slant.
+  // a wall one character thick holds at any slant. (`carryInk` and `carryFlow` ask it for what is carried far
+  // enough to leave its character, and only for that: most of the water isn't.)
+  function walled(x, y) {
+    if (o.borders === "wrap") { x = mod(x, cols); y = mod(y, rows); }
+    return x >= 0 && y >= 0 && x < cols && y < rows && /** @type {Uint8Array} */ (walls)[y * cols + x] === 1;
+  }
   function clearTo(x0, y0, x1, y1) {
-    const dx = x1 - x0, dy = y1 - y0, n = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy))), wrap = o.borders === "wrap";
-    const at = (x, y) => {
-      if (wrap) { x = mod(x, cols); y = mod(y, rows); }
-      return x >= 0 && y >= 0 && x < cols && y < rows && walls[y * cols + x] === 1;
-    };
+    const dx = x1 - x0, dy = y1 - y0, n = Math.ceil(Math.max(Math.abs(dx), Math.abs(dy)));
     let px = Math.floor(x0), py = Math.floor(y0);
     for (let q = 1; q <= n; q++) {
       const x = Math.floor(x0 + (dx * q) / n), y = Math.floor(y0 + (dy * q) / n);
-      if (at(x, y) || (x !== px && y !== py && at(x, py) && at(px, y))) return (q - 1) / n;
+      if (walled(x, y) || (x !== px && y !== py && walled(x, py) && walled(px, y))) return (q - 1) / n;
       px = x; py = y;
     }
     return 1;
@@ -872,7 +884,7 @@ export function createFluid(cols, rows, opts = {}) {
         const m = mj * w + mi;
         let sx = x - (a + U0[m]) * dt, sy = y - (b + V0[m]) * 0.5 * dt;
         // (It can't have come through a wall: from as far as there was a way.)
-        if (walls) { const k = clearTo(x + 0.5, y + 0.5, sx + 0.5, sy + 0.5); sx = x + (sx - x) * k; sy = y + (sy - y) * k; }
+        if (walls) { const k = Math.floor(sx + 0.5) === x && Math.floor(sy + 0.5) === y ? 1 : clearTo(x + 0.5, y + 0.5, sx + 0.5, sy + 0.5); sx = x + (sx - x) * k; sy = y + (sy - y) * k; }
         if (wrap) { sx = mod(sx, C); sy = mod(sy, R); }
         else if (open && (sx < 0 || sy < 0 || sx > C - 1 || sy > R - 1)) { from[at] = -1; continue; }
         else { if (sx < 0) sx = 0; else if (sx > C - 1) sx = C - 1; if (sy < 0) sy = 0; else if (sy > R - 1) sy = R - 1; }
@@ -1289,6 +1301,7 @@ export function createFluid(cols, rows, opts = {}) {
       needInk(ink);
       const dx = (x1 - x0) / 2, dy = y1 - y0, far = Math.sqrt(dx * dx + dy * dy);
       if (!Number.isFinite(far)) throw new Error(`fried-fluid: stir needs numbers for where it went (got ${x0}, ${y0}, ${x1}, ${y1})`);
+      if (odd("stir", { radius, force, amount, dt: dt === Infinity ? 0 : dt })) return fluid;
       const r = Math.max(0.75, radius), fastest = far / Math.max(1e-3, dt), k = far > 0 ? Math.min(fastest, o.maxSpeed) / far : 0;
       const n = Math.min(200, Math.max(1, Math.ceil(far / (r * 0.5)))), round = far > 0 ? goesRound(x0, y0, x1, y1) : 0;
       for (let q = 1; q <= n; q++) push(x0 + ((x1 - x0) * q) / n, y0 + (dy * q) / n, dx * k, dy * k, r, far > 0 ? clamp(force, 0, 1) : 0, ink, amount, round);
@@ -1330,6 +1343,7 @@ export function createFluid(cols, rows, opts = {}) {
      */
     splash(x, y, { ink = 0, amount = 1, radius = 3, power = 40, jets = 5, turn = 0, wide = 0, deep = 0, over = 0, mouth: from = 0 } = {}) {
       needInk(ink);
+      if (odd("splash", { x, y, amount, radius, power, jets, turn, wide, deep, mouth: from, over: over === Infinity ? 0 : over })) return fluid;
       const r = Math.max(0.75, radius);
       if (over > 0) {
         // (As much water as the heap would hold: a dome's worth.)
@@ -1408,6 +1422,7 @@ export function createFluid(cols, rows, opts = {}) {
      * way it came, and any rock that is in it.
      */
     moveRock(k, x, y, dt = 1 / 15) {
+      if (odd("moveRock", { x, y, dt: dt === Infinity ? 0 : dt })) return fluid;
       const r = needRock(k), t = Math.max(1e-3, dt), top = o.maxSpeed * 0.6, x0 = r.x, y0 = r.y, held = r.held;
       r.x = clamp(x, 0, cols); r.y = clamp(y, 0, rows);
       let vx = r.vx + (r.x - x0) / 2 / t, vy = r.vy + (r.y - y0) / t;

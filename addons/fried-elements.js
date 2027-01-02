@@ -380,7 +380,7 @@ export function createElements(cols, rows, opts = {}) {
       return mid;
     },
     /**
-     * What happened since the last `update` (or `step`) began: characters that `caught` fire, were
+     * What the last steps did, news only when `update` says it took any (until the next step it stays as it is): characters that `caught` fire, were
      * `doused` or `burnt` out (their places in the fields), and wicks `lit` or put `out` (their ids).
      */
     happened,
