@@ -73,6 +73,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-solid.js` | things with corners: crates, planks, walls and hulls that stack, slide, tip over and are hit |
 | `fried-break.js` | things that come apart where they are hit, into pieces with their own weight |
 | `fried-blast.js` | something goes off: a push that falls off with distance, and barrels that set each other off |
+| `fried-pressure.js` | the air after a blast: it pulls back what was pushed, from real speed to slow and heavy; what it does anywhere, for smoke, windows, camera and ears |
 | `fried-float.js` | what the water does to things: they float, tilt, drift, fill by a hole and sink |
 | `fried-sea.js` | an open sea in 3D: one sum of waves that the picture, a hull and a splash all ask, from a wind or by hand |
 | `fried-sea-mesh.js` | drawing it, from the deck or from above, as models for fried-mesh and fried-card |
@@ -566,7 +567,7 @@ own file, in the same game too, so nothing has to be changed for the names.
 | Name | For | Behind the door | Beside it, by their own files |
 | --- | --- | --- | --- |
 | `fried.band` | sound | `fried-sound`, `fried-foley`, `fried-riff` | |
-| `fried.fall` | physics | `fried-body`, `fried-solid`, `fried-float`, `fried-break`, `fried-blast`, `fried-materials` | `fried-materials-facts` |
+| `fried.fall` | physics | `fried-body`, `fried-solid`, `fried-float`, `fried-break`, `fried-blast`, `fried-materials` | `fried-materials-facts`, `fried-pressure` |
 | `fried.flow` | water | `fried-fluid`, `fried-swell`, `fried-current`, `fried-sea` | `fried-sea-mesh` |
 | `fried.burn` | fire, sparks, smoke | `fried-fire`, `fried-burst` | |
 | `fried.drive` | cars | `fried-drivers`, `fried-minds`, `fried-engine` | |
@@ -2283,7 +2284,7 @@ function change(step, at) { sound.cut({ group: "band", at, ringing: false }); n 
 ## fried-foley.js — optional sounds of things that hit, by plain numbers
 
 ```js
-import { BOOMS, createFoley, FOLEY, FOLEY_RULES, GROUNDS } from "./addons/fried-foley.js";
+import { BOOMS, createFoley, FOLEY, FOLEY_RULES, GROUNDS, GUSTS } from "./addons/fried-foley.js";
 import { createSound } from "./addons/fried-sound.js";
 
 const sound = createSound({ sounds: { ...FOLEY } });                             // recipes like any other: your own go beside them
@@ -2310,6 +2311,8 @@ A game knows what a thing weighs and how fast it comes, and says that. All calls
     far off, and so later (340 a second, the rule `travels`), quieter (half as loud at `near`, 20) and duller; the crack goes first, the tail last. With `x` and `y` the sound's hearing says how
     loud and how dull, and `far` only how late. `wet` 0..1: how much of it is under water, where there's no crack but a bubble that falls shut and springs open again. A row of them shares one tail.
     Its sounds are a list of their own, so that a game in which nothing blows up has nothing to work out: `createSound({ sounds: { ...FOLEY, ...BOOMS } })`.
+  - `rush({ size, far, long, past })` -> the air that comes back after a blast (`fried-pressure`): it swells for `long` seconds and falls shut with a low knock. Right under a loud bang there's no room for it, so call it a third of the way in, with `past` the
+    seconds that are over: `rush({ long: wave.push + wave.dip, past: wave.age })`. Far off there's nothing of it. Its sounds are `GUSTS`, beside the `BOOMS`.
   - `roll()` -> something that rolls or slides, for as long as it does. Every frame `roll.update({ speed, weight, ground, slide }, dt)`, with `speed: 0` in the air or at rest: it dies away in a
     tenth of a second and then costs nothing. `ground` is a name of `GROUNDS` or `{ hard, rough }`, `slide` 0..1 how much of it slides and doesn't turn. `roll.stop()` ends it for good.
   - `combo({ step })` -> a row of good things: each step (0, 1, 2 ...) is one note up. For a multiplier that doubles that's `step: Math.log2(times)`: x1 is a D and x32 the D above it (past the 15th step it stays there). With
@@ -3610,9 +3613,54 @@ Take `energy`, not `kick`: a kick on the whole of a heavy ship is little work, a
 It uses `shove`, so what sticks comes loose, and what is `held` stays. Which way things spin and how long a fuse burns comes from `seed`: the same calls give the same path.
 
 **What is real**: for a kilogram of TNT on the ground the kick on a wall, times its distance, was measured between 580 and 625 N·s for a m² from 5 to 15 m (Rigby and others, 2014), which is one over the distance, and `power: 600`.
-Times eight in weight is times four in `power`. Simplified: closer than that a real one is harder, nothing is sucked back after it, walls throw nothing back unless `shields` says so, and every body of `fried-body` is round; under water it is as in air.
+Times eight in weight is times four in `power`. Simplified: closer than that a real one is harder, nothing is sucked back after it (`fried-pressure` does that), walls throw nothing back unless `shields` says so, and every body of `fried-body` is round; under water it is as in air.
 
 A whole blast takes 0.003 ms with one thing, 0.011 with 40 and 0.015 with 40 crates; a ship of 30 parts 0.003 (Node 22, a cloud machine, no phone). `examples/blast/` has crates, barrels and a chain. Types are in `addons/fried-blast.d.ts`.
+
+## fried-pressure.js — optional: the air after a blast, which pulls back
+
+Reach for it when a blast of `fried-blast` should be felt and not only push: the air jumps, falls below normal and comes back, and everything is
+pushed and then pulled. Rules only. `bursts.drawAir` of `fried-burst` draws it, `foley.rush` of `fried-foley` is its sound, and each goes without the others.
+
+```js
+import { createPressure, PRESSURE } from "./addons/fried-pressure.js";
+import { createBlasts } from "./addons/fried-blast.js";
+import { createBodies } from "./addons/fried-body.js";
+
+const bodies = createBodies(), blasts = createBlasts(bodies), air = createPressure(bodies, blasts, { slow: 0.6 });
+blasts.set({ x: 20, y: 0, speed: air.speed });                              // its front goes as slowly as the rest
+bodies.step(); bodies.meetAll(); blasts.step(); air.step();                 // at every step, after the blasts
+```
+
+**One setting, `slow`**, from life (0) to slow and heavy (1). It can be changed at any time (`air.slow = 1`), and what goes off from then on goes by it.
+
+| | front | the pull, 3 m from a kilogram | how strong it pulls |
+|---|---|---|---|
+| `slow: 0`, as in life | 340 m/s | over in 0.014 s | 1, as measured |
+| `slow: 0.5` | 82 m/s | 0.07 s | 2 |
+| `slow: 1` | 20 m/s | 0.36 s | 4 |
+
+Three times the `power` makes it 1.7 times as long. `PRESSURE.life` and `PRESSURE.slow` are the two ends, and `speed`, `pull` and `long` set one of them by itself, whatever `slow` says:
+`{ slow: 1, pull: 0 }` is a slow wave that only blows, `{ pull: 3 }` one as fast as in life that drags. Arm barrels with `speed: air.speed` too, and again when `slow` changes.
+
+- `createPressure(bodies, blasts, { slow, speed, pull, long, back, shields, max })` -> the air. It reads the blasts of `createBlasts` and changes nothing in them.
+- `air.step()` -> how many things were pulled. Once after every `blasts.step()`; with no blast about it costs nothing.
+- `air.at(x, y)` -> kPa over what is normal, or under it. The same at any `slow`, so a pane that gives way at -3 does so at all of them, and falls outwards: `if (air.at(x, y) < -3) breakPane("out")`.
+- `air.wind(x, y, out?)` -> `{ x, y }` in m/s: outwards, and back in. For smoke, grass, flames, rain and dust. Don't give it to `bodies` as wind too: what has weight is pulled by `step`.
+- `air.sway(x, y, out?)` -> -1 to 1 each way: the camera thrown back and drawn in, in place of a shake. Leave it out for who asks for less motion.
+- `air.ears(x, y)` -> 0 to 1, how dull the ears are where the game listens, for `sound.set({ dull: 0.75 * air.ears(x, y) })`. Once after every `step`. Clear again after `back` seconds (2.5).
+- `air.list`: the waves on their way, each with `x`, `y`, `front`, `behind` (m from there back to where the air is normal), `push` and `dip` (seconds), `blast`. `air.press(wave, far)` in kPa. `air.clear()`.
+- Options besides: `shields`, as the one of `createBlasts` (0 for a thing and it isn't pulled), `max` (24 waves at once, the oldest goes first).
+
+Things with corners (`fried-solid`) are pulled by what they turn to the blast, and through their middle: it turns nothing. Pieces that `fried-break` made are pulled by their own size. What is `held` stays.
+A light thing is pulled no faster than brings it back to the middle a while after the pull has let go, or a ball would shoot out at the other side.
+
+**What is real**: the shape in time (a cubic, hardest after a third), the lowest pressure from it, and that the pull is a small part of the push close by and nearly all of it far off: 0.3 kg of TNT at 4, 6, 8 and 10 m, within 17 %
+(Rigby and others, 2014). `slow` keeps every strength and only takes longer, but for the pull, which gets heavier. Simplified: the push is a straight slope, so close by a real one is higher and shorter; no second shock, nothing thrown back by walls or the ground,
+no water.
+
+A step takes 0.003 ms with one thing, 0.007 with 40 crates, 0.02 with 40 crates and 20 waves, 0.009 with three hulls of 30 parts and 40 boxes (Node 22, a cloud machine, no phone).
+It breaks nothing by itself, so it adds nothing to the long step in which a blast breaks a ship. `examples/blast/` has it, on and off. Types are in `addons/fried-pressure.d.ts`.
 
 ## fried-burst.js — optional: what an explosion looks like, in characters
 
@@ -3632,12 +3680,14 @@ age alone: nothing has to be stepped, a pause holds it still (give it `loop.now`
 
 - `createBursts({ max, burnt, burns, smooth, calm, seed, colors, smoke })`: how many at once (32, the oldest goes first) and how many patches stay (24); `colors` from the coolest to the hottest and `smoke`, its dark
   and its light side, as in `BURST_COLORS` and `BURST_SMOKE`. `smooth` and `calm` can be set on the result at any time.
-- `bursts.add({ x, y, size }, time)` -> the burst. `size` is how far its fire goes from its middle, in the units of `view`. For a blast of `fried-blast` about `0.16 * Math.cbrt(power)` metres looks right.
+- `bursts.add({ x, y, size, breath, slow }, time)` -> the burst. `breath` (0 to 1): the fire and the smoke swell further, are drawn in and rise again, as the air does with them. `slow`: how many times as long all of it takes. `size` is how far its fire goes from its middle, in the units of `view`. For a blast of `fried-blast` about `0.16 * Math.cbrt(power)` metres looks right.
 - A `view`: `x` and `y` are its left and its bottom edge, y upwards, `unit` how wide a character is, `aspect` how much taller than wide, `floor(x)` how high the ground is. Without `floor` it is seen from above, and goes out all round.
 - `bursts.draw(grid, time, view)` -> how many can be seen. `bursts.drawBurnt(grid, time, view)`. `bursts.drawFront(grid, x, y, r, view, much)`: the front of a blast as it goes by, a bright ring.
+- `bursts.drawAir(grid, air, time, view, { bend, mist })`: the waves of `createPressure`, last of all, over everything: the picture bends outwards and then inwards by up to `bend` characters (3), and a mist hangs in the pull (`mist`, 0 to 1, normally 0.5).
+  -> how many were drawn, the four youngest at most. One takes 0.3 ms on a phone's 6,700 characters, now and then 0.8, four together 0.6 to 1.4, and on a PC's 21,000 characters 0.9 and 2.1 (Node 22, a cloud machine). With `calm` it draws nothing.
 - `bursts.bed(cells, cols, rows, time, view)`: what still burns on the ground, for `burns` seconds (3), written into your array as fuel for `fire.setBed`. -> whether any does.
 - Option `smooth`: 0 goes in 12 pictures a second and a few shades, 1 as finely as the screen shows.
-- **Flashes**: no more than two in a second light up the picture, however many go off, and none with `calm: true`. Set that from `matchMedia("(prefers-reduced-motion: reduce)")`, and don't flash the page yourself beside it.
+- **Flashes**: no more than two in a second light up the picture, however many go off, no more than two mists, and none of either with `calm: true`. Set that from `matchMedia("(prefers-reduced-motion: reduce)")`, and don't flash the page yourself beside it.
 - `bursts.list`, `bursts.clear()`. A burst takes 0.2 ms a picture at its biggest on a phone's 98 x 80 characters, and 20 on top of each other 3 (Node 22, a cloud machine). Types are in `addons/fried-burst.d.ts`.
 
 ## fried-epub.js — optional: an EPUB book read into plain paragraphs

@@ -5,6 +5,8 @@ import type { Sound, SoundRecipe } from "./fried-sound.js";
 export const FOLEY: Readonly<Record<string, SoundRecipe>>;
 /** Recipes for `boom`, beside those: `createSound({ sounds: { ...FOLEY, ...BOOMS } })`. */
 export const BOOMS: Readonly<Record<string, SoundRecipe>>;
+/** Recipes for `rush`, beside those: `createSound({ sounds: { ...FOLEY, ...BOOMS, ...GUSTS } })`. */
+export const GUSTS: Readonly<Record<string, SoundRecipe>>;
 /** Grounds by name, for `roll`: how hard (0..1) and how rough (0..1). */
 export const GROUNDS: Readonly<Record<"grass" | "sand" | "snow" | "earth" | "wood" | "tiles" | "stone" | "gravel" | "metal" | "ice", { hard: number; rough: number }>>;
 export interface FoleyRules { volume: number; heavy: number; fast: number; big: number; blast: number; near: number; travels: number; key: number; hush: number; deep: number; through: number; back: number; slow: number }
@@ -34,6 +36,8 @@ export interface Foley {
   splash(o?: Omit<FoleyBlow, "weight"> & { size?: number }): boolean;
   /** Something blows up. `size` as the rule `blast` measures it; `far`: how far off, so later, quieter and duller; `wet` 0..1: how much of it is under water. Needs the `BOOMS`. */
   boom(o?: Omit<FoleyBlow, "weight" | "speed"> & { size?: number; far?: number; wet?: number }): boolean;
+  /** The air that comes back after a blast: it swells for `long` seconds and falls shut. `past`: how many of those are over. Far off there's nothing of it. */
+  rush(o?: Omit<FoleyBlow, "weight" | "speed"> & { size?: number; far?: number; long?: number; past?: number }): boolean;
   /** `step` 0, 1, 2 ... up a scale (for a multiplier that doubles: `Math.log2(times)`); `lost`: down again from there. */
   combo(o?: { step?: number; lost?: boolean; wait?: number; volume?: number }): boolean;
   roll(): FoleyRoll;

@@ -115,6 +115,18 @@ function deep(w) {
 /** The sounds of `boom`, a list of their own, so that a game in which nothing blows up has nothing to work out for it: `createSound({ sounds: { ...FOLEY, ...BOOMS } })`. */
 export const BOOMS = Object.freeze({ ...several("crack", CRACKS, crack), ...several("thump", THUMPS, thump), ...several("tail", TAILS, tail), ...several("bits", BITS, (w) => bits(w, 11)), ...several("shards", BITS, (w) => bits(w, 12)), ...several("deep", DEEPS, deep) });
 
+const RUSHES = 4;
+/** The air coming back after a blast: it swells until it is there, and falls shut with a low knock. `long`: seconds until then. */
+const draws = (w) => mix(0.22, 1, w);
+function rush(w) {
+  const long = draws(w), low = mix(140, 78, w);
+  return { vol: 1, takes: 2, pitch: [0.97, 1.03], parts: [
+    noise(mix(420, 240, w), mix(1500, 900, w), long, { attack: long * 0.94, low: true }), noise(mix(900, 500, w), mix(2600, 1700, w), long, { attack: long * 0.96, vol: 0.3 }), tone("sine", low * 0.7, low * 1.6, long, { attack: long * 0.94, vol: 0.5 }),
+    tone("sine", low * 2.4, low, mix(0.07, 0.14, w), { at: long, vol: 0.9 }), noise(mix(1300, 800, w), mix(300, 180, w), mix(0.06, 0.13, w), { at: long, low: true, vol: 0.8 })] };
+}
+/** The sounds of `rush`, a list of their own as well: `createSound({ sounds: { ...FOLEY, ...BOOMS, ...GUSTS } })`. */
+export const GUSTS = Object.freeze({ ...several("rush", RUSHES, rush) });
+
 /** Grounds by name, for `roll`: `hard` 0..1 (how bright a knock on it is) and `rough` 0..1 (how big its bumps). A ground of your own is such a pair. */
 export const GROUNDS = Object.freeze({
   grass: { hard: 0.15, rough: 0.45 }, sand: { hard: 0.05, rough: 0.2 }, snow: { hard: 0, rough: 0.3 }, earth: { hard: 0.3, rough: 0.6 }, wood: { hard: 0.55, rough: 0.35 },
@@ -160,7 +172,7 @@ export const FOLEY_RULES = Object.freeze({
  */
 export function createFoley(sound, opts = {}) {
   const rules = /** @type {Record<keyof typeof FOLEY_RULES, number>} */ ({ ...FOLEY_RULES });
-  let time = 1, turn = false, rolls = { at: -1e9, much: 0, long: 0 };      // (the last blast's tail: when, how loud, how long)
+  let time = 1, turn = false, rolls = { at: -1e9, much: 0, long: 0 }, gusts = { ...rolls };      // (the last blast's tail: when, how loud, how long; and the last air that came back)
   const share = (what, v, most) => { if (!(Number.isFinite(v) && v >= 0)) throw new Error(`fried-foley: ${what} is a number from 0 up (got ${v})`); return clamp(v / most, 0, 1); };
   // (While a game holds still for a blow, the blow itself is as it is: only slow motion makes it deeper.)
   const pace = () => (time < 0.05 ? 1 : time), pitch = () => Math.min(1, pace()) ** rules.slow, real = (wait) => share("wait", wait, 1e9) * 1e9 / pace();
@@ -252,6 +264,20 @@ export function createFoley(sound, opts = {}) {
       if (air > 0 && loud > 0.25) play(((turn = !turn) ? "bits" : "shards") + nearest(BITS, w, 0).k, 0.2 * loud ** 2 * air, 1, at + mix(0.22, 0.6, w) / pitch(), put);
       if (wet > 0 && loud > 0.25) { const fall = at + mix(0.45, 1.1, w) / pitch(), k = nearest(SPLASHES, w, 0).k; play("splash" + k, 0.3 * big * loud * wet, 0.9, fall, put); play("drops" + nearest(DROPS, w, 0).k, 0.12 * loud * wet, 0.9, fall + mix(0.12, 0.42, w) / pitch(), put); }
       return true;
+    },
+    /**
+     * The air that comes back after a blast: it swells for `long` seconds of the game's time and falls shut with a low knock. `size`, `far` and `wait` as for `boom`.
+     * Right under a loud blast there's no room for it, and its beginning is next to nothing: so call it a third of the way in, with `past`, the seconds of it that are over. Far off there's nothing of it. It needs the `GUSTS`: `createSound({ sounds: { ...FOLEY, ...BOOMS, ...GUSTS } })`. True if it's heard.
+     */
+    rush(/** @type {any} */ o = {}) {
+      const { size, far = 0, long = 0.4, past = 0, ...rest } = o, w = share("size", size ?? rules.blast / 2, rules.blast), off = share("far", far, 1e9) * 1e9, lasts = share("long", long, 1e9) * 1e9;
+      if (sound.names && !sound.names.includes("rush1")) throw new Error("fried-foley: rush needs its sounds: createSound({ sounds: { ...FOLEY, ...BOOMS, ...GUSTS } })");
+      const placed = o.x !== undefined || o.y !== undefined, loud = placed ? 1 : 1 / (1 + off / rules.near) ** 2; if (loud < 0.1) return false;
+      // (the nearest length there is, and played a little faster or slower for the rest)
+      const u = clamp(Math.log(Math.max(0.01, lasts) / draws(0)) / Math.log(draws(1) / draws(0)), 0, 1), k = Math.round(u * (RUSHES - 1)) + 1;
+      // (Of a row of them one is enough.)
+      const begins = (o.wait ?? 0) + (rules.travels ? off / rules.travels : 0), now = (sound.time ?? 0) + real(begins), much = (0.55 + 0.45 * w) * loud; if (sound.time && now >= gusts.at && now < gusts.at + gusts.long / 2 && much < 1.5 * gusts.much) return true;
+      const heard = play("rush" + k, 0.42 * much, clamp(draws(at(RUSHES, k - 1)) / Math.max(0.01, lasts), 0.6, 1.8), real(begins), { ...rest, from: real(share("past", past, 1e9) * 1e9) }); if (heard) gusts = { at: now, much, long: real(lasts) }; return heard;
     },
     /**
      * A row of good things without a miss: each `step` (0, 1, 2 ...) is one higher in the same key, five to an octave, so that any two of them go together.
