@@ -7,6 +7,17 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [Unreleased]
+
+### Added
+- `fried-sea`: `coast: { bed, from, to, cells }`. The game answers one question, how high the ground is at (x, z), and the waves follow it: they slow down, bend towards the beach, rise, break white and stay small behind the bar they broke on; there are none on land, and it is calmer behind an island.
+  The picture and whatever floats get the same answer, as before. `sea.deep(x, z)`: how much water there is, below 0 on land.
+- `fried-sea`: `createGusts()`, patches of stronger wind that run over the water, for the picture and for sails.
+- `fried-sea-mesh`: `shallows` and `clear`, paler water the shallower it is, in steps that follow the ground; no water on land (`under`); `gusts` and `dark`.
+- `examples/sea/`: an island, a beach and a bar at the press of a button, things that are washed ashore, what the drawing's time is made of under "measure", and a sea that waits to be touched for who asks for less motion.
+
+An open sea is as it was, to the last digit, and pays nothing for it.
+
 ## [0.101.0] - 2027-01-02
 
 ### Added
