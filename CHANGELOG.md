@@ -7,7 +7,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
-## [Unreleased]
+## [0.100.0] - 2027-01-02
 
 ### Added
 - `fried-sea`: an open sea in 3D as one sum of waves that everything asks: `level(x, z)`, `up`, `at` (which way it faces, whether it foams), `moves` (how the water goes, deep down too), and `line` for many spots in a row.

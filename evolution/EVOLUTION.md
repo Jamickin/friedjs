@@ -1784,7 +1784,7 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - not checked: a real browser, a real phone, a screen reader, how it sounds, any game with such a file.
 - tests: `tests/fried-front.test.js`: every control pressed at twelve sizes; one more in `tests/fried-custom.test.js`.
 
-## 158. A sea that is drawn and ridden by the same sum (unreleased)
+## 158. A sea that is drawn and ridden by the same sum (0.100.0)
 - id: 158
 - date: 2027-01-02
 - friction evidence: James, for What Floats: "We want to try and find a way to use Fried to always have it very performant and optimized. The 3D element, the camera that moves, the flotsam, debris, collision, destructibility, the waves, the currents [...] everything." Second on that game's list of needs, after the materials: one `level(x, z)` for the drawn sheet and for the force that floats a hull. Its own trial had two sines, as fast as the game liked.
