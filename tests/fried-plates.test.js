@@ -49,7 +49,7 @@ test("fried-grid-ui: a skin draws the boxes, and a button says what it is", () =
 
 test("fried-grid-ui: words too long for their button are cut with a sign, and only then", () => {
   assert.equal(fitText("how smoothly", 12), "how smoothly"); assert.equal(fitText("how smoothly", 11), "how smooth…"); assert.equal(fitText("how smoothly", 5), "how…"); assert.equal(fitText("how", 1), "h"); assert.equal(fitText("how", 0), ""); assert.equal(fitText(42, 5), "42");
-  const g = createGrid(20, 3), ui = createGridUi(); ui.begin(g); ui.button("a", 0, 0, "how smoothly", { w: 7, h: 3, box: true }); ui.end(); assert.ok(String.fromCodePoint(...Array.from(g.ch.subarray(20, 40), (k) => k || 32)).startsWith("how sm…   "));
+  const g = createGrid(20, 3), ui = createGridUi(); ui.begin(g); ui.button("a", 0, 0, "how smoothly", { w: 8, h: 3, box: true }); ui.end(); assert.ok(String.fromCodePoint(...Array.from(g.ch.subarray(20, 40), (k) => k || 32)).startsWith("│how sm…   "));
 });
 
 /** A panel on a page of its own. */

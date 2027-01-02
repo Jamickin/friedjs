@@ -273,7 +273,7 @@ export function createGridUi(theme = {}) {
     label = String(label);
     const b = opts.box === true ? BOX : opts.box || null, t = ui.theme, w = opts.w || len(label) + (b ? 4 : 0), h = opts.h || (b ? 3 : 1);
     const off = !!opts.off, r = ui.region(id, x, y, w, h, { label: opts.label === undefined ? label : opts.label, on: opts.on, off }), on = !off && (opts.on || r.hot), here = keyed !== null && keyed === id;
-    label = fitText(label, b && ui.skin ? w - 2 : w);          // (a line of the frame gives way to the words, metal doesn't)
+    label = fitText(label, b ? w - (ui.skin ? 2 : 1) : w);          // (a line of the frame gives way to the words, metal doesn't)
     const at = b ? x + Math.max(1, Math.floor((w - len(label)) / 2)) : x, mid = y + ((h - 1) >> 1);
     if (ui.skin && b) {
       const state = off ? "off" : opts.on ? "on" : here ? "key" : r.hot ? "hot" : ""; ui.skin.plate(opts.plate || "slim", x, y, w, h, state);
