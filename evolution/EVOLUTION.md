@@ -1238,3 +1238,30 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-card.test.js` (16), one more in `tests/fried-far.test.js`, three more in `tests/fried-mesh.test.js`, one line in `tests/fried-look.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 116. Something goes off (unreleased)
+- id: 116 (107 to 115 are taken by open drafts)
+- date: 2027-01-02
+- friction evidence: James, in his notes of 31 December, wants explosions next, after the physics.
+- change: `addons/fried-blast.js`, a module of its own on top of `fried-body`, which didn't change: it uses `shove`, `dent` and `remove` and nothing hidden. No blast, no difference, tested to the last digit.
+- the fall-off is real. Measured kicks on a wall for 5 to 15 m from a charge (Rigby and others, 2014, table 2), times the distance, are the same within 7%: one over the distance. So `power` 600 is about a kilogram of TNT on the ground, and a game that wants more than life says more. Closer in a real one is harder; `near` keeps that from being without end.
+- a ball of 0.6 kg got 1,000 m/s out of three times that. Nothing is carried faster than what carries it, so the front's speed is the most a thing gains.
+- the kick goes by the area turned to it, so four pieces of half the radius get together what the whole one would have. What breaks is not decided here: `onReach` tells of each thing before it is pushed, and what it adds is pushed in the same step.
+- a chain is a list of fuses, each taken off as it is lit, so it can't go round. With 40 barrels on the page it ends.
+- `felt` remembers for a second, or a chain of twenty stops the game twenty times.
+- not in it: walls that throw it back, the pull after the push, blasts under water.
+- tests: `tests/fried-blast.test.js` (11).
+- gates run: see the pull request.
+
+## 117. What an explosion looks like (unreleased)
+- id: 117
+- date: 2027-01-02
+- friction evidence: as 116. `fried-fire` has flames that rise from fuel and sparks, and nothing that swells, breaks up and turns to smoke.
+- change: `addons/fried-burst.js`. All of a burst follows from its age: no state to step, so a hit stop holds it still and the same seed gives the same picture at any number of pictures a second. 12 a second as it comes, `smooth` up to as fine as the screen shows.
+- flashes: three in a second over a quarter of the view is where it becomes dangerous to some (WCAG 2.3.1). However many go off, two in a second light up the picture, and none with `calm`.
+- seen in pictures and mended: the fire had corners, as far from its middle a heat below 0 times a distance below 0 came out hot; the smoke fell to bits too early; at 280 the slider's words ran into each other.
+- cost: twenty glows on top of each other took as long as twenty balls of fire, and nobody sees more than four.
+- the page, `examples/blast/`. Looked at as pictures drawn from its grids at 280, 360, 390, 740 by 360 and 1280.
+- not checked: a real browser or phone, Safari, Firefox, how the bang sounds, and any game with it.
+- tests: `tests/fried-burst.test.js` (13, the page at six sizes among them).
+- gates run: see the pull request.
