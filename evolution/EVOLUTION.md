@@ -2004,7 +2004,7 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - gates run: see the pull request.
 - consumers migrated: none.
 
-## 177. The panels' own faults (unreleased)
+## 177. The panels' own faults (0.112.0)
 - id: 177
 - date: 2027-01-02
 - friction evidence: James: "optimization, performance, clarity, usability, modularity, a esthetic, ui, all modules pass please", and of settings in December: "there's a lot of overflow. You really need to check everything, please." The settings screen and the tester's panel were read line by line and drawn at 280, 360, 390 and 1280 wide.
