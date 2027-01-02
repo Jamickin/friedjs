@@ -244,6 +244,7 @@ for (const [w, h] of [[280, 600], [360, 740], [390, 844], [1280, 800]]) test(`sm
   const rail = gridText(app.text).split("\n").findIndex((l) => l.includes("[")), left = gridText(app.text).split("\n")[rail].indexOf("["), right = gridText(app.text).split("\n")[rail].indexOf("]");
   mouse.down(0, p.px(p.words, app.text, left + 2, rail + 1)); p.run(0.05); mouse.move(p.px(p.words, app.text, Math.round(left + (right - left) * 0.7), rail)); p.run(0.05); assert.ok(app.smooth.value > 0.6 && app.smooth.value < 0.8, String(app.smooth.value));
   mouse.move(p.px(p.words, app.text, right, rail)); p.run(0.05); mouse.up(0); p.run(0.05); assert.equal(app.smooth.value, 1);
+  const lines = gridText(app.text).split("\n"), tall = lines.filter((l, y) => y >= rail - 1 && y <= rail + 1 && l[right - 1] === "|").length; assert.equal(tall, 3); assert.ok((tall * parseFloat(p.words.style.height)) / app.text.rows >= 44, "44 px for a finger");
 });
 
 test("smooth page: a finger stirs the water; a device that asks for less motion gets a still picture until it is touched", () => {

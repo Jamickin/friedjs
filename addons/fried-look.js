@@ -147,7 +147,7 @@ export function createLook(id = DEFAULT_LOOK) {
     return out;
   }
   return {
-    id: L.id, name: L.name, note: L.note, ground: L.ground, paper, mono, lit, ui: { ...L.ui },
+    id: L.id, name: L.name, note: L.note, ground: L.ground, ink: INK, paper, mono, lit, ui: { ...L.ui },
     /**
      * A bare surface: the glyph is the light. `ramp` is a ramp (strings or
      * code points), `albedo` the surface's colour, `t` its tone 0..1, `grain`

@@ -31,6 +31,7 @@
 
 const TAU = Math.PI * 2;
 const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
+const smooth = (t) => t * t * (3 - 2 * t);
 
 /** Numbers 0..1 that are the same each time for the same seed. */
 function dice(seed) {
@@ -70,7 +71,8 @@ const number = (what, v, least, most = Infinity) => { if (!(Number.isFinite(v) &
  * "triangle", "saw", "square" or "noise"), `freq` (Hz; for noise, how bright), `to` (where the
  * pitch glides), `dur` (seconds), and if you like `at` (when it starts), `vol` (beside the other
  * parts), `attack` (seconds until its loudest), `low` (noise with nothing cut from below) and
- * `flutter` (0..1, how unevenly it holds, for a loop).
+ * `flutter` (0..1, how unevenly it holds, for a loop) and `drift` (seconds its flutter takes from one level to the
+ * next, eased: gusts; without it a new one every tenth of a second, at once: a fire).
  * - `rate`: samples a second (22050). `hold`: how many samples each is held for (2): the grain.
  * - `bits`: how finely its samples are kept (6). `frame`: steps a second of its pitch and loudness (60).
  * - `seed`: another seed, another noise.
@@ -83,21 +85,26 @@ export function renderSound(sound, { rate = 22050, hold = 2, bits = 6, frame = 6
   let long = 0;
   for (const p of parts) long = Math.max(long, number("at", p.at ?? 0, 0) + number("dur", p.dur, 0.001, 60));
   const n = Math.max(2, Math.ceil((long + seam) * own)), a = new Float32Array(n), rng = dice(seed);
-  for (const { wave = "square", freq, to = freq, dur, at = 0, vol = 1, attack = 0, low = false, flutter = 0 } of parts) {
+  for (const { wave = "square", freq, to = freq, dur, at = 0, vol = 1, attack = 0, low = false, flutter = 0, drift = 0 } of parts) {
     const shape = WAVES[wave];
     if (!shape && wave !== "noise") throw new Error(`fried-sound: a wave is noise, ${Object.keys(WAVES).join(", ")} (got ${wave})`);
-    number("freq", freq, 1); number("to", to, 1); number("vol", vol, 0); number("attack", attack, 0);
+    number("freq", freq, 1); number("to", to, 1); number("vol", vol, 0); number("attack", attack, 0); number("drift", drift, 0);
     const start = Math.floor(at * own), len = Math.min(n - start, Math.ceil((dur + (loop ? seam : 0)) * own));
     // A register that shifts and feeds itself back: how an old console made its noise.
-    let bitsNow = 1 + Math.floor(rng() * 32766), phase = 0, near = 0, far = 0, was = -1, level = 0, turn = 0, cut = 0;
+    let bitsNow = 1 + Math.floor(rng() * 32766), phase = 0, near = 0, far = 0, was = -1, level = 0, turn = 0, cut = 0, before = 1, next = 1, leg = -1;
     for (let i = 0; i < len; i++) {
       const f = Math.floor((i / own) * frame);
       if (f !== was) {
         was = f;
         const t = f / frame, hz = freq * Math.pow(to / freq, Math.min(1, t / dur));
         turn = hz / own; cut = clamp((TAU * hz) / own, 0, 1);
-        if (loop) { if (f % 6 === 0) level = 1 - flutter * rng(); }
+        if (loop) { if (!drift && f % 6 === 0) level = 1 - flutter * rng(); }
         else level = Math.round((t < attack ? (t + 1 / frame) / (attack + 1 / frame) : Math.exp((-6.9 * (t - attack)) / Math.max(dur - attack, 0.001))) * 15) / 15;
+      }
+      if (loop && drift) {                                   // (from one level to the next, never at once)
+        const at = i / own / drift, k = Math.floor(at);
+        if (k !== leg) { leg = k; before = k ? next : 1 - flutter * rng(); next = 1 - flutter * rng(); }
+        level = before + (next - before) * smooth(at - k);
       }
       let s;
       if (shape) { s = shape(phase); phase = (phase + turn) % 1; }
@@ -749,6 +756,77 @@ export function soundElements(sound, world, opts = {}) {
     },
     /** Silence: for a ground that's put away. */
     stop() { bed.stop(); },
+  };
+  return it.set(opts);
+}
+
+// ---- the wind that something fast hears
+
+/** How the wind sounds past something that flies or falls: the defaults of `soundWind`. */
+export const WIND = Object.freeze({
+  volume: 1,           // how loud it is at `full`
+  full: 1,             // the speed, in the game's own measure, at which it's as loud and as full as it gets
+  rise: 1.2,           // how steeply it gets louder on the way there: 1 is evenly, 2 is as in the open air
+  tone: 0.8,           // how high all of it lies, whatever the speed: 1 is lighter, 1.3 for something small, 0.6 is a rumble that a phone's loudspeaker has little of
+  gusts: 0.25,         // 0..1, how far it drops by itself now and then, over a second or so
+  flutter: 0.3,        // 0..1, how much it beats against the ears, some 5 to 10 times a second
+  swell: 0.15,         // seconds it takes to come up
+  fade: 0.25,          // and to die away
+});
+
+// White noise in three lengths that share no measure, so that together they don't come round again within an hour. It lies under 4,000 Hz, which is all that's wanted of it,
+// and nothing under some 80, which only few loudspeakers play and all of them pay for.
+/** @type {Float32Array[] | null} */ let airs = null;
+const LAPS = [39989, 47981, 55987];
+/** What a wind is made of: how high each goes (Hz) and how much of it there is, standing nearly still and at full speed. */
+const LAYERS = /** @type {const} */ ({ low: [240, 0.6, 0.38], body: [600, 0.6, 0.76], air: [1300, 0.1, 0.5] });
+/** One of them. (Twice round, so that its end goes on into its start.) */
+function gust(n, k) {
+  const any = dice(k + 31), a = Float32Array.from({ length: n }, () => any() * 2 - 1), step = 1 - Math.exp((-TAU * 80) / 8000);
+  let low = 0;
+  for (let i = 0; i < n; i++) low += step * (a[i] - low);
+  for (let i = 0; i < n; i++) { low += step * (a[i] - low); a[i] -= low; }
+  return a;
+}
+/** Goes up and down between -1 and 1 for ever, about `t` once, and never the same way: numbers from a seed with smooth ways between them. */
+const sway = (t, seed) => { const i = Math.floor(t), a = dice(seed + i * 7919)(), b = dice(seed + (i + 1) * 7919)(); return 2 * (a + (b - a) * smooth(t - i)) - 1; };
+
+/**
+ * The wind past something fast: low soft noise that gets louder and fuller with the speed, and no higher. Call
+ * `update({ speed }, seconds)` every frame, with `speed: 0` once it lies still (it dies away, and then costs nothing), and `stop()`
+ * when it's no longer needed. `speed` is in the game's own measure: `full` says which one is the fastest.
+ * With it go `x`, `y`, `pan`, `dull` and `volume`, as for any voice. Options: any of `WIND`; `seed`.
+ */
+export function soundWind(sound, { seed = 5, ...opts } = {}) {
+  const rules = { ...WIND };
+  airs ??= LAPS.map(gust);
+  const names = /** @type {(keyof typeof LAYERS)[]} */ (Object.keys(LAYERS)), parts = {}, change = {};
+  names.forEach((name, k) => { parts[name] = { wave: { samples: airs?.[k], rate: 8000 }, cut: LAYERS[name][0], vol: LAYERS[name][1] }; change[name] = { vol: 0, cut: 0 }; });
+  // (Three that let the low through and nothing that lets a band through: there's nothing in it that can whistle.)
+  const voice = sound.voice({ cut: 1800, parts });
+  let v = 0, time = 0, beat = 0;
+  const it = {
+    get rules() { return { ...rules }; },
+    /** How fast it sounds now, 0..1: it follows the speed by `swell` and `fade`. */
+    get speed() { return v; },
+    get sounding() { return voice.sounding; },
+    set(next = {}) {
+      for (const k of Object.keys(WIND)) if (next[k] !== undefined) rules[k] = number(k, next[k], k === "full" ? 1e-9 : k === "tone" || k === "rise" ? 0.1 : 0, k === "gusts" || k === "flutter" ? 1 : k === "tone" ? 8 : Infinity);
+      return it;
+    },
+    /** `dt`: the seconds since the last one. */
+    update({ speed = 0, volume = 1, ...place } = {}, dt = 1 / 60) {
+      const to = clamp(number("speed", Math.abs(speed), 0) / rules.full, 0, 1), over = to > v ? rules.swell : rules.fade;
+      v = over > 0 ? v + (to - v) * (1 - Math.exp((-3 * dt) / over)) : to;
+      if (to === 0 && v < 0.02) v = 0;
+      time += dt; beat += dt * (5 + 5 * v);
+      // A lull is wind that is slower for a moment, so all of it follows; what beats is mostly the low of it.
+      const fast = v * (1 - 0.5 * rules.gusts * (1 - 0.7 * sway(time * 0.9, seed) - 0.3 * sway(time * 2.3, seed + 1))), knock = 1 + rules.flutter * sway(beat, seed + 2), much = fast;
+      for (const name of names) { const [cut, least, most] = LAYERS[name]; change[name].vol = (least + (most - least) * much) * (name === "low" ? knock : 1 + (knock - 1) * 0.4); change[name].cut = cut * rules.tone; }
+      voice.set({ ...place, cut: 1800 * rules.tone, volume: clamp(rules.volume * volume * fast ** rules.rise, 0, 1), parts: change });
+      return it;
+    },
+    stop() { voice.stop(); },
   };
   return it.set(opts);
 }

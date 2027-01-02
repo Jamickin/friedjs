@@ -91,6 +91,16 @@ test("fried-far: what is out of sight is told from what is in it", () => {
   for (let k = 0; k < 400; k++) { const c = [rnd(-20, 60), rnd(-30, 40), rnd(-60, 60)], m = createMesh(at(box(2, 2, 2), c[0], c[1] - 1, c[2])), { r } = draw([{ mesh: m }]); if (r.ids.some((v) => v)) assert.ok(far.sees(eye, c, Math.sqrt(3))); }
 });
 
+test("fried-far: a plainer copy of a stamped mesh has a stamp of its own, and one of a mesh without has none", () => {
+  const far = createFar([]), thing = (stamp) => far.piece([{ mesh: createMesh(box(8, 6, 8)) }, { mesh: createMesh(box(1, 4, 1)), keep: true }].map((e) => { if (stamp !== undefined) e.mesh.stamp = stamp; return e; }));
+  // (Got ready by the picture after the one that asked for it.)
+  const from = (p, u) => { far.of(p, u * eye.focal, eye.focal); far.view(eye); return far.of(p, u * eye.focal, eye.focal); };
+  const p = thing(7); assert.deepEqual(far.of(p, 0.01, eye.focal).map((e) => e.mesh.stamp), [7, 7], "near it is the mesh itself");
+  const steps = [1.1, 1.8, 2.6].map((u) => from(p, u)), all = steps.flat().map((e) => e.mesh.stamp);
+  assert.equal(all.length, 6); assert.ok(all.every((v) => typeof v === "number"), "stamps: " + all); assert.equal(new Set(all).size, 6, "none twice"); assert.equal(from(p, 2.6), steps[2], "and the same copy while the step is the same");
+  for (const e of from(thing(), 2.6)) assert.equal("stamp" in e.mesh, false);
+});
+
 test("fried-far: the veil takes far characters to the ground in steps, and leaves the near ones and the sky", () => {
   const g = createGrid(6, 2).clear("x", 0xffffff, 0x000000), depth = Float32Array.from([10, 50, 75, 100, 500, Infinity]);
   veil(g, depth, { from: 50, to: 100, steps: 4, top: 1 });

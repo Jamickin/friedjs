@@ -12,7 +12,7 @@ export const look = createLook("scratch");
 const FULL = ["#", "#"], OUT = { ch: 0, fg: 0, bg: undefined }, LANE = -1.85, ROADS = new Set(["road", "line", "kerb"].map((k) => 1 + Object.keys(STUFF).indexOf(k)));
 
 // A car on (0, 0, 0), its nose along x. Its lamps are what shows of it far off.
-function car(paint) {
+export function car(paint) {
   const at = (t, x, y, z) => { for (let i = 0; i < t.length; i += 3) { t[i] += x; t[i + 1] += y; t[i + 2] += z; } return t; }, part = (tris, stuff) => ({ mesh: createMesh(Float32Array.from(tris)), id: 50, ...stuff });
   return [
     part(at(box(4.4, 0.75, 1.8), 0, 0.35, 0), { color: paint, ramp: RAMPS.dense }), part(at(box(2.4, 0.6, 1.6, 0.8), -0.3, 1.1, 0), { color: 0xd8e4e8, ramp: RAMPS.metal }), part([...at(box(0.7, 0.4, 1.9), 1.4, 0, 0), ...at(box(0.7, 0.4, 1.9), -1.4, 0, 0)], { color: 0x8a8a92, ramp: RAMPS.dense }),
@@ -20,7 +20,7 @@ function car(paint) {
   ];
 }
 // Its meshes at `at`, turned by `a`.
-function placed(meshes, at, a) {
+export function placed(meshes, at, a) {
   const c = Math.cos(a), n = Math.sin(a);
   return meshes.map((e) => { const P = e.mesh.positions, out = new Float32Array(e.mesh.triangles * 9); for (let i = 0; i < out.length; i += 3) { out[i] = P[i] * c - P[i + 2] * n + at[0]; out[i + 1] = P[i + 1] + at[1]; out[i + 2] = P[i] * n + P[i + 2] * c + at[2]; } return { ...e, mesh: createMesh(out) }; });
 }
@@ -60,7 +60,7 @@ export function createScene({ length, far: options, fine: size, backing = null }
         const pick = (c) => {
           const ramp = c.ramp, g = c.grain;
           OUT.bg = undefined;
-          if (!ramp.flat) return look.cell(c, OUT);
+          if (ramp.flat !== true) return look.cell(c, OUT);
           // (The ground's grain is for its characters. The colour behind them, where there is one, stays even.)
           if (backing && backing.on) OUT.bg = backing.behind(c.albedo, c.tone * 0.87, c.light);
           c.ramp = FULL; c.tone *= 0.62 + 0.5 * ((g * 7) % 1); c.grain = 0.5; look.cell(c, OUT); OUT.ch = ramp[Math.min(ramp.length - 1, (g * ramp.length) | 0)];

@@ -9,7 +9,7 @@ import { createScene, GROUND } from "./scene.js";
 
 const look = createLook("scratch"), STOPS = [["8-bit", 0], ["half", 0.5], ["smooth", 1]];
 const STEP = 1 / 60;
-const FOOT = 9, RAIL = 4;                                    // rows for the slider and its words, under the pictures
+const FOOT = 9, RAIL = 3;                                    // rows for the slider and its words, under the pictures
 const says = (v) => (v === 0 ? "8-bit: every step held, as an old game does." : v < 0.4 ? "A little in between." : v < 0.6 ? "Half: 30 pictures a second at most, a good stop for a phone." : v < 1 ? "Nearly every picture the screen can show." : "Smooth: every picture the screen can show.");
 
 /** The page on two canvases: `view` for the four pictures in small characters, `words` for the slider. */
@@ -52,26 +52,25 @@ export function createApp({ view, words, size, value = 0, still = false, loopOpt
     onUp() { held = null; },
   });
 
-  // The slider's row is thinner than a finger: the rows beside it count as it.
-  const thumb = (p) => ({ x: Math.floor(p.x), y: Math.abs(Math.floor(p.y) - RAIL) < 2 ? RAIL : Math.floor(p.y) });
+  const cell = (p) => ({ x: Math.floor(p.x), y: Math.floor(p.y) });
   const hand = createPointer({
     ...pointerOptions,
     toLocal: (x, y) => writer.cellAt(x, y),
-    onTap(p) { const q = thumb(p), at = gui.nearest(q.x, q.y, { rows: 1, cols: 1 }); gui.tap(at.x, at.y); },
+    onTap(p) { const q = cell(p), at = gui.nearest(q.x, q.y, { rows: 1, cols: 1 }); gui.tap(at.x, at.y); },
   });
 
   // The slider and what it comes to.
   function write() {
     const { cols } = text, t = gui.theme, wide = Math.min(cols - 2, 60), x = Math.floor((cols - wide) / 2);
     text.clear(32, 0, GROUND);
-    gui.begin(text, hand.inside || hand.presses.size ? { ...thumb(hand.at), down: hand.presses.size > 0 } : { x: -1, y: -1, down: false });
+    gui.begin(text, hand.inside || hand.presses.size ? { ...cell(hand.at), down: hand.presses.size > 0 } : { x: -1, y: -1, down: false });
     // Three stops to tap, each over its place on the slider.
     STOPS.forEach(([name, v], k) => {
       const w = name.length + 4, sx = k === 0 ? x : k === 1 ? x + Math.floor((wide - w) / 2) : x + wide - w, on = smooth.value === v, spot = gui.region(name, sx, 0, w, 3, { label: name + (on ? ", chosen" : "") }), ink = on ? t.accent : spot.hot ? t.ink : t.dim, edge = "+" + (on ? "=" : "-").repeat(w - 2) + "+";
       gui.text(sx, 0, edge, ink); gui.text(sx, 1, "| " + name + " |", ink); gui.text(sx, 2, edge, ink);
       if (spot.clicked) { smooth.value = v; asleep = false; }
     });
-    const v = gui.slider("8-bit to smooth", x, RAIL, wide, smooth.value, { fg: t.ink });
+    const v = gui.slider("8-bit to smooth", x, RAIL, wide, smooth.value, { h: 3, fg: t.ink });
     // (It stops at the ends and the half by itself.)
     if (v !== smooth.value) { smooth.value = STOPS.map((s) => s[1]).find((s) => Math.abs(s - v) < 0.035) ?? Math.round(v * 100) / 100; asleep = false; }
     wrapText(asleep ? "Your device asks for less motion, so nothing moves. Touch a picture to start." : says(smooth.value), wide).slice(0, 2).forEach((line, k) => gui.text(x, 6 + k, line, t.ink));
