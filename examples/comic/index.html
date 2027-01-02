@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Boom, splash, clang</title>
+  <meta name="claude:search" content="A pier and a fleet of two hundred ships, drawn in text characters, where physics writes its own sound as a word: BOOM trails behind each cannonball, a can CLANGs as it lands, planks CRACK, glass and fire too. Zoom from the can out to the whole battle, tap a ship for a ring round it, and measure what it costs.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+  <style>
+    html, body { margin: 0; height: 100%; background: #070605; overflow: hidden; }
+    #stage { position: fixed; inset: 0; overflow: hidden; }
+    #stage canvas { position: absolute; }
+    #board { pointer-events: none; }
+    #words { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  </style>
+</head>
+<body>
+  <div id="stage"><canvas id="picture" role="img" aria-label="A pier in the sea with a cannon, a can, a plank and a crate, and ships behind it, drawn in characters."></canvas><canvas id="card" role="img" aria-label="The same picture, drawn by the graphics card."></canvas><canvas id="board" role="img" aria-label="The words over it: what is heard, written out."></canvas><canvas id="words" role="img" aria-label="Buttons and sliders."></canvas></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

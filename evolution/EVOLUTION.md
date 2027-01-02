@@ -1885,3 +1885,21 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-hulls.test.js`, `tests/hulls-page.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 163. Physics says what it sounds like (0.105.0)
+- id: 163
+- date: 2027-01-02
+- friction evidence: James: "whenever anything were to use physics like burning, fluids, collision, destruction, stuff like that, we would build a arcade kind of thing to it", "behind every cannonball flies the word boom, kind of like a trail", "Instead of showing those lines, it actually just generates the word", and "always keep performance as the main aim of the game". Before it: "circle to show selected things".
+- change: new addons `fried-board`, `fried-pops`, `fried-comic`, `fried-rings`; `examples/comic/`. Nothing else is touched.
+- why four: a game can want big words without physics, or a ring without words. `fried-comic` knows physics and no game; `fried-pops` knows words and no physics; `fried-board` only letters.
+- why one event: what, where, how hard and of what are known where a thing is hit. From those four come the word, its size and colour, and what `fried-foley` is told. The material is asked of `fried-materials`; there is no second table.
+- why a second canvas: a word in the game's own characters would be as coarse as they are (72 x 39 on a phone), and have to be drawn by both renderers. Over it, it is one way for both, and the picture isn't drawn again for it.
+- how big: the fourth root of the energy, in metres. A clink and a broadside are eight powers of ten apart; the fourth root makes that a hundred. Metres, so that near and far take care of themselves.
+- tried and given up: letters drawn by the text outline of `fried-grid`'s sprites (slow in a browser, and not made of characters); what flies heard at a fiftieth of its energy (WHEEE filled the screen; it is three thousandths); a thick dark ring (it hid the ship); a dark cannonball (not to be seen on a dark sea, so in the example it glows).
+- left out: health bars, arrows at the edge, scores and combos: the next draft. An ear by material: `fried-foley` has a thud, a splash, a boom and one ring, and no crack or tinkle; `fried-materials` doesn't say whether a thing is hollow, so a part says `rings: true`.
+- measured: in Node on a cloud machine with a pretended canvas, see the docs.
+- flashes: counted by luminance in blocks of 30 x 30 CSS pixels over eight seconds of the battle: 1.5 a second at most with the words, 1 without.
+- not checked: a real browser, a real phone, the graphics card, Safari, Firefox, how word and sound go together, the battle of What Floats.
+- tests: `tests/fried-comic.test.js`, `tests/comic-page.test.js`, `tests/types/comic.ts`.
+- gates run: see the pull request.
+- consumers migrated: none.
