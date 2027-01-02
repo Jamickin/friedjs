@@ -1239,7 +1239,7 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - gates run: see the pull request.
 - consumers migrated: none.
 
-## 110. Maps somebody makes (unreleased)
+## 125. Maps somebody makes (unreleased)
 
 - the ask: James, for Bat That Ori and his taxi game: a curated map, in 2D and 3D, with zones where something can happen, models anybody can bring, and ground that goes on where the data ends. "As a setting of course."
 - looked at first: the slime game's road (places, things laid by dice, clearances by hand), the village's list of places, the taxi's streets (real lines and heights, all else invented by rule), `fried-terrain`, `fried-far`, `fried-drivers`, `fried-forge`. All three games had written the same thing three times: dice by spot, room round things, pieces that come and go. None could be edited.
