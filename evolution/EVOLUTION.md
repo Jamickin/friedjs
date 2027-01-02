@@ -1903,3 +1903,19 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-comic.test.js`, `tests/comic-page.test.js`, `tests/types/comic.ts`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 173. Ground that keeps still under a drifting camera (unreleased)
+- id: 173
+- date: 2027-01-02
+- friction evidence: James saw the sand flicker in the battle of What Floats on his phone, with the graphics card and not with the processor. The game found the line: one flat square from 207.99 m and again from 208.01 m, and 88.9 % of the characters had other grain. It also counted 16 to 29 changes of way by `fried-painter` in 9,000 pictures at 28 to 60 ms.
+- change: `fried-card` (the grain of `rules`), `fried-painter` (when it looks again), new `groundGrain` in `fried-mesh`.
+- why it flickered: a patch of grain is twice as large from each of 13, 52, 104, 208 m on. Seen from the side that is a line far off that nobody notices. Seen straight down all ground is equally far, so all of it crossed the line together, to and fro with every sway.
+- why dice and not a memory: each patch has its own distance at which it changes, a tenth or so on either side of the line, thrown from where it lies. So nothing has to be kept from picture to picture, both ways of drawing agree, and a drift of 2 cm changes one patch in a thousand.
+- also: a floor at a whole number of steps of `high` and a wall at a whole number of patches were rounded up in one picture and down in the next. They are 0.02 and 0.002 to one side now.
+- why the sum is public: it stood in three places outside the card, in examples and games that draw both ways.
+- the painter: it held every window of 20 pictures against the pace at its last choice, and a phone's pace swings by half. Now against the slowest it came with the same answer, and the waits grow threefold.
+- measured: on Mesa's software card, 120 x 110 characters, the camera 2 cm higher: 19 to 35 % of the characters changed at the six lines before, none now but at 13 m, where a dozen patches are in the picture and one changed. 71 scenes drawn by both ways agree as before.
+- not checked: a real card, his phone, the battle itself.
+- tests: `tests/fried-card.test.js`, `tests/fried-mesh.test.js`, `tests/fried-painter.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none. The taxi's own twin of the old sum still matches the card but for patches near those lines, until it takes `groundGrain`.

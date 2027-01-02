@@ -8,7 +8,7 @@ import { createFar, veil } from "../../addons/fried-far.js";
 import { createFine } from "../../addons/fried-fine.js";
 import { createLook } from "../../addons/fried-look.js";
 import { createCamera } from "../../addons/fried-march.js";
-import { createMeshRenderer, hideBehind } from "../../addons/fried-mesh.js";
+import { createMeshRenderer, groundGrain, hideBehind } from "../../addons/fried-mesh.js";
 import { buildRoad, headingAt, LONG, spot, STUFF } from "../far-road/road.js";
 import { car, placed } from "../far-road/scene.js";
 
@@ -79,11 +79,11 @@ export function createScene({ length } = {}) {
         const { fw, rt, up, pos } = eye, { air, beam, height } = rules; let away = 0, lamp = 0, high = 0, own = false, mine = false;
         const grain = (cx, cy) => {
           const i = cy * wide + cx, id = mesh.ids[i]; mine = id === MINE; own = id >= MINE; lamp = 0; if (own) return 0.5;
-          const z = away = mesh.depth[i], u = (cx - mx) / eye.focal * z, v = (my - cy) * aspect / eye.focal * z, x = pos[0] + fw[0] * z + rt[0] * u + up[0] * v, y = pos[1] + fw[1] * z + rt[1] * u + up[1] * v, q = pos[2] + fw[2] * z + rt[2] * u + up[2] * v, k = z < 13 ? 2.3 : 1.15 / 2 ** Math.max(0, Math.floor(Math.log2(z / 26)));
+          const z = away = mesh.depth[i], u = (cx - mx) / eye.focal * z, v = (my - cy) * aspect / eye.focal * z, x = pos[0] + fw[0] * z + rt[0] * u + up[0] * v, y = pos[1] + fw[1] * z + rt[1] * u + up[1] * v, q = pos[2] + fw[2] * z + rt[2] * u + up[2] * v;
           const dx = x - beam.at[0], dy = q - beam.at[1], f = dx * beam.way[0] + dy * beam.way[1], l = Math.abs(dx * beam.way[1] - dy * beam.way[0]), open = beam.wide + f * beam.spread;
           if (f > 1 && f < beam.reach && l < open && y < beam.under) lamp = (1 - f / beam.reach) * Math.min(1, (open - l) / (1 + f * 0.06));
           high = Math.max(-1, Math.min(1, (y - height.at) / height.over));
-          let g = (Math.floor(x * k) * 374761393 + Math.floor(q * k) * 668265263) | 0; g = Math.imul(g ^ (g >>> 13), 1274126177); return ((g ^ (g >>> 16)) >>> 0) / 4294967296;
+          return groundGrain(x, y, q, z);
         };
         const pick = (c) => {
           if (mine) c.tone = 0.56 + 0.5 * c.tone;

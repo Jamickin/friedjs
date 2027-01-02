@@ -7,6 +7,16 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [Unreleased]
+
+### Fixed
+- `fried-card`: ground that is seen straight down no longer flickers. Its patches of grain get twice as large at 52, 104, 208 m and so on, and all of a flat beach crossed such a line at once: with the camera 2 cm higher a fifth to a third of all characters became others. Now patch by patch does, within a tenth of that distance on either side. A floor that lies exactly on a step of `high`, and a wall exactly on a line between patches, keep theirs too.
+  Ground between those lines is drawn as before, but for one character in some hundreds.
+- `fried-painter`: a phone whose pace goes up and down isn't asked at every dip. Once the answer was the same, the choice stands three times as long, up to ten minutes, and it is looked at sooner only where pictures come slower than they ever did with it. In a pretended battle of 9,000 pictures 10 to 18 changes of way, where there were 20 to 60.
+
+### Added
+- `fried-mesh`: `groundGrain(x, y, z, away, high)`, the card's grain for a game's own `grain` or `pick`, so that both ways of drawing show the same ground. A game that has written the old sum out itself should take this one.
+
 ## [0.105.0] - 2027-01-02
 
 ### Added

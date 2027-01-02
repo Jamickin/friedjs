@@ -258,6 +258,20 @@ export function orbitCamera(info, options = {}) {
 const edgeLit = (fg, albedo, fade) => mixColor(fg, scaleColor(mixColor(albedo, 0xffffff, 0.25), Math.max(0.15, fade)), 0.55);
 const grainOf = (x, y) => { let h = (x * 374761393 + y * 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 
+/**
+ * Grain that lies on the ground and goes past with it, 0 to 1, for a `grain` or a `pick` of a game's own: at (x, y, z), `away` from the eye. Patches of 45 cm close by, twice as
+ * large from 13 on, and twice as large again at 52, 104, 208 and so on, or far ground would only flicker. Not all of it at one line: round each of those, patch by patch. So ground that
+ * is seen straight down, all of it as far off, doesn't roll its dice anew when the camera drifts a hand's breadth. high: other grain every 1 / high upwards, for walls. fried-card's rules have the same sum.
+ */
+export function groundGrain(x, y, z, away, high = 0) {
+  const u = Math.log2(away / 26), line = u < 0 ? -1 : Math.max(1, Math.floor(u + 0.5)), over = (u - line) / SOFT + 0.5, wide = line < 0 ? 1.15 : 1.15 / 2 ** line;
+  let k = wide * 2; if (over >= 1 || (over > 0 && patch(Math.floor(x * wide + 0.002), Math.floor(z * wide + 0.002), 977) < over)) k = wide;
+  // (A little to one side: a floor or a wall that lies exactly on a line between two patches is in one of them, however the sums are rounded.)
+  return patch(Math.floor(x * k + 0.002), Math.floor(z * k + 0.002), Math.floor(y * high + 0.02));
+}
+const SOFT = 0.3;
+const patch = (x, z, y) => { let h = (Math.imul(x, 374761393) + Math.imul(z, 668265263) + Math.imul(y, 2147483)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 8) / 16777216; };
+
 // For a picture seen from behind a mirror: how near its glass lies at each character (three numbers: 1/depth is even across the screen), and the
 // way it faces. What lies before the glass isn't in it, nor the back of what faces its way (the ground, from below).
 let FLOOR = null;
