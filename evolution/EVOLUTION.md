@@ -1199,27 +1199,21 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - gates run: see the pull request.
 - consumers migrated: none.
 
-## 101. A clock, a way in, and a band (unreleased)
-- id: 101
+## 101. A blow that is felt (0.69.0)
+- id: 101 (99 and 100 are left to the wind and the hit sounds)
 - date: 2026-12-29
-- friction evidence: the session of Bat That Ori, whose flights have music, wrote down nine things that `fried-sound` lacks for it, each with a line that shows it. It had to build a mixing desk and a clock beside fried, and to
-  keep the device awake with a voice of zeros. Seven were run again here, on draft 62, and two read in the code: all nine hold.
-- change 1: `sound.time`, `play({ at })`, `sound.out`, and samples of a game's own played once, in stereo: the three it needs most.
-- why `at` counts room in another way than `wait`: sixteen taps planned a tenth of a second apart got 0.35, 0.35, 0.21, 0.06, 0.02 and then nothing, as each counted from the moment it was planned. With `at` it counts while it sounds,
-  and whatever begins later has to find the room it was given. `wait` stays as it was, or games that have it would sound different.
-- why `out` lies before the hush: the hush, the dull, the volume, on and off and the ceiling then hold for it as for all else. One way in, no copies of any of them.
-- why `aside` and no measuring: what comes in there is known only as it sounds, which is too late to make room for.
-- change 2: `addons/fried-band.js`, 150 lines. A module of its own: a game without music doesn't load it, and `fried-sound` knows nothing of bars.
-- why at all, when a clock and `at` make a sequencer of thirty lines: the thirty are easy and the rest isn't. What was written has to be taken back when something changes, two changes that wait for different moments must not undo
-  each other, the tempo has to keep its place, a picture may come late, and the sound may be turned off in between. Each has a test. Fills, swing and players with a will of their own are not in it; for those the thirty lines are
-  in the docs, and Bat That Ori keeps its own.
-- why lines of text: it's how fried's people and models read and write everything else, and a riff can be seen to be right.
-- not done, of the nine: `at` for a voice's layers and another loop for a part (notes on a clock do both), and `drive` for each part (two voices, or a shaper of one's own before `out`). The second now says that it can't.
-- not changed: every sound that was there is the same to the last sample. Without `at` the room is worked out by the same lines as before.
-- not checked: how any of it sounds; a real browser or phone; Bat That Ori on it.
-- tests: `tests/fried-band.test.js`, and seven in `tests/fried-sound.test.js`.
-- gates run: see the pull request.
-- consumers migrated: none.
+- friction evidence: James, in the slime game: "also also, hitstop and slowmo built and from fried to give the bats more oompf". `examples/body` had a hold of its own that counted updates down; nothing slowed, and its dust went on by itself.
+- checked first: `loop.speed` can stand still, but a game that sets it to 0 and back by hand does so at the next picture, up to 33 ms late and by another amount at each number of pictures a second, and takes away what a pause or the panel has set there.
+- change: `addons/fried-loop.js`: `impact`, `now`, `pace`, `IMPACTS`. In the loop and not beside it, since only the loop knows how much of a picture's time was left when the blow fell.
+- how it stays the same at any number of pictures a second: how much of the game's time has passed so many seconds after the blow is one formula and not a sum over pictures, and the blow is dated back to where in the frame its update fell due. The same to 0.000001 s at 30, 60, 72, 90, 120, 144 and 240, also with five blows on top of each other.
+- the picture that stands: with the next update a whole step away `alpha` is 0, which draws the moment before the blow: the bat half a metre from the ball, for 0.15 s. So the next update is made all but due: `alpha` is 1, and it comes as soon as time goes on.
+- which of two wins: no strength to give. What each still has to hold back is compared, so nothing is ever cut short and a stronger one always gets through.
+- `speed` plays the blow as well: a pause in the middle of one keeps the rest of it, and slowed on the panel all of it can be looked at.
+- less motion: nothing stands still. It could be argued that a stop is less motion; but shake and flash hang on it, and one answer for all of them is easier to keep to.
+- not changed: a loop without a blow compared with 0.65.0 over 300 loops with stalls, clocks that go back, updates that throw or stop it and changes of speed (1.1 million values): none differ.
+- checked: `examples/impact` in a real browser (Chromium 158, headless) by touch at 280, 360 and 390 and by mouse at 1280, and looked at; a press while it stood still; asked for less motion.
+- not checked: a real phone, Safari, Firefox, how it feels to a hand, and the slime with it.
+- tests: 7 more in `tests/fried-loop.test.js`, one in `tests/fried-panel.test.js`, and a consumer in `tests/types/probe.ts`.
 
 ## 102. A scene drawn by the graphics card (0.66.0)
 - id: 102
@@ -1242,5 +1236,27 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - measured again on James's desktop after the fixes, the example in his browser at 1095 x 784, ms a picture, today and card: 6 x 12 15 and 0.9; 4 x 8 14 and 0.7; 3 x 6 21 and 0.8. It runs on the taxi's page too.
 - not checked: what a layer, words, blur and asking back cost on a real card, each by itself; another desktop than his; Safari, Firefox.
 - tests: `tests/fried-card.test.js` (16), one more in `tests/fried-far.test.js`, three more in `tests/fried-mesh.test.js`, one line in `tests/fried-look.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 114. A clock, a way in, and a band (unreleased)
+- id: 114
+- date: 2026-12-29
+- friction evidence: the session of Bat That Ori, whose flights have music, wrote down nine things that `fried-sound` lacks for it, each with a line that shows it. It had to build a mixing desk and a clock beside fried, and to
+  keep the device awake with a voice of zeros. Seven were run again here, on draft 62, and two read in the code: all nine hold.
+- change 1: `sound.time`, `play({ at })`, `sound.out`, and samples of a game's own played once, in stereo: the three it needs most.
+- why `at` counts room in another way than `wait`: sixteen taps planned a tenth of a second apart got 0.35, 0.35, 0.21, 0.06, 0.02 and then nothing, as each counted from the moment it was planned. With `at` it counts while it sounds,
+  and whatever begins later has to find the room it was given. `wait` stays as it was, or games that have it would sound different.
+- why `out` lies before the hush: the hush, the dull, the volume, on and off and the ceiling then hold for it as for all else. One way in, no copies of any of them.
+- why `aside` and no measuring: what comes in there is known only as it sounds, which is too late to make room for.
+- change 2: `addons/fried-band.js`, 150 lines. A module of its own: a game without music doesn't load it, and `fried-sound` knows nothing of bars.
+- why at all, when a clock and `at` make a sequencer of thirty lines: the thirty are easy and the rest isn't. What was written has to be taken back when something changes, two changes that wait for different moments must not undo
+  each other, the tempo has to keep its place, a picture may come late, and the sound may be turned off in between. Each has a test. Fills, swing and players with a will of their own are not in it; for those the thirty lines are
+  in the docs, and Bat That Ori keeps its own.
+- why lines of text: it's how fried's people and models read and write everything else, and a riff can be seen to be right.
+- not done, of the nine: `at` for a voice's layers and another loop for a part (notes on a clock do both), and `drive` for each part (two voices, or a shaper of one's own before `out`). The second now says that it can't.
+- not changed: every sound that was there is the same to the last sample. Without `at` the room is worked out by the same lines as before.
+- not checked: how any of it sounds; a real browser or phone; Bat That Ori on it.
+- tests: `tests/fried-band.test.js`, and seven in `tests/fried-sound.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
