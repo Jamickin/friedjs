@@ -1842,3 +1842,19 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-sea.test.js`, `tests/sea-page.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 161. Cheaper characters, and the quicker of two ways (unreleased)
+- id: 161
+- date: 2027-01-02
+- friction evidence: James, on making characters cheaper to draw in fried so that every game gets it: "Yes, speed it up". What Floats' battle on his phone (Mali-G57): 75 to 95 ms a picture at 180 x 165 characters, of which the models' drawing 54; by the card pictures came 28 to 50 ms apart.
+- change: `fried-mesh` works out a face once and not for each of its characters; `fried-painter` picks the processor or the card by timing both; `fried-card` paints without divisions of whole numbers.
+- a guess that was wrong: that sending changed rows to the canvas in many pieces was what took the time. On his phone it takes 1 to 2 ms, in one piece or in fourteen. Working out the characters is what takes it.
+- why by timing and not by a rule: at 72 x 34 characters his phone is quicker without the card, at 180 x 165 it is three times as quick with it. A number that holds for that phone holds for no other.
+- why by the time between pictures: a call to the card comes back before the card has begun. Only the next picture's coming says when it was done.
+- why the card wins a tie: both keep up with the screen then, and the card leaves the page its time for the game.
+- kept the same: old and new drew 90 pictures of the battle, 1.1 million characters, in every look, with lamps, shadows and mirrors. None differed. A game's own `cell`, `pick` or `set` is still asked for each character.
+- measured, his phone, 50 ships, before / after: 72 x 66 6.3 / 5.6 ms, 120 x 110 12 / 11, 155 x 141 19 / 16, 180 x 165 24 / 19. Cloud machine, sun alone: 72 x 66 1.4 / 1.2, 180 x 165 5.4 / 4.1; with two lamps 8.0 / 6.1.
+- not checked: the painter and the card's new painting step on any real card or phone (Mesa's software card draws the same picture to the pixel); Safari, Firefox; any game on it.
+- tests: `tests/fried-painter.test.js`, `tests/fried-mesh.test.js`, `tests/fried-card.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.

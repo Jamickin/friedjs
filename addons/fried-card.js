@@ -13,9 +13,11 @@
 //   // each picture; false where this one couldn't be drawn: draw it the other way, and ask again at the next one
 //   card.render({ camera, meshes, sun, ambient }, { look, backing, rules, small: { per: 3, from: 100 }, behind: sky, layer: { meshes: car }, over: words });
 //
-// It is for desktops. Phones and machines without WebGL2 keep fried-mesh and
-// fried-grid, so a game that uses this has both, and a canvas for each: one
-// gives either a 2D picture or a card's, never first one and then the other.
+// It pays where characters are many, on a phone as on a desktop; for a few
+// thousand the processor can be quicker. fried-painter.js times both and picks.
+// Machines without WebGL2 keep fried-mesh and fried-grid, so a game that uses
+// this has both, and a canvas for each: one gives either a 2D picture or a
+// card's, never first one and then the other.
 //
 // `camera`, `meshes`, `sun`, `lights` and `ambient` are fried-mesh's own. What a
 // game decides for a character in `pick`, its own JavaScript, can't run on a
@@ -288,7 +290,9 @@ void main() {
 }`}`];
 
 // 3. The characters painted: of each point of the screen, which character it lies in, and how much ink the glyph has there.
-const MIX = "ivec3 over(ivec3 b, ivec3 f, int a) { ivec3 d = f - b, up = b + (d * a + 127) / 255, less = b - max(ivec3(0), -d * a - 127) / 255; return ivec3(d.r < 0 ? less.r : up.r, d.g < 0 ? less.g : up.g, d.b < 0 ? less.b : up.b); }";
+// (Without a division of whole numbers, which a phone's card is slow at, for each point of the screen: (n + 1 + n / 256) / 256 is n / 255 for all there are
+// here, and a point's middle never lies on the edge of a character, so a division with a fraction gives the same one.)
+const MIX = "ivec3 part(ivec3 n) { return (n + 1 + (n >> 8)) >> 8; } ivec3 over(ivec3 b, ivec3 f, int a) { ivec3 d = (f - b) * a; return b + part(max(d, ivec3(0)) + 127) - part(max(-d, ivec3(127)) - 127); }";
 const PAINT = [WHOLE, HEAD + `
 uniform usampler2D cells, smallCells; uniform sampler2D glyphs, smallGlyphs;
 uniform ivec4 cell, little; uniform int per, kinds, down;   // cell: wide, high, glyphs in a row of their picture. little: the same of small ones, of which there are up to four sizes
@@ -297,13 +301,13 @@ ${PAIR}
 ${MIX}
 int edge(int k, int of) { return (2 * k * of + per) / (2 * per); }
 void main() {
-  ivec2 p = ivec2(int(gl_FragCoord.x), down - 1 - int(gl_FragCoord.y)), c = p / cell.xy, o = p - c * cell.xy;
+  vec2 at_ = vec2(gl_FragCoord.x, float(down) - gl_FragCoord.y); ivec2 p = ivec2(at_), c = ivec2(at_ / vec2(cell.xy)), o = p - c * cell.xy;
   uvec2 v = texelFetch(cells, c, 0).rg; uvec4 f = apart4(v.r), b = apart4(v.g); float a = 0.; int code;
   if (b.a >= 128u) {
     int i = per - 1, j = per - 1; for (int k = per - 1; k > 0; k--) { if (o.x < edge(k, cell.x)) i = k - 1; if (o.y < edge(k, cell.y)) j = k - 1; }
     ivec2 e = ivec2(edge(i, cell.x), edge(j, cell.y)), q = o - e, s = c * per + ivec2(i, j); v = texelFetch(smallCells, s, 0).rg; f = apart4(v.r); b = apart4(v.g); code = int(f.a | (b.a & 63u) << 8);
     if (code > 0) { if (kinds > 1) code = code * 4 + (edge(i + 1, cell.x) - e.x > little.x ? 1 : 0) + (edge(j + 1, cell.y) - e.y > little.y ? 2 : 0); a = texelFetch(smallGlyphs, ivec2(code % little.z, code / little.z) * (little.xy + (kinds > 1 ? 1 : 0)) + q, 0).r; }
-  } else { code = int(f.a | (b.a & 63u) << 8); if (code > 0) a = texelFetch(glyphs, ivec2(code % cell.z, code / cell.z) * cell.xy + o, 0).r; }
+  } else { code = int(f.a | (b.a & 63u) << 8); if (code > 0) { int down_ = int((float(code) + .5) / float(cell.z)); a = texelFetch(glyphs, ivec2(code - down_ * cell.z, down_) * cell.xy + o, 0).r; } }
   colour = vec4(vec3(over(ivec3(b.rgb), ivec3(f.rgb), int(a * 255. + .5))) / 255., 1.);
 }`];
 
@@ -319,7 +323,7 @@ ${PAIR}
 ${MIX}${COLOURS}
 ${NEAREST}
 void main() {
-  ivec2 p = ivec2(int(gl_FragCoord.x), down - 1 - int(gl_FragCoord.y)), c = p / cell.xy, o = p - c * cell.xy;
+  vec2 at_ = vec2(gl_FragCoord.x, float(down) - gl_FragCoord.y); ivec2 p = ivec2(at_), c = ivec2(at_ / vec2(cell.xy)), o = p - c * cell.xy;
   if (c.y < laid.x || c.y >= laid.y) discard;
   uvec2 v = texelFetch(sheetCells, c, 0).rg; uvec4 f = apart4(v.r), b = apart4(v.g); int code = int(f.a | (b.a & 63u) << 8); if (code == 0 && b.a < 128u) discard;
   if (hiding && nearest(c) < texelFetch(at, c, 0).r) discard;

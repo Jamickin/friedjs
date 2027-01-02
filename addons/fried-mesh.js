@@ -662,7 +662,7 @@ export function createMeshRenderer(defaults = {}) {
     const re = reflections ? reflections.cast(B, W, H, E, { meshes, amb, sun, lights, fade, maps: o.maps !== false, only }, (R, w, h, most, eye, floor, also, take) => {
       const all = also && also.length ? meshes.concat(also) : meshes, S = reflections.shadows ? shadows : null; roomFor(R, w * h, most); if (!R.shows) { R.shows = new Uint8Array(0); R.light = [0, 0, 0]; R.cell = { ...B.cell }; }
       FLOOR = floor; try { for (let m = 0; m < all.length; m++) place(m, all[m].mesh, eye, R, w, h, false, null); } finally { FLOOR = null; }
-      shade(R, w, h, eye, { meshes: all, amb, sun, lights, fade, look: null, ground, pick: take, grain, only: null, offX: 0, offY: 0, backing: null, steps: 0, bare: o.maps === false, cast: S ? S.cast(R, w, h, eye, all, scene.sun ? sun : null, lights, null) : null, re: null });
+      shade(R, w, h, eye, { meshes: all, amb, sun, lights, fade, look: null, face: null, ground, pick: take, grain, only: null, offX: 0, offY: 0, backing: null, steps: 0, bare: o.maps === false, cast: S ? S.cast(R, w, h, eye, all, scene.sun ? sun : null, lights, null) : null, re: null });
       return all;
     }) : null;
     const cast = shadows ? shadows.cast(B, W, H, E, meshes, scene.sun ? sun : null, lights, only) : null;

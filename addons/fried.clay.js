@@ -4,7 +4,7 @@
 //   import { readStl } from "./fried.clay.js";                // with the game
 //   const clay = await import("./fried.clay.js");          // when it's needed: clay.readStl(...)
 //
-// fried-far.js, fried-card.js and fried-maps.js belong to it too, and are fetched by their own files.
+// fried-far.js, fried-card.js, fried-painter.js and fried-maps.js belong to it too, and are fetched by their own files.
 
 export * from "./fried-march.js";
 export * from "./fried-mesh.js";

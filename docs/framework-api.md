@@ -59,7 +59,8 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-reflections.js` | wet roads, puddles, water, windows and polished things in a fried-mesh scene show what is round them; rain as one number |
 | `fried-far.js` | a big scene for fried-mesh, seen a long way: far things drawn plainer |
 | `fried-fine.js` | smaller characters where a picture shows what is far off |
-| `fried-card.js` | desktops: a `fried-mesh` scene in very many small characters, drawn by the graphics card |
+| `fried-card.js` | a `fried-mesh` scene in many small characters, drawn by the graphics card, on a desktop or a phone |
+| `fried-painter.js` | a `fried-mesh` scene drawn by the processor or the card, whichever turns out quicker where it is seen |
 | `fried-layer.js` | a camera that runs over a world of characters: sheets that slide, near and far ones at speeds of their own |
 | `fried-shutter.js` | speed: a picture that rushes past smears along the way it goes |
 | `fried-reel.js` | a cut scene or title sequence: timed shots, skippable |
@@ -573,7 +574,7 @@ own file, in the same game too, so nothing has to be changed for the names.
 | `fried.drive` | cars | `fried-drivers`, `fried-minds`, `fried-engine` | |
 | `fried.land` | maps and ground | `fried-atlas`, `fried-atlas-looks`, `fried-minimap`, `fried-world`, `fried-zones`, `fried-shape`, `fried-world-edit` | `fried-terrain`, `fried-atlas-tilt`, `fried-world-mesh` |
 | `fried.glow` | light | `fried-light`, `fried-day`, `fried-shadows` | `fried-reflections`, `fried-relief` |
-| `fried.clay` | 3D models | `fried-march`, `fried-mesh` | `fried-far`, `fried-card`, `fried-maps` |
+| `fried.clay` | 3D models | `fried-march`, `fried-mesh` | `fried-far`, `fried-card`, `fried-painter`, `fried-maps` |
 
 - **A door fetches all that is behind it.** So only what nearly everybody
   who wants the name will use is behind it; what is big or for few stands beside it. A game
@@ -4669,8 +4670,10 @@ character: a desktop window in characters of 4 x 8 pixels has a hundred
 thousand of them. Here the graphics card does both, from the same models,
 camera, look and `backing`, and the picture is the same.
 
-It is for desktops with WebGL2. A game that uses it keeps `fried-mesh` and
-`fried-grid` for phones and for browsers without, and a canvas for each way: a
+It needs WebGL2, which phones have too. For a few thousand characters the
+processor is the quicker one on a phone, for tens of thousands the card is; where they cross is
+different on every machine, so `fried-painter` (below) times both and picks. A game that does it by hand
+keeps `fried-mesh` and `fried-grid` for browsers without, and a canvas for each way: a
 canvas gives either a 2D picture or a card's, never first one and then the other.
 
 ```js
@@ -4833,6 +4836,44 @@ with gcc, Xvfb and Mesa); `npm test` runs it where that is there.
 `examples/graphics-card/` is one road drawn both ways, with a slider for how fine it is and
 a button that times both on the screen it is open on; `node examples/graphics-card/build.mjs` makes it one HTML
 file. Types are in `addons/fried-card.d.ts`.
+
+## fried-painter.js — optional: the processor or the graphics card, whichever is quicker here
+
+`fried-mesh` with `fried-grid` draws a scene on the processor, `fried-card` on the graphics card, and the picture is the same. Which one is
+quicker depends on how many characters there are and on the machine, and no game can know it beforehand. One phone (Mali-G57, What Floats'
+battle): at 72 x 34 characters a picture took 7.5 ms on the processor and 12 by the card; at 180 x 165 they came 98 to 112 ms apart from the
+processor and 32 to 39 from the card. This tries both for a moment, on the real scene, and keeps the better one.
+
+```js
+import { createPainter } from "./addons/fried-painter.js";
+
+function createScreen(canvas, cardCanvas, look, kept, keep) {
+  const painter = createPainter({ canvas, cardCanvas, start: kept, found: keep });
+  return {
+    resize: painter.resize,                                            // cols, rows, cssWidth, cssHeight, devicePixelRatio
+    draw: (scene) => painter.render(scene, { look, card: { small: { per: 3, from: 100 } } }),
+    choose: (way) => { painter.way = way; },                           // "auto", "card" or "processor", for a settings menu
+  };
+}
+```
+
+- It starts on the processor. While a picture takes the page no more than `few` milliseconds (6) there it stays, and the card is never made.
+  Then the card draws 26 pictures, of which the first 6 don't count (a browser makes its programs then), and the way whose pictures
+  come at least `sooner` (0.15, a part) sooner goes on. Where neither does, the one that leaves the page more of its time. A way that is plainly slower is
+  left after 14. So the choice is made in about a second, by what reaches the screen and not by how long a call took, which says nothing about a card.
+- `createPainter({ canvas, cardCanvas, way, start, few, sooner, found, changed, font, weight, fill, pick, sky, spare, makeCanvas, fonts })`. Two canvases in the same place,
+  one over the other: it shows the one that was drawn and hides the other (`visibility`). Without `cardCanvas` the processor draws everything.
+  `found(way)` is told the choice; hand it back as `start` at the next visit, and nothing is tried again.
+- `painter.render(scene, options)`: the scene and options of both, and under `card` what only the card knows (`rules`, `small`, `behind`, `layer`, `over`, `blur`).
+  `then(grid, mesh)` is called when the processor draws, between the models and the screen, for what a game writes over them itself; the same things go to the card as `over`.
+  Returns `"card"` or `"processor"`, the way this picture was drawn. One the card couldn't draw is drawn by the processor, and the card is asked again at the next.
+- `painter.way` is what was asked for, `now` what draws, `settled` whether `auto` has chosen, `known` what was found (`{ processor: { apart, took }, card: { apart, took } }`, ms), `trouble` why there is no card.
+  `grid`, `mesh`, `plain` and `card` are the renderers themselves. `mesh.depth` and `mesh.ids` hold for pictures the processor drew only.
+- It weighs anew when the characters become half as many again, or that many fewer. `painter.weigh()` does it at once: for a scene that has become another one altogether.
+- A `pick` in JavaScript runs on the processor alone. A game with one gives the card the same in `card: { rules }` or in `pick`, or the two pictures differ.
+- Call `render` once for each picture the browser shows (`fried-loop`). A game that draws every second picture is timed at that pace, and both ways look alike.
+
+Types are in `addons/fried-painter.d.ts`.
 
 ## fried-layer.js — optional sheets of characters that slide under a camera
 
@@ -5959,7 +6000,7 @@ fails, and records the version, the commit and each file's hash in
 the consumer's lock file (fried.lock.json). Without `needs` it warns when a copied file imports one that isn't in the
 list, and the app opens as a blank page until it is there (`fried-grid-ui`, `fried-look`, `fried-backing`, `fried-cycle`, `fried-fire`, `fried-fluid`,
 `fried-march`, `fried-fine` and `fried-smooth` need `fried-grid`; `fried-elements` needs grid, fire, fluid and light; `fried-mesh` needs grid, look, raster and
-march, `fried-far` and `fried-maps` need `fried-mesh`, `fried-card` needs grid, look and march, `fried-reflections` needs `fried-march`; `fried-gilt` needs grid and ornate;
+march, `fried-far` and `fried-maps` need `fried-mesh`, `fried-card` needs grid, look and march, `fried-painter` needs grid, mesh and card, `fried-reflections` needs `fried-march`; `fried-gilt` needs grid and ornate;
 `fried-panel` needs grid, grid-ui, pointer, day and peek; `fried-drivers` needs `fried-minds`, `fried-world` and `fried-zones` need `fried-shape`,
 `fried-world-edit` needs `fried-world`, `fried-world-mesh` needs shape and mesh, `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
 stops, names the file and the command that shows the change, and writes
