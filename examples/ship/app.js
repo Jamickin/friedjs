@@ -76,6 +76,7 @@ export function createApp({ canvas, over, size, loopOptions = {}, pointerOptions
     time += dt; high += (HEIGHT[waving] - high) * Math.min(1, dt * 0.8); current.step(dt); sea.push(solids.list, dt);
     solids.step((a, b, at) => { if (at.hard > 1.5 && at.kick > 30) { foley.thud({ weight: Math.min(3000, at.kick * 2), speed: Math.min(50, at.hard * 5), volume: 0.5 }); } });
     breaks.step((pieces, at) => { splinters(at.x, at.y, 12, 6); foley.hit({ weight: 1600, speed: Math.min(50, 14 + at.hard) }); if (at.hard > 25) loop.impact(IMPACTS.light); const now = gaps(); if (now > holes) says = "a hole: the sea comes in"; holes = now; dirty = true; });
+    if (solids.list.length > MOST) tidy();        // (a storm breaks things too)
     for (const b of solids.list) { if (b.wet > 0 && !(b.wasWet > 0) && b.vy < -2) { spray(b.x, Math.min(20, 4 + b.radius * 8), Math.min(7, -b.vy * 0.8)); foley.splash({ size: Math.min(3, b.radius * 2), speed: Math.min(50, -b.vy * 5) }); } }
     for (let i = bits.length - 1; i >= 0; i--) { const p = bits[i]; p.vy -= 9.81 * dt; p.x += p.vx * dt; p.y += p.vy * dt; p.left -= dt; if (p.left <= 0 || (p.drop && p.vy < 0 && p.y < level(p.x))) { bits[i] = bits[bits.length - 1]; bits.pop(); } }
     if (pumping) for (const q of ship.rooms || []) q.water = Math.max(0, q.water - 0.35 * dt);
@@ -89,7 +90,7 @@ export function createApp({ canvas, over, size, loopOptions = {}, pointerOptions
     const uw = Math.max(1, Math.round(8 * dpr)) / dpr, cols = Math.max(30, Math.floor(w / uw + 1e-6)), rows = Math.max(20, Math.floor(h / (uw * 2) + 1e-6)); if (!hud || hud.cols !== cols || hud.rows !== rows) hud = createGrid(cols, rows);
     across = cols >= 110 ? 9 : cols >= 56 ? 5 : 3; foot = Math.ceil(9 / across) * 3; words.resize(cols, rows, cols * uw, rows * uw * 2, dpr); put(over, (w - cols * uw) / 2, 0);
     const down = HEAD * uw * 2, tall = h - down - foot * uw * 2 - (h - rows * uw * 2), cw = Math.max(2, Math.round(Math.max(3.6, Math.sqrt((w * tall) / 2 / (w > 800 ? 17000 : 8000))) * dpr)) / dpr, c = Math.ceil(w / cw), r = Math.max(6, Math.ceil(tall / (cw * 2)));
-    if (!grid || grid.cols !== c || grid.rows !== r) grid = createGrid(c, r); picture.resize(c, r, c * cw, r * cw * 2, dpr); put(canvas, (w - c * cw) / 2, down);
+    if (!grid || grid.cols !== c || grid.rows !== r) grid = createGrid(c, r); picture.resize(c, r, c * cw, r * cw * 2, dpr); put(canvas, (w - c * cw) / 2, down); canvas.style.clipPath = `inset(0 0 ${Math.max(0, down + r * cw * 2 - (rows - foot) * uw * 2)}px 0)`;        // (nothing of it beside the buttons)
     // Wide enough for the ship, and tall enough for her mast and the bottom of the sea.
     const ratio = picture.cell ? picture.cell.h / picture.cell.w : 2, u = Math.max(12.5 / c, (w > h ? 13 : 17.4) / (r * ratio)), mid = eye.x + eye.u * (c / 2); eye.u = u; eye.v = u * ratio; eye.x = (ship ? mid : 0) - (u * c) / 2; eye.y = depth(0); if (ship) eye.x = ship.x - (u * c) / 2; dirty = true; drawn = -1e9;
   }
@@ -111,7 +112,7 @@ export function createApp({ canvas, over, size, loopOptions = {}, pointerOptions
     Object.keys(TOOLS).forEach((t, i) => button(t, t, i, tool === t, () => { tool = t; says = t === "load" ? `next: ${CARGO[cargo].kind}` : TOOLS[t]; }, TOOLS[t]));
     button("flow", flowing === "still" ? "current" : flowing, 3, flowing !== "still", () => setFlow(FLOWS[(FLOWS.indexOf(flowing) + 1) % FLOWS.length]), `Current: ${flowing}`);
     button("waves", waving, 4, waving !== "calm", () => { waving = WAVES[(WAVES.indexOf(waving) + 1) % WAVES.length]; says = { calm: "the sea lies down", swell: "a swell", storm: "a storm comes up" }[waving]; }, `Waves: ${waving}`);
-    button("pump", "pump", 5, pumping, () => { pumping = !pumping; says = pumping ? "a third of a ton a second, each room" : "the pump stands still"; }, `The pump is ${pumping ? "on" : "off"}`);
+    button("pump", "pump", 5, pumping, () => { pumping = !pumping; says = pumping ? "a third of a ton a second a room" : "the pump stands still"; }, `The pump is ${pumping ? "on" : "off"}`);
     button("new", "new ship", 6, false, newShip, "A new ship");
     button("steps", stepped ? "8-bit" : "smooth", 7, stepped, () => { stepped = !stepped; }, stepped ? "Fifteen pictures a second" : "As many pictures as the screen can");
     button("sound", sound.on ? "sound" : "no sound", 8, sound.on, () => { sound.set({ on: !sound.on }); }, sound.on ? "Sound on" : "Sound off");
