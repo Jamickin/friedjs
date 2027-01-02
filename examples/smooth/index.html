@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>8-bit to smooth</title>
+  <meta name="claude:search" content="A fire, a stretch of water, a waterfall made of cycling colours and a turning model, all drawn in text characters, with one slider for all four: from the steps of an 8-bit machine to every picture the screen can show. The rules stay the same at every setting, only the drawing between steps changes. Drag the water to stir it.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400&display=swap">
+  <style>
+    html, body { margin: 0; height: 100%; background: #0a0908; overflow: hidden; }
+    #stage { position: fixed; inset: 0; }
+    canvas { position: absolute; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="view" role="img" aria-label="A fire, water, a waterfall and a turning model. Drag the water to stir it."></canvas>
+    <canvas id="words"></canvas>
+  </div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

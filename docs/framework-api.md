@@ -26,17 +26,25 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-grid-ui.js` | words, buttons, menus and fields in the grid |
 | `fried-raster.js` | shapes: lines, ellipses, polygons, at any size |
 | `fried-light.js` | lamps, lit sides and shadows; a sun over a whole map, so that a flat picture seen from above gets depth |
+| `fried-relief.js` | a figure seen from the side: a flat sprite made round, with a sun and lamps on it |
+| `fried-smooth.js` | one setting from 8-bit steps to smooth, for everything that moves; a game's settings can offer it |
 | `fried-cycle.js` | water, rain, a glow: colours that flow through a still drawing |
 | `fried-fire.js` | fire, sparks, embers, smoke |
 | `fried-fluid.js` | water you can stir: currents, waves, ink, a sea |
+| `fried-swell.js` | the edge of a sea seen from the side, and what floats on it |
 | `fried-elements.js` | fire, water and light that act on each other: a candle, a spill, a burning floor, walls |
+| `fried-riff.js` | music as lines of text, on the beat: riffs, players that come and go, a tempo |
 | `fried-foley.js` | the sounds of things that hit, by weight and speed: swing, hush, thud, slap, splash, roll, and combo steps |
 | `fried-sound.js` | sounds: short ones, ones that last and bend, heard near or far and behind walls; no files |
+| `fried-engine.js` | the sound of an engine from its numbers, and how its revs rise and fall: a minibus, a small car, a diesel, a V8, a single, or your own |
 | `fried-terrain.js` | ground with height, known only in places: a map to uncover, hills to tilt and turn |
 | `fried-ornate.js` | worked metal: an old game's frame, scrolls, studs and rings, lit from one side |
 | `fried-gilt.js` | fried's own look for a UI: frames, bars, marks, names and a wall of knotwork, in characters |
 | `fried-march.js` | a 3D scene made of simple shapes, seen from any angle |
 | `fried-mesh.js` | a 3D model from an STL file |
+| `fried-maps.js` | bricks, boards, metal: pictures on a fried-mesh model, for its light as much as its colour |
+| `fried-shadows.js` | models of a fried-mesh scene throw shadows on each other and on the ground, from its own sun and lamps |
+| `fried-reflections.js` | wet roads, puddles, water, windows and polished things in a fried-mesh scene show what is round them; rain as one number |
 | `fried-far.js` | a big scene for fried-mesh, seen a long way: far things drawn plainer |
 | `fried-fine.js` | smaller characters where a picture shows what is far off |
 | `fried-card.js` | desktops: a `fried-mesh` scene in very many small characters, drawn by the graphics card |
@@ -47,7 +55,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | **Those who decide for themselves** | |
 | `fried-minds.js` | anything with a mind: traits from a seed, whose turn it is to think |
 | `fried-drivers.js` | cars in a game that follow, stop, give way, change lane, get fed up and hear a hoot |
-| `fried-body.js` | things with weight: they fall, bounce, roll, slide, stick, squash, are hit and knock into each other |
+| `fried-body.js` | things with weight: they fall, bounce, roll, slide, stick, squash, fly as a disc or a glider does, float, fall asleep, are hit and knock into each other |
 | **Text, sites and records** | |
 | `fried-epub.js` | reading an EPUB book as plain paragraphs |
 | `fried-lexicon.js` | names in a text that can be tapped, a note for each |
@@ -62,7 +70,9 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `patcher.js` (Patch API) | a small edit to a file you'd rather not rewrite |
 | `fried-map.mjs` (fried.map) | what a file holds, without reading it all |
 | `fried-sync.mjs` (Copying fried into an app) | an app in another folder needs fried, or a newer one |
-| `fried-panel.js` | a game is being made and needs switches, sliders, slow motion and timing that players never see |
+| `fried-panel.js` | a game is being made and needs switches, sliders, slow motion, the time of day and timing that players never see |
+| `fried-peek.js` | a menu stands before the very thing its slider changes, and should make way while it is moved |
+| `fried-day.js` | the hour of a day in words, on a clock, as a colour, or as a slider |
 | `fried-probe.js` | testing a grid app with no browser: a mouse, a clock, the screen as text |
 | `tests/helpers/mini-dom.js` (Scoped roots) | testing a `ui(...)` page with no browser |
 
@@ -869,7 +879,7 @@ nothing.
 ## fried-light.js — optional lighting for a character grid
 
 ```js
-import { createLighting, dayAt, shareLight, toneGlyph } from "./addons/fried-light.js";
+import { createLighting, dayAt, sceneLight, shareLight, toneGlyph } from "./addons/fried-light.js";
 ```
 
 `fried-grid`'s `createLight` is a flat field: it knows where light falls,
@@ -986,6 +996,9 @@ if (!matchMedia("(prefers-reduced-motion: reduce)").matches) loop.start();
   stable hash of the cell) roughens the band edges, `bands` snaps to hard
   steps first.
 
+- `createLighting(cols, rows, { smooth })`, with a `fried-smooth` setting: `paint` lights in finer steps, and the shadows of `movers`
+  glide from cell to cell. Without it, and at 0, as ever.
+
 ### Depth for a picture seen from above
 
 ```js
@@ -1037,6 +1050,10 @@ L.paint(flat, { hour: 22, lamps: [{ id: "lamp", x: 27, y: 14, h: 4, radius: 12, 
 - `dayAt(hour)` -> `{ sky, sun, from, high }`: the light of an hour. `from` points to the sun on the picture (up is negative; it is
   always in the upper half, since a hill lit from under reads as a hole), `high` is how many rows the way there climbs for a row
   along. By night it is the moon.
+- `sceneLight(hour, { turn, front })` -> `{ sun, ambient }`: the same light for a scene of models, to spread into `fried-mesh`'s scene:
+  `{ camera, meshes, ...sceneLight(9) }`. The map's right is the scene's x, its bottom z; `turn` turns the sun's way by so many degrees, `front: true` brings the sun to
+  our side, as far to the left or right and as high, for a scene seen from the side (`fried-relief`). A light of your own
+  like `dayAt` gives works in place of the hour.
 - The daylight alone, `daylight({ sky, sun, from, high, strength, contact, longest, movers, view? })`, is worked out into `day`, a field `{ r, g,
   b }` with 1 for open ground at noon, for a game that chooses its characters by the light: `L.relight({ lights }); L.restore()
   .addField(L.day).finish()`. It is kept, as `relight` is, and returns `{ changed, whole, cells }`. `view`,
@@ -1047,6 +1064,52 @@ L.paint(flat, { hour: 22, lamps: [{ id: "lamp", x: 27, y: 14, h: 4, radius: 12, 
 - It costs, at 100 x 90 characters, 0.5 ms a picture with people walking, 1 at night with four lamps, 3 to 4 when the sun moves too
   (Node 22, Xeon; a phone takes longer). `examples/depth/` has a village with a switch between flat and deep, the hour and the
   strength on sliders (`node examples/depth/build.mjs` makes it one HTML file). Types are in `addons/fried-light.d.ts`.
+
+## fried-relief.js — optional light for a figure seen from the side
+
+`fried-light` looks down on a sheet of heights. A figure seen from the side has none, only an outline. `fried-relief` blows that up, as
+soap does in a hoop: a circle becomes a ball, an ear a small one beside it. Then a sun falls on it, and lamps. It imports nothing.
+
+```js
+import { createRelief } from "./addons/fried-relief.js";
+import { sceneLight } from "./addons/fried-light.js";
+import { createGrid, TRANSPARENT } from "./addons/fried-grid.js";
+
+const bird = createGrid(24, 12).clear(" ", 0, TRANSPARENT);          // painted flat, each thing in its own colours, air see-through
+for (let y = 0; y < 12; y++) for (let x = 0; x < 24; x++) if ((x - 11.5) ** 2 + ((y - 5.5) * 2) ** 2 < 100) bird.set(x, y, "v", 0x5a2810, 0xe87838);
+const round = createRelief(bird);                                    // once for each picture: of one that tumbles, for each turn
+const lit = round.light({ ...sceneLight(9, { front: true }) });      // { cols, rows, ch, fg, bg }: draw where round.own[i] is 1
+```
+
+- Roundness, `createRelief(picture, { filled?, flat?, rim?, aspect?, sweeps? })`, from a grid or `{ cols, rows, ch, fg, bg }`. The thing is wherever there is ink
+  or a colour behind it (all but blanks on `flat`, a grid's one ground colour), or where `filled` (given, or the picture's own) isn't 0. `rim` is how many
+  columns in from its outline it bends: 0 all the way, a ball; 3 or 4 for a wall, a van, a hill, whose middle is flat. A thing that goes on past the picture's edge
+  bends there too, so give the picture more room than is shown.
+- Light on it, `light({ sun?, ambient?, lamps?, steps?, wrap?, strength?, hue?, tones?, keep?, pick?, stamp?, to? })`, gives the picture's colours lit, ink and ground together, and
+  leaves the picture as it was. What it returns is written over by the next call. The same light again is the same object and no work.
+  `sun` and `ambient` are `fried-mesh`'s: `{ dir, col, power }`, `dir` the way the light goes, `[x, y, z]`, y up and z towards us. `sceneLight(hour, { front: true })` gives both,
+  the very sun a map has at that hour, brought to our side; `sun: null` is none.
+  When the sun is low most of what one sees of a figure lies in the shade: `sceneLight(hour, { front: true, glow: 1 })` brings half of a low sun's light round to the
+  far side (0, as it comes: none), the lit side stays as it is. At noon and by night it does nothing.
+  `steps` (3) is how many steps a light takes from none to all, so 3 makes four flat tones; 0 is smooth. From one setting `v` between 8-bit (0) and smooth (1):
+  `steps: v < 1 ? Math.round(3 / (1 - v)) : 0`.
+  `wrap` (0.35) is how far round a light reaches; 0 is the hard edge of a place without air. The far side gets `ambient` and nothing else.
+  `strength`: 0 flat (that hour's light all over), 1 the usual, 1.5 a lot.
+  `hue` (1) is how far a thing keeps its own colour in the shade. The sky is blue, and half of a figure gets only the sky: multiplied by it cream goes slate, a
+  yellow goes olive, and with a red sun both go lilac. With `hue` what is warm stays warm, what is pale stays paler, a green thing by night is dark and not blue, and
+  no colour gets more purple than it was painted. Snow, painted bluish, stays bluish. A blue lamp is still blue. 0 multiplies and no more.
+- Lamps are `relight`'s, `{ x, y, h, radius, color, power }`, in characters of this picture: take off where it stands. Or `{ dir, color, power }`, a light with no place:
+  lava below is `{ dir: [0, 1, 0], color: 0xff7020 }`. They throw no shadows here.
+- A game's own tones, `tones: [[0.5, 0.64, 0.65], [0.76, 0.87, 0.86], 1, 1.2]`, the dark side first, in place of sun and ambient: what each leaves of a colour. A tone can mix toward
+  a colour too: `{ to: 0xffffff, much: 0.35 }`, over what `of` leaves of it (`of: 1.1`, all of it if left out); eyes that should stay black go in `keep`. And
+  `pick(color, light, tone, lit, i, ink)` has the last word, asked for the ink and the ground of each character, `i` its place in the picture's arrays. Eyes that shine by
+  night: `(c, light, tone, lit, i) => (night && c === EYE && round.normals[i * 3 + 2] > 84 ? 0xf8f0a0 : lit)`. A `pick` made once and kept costs least.
+  `keep` leaves characters alone (eyes, a lit window). `stamp`: another number when colours, or `keep`, have changed in the arrays they are in.
+- A figure that changes its outline: `update()`, or `update(next)` with another picture of its size. Nothing new is made.
+- With other lamps of the scene, shadows aside: `into(L, x, y)` puts heights and normals into a sheet of `createLighting`; then `L.ambient().point(lamp)`, and not
+  `L.normals()`, which takes the empty air beside an outline for a cliff.
+- It costs (Node 22, a cloud machine) 0.04 ms for the outline of 206 characters, 0.01 for a sun on it, 0.03 with a fire; for 2,700 characters 0.7, 0.07 and 0.3. 16 bytes a
+  character of the picture. `examples/relief/` has a robin twice, flat and round (`node examples/relief/build.mjs` makes it one HTML file).
 
 ## fried-look.js — optional: the look fried games are drawn in
 
@@ -1286,6 +1349,76 @@ them as without; a phone takes longer. `examples/backing/` has a farmyard painte
 drawn in characters, each with the switch (`node examples/backing/build.mjs`
 makes it one HTML file). Types are in `addons/fried-backing.d.ts`.
 
+## fried-smooth.js — optional setting for how smoothly a game moves
+
+fried moves in steps, as an 8-bit machine did: that is where it starts. A game that wants more,
+or that lets its player choose, makes one of these and gives it to its tools.
+
+```js
+import { createSmooth } from "./addons/fried-smooth.js";
+import { createGrid } from "./addons/fried-grid.js";
+import { createElements } from "./addons/fried-elements.js";
+import { createCycle } from "./addons/fried-cycle.js";
+
+const smooth = createSmooth({ value: 0.5 });             // 0 is 8-bit (as without it), 1 is smooth
+const world = createElements(40, 20, { smooth }), sea = createCycle(40, 20, { palette: [0x0b2a5a, 0x1f5fa8, 0x6fb6ff], ranges: [{ from: 0, to: 2, rate: 6 }], smooth });
+const grid = createGrid(40, 20);
+
+// with fried-loop: createLoop({ step, update, render(alpha) { frame(loop.time + alpha * step); } })
+function frame(time) {
+  world.update(time);                                    // the rules: the same steps at any value
+  if (!world.moved) return;                              // no other picture is due yet
+  grid.clear();                                          // your ground: draw it by world.seen
+  sea.apply(grid, time);
+  world.draw(grid, { water: [0x1c5364, 0xa9e6ea], fire: [0x6e1c08, 0xffe08a] });
+}
+frame(0); frame(0.05);
+smooth.value = 1;                                        // the player's slider, live
+```
+
+**The rules never hear of it.** What burns, how far a wave runs, when a step comes: the same at every
+value, so a game plays the same for everyone. Between two steps the drawing shows pictures of the way
+there, and with that everything is seen up to one step later than it is (a tenth of a second for a ground, an eighth for water): draw what
+a finger holds yourself, at the finger.
+
+- `createSmooth({ value })` -> the setting. `value` is 0 to 1 and may change at any time.
+  `pictures` is how many pictures a second that asks for: 0 at 8-bit, where each tool shows its own steps; 20 at
+  0.25; 30 at 0.5; 60 at 0.75; Infinity at 1, one for every frame of the screen. All tools
+  share that clock, so what they draw falls into the same frames. Something that steps
+  faster by itself (a fire takes 24 a second) keeps its own steps.
+- Who takes it, as `smooth`: `createFire`, `createFlame`, `createSparks`, `createFluid`, `createElements`
+  (which hands it to its own water, fire and light), `createCycle`, `createLighting`, and `fried-mesh`'s `stepAngle`. Sparks glide anyway: only their colours change.
+  Each works without it, and none loads this file.
+- Light: `createLighting(cols, rows, { smooth })` makes the steps of light in `paint` finer (1/32 at 8-bit, 1/128 at 1), and lets the
+  shadow of a `mover` pass from one cell into the next instead of jumping. Lamps and the hour take any number:
+  let them go in your steps, `hour: 6 + smooth.steps(time, 2) / 60`, and the sun jumps twice a second at 8-bit and glides at 1.
+- When to draw: `fire`, `flame`, `fluid` and `elements` have `moved` after `update(time)`:
+  whether there is another picture. Ask that, and not what `update` returns: that is the steps taken, as ever, and 0 for
+  every picture between two steps, so a page that draws only on a step (`if (flame.update(t)) draw()`) stays 8-bit at any value.
+  `elements.happened` is news only when it isn't 0. With a clock of your own: `step` or `tick`, then
+  `between(part)`, from 0 (as it was before that step) to 1.
+- A step of your own, `step(size)`: whole at 8-bit, half at 0.5, none at 1. For a flame that leans with the phone,
+  `createUpright({ step: () => smooth.step(Math.PI / 12) })`; for `fried-fire`'s `stepAngle(target, current, smooth.step(Math.PI / 12))`; for sprites, whose
+  `snap` counts parts of a cell, `snap: smooth.value < 1 ? 4 / (1 - smooth.value) : 0`.
+- For things of your own: `steps(time, rate)` is how many steps something has taken, whole ones at
+  8-bit and with part of the next one when smoother (`rolled: smooth.steps(time, 4)` for a sea);
+  `part(time, last, rate)` how far on from the step at `last` the picture is, 1 at 8-bit;
+  `frame(time, rate)` a number that changes when another picture is due (null: when your own step comes);
+  `color(ramp, u)` a colour of a ramp, one of its own at 8-bit, between two of them otherwise.
+
+**What it costs.** One picture costs about the same at any value, so the cost goes by how many there are. Measured in Node
+at a phone's size (72 x 68, its canvas too), a second of play took, at 0, 0.5 and 1: a fire 35, 50 and 89 ms, a sea 27, 81
+and 147, a ground with fire, water and light 38, 80 and 142, the waterfall of a colour cycle 24, 71 and 122; the sun and six
+walkers' shadows (without the canvas) 0.2 to 0.4 ms a picture at any value. A phone takes several times that: half is a good stop there.
+
+**Less motion.** A device can ask for it (`prefers-reduced-motion`), and that wins: it decides
+whether things move at all, and `smooth` only how. Hand your tools no new time, and every picture stays as it is
+at any value; nothing starts to move because of it. For what must still move then, 0 is the calmer choice for a turn or a
+pan, 1 for something that blinks.
+
+`examples/smooth/` has a fire, water, a waterfall of cycling colours and a turning model with one
+slider for all four (`node examples/smooth/build.mjs` makes it one HTML file). Types are in `addons/fried-smooth.d.ts`.
+
 ## fried-cycle.js — optional colour cycling
 
 ```js
@@ -1314,12 +1447,15 @@ for (let y = 6; y < 26; y++) cyc.set(20, y, y % 4); // paint once
 cyc.apply(grid, loop.time);                   // before shade() or r.draw(grid)
 ```
 
-- `createCycle(cols, rows, { palette, glyphs?, ranges? })` -> a cycle.
+- `createCycle(cols, rows, { palette, glyphs?, ranges?, smooth? })` -> a cycle.
   `palette` is a list of colours (at most 256); `glyphs`, if given, one per
   entry (a glyph, or `null` where the cell keeps its own); `ranges` a list
   of `{ from, to, rate, reverse? }`: entries `from..to` (inclusive) step
   `rate` times a second, forward or with `reverse` the other way. Ranges
-  may not overlap; an entry in no range never changes. Mistakes (a range
+  may not overlap; an entry in no range never changes. `smooth` is a
+  `fried-smooth` setting: between two steps a colour is on its way to the next, a glyph
+  changes half way, and an entry beside a see-through one fades into what lies under it.
+  Mistakes (a range
   off the palette, overlapping ranges, a glyph list of the wrong length,
   an entry not in the palette, a grid of another size) throw and say which.
   The cycle has `set(x, y, index, ch?)` (the cell takes entry `index` from
@@ -1421,12 +1557,15 @@ renderer.sprites(sparks.sprites());                                          // 
   `warm` steps run at once so the first picture already burns (default
   48). The fire has `update(time)` (steps on to a loop's clock at `rate`, at
   most 6 at once so a page that slept wakes to a fire, not a fast-forward;
-  returns the steps taken), `tick(n)`, `draw(grid, { colors, glyphs?,
-  min?, max?, edges?, x?, y?, bg? })` (cells at least `min` hot take a
+  returns the steps taken, 0 for a picture between two of them: with `smooth`, `moved` says when to draw), `tick(n)`, `draw(grid, { colors, glyphs?,
+  min?, max?, edges?, x?, y?, bg?, backs? })` (cells at least `min` hot take a
   glyph from `glyphs`, a list of bands coolest first, a cell keeping its
   pick while the flame rises through it, and a colour from `colors`, deep
   to bright; colder cells are left as the grid has them, so fires drawn
-  one after another lie in layers; returns the cells drawn), `heat(x, y)`,
+  one after another lie in layers; `backs` is told below; returns the cells drawn), `moved` (whether the
+  last `update` made another picture) and `between(part)`, both for the option `smooth`, a
+  `fried-smooth` setting that draws the fire between its steps, `heat(x, y)`,
+  `lift(x, y?)` (how hard its hot air lifts, below),
   `top(x0?, x1?, min?)` (the highest row that hot between two columns, for
   where sparks start; -1 for none), `setSources(list)`, `set({ height,
   rate, turbulence, wind, flicker })`, `resize(cols, rows)` (the size it has, or none yet, changes nothing), `clear()`,
@@ -1439,7 +1578,7 @@ renderer.sprites(sparks.sprites());                                          // 
   fires can lean two ways. A flame is blown by the cells it is in: lay the wind
   over all it will lean across, not over its fuel alone. Mistakes (no size, a source with no
   width, no colours) throw and say which.
-- `createFlame(cols, rows, { x?, y?, radius?, wide?, up?, aspect?, height?, sway?, power?, rate?, turbulence?, flicker?, seed?, warm? })`
+- `createFlame(cols, rows, { x?, y?, radius?, wide?, up?, aspect?, height?, sway?, power?, rate?, turbulence?, flicker?, seed?, warm?, smooth? })`
   -> one flame off a round core, like a ball of fire, that burns any way up.
   `x`, `y` is the core's middle in cells (default the grid's), `radius` half
   its height in rows (an eighth of `rows`), `wide` how many times wider than
@@ -1450,13 +1589,13 @@ renderer.sprites(sparks.sprites());                                          // 
   `createFire`. Change `up` with `set` while it burns and the root goes the new
   way at once while what's already burning bends round after it: nothing is
   rotated or snapped. It has `set({ x, y, radius, wide, up, height, sway, power,
-  rate, turbulence, flicker })`, `update(time)`, `tick(n)`, `heat(x, y)`,
-  `tip(min?)` (the furthest cell along `up` at least `min` hot, as `{ x, y, reach }`, `reach` in rows from the core; null when it's out), `draw(grid, { colors, glyphs?, min?, max?, bg?, inside? })` (`inside(x, y)`
+  rate, turbulence, flicker })`, `update(time)`, `tick(n)`, `moved` and `between(part)` as a fire's, `heat(x, y)`,
+  `tip(min?)` (the furthest cell along `up` at least `min` hot, as `{ x, y, reach }`, `reach` in rows from the core; null when it's out), `draw(grid, { colors, glyphs?, min?, max?, bg?, backs?, inside? })` (`inside(x, y)`
   says which cells it may draw in, for a flame in a glass), `clear()`, `cols`,
   `rows`, `ticks`, `up`.
 - `FIRE_GLYPHS` -> the bands a fire is drawn in by default, coolest first;
   `FIRE_GLYPHS_THIN` -> thin all the way up, for a dim fire behind another.
-- `createSparks({ max?, seed? })` -> particles. `emit(n, { kind?, x, y,
+- `createSparks({ max?, seed?, smooth? })` -> particles. `emit(n, { kind?, x, y,
   w?, h?, colors, ... })` throws `n` from cell `(x, y)` spread over `w` x
   `h` (none past `max`, default 240): `kind` is `"spark"` (quick, bright),
   `"ember"` (slow, drifting) or `"smoke"` (slow, thinning, not additive),
@@ -1488,7 +1627,7 @@ renderer.sprites(sparks.sprites());                                          // 
   the browser doesn't ask first, gravity off `devicemotion` instead),
   allows for the screen having turned (`screen.orientation.angle`), smooths
   shaky readings (`smooth`, 0..1, default 0.25) and moves in whole steps
-  (`step` radians, default a 24th of a turn, with a little hold so a shaky
+  (`step` radians, or a function that gives them, default a 24th of a turn, with a little hold so a shaky
   hand doesn't flick it). `angle()` is the turn in radians, clockwise on
   the screen, to give the fire's canvas (a CSS `rotate`). Lying flat there
   is no up on the screen, so it holds where it was; with no sensor or no
@@ -1514,8 +1653,72 @@ renderer.sprites(sparks.sprites());                                          // 
 For depth, lay two or three fires over one another and draw the furthest
 first: a wide dim one with `FIRE_GLYPHS_THIN` and `edges: false`, the
 body, and a small hot heart with a high `min`. Draw the still scene (logs,
-stones) first and the fire over it. Types for TypeScript consumers are in
-`addons/fried-fire.d.ts`.
+stones) first and the fire over it.
+
+**On light paper** thin characters alone nearly vanish. `backs` is a second ramp, deep to bright by heat like `colors`, for
+what lies behind them. An entry of null leaves the paper as it is, so the tips stay thin (with `bg` set, they get that one
+colour); without `backs` nothing changes:
+
+```js
+import { createFire } from "./addons/fried-fire.js";
+import { createGrid } from "./addons/fried-grid.js";
+
+const grid = createGrid(60, 24), fire = createFire(60, 24, { sources: [{ x: 20, y: 23, width: 20 }], height: 8 });
+grid.clear(32, 0, 0xf4ecd8);
+fire.draw(grid, { colors: [0x8a2408, 0xb8340a, 0x7a2004, 0xfff4c0], backs: [null, 0xf6b06a, 0xf49038, 0xffb830] });
+```
+
+**Hot air** lifts what is over a fire seen from the side. `lift(x, y?)` is how hard, as a plain number: 0 not at all, about 1
+over a wide flame at full power (0.3 at half power; and a fire much narrower than it is tall lifts less, 0.4 at 6 wide and 10 high). It is as strong as what burns under it at that moment, wider and weaker
+the higher, gone three flames up, and leans with `wind`. `y` is a row and may lie above the grid; left out, it is right over
+the flames. Times the newtons a thing is to feel, it is a push for `fried-body`, or for bodies of your own; the two modules
+don't know each other:
+
+```js
+import { createFire } from "./addons/fried-fire.js";
+import { createBodies } from "./addons/fried-body.js";
+
+const fire = createFire(60, 24, { sources: [{ x: 20, y: 23, width: 20 }], height: 8 });
+const world = createBodies({ ground: { height: () => 0 } }), paper = world.add({ x: 30, y: 12, mass: 0.05 });
+fire.update(1);
+// One row is one metre here. Rows count down and a body's y counts up, so the fire's row 23 is the ground.
+paper.forceY = 1.2 * fire.lift(paper.x, 23 - paper.y);   // before each step: 1.2 N over a full flame, and it weighs 0.5
+world.step();
+```
+
+**A push that never ends holds things up.** Over a fire that goes on burning, whatever the push can carry rises to where it
+weighs as much as the push and hangs there for ever: right for paper and ash, wrong for somebody who should be thrown up and come
+down. Letting the push fade with how fast the body rises already doesn't help, since what hangs doesn't rise. Two things do. Give the
+hot air as wind and not as a push, and what is light for its size hangs while what is heavy falls through:
+
+```js
+import { createFire } from "./addons/fried-fire.js";
+import { createBodies } from "./addons/fried-body.js";
+
+const fire = createFire(60, 40, { sources: [{ x: 20, y: 39, width: 20 }], height: 10 });
+const world = createBodies({ ground: { height: () => 0 }, place: (x, y) => ({ windY: 14 * fire.lift(x, 39 - y) }) });   // 14 m/s over a full flame
+```
+
+Or let the push end: so many seconds of it for each time a body comes over a fire, and new ones only once it has been out of it.
+
+```js
+import { createFire } from "./addons/fried-fire.js";
+import { createBodies } from "./addons/fried-body.js";
+
+const STEP = 1 / 60, HOLD = 0.5, fire = createFire(60, 40, { sources: [{ x: 20, y: 39, width: 20 }], height: 10 });
+const world = createBodies({ step: STEP, ground: { height: () => 0 } }), ori = world.add({ x: 30, y: 12, mass: 10 });
+let over = 0;                                            // how long it has been over the fire, in seconds
+for (let k = 0; k < 60; k++) {
+  const lift = fire.lift(ori.x, 39 - ori.y);
+  over = lift > 0 ? over + STEP : 0;
+  ori.forceY = over <= HOLD ? ori.mass * 30 * lift : 0;  // 3 g over a full flame, for half a second
+  world.step();
+}
+```
+
+It costs nothing until it is asked; then the heat is added up once a step of the fire, however many ask.
+
+Types for TypeScript consumers are in `addons/fried-fire.d.ts`.
 
 ## fried-fluid.js — optional water engine, in character cells
 
@@ -1529,7 +1732,7 @@ wave and takes the water it passes along; the water beside the push is
 dragged with it, and eddies curl in its wake. Waves bounce off walls and
 rocks. Ink is carried along, and so is the sea itself, character by
 character. One square of water is two characters across and one down.
-Nothing in the picture is random or blended: an ink's colour steps down its
+Nothing in the picture is random or, unless you ask (`smooth`), blended: an ink's colour steps down its
 ramp as the ink thins, a wave lights its near side a shade or two, and where
 the water runs, glints step downstream. Plain data, runs in Node; ASCII only
 by default; the same pushes give the same water.
@@ -1585,7 +1788,12 @@ renderer.draw(grid);
   through a gap. The page draws them: `draw` leaves their characters as the grid has them.
   They are copied, so call it again when they change; `resize` drops them. A rock or a
   float doesn't feel them.
-- Readings: `ink(x, y, k?)`, `flow(x, y)`, `height(x, y)`, `top`, `ticks`,
+- Time without a clock of your own: `update(time)` steps it on to a loop's clock, `rate` times a second (an option of
+  `createFluid`, 8), and returns the steps it took; `moved` says whether there is another picture. With the option `smooth`, a `fried-smooth`
+  setting, it is drawn between its steps; with `step` by hand, `between(part)` says how far on, and
+  `seen(x, y)` is the ink in that picture.
+- Readings: `ink(x, y, k?)`, `flow(x, y, out?)` (rows a second as `{ x, y }`; give it an
+  object of yours to fill where you ask often, or it makes one each time), `height(x, y)`, `top`, `ticks`,
   `rocks` and `settings` say how it is; `resize(cols, rows)` starts the water
   again at another size with the rocks where they were, `clear()` empties it.
 - Drawing it: `draw(grid, { inks, sea, ... })` returns how many characters it
@@ -1626,7 +1834,34 @@ water come of the flow itself, and the ground is uneven, so there is always some
 water beside slow. `calm` turns true once it rests, and false as soon as gravity
 changes. Leave `current` at 0 with it: that is a course of its own, laid over the rest.
 
+A sea seen from the side needs no sheet of water: that is `fried-swell.js`, below.
+
 Types for TypeScript consumers are in `addons/fried-fluid.d.ts`.
+
+## fried-swell.js — optional: a sea seen from the side, as one row of water
+
+A sea seen from the side needs one row of water and not a sheet of it. `createSwell(cols, opts?)` is the waves of
+`fried-fluid` on a line, about fifty times cheaper than the smallest sheet as wide. It imports nothing, so a page that
+has no other water leaves `fried-fluid.js` out:
+
+```js
+import { createSwell } from "./addons/fried-swell.js";
+
+const swell = createSwell(192, { borders: "wrap", waveLife: 1.5 });
+swell.splash(60, { wide: 4, deep: 0.8 });           // something fell in at column 60
+swell.step(1 / 60);
+const surface = (x) => 30 - swell.height(x) * 6;    // the row its top is on, where a whole heap stands 6 rows high
+const tip = Math.atan(swell.slope(60) * 6 / 0.5);   // how a raft lies on it (a character is half as wide as it's tall)
+```
+
+Its options are `waves` (rows a second, default 28), `waveLife` (2.5) and `stirLife` (6), the seconds until half is gone, and
+`borders`: `"walls"` (waves come back), `"open"` (they run off) or `"wrap"` (the ends are joined). `splash(x, { wide, deep })` heaves it up (below 0: draws it down), `stir(x0, x1, { dt, radius, force })` is
+something that went along in it. `height(x)`, `slope(x)` (the rise from one character to the next) and `flow(x)` (rows a second, to
+the right) take any x, also between two characters, and past the ends as well: with `"wrap"` they go round. `calm`, `ticks`,
+`settings`, `set({ ... })` and `clear()` are as in `fried-fluid`. It draws nothing, and lying flat a step costs nothing. A slow swell of your
+own that never rests goes on top: add it to `height`.
+
+Types for TypeScript consumers are in `addons/fried-swell.d.ts`.
 
 ## fried-elements.js — optional: fire, water and light that act on each other
 
@@ -1658,7 +1893,8 @@ world.ignite(5, 20);
 world.pour(28, 18, 28, 22, { dt: 0.2 });                 // a finger went from here to there
 
 function frame(time) {                                   // a loop's clock, in seconds
-  if (!world.update(time)) return;                       // (ten pictures a second: nothing new yet)
+  world.update(time);
+  if (!world.moved) return;                              // (ten pictures a second: nothing new yet)
   const L = world.relight({ ambient: 0.05 });
   for (let i = 0; i < world.n; i++) {                    // the ground is yours to draw
     const { ch, fg } = look.bare(world.wall[i] ? RAMPS.wall : RAMPS.floor, world.wet[i] > 0.25 ? 0x4a6470 : 0x8c7a68, toneOf(L.lum[i]), 0, [L.r[i], L.g[i], L.b[i]]);
@@ -1671,7 +1907,8 @@ frame(0); frame(0.1);
 
 - `createElements(cols, rows, opts?)` -> a ground. `opts` is any of `ELEMENT_RULES`, `rate`
   (steps a second, 10), `seed`, `water` (settings for its `createFluid`, or `false` for
-  none), `fire` (settings for its `createFire`) and `lighting: false` for no light. After a
+  none), `fire` (settings for its `createFire`), `lighting: false` for no light and `smooth`, a
+  `fried-smooth` setting that draws all of it between its steps. After a
   resize make another.
 - `ELEMENT_RULES` -> how it all goes, and the defaults of `set({ ... })`: `burn` (seconds a full
   load of fuel lasts), `spread` (seconds a flame needs to light what is dry a row away), `ragged`
@@ -1710,6 +1947,8 @@ what can burn lights at 1. The rest of what a ground has:
   `step(dt)` is one by hand. `happened` lists what the last one did: characters that `caught`,
   were `doused` or `burnt` out, and wicks `lit` or put `out`, for steam and words (`fried-sound`'s `soundElements` hears it).
   `calm` is true when nothing burns, runs, dries or cools, so a page can rest; `burning` counts.
+  `moved` says whether the last `update` made another picture. For `smooth`: `seen` is `{ wet, burn, ash }` as they are in the
+  picture now (the fields themselves at 8-bit), to draw the ground by, and `between(part)` is for steps taken by hand.
 - Light: `relight({ ambient, lights, fields })` gives the finished `fried-light` lighting (`r`,
   `g`, `b`, `lum`), with your own `lights` added: a moon, a headlight. Heights of your own go
   into `lighting.height`. `lights()` is the list of lamps alone, for a lighting you already have.
@@ -1780,6 +2019,14 @@ A player has:
 - All of it dull at once: `set({ dull })`, 0..1, as under water or behind a door. `sound.dull` says how much.
 - A moment of quiet: `hush({ wait, long, deep, back })`. All goes down by `deep` (0..1, 1) for `long` seconds (0.08), and comes back over `back` (0.25), but for what is played with `over: true` (or a share of it: 0.5).
 - One that is said too late: `play(name, { from })` leaves so many seconds of its beginning out, and comes up without a click.
+- On a beat: `sound.time` is the device's clock in seconds (0 before the first tap), and `play(name, { at })` begins at that moment, to the sample. `wait` counts from now, `at` doesn't: it's one or the
+  other. A moment that is past isn't played. What has an `at` takes room only while it sounds, so a hundred notes can be planned. `long`: seconds until it's let go. `group`: a name, and
+  `cut({ group, at, ringing, soft })` takes back what of it is planned from `at` on (now), and lets go of what sounds unless `ringing` is false. `hush` takes `at` too.
+- The clock stands still while the device sleeps, is off, or the page is out of view. Turned off, what was planned is gone. `const back = sound.keep()` keeps the device from falling asleep until `back()`.
+- Samples of your own, once: `sounds: { crash: { samples, rate, vol, pitch, takes } }`. `samples` are numbers from -1 to 1, `[left, right]`, or a function that makes either (it's told which take), which
+  `ready()` calls in an idle moment. They are as loud as they are; over 1 all are brought down.
+- Sound of your own making: connect it to `sound.out` (an AudioNode, null before the first tap; `sound.out.context` is the device). It goes by the volume, `on`, a hush, `dull` and the ceiling. fried can't know how
+  loud it is, so say how much of the whole it's to have: `set({ aside: 0.4 })`, and the rest share what is left.
 - Beforehand: `ready(names?)`. A sound is worked out when it's first played, and a long one takes 3 to 15 ms on a cloud
   machine and more on a phone: a picture lost, on the very blow it goes with. `ready` does it one take at a time in the
   page's idle moments, all of them or those you name, also before the first tap. It answers a promise that is kept when they're
@@ -1807,15 +2054,21 @@ a `sound` that has `loop`:
   recorded. `freq` is the pitch it has as it is, and it follows the voice from there; without one it is only
   looped, as rain would be. One turn drawn once repeats to the letter and buzzes: several turns that differ
   a little sound alive. Loops of one voice begin together and stay in step, at `vol: 0` too, so you
-  can go over from one to the next.
+  can go over from one to the next. One at `vol: 0` isn't played but counted: it costs nothing, and comes back where it would have been.
+  (`ready: true` beside `parts` keeps all of them running.) Noise at `vol: 0` rests too; a tone or a part with a beat goes on.
 - Its pitch: `ratio` (times the voice's `freq`) or a `freq` of its own. Two parts of the same wave and ratio
   start together and stay together.
 - Its share: `vol`, counted by power: 0.71 and 0.71 are 1, so one part can go over into another at equal
   power (`Math.cos` and `Math.sin` of a quarter turn) and stay as loud. Past 1 they're all turned down.
 - What it's let through: `filter` (`"low"`, `"high"`, `"band"`), `cut` (Hz) and `q`. A narrow band is something that rings.
+- A loop that holds several turns, each a little different, says so: `wave: { …, turns: 23 }`. Then it hops to another of them now and then, in step, and
+  isn't heard over and over in the same order.
+- `once: true` beside `wave: { samples, rate }` is a part that waits: `voice.hit(name, { vol, pitch, wait })` plays it, through all the voice goes through. False if the voice isn't heard.
+- All of it can be heard through something, a cabin or a box: `shell: { vol, filters: [{ filter, cut, q, gain }] }` beside `parts`, with `filter`
+  `"low"`, `"high"`, `"band"`, `"peak"` or `"shelf"` and `gain` in dB for the last two. `set({ shell: 1 })` puts it on and 0 takes it off, in about a tenth of a second.
 - Its beat: `pulse: { ratio, rate, depth, shape }`, in time with the voice (`ratio`) or at `rate` a second.
 
-`set({ volume, freq, pitch, cut, drive, x, y, dull, pan, ease, parts: { name: { vol, freq, ratio, cut, q, rate, depth } } })`
+`set({ volume, freq, pitch, cut, drive, x, y, dull, pan, ease, shell, parts: { name: { vol, freq, ratio, cut, q, rate, depth } } })`
 changes any of it while it sounds, without a click: each value goes over within about three times `ease`
 (0.012 seconds). Only what differs is sent on. `drive` pushes a voice until it grates, if it was made
 with one, and is the way to have it louder. Say `pan`, `x` or `y` from the start if it will ever have a side. At `volume: 0` it's put away, and comes back by itself; `stop()` ends it. Voices
@@ -1855,6 +2108,12 @@ function frame(time) { const steps = world.update(time); if (steps) heard.update
 frame(0); frame(0.1);
 ```
 
+**When it breaks up.** A device works a little ahead of what is heard: on a phone about 5 to 20 thousandths of a second. If the page and
+the game keep the processor busy for longer than that, there's a gap. `createSound({ latency: 0.04 })` asks for 40: a good start for a game
+with an engine on a phone, and all sounds are heard some 30 later, which a hum hides and a tap on a button just shows. It's
+asked when the device is made, and can't be changed after. The browser gives what it can; `voice` sets its changes as far ahead as
+it says.
+
 ### The wind past something fast
 
 ```js
@@ -1880,6 +2139,60 @@ different lengths, so they don't come round together.
 between. What it costs, on a desktop's kind of processor: half a millisecond a step with a whole phone's
 screen on fire, far less for one fire; a lasting voice of five parts, changed every frame, 0.03 ms a frame and
 about 1.5% of one core's audio. Types are in `addons/fried-sound.d.ts`.
+
+## fried-riff.js — optional music, written down as text
+
+```js
+import { createBand } from "./addons/fried-riff.js";
+import { createSound } from "./addons/fried-sound.js";
+
+const sound = createSound({ sounds: {                                            // instruments: a bass is an E here, so a line's 0 is one
+  kick: { parts: [{ wave: "sine", freq: 190, to: 46, dur: 0.14 }] }, bass: { parts: [{ wave: "square", freq: 82.41, dur: 0.9 }] },
+} });
+const band = createBand(sound, {
+  bpm: 150,
+  layers: { kick: { sound: "kick", vol: 0.4 }, bass: { sound: "bass", vol: 0.3, one: true } },
+  riffs: {
+    calm:  { kick: "x... .... x... ....", bass: "0... .... 3... 5..." },
+    storm: { kick: "x.x. x.x. x.x. x.xx", bass: "00.0 0.00 33.3 55.7" },
+  },
+});
+band.start({ riff: "calm" });
+band.update();                                                                   // every picture
+band.set({ riff: "storm", bpm: 170 });                                           // from the next bar on
+```
+
+- `createBand(sound, { layers, riffs, bpm, beats, div, volume, ahead, group })` -> a band. `layers`: its players, each with the name of a `sound`, `vol`, `pan`, and `one` for one that holds a single note at a
+  time (a bass, a tune): until the next one, or a `-`. `riffs`: for each, a line for every layer that plays in it; a shorter line goes round. `beats` to a bar (4), `div` steps to a beat (4).
+  - A character is a step: `x` a hit, `X` a louder one, `0` to `9` and `a` to `w` a note, so many half tones over the sound as it is, `-` lets go, `.` nothing new. Blanks and `|` are for the eye. Give the
+    sounds no `pitch` range, or they're out of tune.
+  - `start({ riff, bpm, layers, volume, wait })` -> from the beginning, `wait` seconds from now (0.05). Before the first tap it waits for that.
+  - `set({ riff, bpm, layers, volume }, when)` -> from the next `"bar"` on, or `"beat"` or `"step"`. `layers: { bass: 0 }` has one hold still, 0.5 plays half as loud. What isn't said stays.
+  - `stop(when, { ring })` -> `"now"`, all of it, or at the next `"bar"`, `"beat"` or `"step"`. With `ring: true` what sounds may ring out.
+  - `update()` -> every picture. It writes `ahead` seconds (0.5) down, so a picture that takes less than that isn't heard. A change takes back what was written past it.
+  - `step`, `beat`, `bar` (gone by, with the fraction, under 0 before the first note), `into` (steps since the riff began), `riff`, `bpm`, `playing`: for what moves along with it.
+  - `next("bar")` -> the moment the next one begins, for a sound of your own on it: `sound.play("crash", { at: band.next("bar") })`.
+
+Its notes are sounds like any other. They share the room with the game's (give a full band `voices: 24`), a blow's hush goes over them, and so do `dull`, the volume and `on`. A faster tempo is only shorter
+steps: nothing is played faster, so nothing is higher.
+
+What it doesn't do: fills, swing, a player who does something else each time. That's a game's own, and with `play({ at })` it's this much:
+
+```js
+import { createSound } from "./addons/fried-sound.js";
+
+const sound = createSound(), bpm = 120, notesOf = (n) => (n % 4 ? [] : [{ name: "tap", volume: 0.5 }]);
+let next = 0, n = 0;                                                             // when the next step is due, and which it is
+const back = sound.keep();
+function update() {                                                              // every picture
+  if (!sound.awake) return;
+  if (next < sound.time) next = sound.time + 0.05;                               // (the first, and after a gap)
+  for (; next < sound.time + 0.5; next += 60 / bpm / 4, n++) for (const note of notesOf(n)) sound.play(note.name, { at: next, group: "band", ...note });
+}
+function change(step, at) { sound.cut({ group: "band", at, ringing: false }); n = step; next = at; }
+```
+
+`examples/riff/` has three riffs, seven players to tap in and out, a tempo, and a blow over all of it.
 
 ## fried-foley.js — optional sounds of things that hit, by plain numbers
 
@@ -1924,6 +2237,98 @@ room that the others left, so a blow is louder after a hush than over a full win
 Under water: `sound.set({ dull: 0.8 })` when the ear goes under and `dull: 0` when it comes up. That's `fried-sound`'s, and takes in all there is, music and wind too.
 
 `examples/foley/` has a light, a heavy and a perfect hit, each layer alone, what comes after a hit, wind behind it all, and slow motion.
+
+## fried-engine.js — optional engine sounds, worked out from an engine's numbers
+
+```js
+import { createEngine, soundEngine, createRevs, renderEngine, enginePull, ENGINE, BODY, HANG, ENGINES, LIVELIER, ENGINE_SOUNDS, ENGINE_RULES } from "./addons/fried-engine.js";
+```
+
+An engine is a list of numbers: how many cylinders, how big, in which order they fire, how long its pipes
+are, how worn it is. Its sound follows from them, with no recordings: one cylinder is followed through its two turns, the
+gas goes down the pipes and echoes, and the intake, the block, the valves and the fan come on top. The
+answer is some two dozen loops of a second, for one lasting voice of `fried-sound`. `docs/engine-sounds.md`
+says why engines sound as they do and how to describe one of your own.
+
+```js
+import { createSound } from "./addons/fried-sound.js";
+import { createEngine, soundEngine, ENGINES, ENGINE_SOUNDS } from "./addons/fried-engine.js";
+
+const sound = createSound({ sounds: { ...ENGINE_SOUNDS } });
+if (typeof window !== "undefined") sound.attach(window);                  // it wakes at the first tap
+const heard = soundEngine(sound, createEngine({ ...ENGINES.minibus, limit: 5700 }));
+// every frame, with what the game's car knows:
+function frame(car, seconds) { heard.update({ revs: car.revs, load: car.load, burning: car.burning, starter: car.starter }, seconds); }
+frame({ revs: 750, load: 0, burning: true, starter: false }, 1 / 60);
+```
+
+The model of the car stays with the game. `load` is how hard the engine pulls, 0..1, and not how fast it
+goes: foot down in a high gear is 1 at any speed, rolling with the foot off is 0.
+
+- `ENGINES` -> five to start from: `minibus` (2.7 petrol four), `hatch` (1.4 petrol four, light), `pickup` (3.0 turbo diesel four), `muscle` (5.7 V8), `thumper`
+  (one cylinder of 400 cc). Spread one and change numbers.
+- `LIVELIER` -> what to lay over each of them for a sound closer to a real one: `{ ...ENGINES.muscle, ...LIVELIER.muscle }`. The guide says what it changes.
+- `ENGINE` -> every number there is, and what it is if you leave it out. A name that isn't there is refused.
+  - The cylinders: `cylinders`, `order`, `gaps` (degrees between firings), `bore` and `stroke` (mm), `squeeze` (compression), `valves`,
+    `opens`, `shuts`, `fuel` (`"petrol"` or `"diesel"`), `boost` (bar).
+  - How it runs: `idle`, `limit`, `cut` (off the petrol nothing burns above these revs; `Infinity` for never).
+  - The pipes, in metres `long` and millimetres `wide`: `runners` (one length for each cylinder) and `runner` (their width), `exhaust` and `intake`
+    (pieces one after another; a silencer is a wide one, `wool` 0..1 in it), `banks` (which cylinders share an exhaust), `second`
+    (how loud the other bank's is), `turbo`.
+  - How alive it is, each 0..1 and 0 unless you say: `lively` (bangs that differ, loops that don't come round the same), `weight` (more of each bang, less hiss), `air`
+    (what stands round it), `crackle` (how much petrol gets past it unburnt once the foot is off, for `pops()` below), and `afterfire` (when
+    that petrol burns in the pipe: any of `AFTERFIRE`'s numbers, or `null`).
+  - How its revs go, for `createRevs`: `inertia` (kg m², `null` by its size) and `hang` (`{ much, hold, close }`, any of `HANG`'s, or `null`).
+  - Wear and noise: `wear`, `pops` (as `crackle`, but inside the loops, so they repeat), `fan`, `whine`, `teeth`; and what is heard: `exhaustLoud`, `intakeLoud`, `blockLoud`, and
+    `rollLoud` (off the petrol, how loud beside pulling at the same revs: `[at rest, at the limit]`, so a change down is heard; `null`: as worked out).
+  - What it sits in: `body`, any of `BODY`'s numbers, or `null`. `long` and `wide` (metres inside), `boom` (dB where its air swings along), `muffle` (dB
+    off the top) round `from` (Hz), `rattle` (0..1), `rings` (`[{ hz, loud, q }]`, booms by hand); and where you
+    sit in it: `exhaust` (how loud that still is), `behind` (metres it comes from further off) and `engine` (how loud that is close by). Heard only with `body: 1`, below.
+- `createEngine(numbers?, { seed, steps })` -> an engine. It costs nothing until worked on.
+  - Making it: `work(ms)` works for about that long and answers how far it is, 0..1 (`work(Infinity)`: all of it). `ready`, `progress`, `speeds`, `numbers`.
+  - `voice()` -> what `sound.voice()` takes. Its `freq` is revs / 120.
+  - `mix({ revs, load, burning, starter, body }, into?)` -> how loud each part is now, by name. `loudness(state, even?)` -> the whole, 0..1, by `rollLoud` off the petrol.
+  - `pops(state, seconds)` -> the bangs in the pipe that begin in this frame, most often none: `{ name, vol, pitch, wait }` for `voice.hit(name, …)`. They come of what the engine does: it needs a pull before it to heat the pipe, then the foot off, revs, and petrol that isn't cut.
+  - `pipe` -> what `pops` goes by: `heat` (°C), `fuel` in the pipe unburnt (0..1) and `why`, one of `"pop"` (it just did), `"soon"`, `"pulls"`, `"cold"`, `"dry"`, `"cut"`, `"clean"`, `"rest"`, `"off"`, `"diesel"`. The same object each time.
+- `AFTERFIRE` -> when petrol burns in the exhaust: `lights` and `sure` (°C from which the pipe can light it, and does), `cool` and `hot` (°C it comes to at an easy pace, and flat out), `warms` and `cools` (seconds), `wet` and `dries` (seconds the intake's walls take to get wet with petrol and to lose it).
+- `soundEngine(sound, engine, opts?)` -> does all of that: `update(state, seconds)` every frame, `set(rules)`, `ready`, `progress`,
+  `stop()`. Silent until the loops are ready. The state also takes `body` (0 to 1: heard through what it sits in; change it any time, it doesn't click), `volume`, `pitch`, `pan`, `dull`, `x` and `y`.
+- `ENGINE_RULES` -> its settings: `volume`, `even` (how near together quiet and loud are, 0.3; 1 is as real, too much for a game), `work` (ms a
+  frame, 4), `foot` (seconds until the sound follows it), `body` (0: what `update` takes if it isn't told), `hunt` (how it wanders at rest), `kick` (dB louder for a moment as the foot goes down; `null` is 3 for an engine with all its `weight`), `pops` (how loud petrol that burns in the pipe is, 1; 0 for never), `stutter` (times a second the limiter cuts; 0 if
+  your car's own limiter does).
+- `createRevs(numbers?)` -> how the revs rise and fall by themselves. `update({ foot, revs, burning, starter, drag }, seconds)` answers `{ revs, load, burning, starter, torque, hanging }`, the same object each
+  time, ready for `soundEngine`. Leave `revs` out in neutral or with the clutch in; give what the wheels make of it while it's out. `torque` is Nm at the crank now, `drag` Nm a slipping clutch asks.
+  `pull(revs, foot?)` is what it gives once it runs evenly. `revs` and `hang` can be set at any time, `inertia` read.
+- `ENGINE_SOUNDS` -> `engineClick`, `engineCatch`, `engineCough` and `engineShudder`, heard once each where they belong, if the player knows them.
+- `enginePull(numbers, revs, load?)` -> `{ torque, power, hot }` (Nm, kW, kelvin in the exhaust), to check numbers against the maker's.
+- `renderEngine(numbers, { revs, load, burning, seed })` -> one loop at once, `{ samples, rate, freq, loud, power }`, for a test or a worker.
+
+```js
+import { createRevs, ENGINES } from "./addons/fried-engine.js";
+
+const turning = createRevs(ENGINES.minibus);
+const alone = turning.update({ foot: 0.4, starter: true }, 1 / 60);            // in neutral: it decides itself
+const driven = turning.update({ foot: 0.4, revs: 2400 }, 1 / 60);              // in gear: the wheels do, and torque says what they get
+turning.hang = null;                                                           // its revs drop as soon as the foot is off
+```
+
+To mix it yourself, with a voice of your own:
+
+```js
+import { createEngine, ENGINES } from "./addons/fried-engine.js";
+
+const engine = createEngine(ENGINES.thumper), vols = {};
+while (engine.work(4) < 1);                       // (in a page: once a frame)
+const voice = engine.voice(), parts = Object.fromEntries(Object.keys(voice.parts).map((name) => [name, { vol: 0 }]));
+engine.mix({ revs: 3200, load: 0.6 }, vols);
+for (const name in vols) parts[name].vol = vols[name];           // then: mine.set({ freq: 3200 / 120, volume: 0.6, parts }), and shell: 1 for its body
+                                                                 // each frame: for (const p of engine.pops(state, seconds)) mine.hit(p.name, p)
+```
+
+What it costs, on one core of a cloud machine: 0.4 to 1.7 seconds of work to make an engine, in pieces of a few
+milliseconds, 2.2 to 2.9 MB for its loops (up to 5.8 with a seat in its body), then under 0.001 ms a frame for the mix, and what `fried-sound` needs for some
+22 loops, of which the 2 to 4 that are heard run. `examples/engines/` is a page to hear them all, with a petrol pedal, a drive
+through three gears, pops on or off with a line that says why, and the old sound beside the new; `node examples/engines/build.mjs` makes it one HTML file. Types are in `addons/fried-engine.d.ts`.
 
 ## fried-terrain.js — optional ground with height, in character cells
 
@@ -2110,8 +2515,8 @@ Widgets are known by the id you pass.
   down: ptr.presses.size > 0 } : { x: -1, y: -1, down: false }`, with
   `fried-pointer`). `button(id, x, y, label)` returns
   true when clicked; `row(id, x, y, w, label, value)` returns -1 / +1 for
-  a click on the left / right of its value; `slider` returns the new
-  value; `scroll(id, x, y, w, h, total, { end, stick, drag, flick })` returns the first
+  a click on the left / right of its value; `slider(id, x, y, w, value, { h, fg, bg, label })` returns the new
+  value, 0..1 (`h` rows take a finger: 1, and a thumb wants about 44 CSS pixels, so 3 of 16; from 2 on it has a knob through all of them); `scroll(id, x, y, w, h, total, { end, stick, drag, flick })` returns the first
   line to show (`drag: true` lets a finger pull the list, given a pointer
   with `down` true in `begin` while one is on the screen; with `flick: true` it also runs
   on when it's let go of in full swing, slower and slower, and a finger put on it stops it and presses
@@ -2372,7 +2777,7 @@ spin run anticlockwise, so rolling right is a negative `spin`. A game that
 counts in units of its own gives `gravity`, radius and speeds in those, and
 `air` as 1.2 divided by (units in a metre)³.
 
-- `createBodies({ view, step, gravity, air, windX, windY, ground, place })`.
+- `createBodies({ view, step, gravity, air, windX, windY, ground, place, rest })`.
   `view`: `"side"` (x right, y up, it falls) or `"top"` (from above: it lies on
   the ground and its weight presses). `step`: seconds in one step, 1 / 120.
   `gravity` 9.81, down; `air` 1.2 kg/m³, 0 for none, 1000 for water; these and
@@ -2382,10 +2787,10 @@ counts in units of its own gives `gravity`, radius and speeds in those, and
   measured), `surface(x, body)`. From above: `slope(x, y)` -> `[per metre x, per metre y]`,
   `surface(x, y, body)`.
 - A surface is multipliers, missing is 1: `{ bounce, grip, roll, stick }`, and
-  `vx` for one that moves, a belt. However high, no more than all the speed
-  comes back. As it lands, `body.vx` and `body.vy` are still what it comes in with.
+  `vx` for one that moves, a belt; `tack` is m/s of stickiness of its own, for what isn't sticky itself. However high its `bounce`, no more than all the speed
+  comes back: a trampoline is `strike` with a `vy` for what is hit. As it lands, `body.vx` and `body.vy` are still what it comes in with.
 - The air and the pull: `place(x, y, body)` -> `{ gravity, air, windX, windY }` or nothing, asked at
-  every step. Hand back the same objects, make none; and call nothing of
+  every step. Also `forceX`, `forceY`, a push in N beside the body's own (warm air that carries: wind hardly moves what is heavy; a push that never ends holds things up for ever, so let it fall off with `body.vy`), and `water`, see "Water, mud and sleep". Hand back the same objects, make none; and call nothing of
   `bodies` in there or in `surface`.
 - `bodies.add({ ... })` -> the body, a plain object. A name it doesn't know is
   an error. `bodies.remove(body)`, `bodies.list`, `bodies.time`, `bodies.stepTime`.
@@ -2404,14 +2809,19 @@ is no number as the normal one, so no upgrade breaks it.
 | `grip` | hold on the ground, as a share of what presses it down | 0.6 |
 | `roll` | what going along the ground costs, same share | 0.02 |
 | `stick` | m/s: a bounce slower than this stays, a faster one gets away with less; it hangs on walls too, with enough grip | 0 |
-| `drag` | 0.47 a ball, 0.05 a drop, 1.2 a parachute | 0.47 |
-| `lift` | how much the air holds it up while it flies, whichever way | 0 |
+| `drag` | 0.47 a ball, 0.05 a drop, 1.2 a parachute; or a function, see "What flies" | 0.47 |
+| `lift` | how much the air holds it up while it flies, whichever way; or a function | 0 |
 | `curl` | how much spin bends its flight | 0 |
 | `float` | how much of what it pushes aside carries it: 1 as in life | 0 |
 | `pull` | gravity times this | 1 |
 | `soft`, `wobble`, `settle` | how much of its squash shows; swings a second (low: looser and flatter); how soon that dies | 0, 3, 0.25 |
 | `forceX`, `forceY`, `twist` | N, N and N·m for as long as they are set | 0 |
+| `sides` | 0 is round; 4 a crate, 2 a plank: it tumbles over its corners and lies down on a side | 0 |
+| `lies` | the `angle` at which it lies on a side: 1.57 for a plank drawn upright | 0 |
 | `held` | the rules leave it alone | false |
+| `data` | the game's own: `add` takes it, `split` hands the same one on | null |
+| `tail`, `trim` | how firmly the air turns its nose to `trim` radians above its way; below 0 it turns itself across the air, as a plate does | 0, 0 |
+| `whirl`, `fades` | radians a second of a spin out of the picture, a disc's: it holds how it lies; seconds until a third of it is left | 0, 8 |
 | `push`, `brake` | N along its nose (`angle`), from above | 0 |
 | `wheels`, `side` | from above: it rolls along its nose and holds across it, `side` times as hard | false, 1 |
 
@@ -2419,7 +2829,7 @@ is no number as the normal one, so no upgrade breaks it.
 hit something with, 0 when it didn't), `surface` (your own object), `slip` (m/s
 it scrapes along), `wide`, `tall`, `slant` for the art (`wide` x `tall` is 1), `flattest` (0, but in the one
 step it is flattest after a blow: how wide it is then, against a wall how tall; for holding the picture there),
-`wasX`, `wasY`, `wasAngle`.
+`wasX`, `wasY`, `wasAngle`, `asleep`, `wet` (how much of it is under water, 0 to 1).
 
 - `bodies.shove(body, jx, jy)`: a kick in N·s, 8 on 4 kg is 2 m/s.
 - `bodies.hit(body, bat, swing)` -> m/s it gained, 0 for a miss. `bat`:
@@ -2428,7 +2838,8 @@ step it is flattest after a blow: how wide it is then, against a wall how tall; 
   (metres from the hands where it caught), `dirX`, `dirY`, and `faceX`,
   `faceY` where the face looks another way: that gives spin. A `speed` in `bat` counts
   where `swing` has none. A fourth argument, `out`, is filled with what became of the bat: `speed` along
-  the swing, below 0 when it springs back, `vx`, `vy`, `hard` (m/s they met at) and `kick` (N·s).
+  the swing, below 0 when it springs back, `vx`, `vy`, `hard` (m/s they met at), `kick` (N·s) and
+  `share`, how much of the blow stayed in the bat: near 0 when it hit something light, near 1 for a rock.
 - `bodies.dent(body, hard, nx, ny)`: the squash that a landing at `hard` m/s on something
   that looks (`nx`, `ny`) its way gives, for a blow the game deals itself; up if left out. Its speed stays.
 - `bodies.weigh(body, mass, moving)`: another weight, and the radius with it, by the
@@ -2437,7 +2848,8 @@ step it is flattest after a blow: how wide it is then, against a wall how tall; 
 - `bodies.crosses(body, box, out)`: whether it touched the box (`x`, `y` its
   middle, `w`, `h`) anywhere on its way in the last step, however fast.
   `bodies.strike(body, out, surface)` -> how hard: bounces it off there. `out`
-  may have `vx`, `vy` and `mass` of its own: something that moves.
+  may have `vx`, `vy` and `mass` of its own: something that moves. What the game writes into `out` stays there for the next box too. Said of the box,
+  `{ x, y, w, h, vx, mass }`, `crosses` writes them, and takes them off at the next box that has none.
 - `bodies.split(body, { share, apart, dirX, dirY })` -> the new one, with
   `share` of the weight. `bodies.join(body, other)`: `other` goes into `body`.
   The radius goes with the square root of the weight; `size: false` leaves it.
@@ -2449,7 +2861,8 @@ step it is flattest after a blow: how wide it is then, against a wall how tall; 
   `step()`. `may(a, b)`, a second argument, is asked first about two that are near each other: what it says no to pass
   through each other, a stone over a cloth: `meetAll(null, (a, b) => a !== cloth && b !== cloth)`. `each(a, b, out)` hears of every two that met, `a` the one further left; in a heap also of those that lie on
   each other, with a small `hard`. It takes the pairs from left to right, so a
-  heap can settle otherwise than with a game's own loop over them. A game that doesn't call it pays nothing.
+  heap can settle otherwise than with a game's own loop over them. Adding, removing, splitting or joining inside `each` ends it for that step: note them down, and do it after.
+  `meet` also takes two bodies of different worlds. A game that doesn't call it pays nothing.
 - While it is `held` the game may move it by `x` and `y` before each step; `at` draws it
   smoothly, and it leaves with the `vx`, `vy` it has when `held` goes false.
 - `bodies.place(body, x, y, angle)`: it is there now and came from nowhere. Written into `x` and `y`, a held
@@ -2458,6 +2871,7 @@ step it is flattest after a blow: how wide it is then, against a wall how tall; 
   What it is put on is moved aside, not hit. Its speed stays.
 - What pushes for as long as it lasts goes into `forceX` and `forceY`, or a kick at every step. The same push given in one
   kick a picture makes a heap tremble (measured: 6 times as much at two steps a picture, 13 at four), as each kick is a small blow.
+- `bodies.carries(body)`: how much of its weight the air could hold now, at the best angle its lift has: 1 is all of it.
 - `bodies.energy(body)`: joules. `slowed(v, by)`: `v` with `by` taken off,
   never past 0: what a brake or a tyre does.
 
@@ -2474,14 +2888,83 @@ change: `{ ...HITTERS.bat, mass: 1.4 }`. A bat and a hammer are swung; the other
 
 On 65 kg the bat gives 0.8 m/s and springs back at 19; the car gives 18 and drives on at 13.
 
-**A car or cart** (`view: "top"`, `wheels: true`): set `push`, `brake` and
+**What flies.** For a disc, a glider, or anything whose way depends on how it lies, `lift` and `drag` take a function
+`(tilt, speed, body)` in place of a number. `tilt` is how far its nose (`angle`) is above the way it goes through the air, from
+-π to π; `speed` is m/s through the air. `wing(shape)` makes both, with a stall, and asks your object every time, so an upgrade
+changes a number in it; `FLYERS` has a `disc` (175 g) and a `glider` (50 g) in real weights:
+
+```js
+import { createBodies, wing, FLYERS } from "./addons/fried-body.js";
+
+const bodies = createBodies();
+const disc = bodies.add({ ...FLYERS.disc, y: 1.5, vx: 20, vy: 2.8, angle: 0.19 });      // 40 m; with `whirl: 0` it tumbles down after 9
+const ears = { most: 1.2, stall: 0.5, drag: 0.05, cost: 0.08 };
+const flyer = bodies.add({ mass: 0.2, radius: 0.2, y: 3, vx: 9, ...wing(ears), tail: 0.4, trim: 0.15 });
+bodies.step(); ears.most += 0.1;                                                        // longer ears
+if (bodies.carries(flyer) > 1) { /* fast enough for the air to hold it */ }
+```
+
+- A `shape`: `most`, the lift at the best angle; `stall`, that angle, past which the air lets go; `bulge`, the angle's worth of lift it has
+  lying flat; `drag` edge on; `cost`, what lift costs, times lift squared; `broad`, its drag across the air. Area is that of its circle.
+- Something has to turn it. `tail` above 0 holds its nose at `trim` above its way: a glider then finds its own speed, swoops, and
+  loops when it is thrown hard. The stiffer, the quicker: 4 kg with a radius of 1 m at 20 m/s comes round in 0.2 s with a `tail` of 1, in 0.08 with 10. To come round as
+  quickly at any speed, set `tail` at each step to a number divided by the speed squared. Below 0 the air turns it over, and a `whirl` keeps it from that: 50 is 8 turns a second. `twist` turns it by hand,
+  slowly while it whirls. For a finger that says where the nose is, write `angle` at each step and leave `tail` at 0.
+- Whether a glide is one at all: `carries` over 1 for 0.12 s and it is, under 0.8 for 0.2 s and it is over. So it doesn't flicker.
+- What is up as it sets out is its top until it touches something or is put somewhere with `place`, whichever way its nose looks: thrown to the left it has an `angle` near
+  π. Lift from a function is towards the top, tail first too, so it can turn a loop, and what tumbles is lifted up and down by turns; a plain number always lifts up.
+- Whatever a function says, in still air it gains nothing: lift only turns its way, drag only slows it, and the turning by a tail is paid for out of its
+  speed. What is no number counts as the normal one. So does `body.drag += 0.1` on what `wing` made, as nothing can be added to a function: the console says so. Change its shape, `ears.drag += 0.1`. Wind does give: who finds one that goes up stays up, so let the wings tire.
+- For the same path on every machine a function of your own may use plus, minus, times, divide and `Math.sqrt`, and no `Math.sin`. It is called once a step: make
+  nothing in it and change nothing of the body.
+- Real: the shape of the lift and its stall, drag that goes with lift squared, weights, sizes, how far a disc flies. Simplified: a real disc that is
+  turned over leans to the side, out of the picture, and curves; here it tips slowly in the picture and flies straight. The air doesn't slow
+  the whirl more when it is fast, the ground doesn't carry what flies low, and for the ground a wing or a disc is as round as a ball: it rolls.
+
+`examples/glide/` has a brick, a ball, a disc and a glider to throw.
+
+**Water, mud and sleep.** All of it is off until a game asks for it.
+
+```js
+import { createBodies } from "./addons/fried-body.js";
+
+const mud = { tack: 6 }, pond = { water: 0, thick: 1000, flowX: 0.5 };
+const bodies = createBodies({
+  rest: 0.5,
+  ground: { height: (x) => (x > 5 && x < 12 ? -3 : 0), surface: (x) => (x < 5 ? mud : null) },
+  place: (x) => (x > 5 && x < 12 ? pond : null),
+});
+const crate = bodies.add({ x: 8, y: 4, radius: 0.4, mass: 134, float: 1, sides: 4, data: { id: "crate" } });
+bodies.step(); bodies.meetAll();
+if (crate.asleep) { /* nothing about it has changed since it fell asleep */ }
+```
+
+- **Water**, from the side: `place` says how high it stands, `water`; how thick it is, `thick` (kg/m³, 1000); how fast it goes, `flowX`, `flowY`. A body with `float: 1` comes to lie
+  as deep as it is heavy, half as heavy as water half under, and stays there. A ball as heavy as water weighs 524 kg at a radius of 0.5 m, 4.2 at 0.1. The first step with
+  `wet` above 0 is a splash. For waves say another `water` at each `x`. What has `sides` comes round to the nearest of them on top of the water, in a second or two. Simplified: the water is flat for one body, and doesn't move with what falls in.
+- **Mud**: the surface's `tack` is added to what the body's own `stick` makes there. What comes in slower than that stays, and a kick has to be harder to get it off.
+- **Sleep**: `rest` is how many seconds something has to lie still, on the ground or on something that lies, until it sleeps. `step` then leaves it out, `meet` leaves out two that both sleep,
+  and awake again it is the same object. 12 that lie still take 0.0002 to 0.0003 ms a step in place of 0.003, `meetAll` included. A blow, a kick, a force, a new place or speed wakes it, and so does
+  whoever moves and touches it, with the blow it would have had awake. What floats doesn't sleep.
+- When the world changes under sleepers (the ground, the water, what `surface` or `place` says), call `bodies.wake()`. `bodies.wake(body)` wakes one.
+- `bodies.sleep(body)` puts one to sleep now, wherever it is, in the air too: it stops there until something happens to it. Without `rest` nothing else falls asleep, and whatever
+  touches it wakes it.
+- Still is: not a fiftieth of its radius away from its place in that time, or 3 hundredths where it touches others, and there it may turn by up to 2 radians a second. So what creeps or
+  turns more slowly is stopped. A heap that rolls about first takes its time: 15 things 14 s, 40 half a minute. Piled deep in a pit, 40 go on stirring and most stay awake.
+- **Sides**: with `sides` it loses speed at every corner it goes over, turns onto its nearest side once it can't get over the next, and slides from then on. For all else it stays as round as
+  before: `radius` is half a crate's width, its corners dip into the ground while it tumbles, and two crates touch as balls do. Something long lies on its long sides with `sides: 2`: a log
+  drawn lying as it is, one drawn upright with `lies: 1.57`.
+
+`examples/pond/` has mud, a pond and grass to drop things on.
+
+**A car or cart** (`view: "top"`, `wheels: true`; from the side these do nothing, and `add` says so once): set `push`, `brake` and
 `spin`, and it slides out when a turn asks more than its tyres have. Tyres,
 weight and hills come to the same numbers as the rules of the taxi game it grew from.
 
 The same start and calls give the same path at any frame rate and in any
 browser: only plus, minus, times, divide and the square root are used. A body
 is a plain object: `JSON` puts it away, `add` takes it back and it goes on as
-it would have (`surface` and `rim: Infinity` aside). A step takes 0.0003 ms for
+it would have (`surface`, `rim: Infinity` and functions for `lift` and `drag` aside: hand those in again). A step takes 0.0003 ms for
 one body and 0.011 for 36 (Node 22, a cloud machine, no phone); `meetAll` adds 0.001 for 40
 that lie touching and 0.004 for 40 that fly about.
 
@@ -2489,13 +2972,14 @@ that lie touching and 0.004 for 40 that fly about.
 flattest a few pictures after it touched, when it is on its way up again. So the pancake hangs in the air, unless its
 foot comes from `bodies.foot(body, alpha)`: that stays on what it landed on until it is flattest, 0.15 s at most, and
 lets go over 0.1 s; a `shove`, a `hit` or a `dent` ends the wait at once. For drawing only: nothing of the body changes, and a stiff one is never held.
+It lets go only while `step()` runs: a game that moves the body itself after its last step calls `place()` first, or its foot stays behind.
 
-**Not in it**: boxes that tumble on their corners, towers that bear weight, joints, ropes. A dozen round things in a heap lie
+**Not in it**: boxes that touch each other with corners and sides, towers that bear weight, joints, ropes. A dozen round things in a heap lie
 still; forty sink into each other by up to a tenth and still stir a little. A blow goes down a tight row by one or more of them a step. Every
 body is round, and touches the ground straight below its middle: so make walls
 boxes, and not steps in `height`, or it goes in up to its middle. A ridge
 narrower than its radius can be jumped at more than 32 radii a step, but it
-never ends up in the ground. Air slows its flight and not its spin. No engine,
+never ends up in the ground. Air slows its flight, and its spin only where it has a `tail`. No engine,
 gears or steering. `examples/body/` is one to hit. Types are in
 `addons/fried-body.d.ts`.
 
@@ -2734,8 +3218,8 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
 - `writeStl(mesh, { up, name })` -> a binary STL as a `Uint8Array`, back
   to Z up unless `up: "y"`. The name in its header is kept to plain letters
   and never starts `solid`, which many programs take for the text kind.
-- `createMesh(positions, { name })` -> a mesh from nine numbers a triangle,
-  already Y up: a model made in code.
+- `createMesh(positions, { name, uv })` -> a mesh from nine numbers a triangle,
+  already Y up: a model made in code. `uv`: where its corners lie in a picture (`fried-maps`).
 - `meshInfo(mesh)` -> `{ triangles, min, max, size, centre, radius,
   volume, area, closed }`: its box, the distance from its middle to its
   farthest corner, its volume and surface area in the file's units
@@ -2749,12 +3233,13 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   round it (0 from the front, +Z; 90 from the right, +X), `pitch` degrees
   above it (25; kept within 85), `fov` 35, far enough back that the whole model fits a
   `cols` x `rows` picture from every side with `margin` (1.06) to spare.
-- `stepAngle(seconds, { step, fps })` -> the angle reached after `seconds`
+- `stepAngle(seconds, { step, fps, smooth })` -> the angle reached after `seconds`
   turning `step` degrees (15) a step, `fps` steps (4) a second, within
-  360. fried turns things a jump at a time, never smoothly.
+  360. fried turns things a jump at a time; with `smooth`, a `fried-smooth` setting, in smaller
+  parts and as fast round.
 - `createMeshRenderer(defaults?)` -> `{ render, depth, ids }`.
   `render(grid, scene, { top, rows, aspect, look, pick, edgeInk, ground,
-  grain, cull, fade, part, only, backing })` draws rows `top..top+rows` of `grid` and returns
+  grain, cull, fade, part, only, backing, maps, steps })` draws rows `top..top+rows` of `grid` and returns
   `{ cells, hits, triangles }` (characters, characters showing a model,
   triangles showing in at least one). `scene` is `{ camera, meshes, sun,
   lights, ambient, outline, creases }`: `camera` as fried-march takes it
@@ -2764,7 +3249,7 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   left), `lights` points `{ p, col, power, r }` as fried-march takes them, `ambient` `[r, g, b]`;
   `outline: false` draws no lines; `creases` the angle in degrees between
   two faces that makes their fold a line (40; 0 for none), its glyph
-  picked by which way the fold runs on screen. Every triangle goes onto
+  picked by which way the fold runs on screen. An entry's `maps` and `rest`, and the options `maps` and `steps`: see `fried-maps`. `shadow: false` on an entry, and the option `shadows`: see `fried-shadows`. `reflect` and `ripple` on an entry, and the option `reflections`: see `fried-reflections`. Every triangle goes onto
   the characters whose middles it covers, the nearest kept (exactly, under
   perspective; one that runs past the eye is cut off there, so a camera can
   stand inside a model); a face is lit as one (facets) and from either side, so a
@@ -2806,6 +3291,219 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
 (`samples.js`), or an STL you open, turned in steps by a button or a drag,
 in any look. `node examples/mesh-viewer/build.mjs` makes it one HTML file,
 in its own `dist` folder (or at a path you give it).
+
+## fried-maps.js — optional pictures on a fried-mesh model: colour, normal, roughness, light
+
+A wall is two triangles. What makes it a brick wall is a set of pictures, the
+kind that is found ready made: what colour each spot has, which way it faces,
+how rough it is, what light lies on it. This lays them on a model, any one of
+them or all, and the light falls on bricks: which character is drawn, how
+bright, in what ink. A model without them is drawn as it always was, to the last
+character and as fast, and a game that doesn't import this file has nothing of it.
+
+```js
+import { createMeshRenderer } from "./addons/fried-mesh.js";
+import { loadMaps } from "./addons/fried-maps.js";
+import { sceneLight } from "./addons/fried-light.js";
+
+async function createWall(mesh, look) {
+  const maps = await loadMaps(["brick_color.jpg", "brick_normal.jpg", "brick_roughness.jpg"], { size: 2 }), renderer = createMeshRenderer();
+  return (grid, camera, hour) => renderer.render(grid, { camera, meshes: [{ mesh, maps }], ...sceneLight(hour) }, { look });
+}
+```
+
+- `createMaps({ color, normal, rough, light, shade, size, ... })` -> what an entry of
+  `meshes` takes as `maps`. Each picture is plain data, `{ width, height, data }`, 4, 3 or
+  1 numbers from 0 to 255 a pixel, its top row first (a browser's `ImageData` is one; so is what a
+  loop fills in code). Any one of them works alone:
+  - `color`: what colour each spot has, in place of the model's own.
+  - `normal`: which way each spot faces, the bluish picture. `flip: true` for one that was made the other way up ("DX" in its name).
+  - `rough`: black shines, white doesn't. Without it a model with a `normal` picture is fairly dull.
+  - `light`: light that lies on it, whatever else shines there: lit windows, a lamp's pool.
+  - `shade`: how much light gets there ("AO"); black is a corner that none reaches.
+- How they lie: `size` is how much of the world one picture covers, in the model's own units (1), or `[across, up]`; it repeats
+  beyond that. `turn`: degrees. `tint`: a colour `color` is multiplied by. How much of each, 1 for all and 0 for none: `bump` (of `normal`), `shine`,
+  `glow` (of `light`), `dim` (of `shade`), `contrast` (of the light and dark in `color`). `most`: the pixels a side that are kept (256).
+  All of these are fields of what `createMaps` returns and may change at any time; a picture that was written to needs another `stamp`.
+- **Where a picture lies.** fried's models have no coordinates for pictures (an STL file can't hold any), so it is laid on along
+  the axes: flat on the ground, upright on walls, up the slope of a roof. A mesh with coordinates of its own is laid by
+  those: `createMesh(positions, { uv })`, two numbers a corner, or `readObj`. `by: "axes"` leaves them aside.
+- **What moves** is a new mesh in each picture, and would slide along under its pictures: say how it was made, `{ mesh: moved, rest: mesh, maps }`.
+  With `rest` on the entry from the start, a `{ ...entry, mesh: moved }` has it already.
+- `loadMaps(sources, options)` -> a promise of the same, in a browser. `sources` is a list, sorted by the names that downloaded
+  files have (`Bricks_1K_NormalGL.jpg`, `wood_rough_1k.png`, `stone_arm.jpg`, which is three in one), or `{ color, normal, ... }`. Each is an address, a
+  `File` from an `<input type="file">` or a drop (it stays on the device), an image, a canvas or a picture as above. A set with only heights
+  gets its normals from those. An address on another site works only if that site allows it: keep the files beside the page.
+  `read: async (source, most) => picture` takes the browser's place in Node. `kindOf(name)` says what a name says.
+- `normalFrom({ width, height, data }, { deep })` -> a normal picture from heights (white is high): for a set made in code, one height a pixel is
+  all there is to write. `examples/maps/pictures.js` makes bricks, cobbles, boards, tiles, iron and windows that way.
+- `readObj(text, { up })` -> `[{ name, mesh }]`, one for each material the file names, their coordinates with them.
+- In `render`'s options: `maps: false` draws every model without; `steps` is how many shades light has (10 on models with maps; 0 is smooth;
+  given, it holds for the bare ones too). From a setting `v` between 0 (8-bit) and 1 (smooth): `steps: v < 1 ? Math.round(10 / (1 - v)) : 0`. `pick` works as ever: `tone`, `light` and `albedo` are the spot's own. `grain` is 0.5 on a model with maps unless
+  the page brings its own, since the usual one would hide what the pictures show.
+
+**One light for everything.** Maps are lit by the scene's own `sun`, `lights` and `ambient`. `sceneLight(hour)` in `fried-light` gives a scene the sun and sky that
+`paint({ hour })` gives a map. Nothing throws shadows on a model yet; the share of the sun and of each lamp that reaches a spot has its place (`maps.out`, from 2 on).
+
+**Far away** a picture is averaged: the wall gets its mean colour and shade, and bumps too small to see turn into roughness. Without that a wall 60 off changed 40 in 100 of
+its characters as one walked past; now it is 2.
+
+**What it costs.** A yard where nearly every character shows a model with maps, ms to work a picture out (Node 22, one core of a cloud machine, a fast desktop is quicker):
+
+| characters | no maps | colour | all four | all four, two lamps |
+| --- | --- | --- | --- | --- |
+| 4,550 (a phone, 6 x 12) | 0.7 | 1.5 | 1.8 | 2.1 |
+| 11,830 (1095 x 784, 6 x 12) | 1.5 | 4.0 | 5.1 | 6.1 |
+| 47,450 (1095 x 784, 3 x 6) | 5.9 | 15 | 19 | 23 |
+
+On the graphics card (`fried-card`) they cost a fraction of that: on Mesa's software card, where the card's work is done by a processor, the yard with all four took between a twentieth
+and a quarter longer than without, where today's way took twice as long. `examples/maps/` has a button that times both ways on the screen it is open on.
+
+A set of four at 256 pixels takes about 3.5 MB. On a phone start with `maps: false` and let the player switch them on: a phone is several times slower than this, and at 6 x 12
+a brick is two or three characters. A map shows best where a character covers less than its bricks do: small characters, large patterns.
+
+**Pictures one may use.** Read on their own pages on 29 December 2026: [Poly Haven](https://polyhaven.com/license) and
+[ambientCG](https://docs.ambientcg.com/license) give theirs under CC0: for any use, sold or not, handed on in a game or a repository, without credit (both like
+to be named). [cgbookcase](https://www.cgbookcase.com/textures) marks its textures cc0. [ShareTextures](https://www.sharetextures.com/p/license) calls its licence CC0 but forbids handing the files on
+in plugins or collections: fine in a game, not in a public repository. Elsewhere look for the licence on the picture's own page: CC0 or public domain is free, CC BY wants the maker named,
+and "free download", "personal use", NC or no word at all is not free. A photograph of somebody's sign or artwork isn't made free by a free photograph.
+
+`examples/maps/` is a yard to try it in: each map on a switch, the hour, a lamp that walks round, how fine the characters and the light are, and pictures of one's own from the device.
+On a wide screen CARD draws it on the graphics card, and TIME BOTH times both ways without and with the maps.
+`node examples/maps/build.mjs` makes it one HTML file. Types are in `addons/fried-maps.d.ts`.
+
+## fried-shadows.js — optional shadows that the models of a fried-mesh scene throw
+
+By itself a model is lit by the way its faces look, and nothing stands in anything's light. With this file models throw shadows, on each other, on
+themselves and on the ground, from the very sun and lamps that the scene has:
+
+```js
+import { createMeshRenderer } from "./addons/fried-mesh.js";
+import { sceneLight } from "./addons/fried-light.js";
+import { createShadows } from "./addons/fried-shadows.js";
+
+const mesh = createMeshRenderer(), shadows = createShadows({ lamps: 1 });
+const drawTown = (grid, camera, meshes, lights, hour, look) => mesh.render(grid, { camera, meshes, lights, ...sceneLight(hour) }, { look, shadows });
+```
+
+The hour moves the sun and the shadows go along: long in the evening, gone with the sun, the moon's at night. On the graphics card it is the same
+object: `card.render(scene, { look, shadows })`. No other module imports this file, and without it everything is drawn as before, as fast.
+
+`createShadows(options)` gives what both take as `shadows`:
+
+| setting | what it is | as it comes |
+| --- | --- | --- |
+| `on` | false: no shadows, and no time spent on them | true |
+| `sun` | whether the scene's `sun` throws any (a scene that names none has a light that goes with the eye: that never does) | true |
+| `lamps` | how many of the scene's `lights` do, at most | 2 |
+| `soft` | how wide the lights are: 0 a hard edge, 1 the softest | 0 |
+| `dark` | how much of a light a shadow takes away. What lies in one still has the `ambient` | 1 |
+| `also` | models that throw shadows and aren't in the picture, `[{ mesh }]` | null |
+
+All of them may be changed at any time.
+
+- **Which lamps**: those that say so, `{ p, col, power, r, shadows: true }`, up to `lamps` of them. Where none says so, the first ones in the list; put the
+  nearest first. Every lamp costs, so choose: the car's own two lights, the lamp that somebody walks under.
+- **What throws none**: a model that shines (`emit`), since a bulb round its lamp would keep in all of its light, and one with `shadow: false`: the glass
+  around a lamp, a ghost, the ground of a large scene where nothing lies under it (that saves its triangles).
+- **`also`** is for a game that hands over only what is in sight. A tower behind the eye throws its shadow into the picture; without it here
+  the shadow would vanish as one turns round.
+- **8-bit to smooth**: with `soft: 0` one line goes from each character to each light, and an edge steps as the characters do. From there up the lights have a width:
+  four lines to 0.5, eight above, and an edge gets softer the farther away the thing is that throws it. It is the number of `fried-smooth`: `shadows.soft = smooth.value`. At most
+  16 lines in all: 16 lights with a hard edge, 4 with four lines, 2 with eight; the lamps that no longer fit throw none.
+- Models with `maps` too: bumps and highlights go dark with the light that makes them.
+
+**No picture of the scene as the light sees it.** That is the usual way, and what goes wrong with shadows mostly comes from it: edges in blocks that crawl as anything moves,
+stripes on lit walls, light under a door. Here each character asks the triangles themselves. An edge lies where it should at every size of
+character, shadows begin at the very foot of things, and while the sun moves a character turns dark once and stays so. Thin things (a wire, a far
+fence) throw shadows as thin as they are, and those are missed between two characters just as the thing itself is.
+
+**What it costs**, ms a picture in today's way (Node 22, one core of a cloud machine), a courtyard of 1,300 triangles and a road of 13,000:
+
+| characters | without | sun | sun, soft 0.5 | sun and a lamp | both soft |
+| --- | --- | --- | --- | --- | --- |
+| courtyard, 4,550 (a phone, 6 x 12) | 0.8 | 1.6 | 3.7 | 2.5 | 7.4 |
+| courtyard, 11,700 (1080 x 780, 6 x 12) | 2.2 | 3.8 | 7.6 | 5.7 | 15 |
+| courtyard, 46,800 (3 x 6) | 8.2 | 13 | 24 | 19 | 44 |
+| road, 4,550 | 1.5 | 3.5 | 9.0 | 4.1 | 11 |
+| road, 11,700 | 3.1 | 5.7 | 13 | 9.8 | 27 |
+
+A phone is several times slower than this. On a phone keep `soft: 0`, let only the sun throw shadows (`lamps: 0`), and in a scene of more than a few thousand triangles start with
+`on: false` and let the player switch them on. On the graphics card the processor has next to nothing to do; `examples/shadows/` has a button that times both ways.
+
+`examples/shadows/` is a courtyard to try it in: a pergola, a tree, a fence, a lamp, somebody who walks through, the hour, and how soft the edge is.
+`node examples/shadows/build.mjs` makes it one HTML file. Types are in `addons/fried-shadows.d.ts`.
+
+## fried-reflections.js — optional reflections for a fried-mesh scene: wet ground, water, windows, polished things
+
+With this file what is wet or smooth shows what is round it:
+
+```js
+import { createMeshRenderer } from "./addons/fried-mesh.js";
+import { createReflections } from "./addons/fried-reflections.js";
+
+const mesh = createMeshRenderer(), reflections = createReflections({ rain: 0.6 });
+const drawStreet = (grid, camera, meshes, lights, seconds, look) => { reflections.time = seconds; return mesh.render(grid, { camera, meshes, lights }, { look, reflections }); };
+```
+
+On the graphics card it is the same object: `card.render(scene, { look, reflections })`. No other module imports this file, and without it everything is
+drawn as before, as fast. With it, a scene in which nothing reflects costs nothing more either.
+
+**How much a thing reflects** is said by the thing:
+
+- `{ mesh, reflect: 0.8 }`: one number, 0 to 1. A shop window 0.9, a car's body 0.8, still water 0.85, a mirror 1. Below 1 it shows more the flatter one looks along it, and what it shows is darker
+  and paler than the thing itself.
+- `{ mesh, maps }` with a `rough` picture (`fried-maps`): that says it for every spot, times the maps' `shine` (and times `reflect`, if the model has that too). A picture with nothing smooth in it, bricks say, is left alone.
+- `{ mesh, reflect, ripple: 0.5 }`: water. Waves tilt what it shows and shift it to the side.
+- `{ mesh, reflect: false }`: never, not in the rain either. For what stands under a roof, and leaves.
+- **Rain** is one number for the scene, `reflections.rain`, 0 to 1. What faces up gets a film of water and darker, and from about 0.3 puddles lie in it, always in the same places, that grow as the number does. Each ends in a pale rim.
+
+`createReflections(options)` gives what both take as `reflections`:
+
+| setting | what it is | as it comes |
+| --- | --- | --- |
+| `on` | false: none, and no time spent on them | true |
+| `rain` | 0 dry, 1 a downpour | 0 |
+| `mirrors` | the flat things that reflect exactly, `[{ at, up }]`: a spot on each, and the way it faces. Four at most | the ground at 0 |
+| `sky` | `{ top, low }`, the colours of a game's own sky overhead and at the horizon | from the scene's light |
+| `time` | seconds, for water that moves | 0 |
+| `soft` | from 8-bit (0) to smooth (1): the number of `fried-smooth` | 0 |
+| `much` | all of it, times this | 1 |
+| `size` | how large puddles are, in the world's units | 2.4 |
+| `shadows` | whether what is seen in a mirror has its shadows too | false |
+| `also` | models that show in it and aren't in the picture, `[{ mesh }]` | null |
+| `glows` | lamps that lay a streak on wet ground and light nothing, `[{ p, col, power, r, way }]`, sixteen at most | null |
+
+All of them may be changed at any time.
+
+- **Mirrors.** For each one the models are drawn once more, seen from behind it. What lies flat in it (within 0.02) takes from that exactly what belongs there. Everything else that reflects looks into the
+  **first** mirror the way its own face points: a road over a hill, the bonnet of a car, a steel ball. So put the ground first. Where the road climbs, move it along: `at` a spot of the road some way ahead, `up` the way the road faces there.
+  Water that lies higher and a row of windows want one of their own. One that nothing in the picture lies in costs nothing.
+- **Lamps** lay a long streak on wet ground, broken into bars, from the lamp's foot toward the eye. That comes from the lamp alone, the scene's `lights` and `glows`, so it needs no mirror. `glows` are for what
+  shines and lights nothing much: headlights, tail lights, a neon sign, a lit window. `way` is where it shines: a headlight's streak is seen by who comes toward it, and not from behind.
+  Only the first sixteen of the list count. A game with more hands over the nearest, and **fades them in and out itself**, or a streak is suddenly there or gone as a car drives by: lower `power`
+  to 0 as a lamp's distance nears that of the first one left out, and as it nears the end of your own reach. A streak is as bright as the square root of `power`, so to fade evenly multiply by the square: `power * part * part`, `part` from 1 to 0.
+- **8-bit to smooth.** With `soft: 0` water moves eight times a second, by whole characters, and a puddle ends where a character does. The tone of what is mirrored goes in the same steps as all else (`steps`).
+- **A layer of its own** (a car that stays sharp): on the card its models show in the puddles by themselves. In today's way it is a second `render`: hand the scene's the car in `also`, and the layer's the street.
+
+**What it doesn't show**: in the side of a car, what stands behind the one who looks (that is not in the mirror's view: the sky is there instead); a mirror in a mirror; what stands before a lamp's streak in `glows` doesn't cut it off, unless a
+model lies over it in the picture. On what is curved or hilly the place of things is near, not exact.
+
+**What it costs**, ms a picture in today's way (Node 22, one core of a cloud machine): the example's street (2,000 triangles, three lamps, eight glows, half of the picture wet), and a hilly road of 36,000 by dusk:
+
+| characters | without | rain, no mirror | rain, the ground | all three mirrors | shadows alone | shadows and all three |
+| --- | --- | --- | --- | --- | --- | --- |
+| street, 4,550 (a phone, 6 x 12) | 2.0 | 3.9 | 5.1 | 5.6 | 3.9 | 7.6 |
+| street, 11,700 (1080 x 780, 6 x 12) | 4.5 | 9.3 | 12 | 13 | 8.0 | 17 |
+| street, 46,800 (3 x 6) | 17 | 36 | 46 | 49 | 28 | 61 |
+| hilly road, 4,550 | 2.0 | 3.5 | 5.5 | | | |
+| hilly road, 11,700 | 3.1 | 7.0 | 11 | | | |
+
+A phone is several times slower than this. On a phone start with `mirrors: []`: the sky, the puddles' shapes and the lamps' streaks are still there, and it is the streaks that say "wet road at night". Leave `shadows` off; in a puddle hardly anybody misses them.
+On the graphics card the processor has next to nothing to do; `examples/reflections/` has a button that times both ways.
+
+`examples/reflections/` is a street corner to try it in: a wet road, puddles, shop windows, a taxi with its lights on, a basin of water, a neon sign; the hour, the rain, a camera that walks, and the shadows example's courtyard as a second place.
+`node examples/reflections/build.mjs` makes it one HTML file. Types are in `addons/fried-reflections.d.ts`.
 
 ## fried-far.js — optional far view for a big fried-mesh scene
 
@@ -3022,8 +3720,8 @@ function createView(cardCanvas, canvas) {
   driver that restarted) and when a font has arrived: draw again then.
 - `card.resize(cols, rows, cssWidth, cssHeight, devicePixelRatio)`, as `fried-grid`'s.
 - `card.render(scene, options)`: `scene` is `fried-mesh`'s (`camera`, `meshes`,
-  `sun`, `lights`, up to 32, `ambient`, `outline`, `creases`). false when nothing was
-  drawn: draw the other way then. A model object that is handed in again stays
+  `sun`, `lights`, up to 32, `ambient`, `outline`, `creases`). false when this picture wasn't
+  drawn: draw it the other way, and ask again at the next one. What is no use to ask again is thrown. A model object that is handed in again stays
   in the card's memory; one made anew each picture is sent each picture, and so is
   one whose `positions` are written over where they stand. That is seen by a look at
   24 of its corners each picture. A mesh with a `stamp` (`mesh.stamp = 1`) is not looked at, which saves most of the processor's time in a scene of
@@ -3085,7 +3783,9 @@ const drawMist = (card, scene, look) => card.render(scene, { look, rules: { own:
 - A `Cell` to read and write: `tone`, `light` (r, g, b), `colour` (0 to 255), `grain` (0 to
   1), `ramp`, `ground` (takes its characters from its grain), `haze` (a colour, 0 to 255, and how much
   of it, over ink and ground, last of all), `glyph` (-1: as the ramp says). To read: `depth`,
-  `at` (in the world), `facing`, `id`, `small`, `shines`.
+  `at` (in the world), `facing`, `id`, `small`, `shines`, and `sunned`: how much of the sun
+  gets here past what `shadows` throws, 1 all of it, 0 none of it (never less than the shadows' `dark` leaves; 1 without shadows or a sun, and on
+  what faces away from it or shines itself). `light` has it in it already; it is for a game that draws its own shadows.
 - `card.glyph("=")` and `card.ramp(list)` give the numbers that glyphs and ramps have there.
 - The sky goes the same way: `void sky(inout Sky s)`, called where no model is. `way` (a direction in the
   world), `ground` and `ink` (0 to 255), `glyph`, `small`.
@@ -3104,13 +3804,52 @@ later. `card.last` is null, or `{ cols, rows, depth, ids, fg, bg, eye, picture }
 with `ask: "colours"`. `card.hides([x, y, z], slack)` says from it whether something stands before a spot; false
 while nothing is known. `card.picture` counts pictures. Ids have to be numbers.
 
+**When something goes wrong** a page has three answers. false: this picture not, the next one can go well; a browser takes a card away for a
+moment, or the card refuses something once. Thrown: it won't be done, whoever asks (a step that the card doesn't take, or three pictures in a row
+refused). And `card.trouble`, null or `{ say, more, times }`: `say` is a sentence for the page, `more` has what there is to know in lines to copy
+(why, which card and browser, the size, what each step took to make), `times` how often in a row it was this. What is thrown has `say` and `more` too.
+
+An extra (`reflections`, `shadows`, `maps`) that the card doesn't do is left out, in the same picture, and the rest is drawn: `card.without` is then `["maps"]`, and `card.trouble.say`
+has the sentence for it. So is one that had just come when the browser took the card away. `card.retry()` tries them once more; `createCardRenderer({ spare: false })` throws instead.
+
+```js
+function drawRoad(page, scene, options) {
+  let done = false;
+  try { done = !!page.card && page.card.render(scene, options); } catch (e) { page.card = null; page.say(e.say || "The graphics card can't draw this.", e.more || e.message); }
+  if (!done) page.drawTheOtherWay(scene, options);          // this picture only, unless it was thrown
+}
+```
+
 - `card.lost`: the card's memory is gone for now; it mends itself. `card.name`: what
   the browser calls the card. `card.stats`: `{ triangles, calls, moving, held }`. `card.finish()` waits
   until the card is done, for timing only. `card.destroy()` gives its memory back.
 - At most 2,046 different glyphs, and 256 different ramps of up to 32 glyphs. A ramp is known by what is in it.
 
-The same sums stand in two places, so a change to how `fried-mesh`, `fried-look` or
-`fried-backing` choose a character is made here too. `node tests/helpers/card-compare.mjs` draws some thirty-five
+**Maps on models** (`fried-maps`) work here as in `fried-mesh`, from the same objects: `maps` and `rest` on a model, `maps: false` and `steps` in
+the options. There is nothing else to write:
+
+```js
+import { createCardRenderer } from "./addons/fried-card.js";
+import { createMaps } from "./addons/fried-maps.js";
+
+const brick = (color, normal) => createMaps({ color, normal, size: 2 });
+const drawWall = (card, camera, look, mesh, maps) => card.render({ camera, meshes: [{ mesh, color: 0xa04020, maps }] }, { look, steps: 10 });
+```
+
+Each set of pictures goes to the card once, however many models show it; its settings (`bump`, `glow`, `tint`, `size`) may change every picture and send nothing. This file
+doesn't import `fried-maps`, and a scene where no model has maps runs the step it always ran, at the same speed. The first model with maps has a longer step made, which holds
+up that one picture. A model that moves and has `rest` or `uv` sends how its pictures lie along with its corners: 2,000 such triangles, half a millisecond to one of the
+processor's. All sets lie on sheets as large as the largest picture among them: half a MB for each set where that is 128 pixels, 2 MB at 256, with room for as many again. Beside
+maps there is place for four pictures of the game's own.
+
+**Shadows** (`fried-shadows`) too: `card.render(scene, { look, shadows })`, the same object as `fried-mesh` takes. The models of `layer` and of the
+scene throw them on each other, and small characters get their own. They take one of the places for the game's own pictures.
+
+**Reflections** (`fried-reflections`) as well: `card.render(scene, { look, reflections })`. The models of `layer` show in the scene's puddles and reflect it in turn. It takes one
+more of the card's places for pictures, so a game has one less for its own `rules.own`, and a card that can't draw into pictures of fractions (`EXT_color_buffer_float`) shows the sky and the lamps' streaks without the mirrored view.
+
+The same sums stand in two places, so a change to how `fried-mesh`, `fried-look`, `fried-maps`, `fried-shadows`, `fried-reflections` or
+`fried-backing` choose a character is made here too. `node tests/helpers/card-compare.mjs` draws some sixty-seven
 scenes both ways and compares them to the pixel, on Mesa's software card (Linux
 with gcc, Xvfb and Mesa); `npm test` runs it where that is there.
 
@@ -4241,9 +4980,10 @@ not written over. `targets` (more folders; `"flat": true` drops `addons/server/`
 `needs` and `test` are optional. It runs the test afterwards and puts everything back when that
 fails, and records the version, the commit and each file's hash in
 the consumer's lock file (fried.lock.json). Without `needs` it warns when a copied file imports one that isn't in the
-list, and the app opens as a blank page until it is there (`fried-grid-ui`, `fried-look`, `fried-cycle`, `fried-fire`, `fried-fluid` and
-`fried-march` need `fried-grid`; `fried-elements` needs grid, fire, fluid and light; `fried-mesh` needs grid, look, raster and
-march, `fried-far` needs `fried-mesh`, and `fried-fine` needs `fried-grid`; `fried-drivers` needs `fried-minds`, `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
+list, and the app opens as a blank page until it is there (`fried-grid-ui`, `fried-look`, `fried-backing`, `fried-cycle`, `fried-fire`, `fried-fluid`,
+`fried-march`, `fried-fine` and `fried-smooth` need `fried-grid`; `fried-elements` needs grid, fire, fluid and light; `fried-mesh` needs grid, look, raster and
+march, `fried-far` and `fried-maps` need `fried-mesh`, `fried-card` needs grid, look and march, `fried-reflections` needs `fried-march`; `fried-gilt` needs grid and ornate;
+`fried-panel` needs grid, grid-ui, pointer, day and peek; `fried-drivers` needs `fried-minds`, `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
 stops, names the file and the command that shows the change, and writes
 nothing. Make the change here and sync again, or pass `--overwrite` to drop
 it. Also `--dry-run`, `--no-test` and `--force` (keep the new files even when
@@ -4309,7 +5049,7 @@ that open; a single one stands open.
 drops the module: `const panel = TESTING ? createPanel({ ... }) : null`, with
 `esbuild --define:TESTING=false`.
 
-- `createPanel({ name, version, theme, font, loop, speed, backing, fine, pictures, figures, timing, save, last, groups, changed, into, side })`
+- `createPanel({ name, version, theme, font, loop, speed, backing, fine, hour, smooth, peek, pictures, figures, timing, save, last, groups, changed, into, side })`
   -> `{ shown, says, tried, times, open, close, toggle, fold, add, listen, report, load, measure, giveBack, keep, again, remove }`.
   Everything may be left out, and the panel then lacks that part. `theme`: the
   game's `ui.theme`. `backing`: anything with `on`. `fine`: a slider without its
@@ -4318,6 +5058,18 @@ drops the module: `const panel = TESTING ? createPanel({ ... }) : null`, with
   `{ Characters: "92 x 104" }`. `changed(what)` is called after anything was set.
   `side`: "left" or "right" (that), or a function that says so: where it stands on a wide
   screen, for a game with a panel of its own there.
+- **`hour: { get, set }`**: the time of day in the game, one number from 0 to 24, which is what `fried-light`'s `hour` and
+  `dayAt(hour)` take. The panel makes a slider for it with the day's colours along it and dawn, noon, dusk and night
+  under it. A game without one leaves it out, and there is none. More of a slider's own may be given (`stops`,
+  `step`, `about`); see fried-day.js.
+- **`smooth`**: how things move, from in steps (0, 8-bit) to smooth (1). Hand over the game's one setting, the very object
+  its tools have (anything with a `value`), and there is a slider "Movement"; without one there is none.
+  Where the setting has `pictures`, the slider says how many a second that is. At 1 the panel itself fades smoothly too.
+  `{ get, set }` is taken as well.
+- **A slider to look at the scene with**, `look: true`: while it is in the hand all of the panel fades but that
+  slider, and comes back when it is let go. A tap or an arrow key shows the scene for 0.9 seconds. The hour and
+  `smooth` have it; give it to fog, a hill, how far one sees. `peek: { least, steps, time, glance, reducedMotion }` are
+  fried-peek.js's settings for that.
 - **Controls**: the kind and the words in one. `{ switch, get, set }`;
   `{ choice, of: [[value, "words"], ...], get, set }`; `{ slider, min, max, step, get, set, say(v) }`;
   `{ number, min, max, step, get, set }`, typed in, `set` when the typing is done;
@@ -4325,7 +5077,8 @@ drops the module: `const panel = TESTING ? createPanel({ ... }) : null`, with
   it), `hold: false` and `keep: false` (below). On a slider or a number, `real()`: what
   it comes to after all else has worked on it. A slider that may also be left alone:
   `unset: "its own"`. `get` gives null while it is, the words stand in place of a value, and a
-  button at its end calls `set(null)`. On a switch, `cost()`: ms a
+  button at its end calls `set(null)`. Any slider may have `stops: [[6, "dawn"], ...]`, values with a word to press under
+  it, and `tint(v)`, the colour (0xRRGGBB) of its line at that value. On a switch, `cost()`: ms a
   picture, where the game counts that. `panel.add("Heading", [controls])` adds
   some later and returns what takes them away. A pose to look at: a choice of
   them, with the time stopped.
@@ -4375,6 +5128,74 @@ drops the module: `const panel = TESTING ? createPanel({ ... }) : null`, with
 Not in it: a recording of what was pressed, and a strip of the last run over time.
 `examples/panel/` is a road to test with it (`node examples/panel/build.mjs` makes it one HTML
 file). Types are in `addons/fried-panel.d.ts`.
+
+## fried-peek.js — optional menu that makes way for the scene
+
+```js
+const { createPeek } = await addon("fried-peek.js");
+let t = 0, gone = 0; const peek = createPeek(null, { changed: (at) => { gone = at; }, clock: () => t, raf: null, reducedMotion: false });
+peek.hold();                                       // a slider is being moved
+for (; t <= 400; t += 16) peek.step(t);
+gone;                                              // 1: the scene is free
+peek.let();                                        // let go
+```
+
+A slider for the light, the fog or how far one sees stands in a menu, and the menu stands
+before the very thing it changes. With this the menu fades while the slider is in the hand,
+all of it but that slider, and is back when it is let go. In a page made of HTML:
+
+    const peek = createPeek(menu);      // its outermost element, the one with the ground
+    peek.watch(input, row);             // <input type="range">, and what stays: its row
+
+`row` needs a ground of its own to be read over the scene. It works for a menu drawn on
+a canvas too, as long as that canvas is not the scene's: hand it over as the menu.
+
+- `peek.hold(what)` fades it until `peek.let()`. `what` stays: an element, `{ x, y, w, h }` in CSS px
+  from the menu's corner, a function that gives one of these (a list may scroll under the
+  finger), or null for nothing. `peek.glance(what)`: for a tap or a key, gone for a moment.
+  `peek.end()`: back at once, as when the menu is closed.
+- `peek.watch(input, what)` does all of that for one slider. It begins when the slider has
+  really moved, so a finger that only pulls the page changes nothing. Returns what stops it.
+- `peek.at`: how far it is gone, 0 to 1, and `changed(at)` tells of it. With null in place of
+  the menu that is all it does, for a menu that is drawn into the scene's own picture.
+- `createPeek(menu, { least, steps, time, glance, pad, reducedMotion, changed, clock, raf, caf })`: `least` (0) is
+  what is left to see of the menu. `steps` (4): in how many steps it goes, `Infinity` smoothly;
+  a function is asked each time. `time` (0.16) and `glance` (0.9) are seconds, `pad` (4) px round an
+  element that stays. With reduced motion it is one step (null: as the device asks). `raf: null`:
+  nothing runs by itself, and the menu calls `peek.step(ms)` in its own frame.
+- It is a CSS mask: nothing is laid out anew, and the menu goes on getting every press, so a finger
+  that strays lands on nothing of the game's. A mask the menu had is put back.
+
+`examples/panel/menu.js` is a player's menu made with it. Types are in `addons/fried-peek.d.ts`.
+
+## fried-day.js — optional words for the hour of a day
+
+```js
+const { DAY, clockOf, dayColor, dayControl, hourOf, partOfDay } = await addon("fried-day.js");
+let hour = 18.75;
+partOfDay(hour);                                   // "dusk"
+clockOf(hour);                                     // "18:45"
+const slider = dayControl({ get: () => hour, set: (h) => { hour = h; } });
+slider.say(slider.get());                          // "18:45, dusk"
+```
+
+The hour is one plain number from 0 to 24, midnight to midnight, and that is all a game and
+its tools need to agree on. It is what `fried-light`'s `paint({ hour })` and `dayAt(hour)` take. What an
+hour looks like is the game's: nothing here draws.
+
+- `DAY`: `[[6, "dawn"], [12, "noon"], [18.75, "dusk"], [22, "night"]]`, the words one can press.
+- `partOfDay(h)`: night, dawn, morning, noon, afternoon or dusk. `clockOf(h)`: "18:45".
+  `hourOf(h)`: any number as an hour (25 is 1). `dayColor(h)`: 0xRRGGBB, what the sky is like at a glance.
+- `createDay({ hour, smooth, time, reducedMotion })` -> `{ hour, seen, update(dt), settle() }`, for a day that jumps or glides by the
+  game's one setting. `day.hour` is what is chosen: put it on the slider, save it. `day.seen` is what to draw,
+  and `day.update(dt)`, in seconds of the player's time, says whether there is another one: work the light out only then.
+  With `smooth.value` at 0, or no `smooth`, `seen` is `hour` at once. Above 0 it glides there, the short way round the
+  clock, in as many pictures a second as `smooth` asks for. `settle()`: there at once, for a game that was loaded. Less
+  motion on the device: always at once. `smooth` is anything with a `value`; this file needs no other.
+- `dayControl({ get, set, ... })`: the slider as plain data: `{ slider, min, max, step, stops, tint, look, say, get, set }`,
+  as fried-panel takes one (its `hour` makes it by itself) and as a menu of your own can read it. What you give wins.
+
+Types are in `addons/fried-day.d.ts`.
 
 ## fried-probe.js — optional tests with no screen
 
