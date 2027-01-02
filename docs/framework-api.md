@@ -78,6 +78,10 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-float.js` | what the water does to things: they float, tilt, drift, fill by a hole and sink |
 | `fried-sea.js` | a sea in 3D, open or off a coast: one sum of waves that the picture, a hull and a splash all ask, from a wind or by hand |
 | `fried-sea-mesh.js` | drawing it, from the deck or from above, as models for fried-mesh and fried-card |
+| `fried-hulls.js` | ships, rafts, wharves and walls in 3D, made of parts: they float, heel, flood, break where they are hit, and sink |
+| `fried-shipyard.js` | a ship as a list of planks: everything else about her is worked out, and what is wrong with her is said in words |
+| `fried-shot.js` | round shot in flight, and what it does to her |
+| `fried-hulls-mesh.js` | drawing all of that, as models for fried-mesh and fried-card |
 | `fried-current.js` | water or air that goes somewhere: streams, swirls, tides |
 | **Text, sites and records** | |
 | `fried-epub.js` | reading an EPUB book as plain paragraphs |
@@ -568,7 +572,7 @@ own file, in the same game too, so nothing has to be changed for the names.
 | Name | For | Behind the door | Beside it, by their own files |
 | --- | --- | --- | --- |
 | `fried.band` | sound | `fried-sound`, `fried-foley`, `fried-riff` | |
-| `fried.fall` | physics | `fried-body`, `fried-solid`, `fried-float`, `fried-break`, `fried-blast`, `fried-materials` | `fried-materials-facts`, `fried-pressure` |
+| `fried.fall` | physics | `fried-body`, `fried-solid`, `fried-float`, `fried-break`, `fried-blast`, `fried-materials` | `fried-materials-facts`, `fried-pressure`, `fried-hulls`, `fried-shipyard`, `fried-shot`, `fried-hulls-mesh` |
 | `fried.flow` | water | `fried-fluid`, `fried-swell`, `fried-current`, `fried-sea` | `fried-sea-mesh` |
 | `fried.burn` | fire, sparks, smoke | `fried-fire`, `fried-burst` | |
 | `fried.drive` | cars | `fried-drivers`, `fried-minds`, `fried-engine` | |
@@ -3545,6 +3549,145 @@ renderer.render(grid.clear(), { camera, meshes: [...cloth.meshes, ...ships], ...
 **What it costs** (Node 22, a cloud machine, no phone), ms: about 0.2 a picture of 72 x 50 characters, 0.3 in a storm seen from low down; 0.5 to 0.7 for 320 x 90; from straight above the same. Fewer colours, fewer waves or a larger `grain` cost less.
 Off a coast 0.3 for 72 x 50, 1 for 120 x 124 and 0.55 for 400 x 113, all from above, and a fifth more with gusts; `grain: 6` halves the first two. Drawing those characters is `fried-mesh`'s work, about 1 and 7. `examples/sea/` has a raft, casks, ice and a cannon on it, an island, a beach and a bar to put in, the wind from calm to hurricane, and a button that
 measures it on the screen it is open on; `node examples/sea/build.mjs` makes it one HTML file. Types are in `addons/fried-sea-mesh.d.ts`.
+
+## fried-hulls.js — optional: ships of planks in three dimensions, which float, flood, break and sink
+
+Reach for it when a thing in 3D is made of parts and should behave so: a ship, a raft, a wharf, a wall, and the pieces of all of them. Think of a model ship glued together from matchsticks and set in a bath: knock one out low in her side and the water
+comes in there, break enough of them and she comes apart where you broke her. Nobody tells her to heel, to fill or to capsize; it comes out of what she is made of. Rules only, no picture: `fried-hulls-mesh` draws it, `fried-shipyard` makes a ship from a list, `fried-shot` fires at her. For things seen from the side there are `fried-solid`, `fried-float` and `fried-break`.
+
+```js
+import { blown, createSea } from "./addons/fried-sea.js";
+import { createHulls, FEELS, HULLS, matter, rehearse } from "./addons/fried-hulls.js";
+import { readShip } from "./addons/fried-shipyard.js";
+
+const raft = readShip({ name: "raft", parts: [0, 1, 2, 3].map((k) => ({ name: `log ${k}`, stuff: "pine", beam: [[0, 0, k * 0.5], [5, 0, k * 0.5]], wide: 0.5, high: 0.5 })) });
+const sea = createSea(blown(8)), hulls = createHulls({ sea, ground: -18 });   // the sea is the game's to step
+rehearse(raft, { sea, times: 1 });                                             // while the game is loading
+const ship = hulls.launch(raft, { x: 4, z: 0, toward: 30 });
+for (let i = 0; i < 60; i++) { sea.step(1 / 60); hulls.step(); }               // in every step
+const crate = hulls.add({ stuff: "oak", at: [0, 4, 0], half: [0.4, 0.4, 0.4] });
+const bow = hulls.spot(ship, 5, 0.3, 0.75);                                    // a place on her, in the world
+hulls.blast(bow.x, bow.y, bow.z, { powder: 10 });                              // kg of black powder
+hulls.step();
+for (const e of hulls.events) console.log(e.what, e.x, e.y, e.z);              // for the eye and the ear
+hulls.events.length = 0;
+hulls.set(FEELS.arcade);                                                       // or { haste: 4 }
+```
+
+Metres, seconds, kilograms, y up. `toward` is degrees on the ground: 0 along x, 90 along z.
+
+- `createHulls({ sea, ground, step, rounds, most, batch, seed, stuff, bodies, parts, feel })`. `sea`: what `createSea` gives, or null for dry land. `ground` null: how high the ground or the sea bed is, a number or `(x, z) => y`. `step` 1/60: seconds. `rounds` 6: how often what touches is settled.
+  `most` 70: no more loose pieces than this; what lies on the bottom goes first, then the smallest and oldest. `batch` 48: no more parts of a blast than this in one step. `stuff`: a game's own `createMaterials()`. `bodies` 160, `parts` 4096: room for so many.
+- `hulls.launch(plan, { x, y, z, toward, v })` -> a ship, or null when there is no room. She is laid on the water as deep as she floats, and goes with it unless `v` says otherwise. A list with `fixed` parts stands where its own y = 0 is at `y`.
+  `ship.inside`: kg of water in her. `ship.hull`: the body that is most of her, -1 when nothing of her holds air. `ship.strain`: how near she is to breaking her back, 1 is there. `ship.holes`, `ship.rooms`, `ship.plan`.
+- `hulls.add({ stuff, at, half, axes, mass, v, w, color })` -> a body: one loose thing. `hulls.drop(body)` takes one away.
+- `hulls.step()`: one step. The game steps its sea and its shots itself.
+- `hulls.blast(x, y, z, { powder, energy, gas, speed, reach })`: its front goes outwards at `speed` 340 m/s, and each part takes the share of it that its face catches. First what breaks in a step breaks, then each part is pushed as what it hangs on by then: a plank that came off flies, one that held shoves the ship.
+- `hulls.hurt(part, x, y, z, dx, dy, dz, energy)`: a blow in J, for a ram or an axe: it wears the part and the seams about it. `hulls.hole(part, x, y, z, area)`: a hole in her side, m². `hulls.kick(body, jx, jy, jz, x, y, z)`: N·s.
+- `hulls.meet(x, y, z, dx, dy, dz)` -> the first part on that way, `{ part, body, share, past, thick }`, or null: for a ball, a tap on the picture, the eye's line of sight. It is the same object every time.
+- `hulls.tie(a, from, b, to, { long, strong, hinge })`: a rope between places on two parts, -1 for the world: a mooring, a tow, a stay. It parts when it is pulled harder than `strong` N for long enough. `hinge: true`: a joint. `hulls.untie(tie)`.
+- `hulls.spot(ship, x, y, z)`: a place in her own frame, in the world; `hulls.back` the other way; `hulls.placeOf(body, x, y, z, out)` for any body. `hulls.partOf(ship, i)`: the part that was number `i` of her list, -1 when it is gone.
+- `hulls.pump(ship, kg)`, `hulls.mend(ship)` (holes stopped, pumped dry; what is gone stays gone), `hulls.shed(parts)` (off for good, as with an axe).
+- `hulls.dry(x, z)`: is that inside a hull that is dry there? `createSeaMesh(sea, { skip: hulls.dry })`, and no sea is seen in an open hold.
+- `hulls.set(feel)`, at any time: `haste` how many times faster water runs, `tough` how much more everything bears, `fling` how much further a blast throws, `hinge` a seam holds like a hinge once this much of it is left (0: it snaps), `ram` how much a bump damages. `FEELS.real` is as life is, a shot ship takes a quarter of an hour to go; `FEELS.arcade` as in a film, half a minute.
+- `hulls.events`, which the game empties: `fire`, `hit`, `smash` (beaten to bits), `snap` (a spar goes through), `torn` (a large piece comes off), `back` (she breaks her back), `parted` (a hinge gives), `rope`, `bump`, `blast`, `splash`, `dust`. Each has `x`, `y`, `z`.
+- `rehearse(plan, { times, ...options })`: a battle nobody sees, 0.2 s, for while the game is loading. A browser runs code slowly the first few times, and the first blast of a game would stutter.
+- `matter(name, stuff)`: what the sums use of a stuff in `fried-materials`. `HULLS`: what holds for all ships, and which of it was tuned.
+- For who draws or plays with the numbers, by body: `hulls.on`, `pos`, `quat` (x, y, z, w), `vel`, `spin`, `rot`, `wet`, `parts`; by part: `hulls.of`, `half`, `mark`, `made`, `hp`, and `at`, `ax`, `box`, which are fresh after `hulls.spread(body)`.
+
+**How it goes.** A body is what moves as one: a whole ship of two hundred parts is one until something breaks, and costs as one. Seams hold part to part, each worth so many joules. What hangs together by nothing any more is a body of its own; what hangs by a few fibres swings on a hinge, so a mast goes over the side before it parts and a broken ship folds first.
+Her hollow is cut into cells, and each pushes up by what of it lies under the waves, less the water in it; water comes in by every hole, by its depth, and lies level in each room however she leans.
+
+**What is real**: weights, buoyancy, water through a hole (Torricelli, times 0.6), how deep shot goes into oak, what wood bears. A hull floats within a few centimetres of her sum. **Tuned**, without a source: how much of powder's work breaks things, how strong seams and a built hull are, so that whole ships carry any sea and shot ones sink in the time real ones did.
+**Simplified**: the sea doesn't feel her, so no wake, and two hulls don't pull at each other; water in a room never sloshes; seams don't leak before they part; there is no wind on sails, that is the game's, with `hulls.kick`. Left alone she turns her side to the waves, as real ones do, and drifts with them.
+
+**What it costs** (Node 22, a cloud machine, no phone), ms a step: a ship of 195 parts 0.02, 3 ships 0.1, 12 ships 0.4; six under fire 0.3, 1 for one step in twenty; 70 loose pieces in the water 0.2, 140 0.6; what lies still on land sleeps and costs nothing. A blast of 45 kg in a ship 2.5 in its worst step, 360 kg 4 to 8 after `rehearse`, and up to 16 without it. A smaller `batch` makes that shorter, and the blast a few hundredths of a second longer.
+`examples/hulls/` has a ketch to fire at, blow up and moor to a wharf, and a button that measures it on the screen it is open on; `node examples/hulls/build.mjs` makes it one HTML file. Types are in `addons/fried-hulls.d.ts`.
+
+## fried-shipyard.js — optional: a ship as a list of parts, for fried-hulls
+
+A ship is data: a list of planks, beams and boxes, each of a stuff. What she weighs, what holds to what, her hollow, her rooms, where the sea could get in, how deep she lies, all of it is worked out from the list, as a cook's shopping list says what the cake will weigh. So a builder in a game edits the list, and a level can keep it as JSON.
+
+```js
+import { bothSides, checkShip, readShip, shapeOf, YARD } from "./addons/fried-shipyard.js";
+
+const skiff = { name: "skiff", format: 1, parts: [
+  { name: "keel", role: "keel", stuff: "oak", beam: [[0, 0, 0], [4, 0, 0]], wide: 0.12, high: 0.16 },
+  { name: "starboard bottom", role: "skin", stuff: "pine", mirror: true, panel: [[0, 0, 0], [4, 0, 0], [4, 0.1, 0.8], [0, 0.1, 0.8]], thick: 0.04 },
+  { name: "starboard side", role: "skin", stuff: "pine", mirror: true, panel: [[0, 0.1, 0.8], [4, 0.1, 0.8], [4, 0.8, 0.9], [0, 0.8, 0.9]], thick: 0.04 },
+  { name: "stern", role: "skin", stuff: "pine", panel: [[0, 0, -0.8], [0, 0, 0.8], [0, 0.8, 0.9], [0, 0.8, -0.9]], thick: 0.04 },
+  { name: "bow", role: "skin", stuff: "pine", panel: [[4, 0, -0.8], [4, 0, 0.8], [4, 0.8, 0.9], [4, 0.8, -0.9]], thick: 0.04 },
+  { name: "starboard deck", role: "deck", stuff: "pine", mirror: true, panel: [[0, 0.8, 0], [4, 0.8, 0], [4, 0.8, 0.9], [0, 0.8, 0.9]], thick: 0.03 },
+] };
+for (const fault of checkShip(skiff)) console.log(fault.says);   // nothing: she is sound
+const plan = readShip(skiff);                                   // once; then hulls.launch(plan) as often as you like
+console.log(plan.mass, plan.floats, plan.sinks);                // kg; how far up from y = 0 the water stands on her; false
+checkShip({ ...skiff, parts: skiff.parts.filter((p) => p.name !== "bow") })[0].says;   // She is open to the sea at the bow, ...
+bothSides(skiff.parts).length;                                  // 9
+shapeOf(skiff.parts[0]).half;                                   // as a box: half its size each way
+```
+
+Her own frame: metres, x from stern to bow, y up, z to starboard.
+
+- A part is `{ name, group, role, stuff }` and one shape. `panel`: four corners on the outside, round about, with `thick`, and `fill`, how much of that thickness is wood where frames have gaps between them. `beam`: two ends, `wide`, `high`, and `tip`, how wide it is at the far end. `block`: its middle, and `size` along x, up and across.
+- A part's `role`: "skin" keeps the sea out, "deck" closes her above, "wall" stands between two rooms, "keel" holds her together. Anything else ("mast", "sail", "load", "rail", "crew") she only carries. Without a skin and a deck there is no hollow: a raft floats by its wood alone.
+- `mirror: true`: the same again on the other side, with "port" and "starboard" changing places in its name. `mass` and `bulk`: kg and m³ where it isn't a plain box of its stuff. `held`: J to get it loose. `lean`: it breaks loose when her mast points less than this upwards, as guns did. `drifts`: it floats out of a flooded hold. `light`: nothing bumps into it. `thin`: shot flies by. `fixed`: it stands on the ground. `color`.
+- A list can have `hatches` (`{ at, area }`, always open), `ropes` (`{ from, to, strong, long }`), `long`, `sections` (one for each 2 m otherwise) and `seep`.
+- `readShip(list, { stuff })` -> the plan. It throws, in words, at the first part that can't be one. 50 ms for 195 parts, once.
+- `checkShip(list, { stuff })` -> `[{ says, part, at }]`, empty for a sound ship. In plain words, for a builder in a game: a part of nothing known, one that touches nothing, where she is open to the sea, a hatch or a deck under water, more weight than she carries, a top so heavy that she falls over. 130 ms for 195 parts: when somebody stops dragging, not in every picture.
+- `bothSides(parts)`: the list with both sides written out; `part` in a fault, `mark` in `fried-hulls` and `hulls.partOf` are places in it. `shapeOf(part)`: a part as a box with its corners. `YARD`: how strong a seam and a built hull are, tuned.
+
+Two parts hold to each other where they come within 6 cm, and a seam is as strong as it is long. Types are in `addons/fried-shipyard.d.ts`.
+
+## fried-shot.js — optional: round shot, for fried-hulls
+
+A ball in flight and what it does when it gets there. It is slowed by the air, drops, skips off the water when it comes in flat, and goes through what it can, paying for each plank with its speed. A game without guns doesn't load it.
+
+```js
+import { createHulls } from "./addons/fried-hulls.js";
+import { BALL, ballDrag, createShots, SHOT } from "./addons/fried-shot.js";
+
+const hulls = createHulls({ ground: 0 }), shots = createShots(hulls), gun = [0, 2, 0];
+hulls.add({ stuff: "oak", at: [200, 1, 0], half: [0.2, 1, 1] });
+shots.fire({ at: gun, v: shots.aim(gun, [200, 1, 0], { ...SHOT[12], speed: 440 }), ...SHOT[12], who: 1 });
+for (let i = 0; i < 60; i++) { shots.step(); hulls.step(); }     // in every step, shots first
+const hits = hulls.events.filter((e) => e.what === "hit");      // { x, y, z, part, kind, energy, who }
+```
+
+- `SHOT[4]`, `6`, `9`, `12`, `18`, `24`: round shot by its weight in pounds, as `{ mass, radius }`, with the widths British guns of the early 1700s fired.
+- `createShots(hulls, { most, gravity, pace })`. `most` 200: balls in the air at once.
+- **`pace`**, and `shots.pace` while they fly: how fast the eye sees shot go, a number above 0 up to 1. A true ball is over a hundred metres in a quarter of a second and nobody sees it. `PACE.real` is 1, `PACE.arcade` 0.1: the same way through the same planks with the same damage, in ten times the time. Close by, smaller still: `examples/hulls/` fires from 20 metres at 0.025, and a ball takes over a second. What is fired at moves on meanwhile, so lead it, or go without.
+- `shots.fire({ at, v, mass, radius, who })`: `v` in m/s along x, y and z. `who` comes back with its events.
+- `shots.aim(from, to, { speed, mass, radius })` -> the `v` that brings it down there, drop and air counted in, within half a metre at 400 m. Add the gunner's own error to it.
+- `shots.step()`, before `hulls.step()`. `shots.list`: those in the air, `{ x, y, z, vx, vy, vz, mass, radius, who, age, straight }`, for who draws them or hangs a word on them. The eye sees one go at `vx * shots.pace`; `straight` is how many metres of its way lie straight behind it.
+- Each shot fired is also in `hulls.events`, as `{ what: "fire" }` with `x, y, z, dx, dy, dz, much, who`, where the shot leaves and which way, for a flash, smoke and a bang.
+- `ballDrag(speed)`: how hard the air holds a ball. `BALL`: how large holes are and what a spar or a sail suffers, tuned.
+
+Oak springs back behind a ball: the hole it goes in by is half its size, the one it comes out by all of it. Ten balls in the air take 0.01 ms. Left out: bar shot, grape and shells; `hulls.blast` does for the last. Types are in `addons/fried-shot.d.ts`.
+
+## fried-hulls-mesh.js — optional: draws fried-hulls, for fried-mesh and fried-card
+
+Every part with the very corners it was given, so what is seen is what floats and what is hit. All the planks of all the ships are a handful of models, one for each colour, made once: each picture only writes corners into them. Any look, light, shadow, reflection and the graphics card take them like other models.
+
+```js
+import { createHulls } from "./addons/fried-hulls.js";
+import { createHullMesh, createShotMesh } from "./addons/fried-hulls-mesh.js";
+
+const hulls = createHulls({ ground: 0 }); hulls.add({ stuff: "oak", at: [0, 1, 0], half: [0.5, 0.5, 0.5] });
+const wood = createHullMesh(hulls, { colors: { oak: 0x8a5a32, canvas: 0xe9dfc4 }, paint: (part, h) => (h.ship[h.of[part]] === 2 ? 0x223344 : null) });   // ship 2 is painted dark
+hulls.step();
+wood.draw(1);                                    // in each picture; then { meshes: [...cloth.meshes, ...wood.meshes] } in the scene
+console.log(wood.triangles);                     // 12
+```
+
+- `createHullMesh(hulls, { colors, paint, ropes, thick, id, ...own })`. A part's `color` in its list goes first, then the colour of its stuff in `colors`; `paint(part, hulls)` goes before both, and is asked once for each part, until `repaint`. `ropes`: the colour of what `hulls.tie` holds, null for not drawn. Anything else, as `ramp` or `shadow`, goes on to its models.
+- `wood.draw(alpha, only)`: `alpha` 1 for the last step, less for a picture between two steps. 8-bit: always 1, fifteen times a second. `only(body)`: false leaves one out.
+- `wood.thick` 0.1 m: how thick ropes are drawn. Thinner than a character they come out as a row of dots, so set it in each picture to how wide a character is where the ropes are.
+- `wood.repaint()`: asks for every colour again, for a light that changes or a ship that is being built.
+- `tie.hidden = true` on what `hulls.tie` gives: holds, and isn't drawn.
+- `createShotMesh(shots, { color, trail, big, least, long, ...own })`: the balls of `fried-shot`, larger than life and with a trail, or nobody would see one. `big` 3: times as wide as it is; `least` 1.8: and never lower than so many rows of characters, however far off; `long` 7 m of `trail`, two colours from the ball back, null for none. `balls.draw(eye, { rows }, alpha)` in each picture, then `...balls.meshes` in the scene.
+
+0.03 ms for a ship, 12 triangles a part. Types are in `addons/fried-hulls-mesh.d.ts`.
 
 ## fried-current.js — optional currents: water or air that goes somewhere
 

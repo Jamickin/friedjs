@@ -1862,3 +1862,26 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-painter.test.js`, `tests/fried-mesh.test.js`, `tests/fried-card.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 162. Hulls in 3D (0.104.0)
+- id: 162
+- date: 2027-01-02
+- friction evidence: James: "I'd also like fried to have collision, destruction, buoyancy, currents. This will come in, handy in "what floats" a pirate game", and "Yes, the hulls" to ships built from parts that flood, heel and break, shared by any game. `fried-solid`, `fried-float` and `fried-break` are seen from the side; What Floats had built its own in 3D (its fried-needs.md, systems 3 to 5) and holds up a version of it that any game could use.
+- change: `fried-hulls`, `fried-shipyard`, `fried-shot`, `fried-hulls-mesh`, `examples/hulls/`.
+- start: What Floats' own working version. Kept of it: parts and seams in joules, hinges where a seam is nearly worn through, cells and rooms, a list of parts as plain data. Nothing in fried knows what a pirate is: a list names its stuff by `fried-materials`, and there is no second table.
+- why one body for a whole ship: two hundred boxes held by joints would cost a hundred times as much and never lie still. So a ship is one thing until a seam goes, and only then are its parts looked at.
+- different from it, on purpose:
+  - a blast goes outwards over the steps, `batch` parts in each (360 kg in a sloop: 28 ms in one step there, 4 to 8 in the worst here);
+  - cargo in a dry hold takes up room in it and isn't pushed up a second time, so a sloop lies 25 cm deeper, as her weight says;
+  - a ball goes on from where it comes out: where two planks lie over each other it met them in turns, up to 17 holes from one ball, and ships went down three times too fast;
+  - bending is what is left when all of her speeds up together, so that a wave that only lifts her strains nothing;
+  - where the parts of a body are is worked out only for who asks: twelve ships at sea cost what three did.
+- found by the tests, and mended: (1) crates in a heap trembled and fell over in ten seconds. Contacts start from what held a step ago now, a face that lies all but flat bears on its four corners, and what sleeps holds what lies on it; (2) a joint worked its three directions out one by one and pumped a light spar up to 60 m/s: all three at once now; (3) the same for the water on the end of something long and light; (4) a thing that woke in the middle of a step was pushed as if it weighed nothing. After these 200 battles of 25 seconds with nothing flying off.
+- found by James, on the first page: "I struggle still to see the cannonballs, and methinks the test is weird doesn't know what fire does". Every test passed: a ball was in the numbers and in no picture, and the button said a word that only its maker understood. So: `pace`, for a ball that can be followed and does the same damage; `createShotMesh`, never smaller than a character or two; a gun on a raft in the picture; the spot that is hit lights up and its hole stays dark; a line of words that says what was hit and whether water comes in. One test now follows a shot from the gun to the hole through the picture itself, at five sizes. The rule to keep: test that a person can see what a button did, not only that it did it.
+- tuned, without a source: how much of powder's work breaks things, seams, how much of its wood's strength a built hull has, splinters. Set so that whole ships carry any sea, and shot ones take the quarter of an hour that real ones did.
+- left out: wind on sails (a game's own, by `kick`), seams that leak before they part, water that sloshes, a wake, ships pushing water at each other, far ships drawn plainer, saving a ship that is half sunk.
+- measured: in Node on a cloud machine, see the docs.
+- not checked: a real browser, a real phone, the graphics card, Safari, Firefox, What Floats' battle on it.
+- tests: `tests/fried-hulls.test.js`, `tests/hulls-page.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
