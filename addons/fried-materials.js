@@ -33,7 +33,8 @@
  * bounce   0..1: how much of its speed a ball of it keeps when it drops a metre onto something hard
  */
 const wood = (o) => Object.freeze({ kind: "wood", ...o }), metal = (o) => Object.freeze({ kind: "metal", ...o }), stone = (o) => Object.freeze({ kind: "stone", ...o }), soft = (o) => Object.freeze({ kind: "soft", ...o }), liquid = (density) => Object.freeze({ kind: "liquid", density });
-export const MATERIALS = Object.freeze({
+// (Marked pure, so that a bundler leaves the table out of a game that takes something else from fried.fall.)
+export const MATERIALS = /* @__PURE__ */ (() => Object.freeze({
   balsa: wood({ density: 160, soaked: 1060, strong: 21.6e6, tough: 2200, stops: 11e6, grip: 0.5, bounce: 0.6 }),
   cork: wood({ density: 180, strong: 1.5e6, tough: 180, grip: 0.6, bounce: 0.6 }),
   pine: wood({ density: 510, soaked: 1140, strong: 80e6, tough: 7100, stops: 36e6, grip: 0.5, bounce: 0.6 }),
@@ -60,7 +61,7 @@ export const MATERIALS = Object.freeze({
   canvas: soft({ density: 900, strong: 50e6, tough: 10000, stops: 2e6, grip: 0.5, bounce: 0 }),
 
   "fresh water": liquid(1000), "sea water": liquid(1025), "olive oil": liquid(911), honey: liquid(1420), mercury: liquid(13546), air: liquid(1.204),
-});
+}))();
 
 const ABOVE = new Set(["density", "soaked", "strong", "tough", "stops"]), FROM = new Set(["grip", "bounce"]), GRAVITY = 9.81, PI = 3.141592653589793;
 const quoted = (v) => (typeof v === "string" ? JSON.stringify(v) : String(v));

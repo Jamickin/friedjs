@@ -76,3 +76,8 @@ const tsc = fileURLToPath(new URL("../node_modules/.bin/tsc", import.meta.url));
 test("fried-materials: a consumer written in TypeScript compiles, and what is wrong in it is found", { skip: !existsSync(tsc) && "tsc not installed" }, () => {
   const r = spawnSync(tsc, ["--noEmit", "--strict", "--target", "es2022", "--module", "esnext", "--moduleResolution", "bundler", fileURLToPath(new URL("types/materials.ts", import.meta.url))], { encoding: "utf8" }); assert.equal(r.status, 0, r.stdout + r.stderr);
 });
+
+test("fried-materials: a game that takes something else from fried.fall doesn't get the table with it", { skip: !existsSync(new URL("../node_modules/esbuild", import.meta.url)) && "esbuild not installed" }, async () => {
+  const { build } = await import("esbuild"), made = async (word) => (await build({ stdin: { contents: `import { ${word} } from "./addons/fried.fall.js"; console.log(${word}());`, resolveDir: fileURLToPath(new URL("..", import.meta.url)) }, bundle: true, minify: true, format: "esm", write: false })).outputFiles[0].text;
+  assert.ok(!(await made("createBodies")).includes("lignum vitae")); assert.ok((await made("createMaterials")).includes("lignum vitae"));
+});

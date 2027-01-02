@@ -1706,8 +1706,39 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - not checked: a real browser or phone, Safari, Firefox, a whole game with it, map data as big as the taxi's.
 - drawn by `fried-atlas` and `fried-minimap`, which went in before it with a stand-in of a world: 25,000 spots of three maps the same as the world says but for edges, and where a street crosses an area (`on` gives the area, the atlas draws the street; the docs say so).
 - tests: `tests/fried-world.test.js` (30), `tests/map-maker-example.test.js` (5).
+- gates run: see the pull request.
+- consumers migrated: none.
 
-## 155. What things are made of (unreleased)
+## 135. Types for fried-mesh (0.96.0)
+- id: 135
+- date: 2027-01-02
+- friction evidence: a strict check run straight on fried's type files stops at `addons/fried-maps.d.ts(2,27)`: no declaration for `./fried-mesh.js` (TS7016). Every app written in TypeScript that imports the maps, and checks strictly, meets it. fried's own types test didn't, since it never used the maps.
+- change: `addons/fried-mesh.d.ts`. It imports nothing, so it can't lean on a file without types in its turn: the looks, maps, shadows and reflections it takes are told by the parts of them that it calls.
+- `depth` and `ids` are null before the first picture, and the types say so.
+- not changed: any JavaScript.
+- tests: `tests/types/models.ts`, a scene with maps, shadows, reflections, a look, backing and the card, with three mistakes that have to be found; the names in `fried-mesh.d.ts` and `fried-maps.d.ts` are those the files export; and every type file beside an addon is checked strictly by itself, so the next one that leans on a file without types is found here.
+- gates run: see the pull request.
+- consumers migrated: none needed.
+
+## 141. Names for the engines (0.97.0)
+- id: 141
+- date: 2027-01-02
+- friction evidence: James wants fried more modular, with a name for each engine that a game imports as it needs it: band, fall, flow, burn, drive, and, agreed on 2 January, land, glow and clay. Sixty files in `addons/` say what each does, and not which belong together.
+- change: eight files, `addons/fried.band.js` and so on, each nothing but `export * from` its parts, with types where the parts have them. No part moved, so every app and its copies go on as they are.
+- what stands behind a door is what nearly everybody who wants the name uses. With everything that belongs to it `fried.glow` would weigh 88 KB packed in place of 36, and `fried.clay` 116 in place of 62. A part can come in later, but never go out again. The ship parts, blasts, bursts, currents and the map parts that came in while this was a draft are behind their doors; `fried-world-mesh` stands beside `fried.land`, as it brings the 3D renderer (37 KB more, served as files).
+- not one list of all names, loaded by a function of fried's: tried in a scratch copy, a bundler stops at the first name an app hasn't copied, and with a path put together while running it packs them all. The browser's own `import()` does it, and asked twice it fetches once.
+- not `import "fried.band"`: neither Node nor a bundler finds it without settings of the app's own.
+- `export *` drops a word that two parts share, without a sound. `BODY`, `box`, `dice`, `stepAngle`, `slugify` and `createRelief` are each in two files of fried's today, none behind one door. Types can clash as well: `Flow` is in `fried-body` and in `fried-float`, so `fried.fall` keeps the body's and calls the water's `WaterFlow`. The type check stops at the next such pair. A test watches it, and that no part imports a door.
+- `fried-riff` was going to be `fried-band`, one sign away from the door. It was called something else before it came in.
+- measured for one thing out of each name, by its part's own file and by the door (`esbuild`, minified, packed; start-up cold in Node): 0 to 1.7 KB more in a built page (3.9 KB for all eight, on 73), and 0 to 3.5 ms (2 ms for all eight, on 27). `esbuild` leaves out what isn't used, but not the tables that are made as a file starts.
+- measured on 27 of fried's own example pages, built with every import that could go through a door going through it: all build, 0 to 6% heavier, `examples/traffic` 9%, as it takes drivers and gets the engine.
+- files served as they are cost more: everything behind the door, and one more trip, 0.07 to 0.5 s a name on a slow line, 0.8 s for all eight (150 ms there and back, 200 KB a second), worked out. Hence the advice to take a part's own file where kilobytes count.
+- not checked: a real browser or phone.
+- tests: `tests/fried-names.test.js` (5), a consumer in `tests/types/names.ts`; `tests/docs-truth.test.js` follows `export *`, `tests/fried-sync.test.js` copies each name with `needs`, and three tests that no module knows of `fried-engine`, `fried-far` and `fried-shadows` leave the doors out: they look at who would bring them unasked.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 155. What things are made of (0.98.0)
 - id: 155
 - date: 2027-01-02
 - friction evidence: James: "like a library of materials would be really cool, because then it has its own set of rules, like its strength, its buoyancy, its weight, that kind of thing. So it would actually make sense to have different materials." Four modules and two games each had a number of their own for wood: 600, 720 and 330 kg/m³, 8000 and 3000 for what it costs to break.
@@ -1717,6 +1748,7 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - why buoyancy is no number: it follows from the weight and the liquid. A second number could only disagree.
 - found on the way: `tough` on a thing of one part was dropped by `solids.add`, so a single plank never broke. With `stuff` beside it it is kept; without, all is as it was, since crates that games drop today would begin to break.
 - found on the way: two that can both break share a blow half and half, so an iron ball with a toughness of its own burst on a wooden deck. `ball` gives none.
+- behind `fried.fall`, since a game with things in it has use for what they are made of. Measured with `esbuild`, minified, packed: a game that takes `createBodies` by that name gets 11,695 bytes, as before, because the table is marked pure; unmarked it was 12,329. Files served as they are: 3.7 KB more on 54. The facts stand beside the door.
 - estimates: 42 of 130 numbers, each marked. Most are grip and bounce of soft metals and stone, and toughness of woods, scaled by weight from pitch pine's.
 - not checked: a real browser, a real phone, how it sounds, any game with it.
 - tests: `tests/fried-materials.test.js`, `tests/materials-page.test.js`.
