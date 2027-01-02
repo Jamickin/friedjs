@@ -7,7 +7,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
-## [Unreleased]
+## [0.113.0] - 2027-01-02
 
 ### Added
 - `fried-camera-hands`: `onTwice(p, press)`, for a game with an answer of its own to two quick taps, in place of going closer. Given back false, the camera goes closer after all.
@@ -15,6 +15,22 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 ### Fixed
 - `fried-camera`: what is let go stands still in about half the time. It crept its last three pixels for a whole second, and a game that draws only when the camera moves went on drawing.
 - `fried-camera-hands`: `turn: false` and `tilt: false` hold for the right mouse button, for Shift with the mouse or the arrows, and round a thing that is followed with `keep`. They held for two fingers only.
+
+## [0.112.0] - 2027-01-02
+
+### Fixed
+- `fried-panel`: in a game with `save`, one control whose `get` throws stopped every other control from doing anything. Now only the broken one says so.
+- `fried-panel`: a value longer than the panel is wide was drawn off its edge (`thy, b` at 280). A figure's stands under its name in as many rows as it needs, a slider's is cut with "…".
+- `fried-front`: two open tabs wrote over each other's saved versions. `browserShelf` takes in what another tab saved or removed before it writes.
+- `fried-front`: at 280 wide the star for "changed" and the question before a version is removed were cut off beside a long name. What the mouse is over shows at once, and not when something else happens to draw.
+- `fried-comic`: `words: { blast: ["krakoom"] }`, a list for all stuffs, was ignored without a word.
+- `fried-pops`: a word added at a time that is no number stayed for ever and kept one of the places.
+- `fried-board`: with its sheets full, letters were missing from a picture until the next one.
+
+### Changed
+- `fried-board`: a 64th colour had every letter made anew in every picture. There is room for 1,024 now, and a letter takes 21 boxes of the canvas in place of 99. The same pixels.
+- `fried-rings`: a ring asks for the height under it less than half as often, which is what a ring on a sea costs: 0.063 to 0.029 ms. The same corners.
+- `fried-front`: the metal is drawn again only when it changes, not with each number under the scene: 4 seconds after a throw took 169 ms at 1280 wide, now 61.
 
 ## [0.111.0] - 2027-01-02
 

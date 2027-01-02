@@ -115,7 +115,8 @@ export function createPanel({
   const copied = () => JSON.stringify(save.copy()), putIn = (text) => { if (save.load(JSON.parse(text)) === false) throw new Error("the game says no to it"); };
   // Before the first thing that is changed from here, the player's own is kept, and the game is told to stop saving over it: what is
   // tried on this panel stays a try until somebody presses "keep this". A page that is closed meanwhile opens with the player's own.
-  function aside() { if (!save || mine !== null) return; mine = { state: copied(), was: settable().filter((c) => !c.bare).map((c) => [c, c.get()]) }; if (save.hold) save.hold(true); say(save.hold ? "A try: yours is kept." : "It may save over yours.", 6); }
+  function aside() { if (!save || mine !== null) return; mine = { state: copied(), was: settable().filter((c) => !c.bare).flatMap((c) => { try { return [[c, c.get()]]; } catch { return []; } }) };          // (one that is broken doesn't stop the others)
+    if (save.hold) save.hold(true); say(save.hold ? "A try: yours is kept." : "It may save over yours.", 6); }
   function giveBack() { if (mine === null) return true; try { putIn(mine.state); for (const [c, v] of mine.was) if (c.get() !== v) c.set(v); } catch (e) { say(`Yours could not be put back: ${why(e)}. Reload the page.`, 12); return false; } settle(); return true; }
   /** The try becomes the player's own: the game saves again. */
   function settle() { if (mine === null) return; mine = null; if (save.hold) save.hold(false); changed("save"); dirty = true; }
@@ -349,10 +350,10 @@ export function createPanel({
       out.push(...buttons(list, w));
     } else if (c.kind === "slider") {
       // (One that may be left alone has a button for that at its end, and no mark on it while it is.)
-      const text = written(c, value), none = c.unset ? String(c.unset).slice(0, (w >> 1) - 2) : "", more = none ? none.length + 2 : 0, W = none ? w - more - 1 : w, place = (v) => (alone(c, v) ? -1 : clamp((v - c.min) / (c.max - c.min || 1), 0, 1));
+      const all = written(c, value), side = Math.min(c.words.length, w >> 1), text = all.length > w - 1 - Math.min(c.words.length, 4) ? all.slice(0, Math.max(1, w - side - 2)) + "…" : all, none = c.unset ? String(c.unset).slice(0, (w >> 1) - 2) : "", more = none ? none.length + 2 : 0, W = none ? w - more - 1 : w, place = (v) => (alone(c, v) ? -1 : clamp((v - c.min) / (c.max - c.min || 1), 0, 1));
       out.push({ h: 4, draw(x, y) {
         gui.text(x, y, c.words.slice(0, w - text.length - 1), T.ink); gui.text(x + w - text.length, y, text, T.accent);
-        const r = gui.region(c.key, x, y + 1, W, 3, { label: `${c.words}: ${text}`, role: "slider", now: Math.round(Math.max(0, place(value)) * 100), most: 100 }), long = W - 4, q = job ? null : r.clicked && r.tap ? r.tap.x : grab === c.key && ptr.at ? ptr.at.x : null;
+        const r = gui.region(c.key, x, y + 1, W, 3, { label: `${c.words}: ${all}`, role: "slider", now: Math.round(Math.max(0, place(value)) * 100), most: 100 }), long = W - 4, q = job ? null : r.clicked && r.tap ? r.tap.x : grab === c.key && ptr.at ? ptr.at.x : null;
         sliders.set(c.key, { x, y: y + 1, w: W, h: 3 }); if (q !== null) { slide(c, c.min + clamp((q - x - 2) / (long - 1), 0, 1) * (c.max - c.min)); if (r.clicked) redo = true; }
         if (none && gui.button(c.key + ":unset", x + W + 1, y + 1, none, { w: more, h: 3, box: true, on: alone(c, c.get()), edge: T.faint, label: `${c.words}: ${c.unset}` }) && !job) { if (!alone(c, c.get())) act(c, () => c.set(null)); redo = true; }
         const at = place(c.get()), spot = at < 0 ? -1 : Math.round(at * (long - 1)), edge = r.hot || grab === c.key ? T.accent : T.faint;
@@ -378,7 +379,7 @@ export function createPanel({
   function controls(list, w) {
     const out = []; let run = [], noted = false; const flush = () => { if (run.length) out.push(...buttons(run, w)); run = []; };
     for (const c of list) try {
-      if (c.kind === "figure") { flush(); noted = false; out.push(row(c.words, String(c.get()), w)); continue; }
+      if (c.kind === "figure") { flush(); noted = false; out.push(...rowsOf(c.words, String(c.get()), w)); continue; }
       if (c.kind === "button") { noted = false; run.push({ id: c.key, text: c.words, on: false, go: () => act(c, () => c.press()) }); if (c.about) { flush(); out.push(...lines(String(c.about), w)); } continue; }
       // (Words under one control, and words over the next: a row between them.)
       flush(); const its = control(c, w); if (noted && c.kind !== "switch") out.push({ h: 1, draw() {} }); out.push(...its); noted = its.noted;
@@ -386,6 +387,8 @@ export function createPanel({
     flush(); return out;
   }
   const row = (a, b, w, ink = T.ink) => ({ h: 1, draw(x, y) { const room = w - b.length - 1; gui.text(x, y, a.length > room ? a.slice(0, Math.max(0, room - 1)) + "." : a, T.dim); gui.text(x + w - b.length, y, b.slice(0, w), ink); } });
+  // (A figure may be a whole sentence: then it stands under its name, in as many rows as it needs.)
+  const rowsOf = (a, b, w) => (w - b.length - 1 >= Math.min(a.length, 4) ? [row(a, b, w)] : [...lines(a, w), ...lines(b, w, T.ink)]);
   function list(w) {
     const out = [], gap = { h: 1, draw() {} }, head = (t) => out.push(gap, ...lines(t, w, T.accent));
     out.push(...controls(own, w));
@@ -400,7 +403,7 @@ export function createPanel({
     const fig = lately(false); for (const g of [...seen, { group: "Figures", list: null }]) {
       const on = unfolded && unfolded.has(g.group), key = "group/" + g.group, count = (g.list || fig).length;
       out.push({ h: 3, key, draw(x, y) { const r = gui.region(key, x, y, w, 3, { label: `${g.group}, ${on ? "open" : "shut"}` }), ink = r.hot || on ? T.accent : T.ink, n = String(count); gui.text(x, y + 1, on ? "▾" : "▸", T.accent); gui.text(x + 2, y + 1, g.group.slice(0, w - 6), ink); for (let k = Math.min(w - 5, g.group.length) + 3; k < w - n.length - 1; k++) grid.set(x + k, y + 1, "─", T.faint); gui.text(x + w - n.length, y + 1, n, T.dim); if (r.clicked && !job) { unfolded = unfolded || new Set(); if (on) unfolded.delete(g.group); else { unfolded.add(g.group); goTo = key; } redo = true; } } });
-      if (on) { if (g.list) out.push(...controls(g.list, w)); else for (const [a, b] of fig) out.push(row(a, b, w)); }
+      if (on) { if (g.list) out.push(...controls(g.list, w)); else for (const [a, b] of fig) out.push(...rowsOf(a, b, w)); }
     }
     return out;
   }

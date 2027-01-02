@@ -71,7 +71,7 @@ export const wideOf = (s) => (s === SPACE ? 3 : SHAPES[s].wide);
 export function createBoard({ canvas, smooth = null, calm = false, loud = 1, edge = 0x120c08, font = LOOK_FONT, makeCanvas = () => document.createElement("canvas") }) {
   const ctx = canvas.getContext("2d"); if (!ctx) throw new Error("fried-board: this canvas gives no 2D picture. It needs one of its own, not the one that a graphics card draws on");
   let W = 0, H = 0, ratio = 1, cam = false, px = 0, py = 0, pz = 0, r0 = 0, r1 = 0, r2 = 0, u0 = 0, u1 = 0, u2 = 0, f0 = 0, f1 = 0, f2 = 0, across = 0, down = 0, flat = false;
-  const pieces = [], words = new Map(), colors = [], sheets = []; let slots = new Map(), at = new Int16Array(6 * 256), used = 0, sheet = 0, sx = 0, sy = 0, row = 0, full = false, shown = true;
+  const pieces = [], words = new Map(), colors = new Map(), tints = [], sheets = []; let slots = new Map(), at = new Int16Array(6 * 256), used = 0, sheet = 0, sx = 0, sy = 0, row = 0, full = false, shown = true;
   // What was written in the last picture, box by box: the next one wipes those and nothing else.
   const ROOM = 96, boxes = new Int32Array(ROOM * 4); let marked = 0, whole = true;
   const spot = { x: 0, y: 0, z: 0, unit: 0 };
@@ -82,13 +82,16 @@ export function createBoard({ canvas, smooth = null, calm = false, loud = 1, edg
     const { wide, on } = SHAPES[sign], w = (wide + 2 * MARGIN) * k, h = (HIGH + 2 * MARGIN + 1) * k;
     if (w > SIDE || h > SIDE) return -1; if (sx + w > SIDE) { sx = 0; sy += row; row = 0; } if (sy + h > SIDE) { sheet++; sx = sy = row = 0; } if (sheet >= SHEETS) { full = true; sheet = SHEETS - 1; sx = SIDE; sy = SIDE; return -1; }
     let S = sheets[sheet]; if (!S) { const c = makeCanvas(); c.width = c.height = SIDE; S = sheets[sheet] = { canvas: c, pen: c.getContext("2d") }; }
-    const p = S.pen, base = colors[color], X = sx + MARGIN * k, Y = sy + MARGIN * k, near = (x, y) => x >= 0 && x < wide && y >= 0 && y < HIGH && on[y * wide + x];
-    if (stage === 0) { p.fillStyle = cssColor(board.edge); for (let y = -1; y <= HIGH + 1; y++) for (let x = -1; x <= wide; x++) { let any = false; for (let b = -2; b <= 1 && !any; b++) for (let a = -1; a <= 1 && !any; a++) any = !!near(x + a, y + b); if (any) p.fillRect(X + x * k, Y + y * k, k, k); } }
+    const p = S.pen, base = tints[color], X = sx + MARGIN * k, Y = sy + MARGIN * k, near = (x, y) => x >= 0 && x < wide && y >= 0 && y < HIGH && on[y * wide + x];
+    // (dots that lie beside each other are one box: a letter took some 100 calls of the canvas, and takes 21)
+    if (stage === 0) { p.fillStyle = cssColor(board.edge); for (let y = -1; y <= HIGH + 1; y++) for (let x = -1, from = -2; x <= wide + 1; x++) { let any = false; for (let b = -2; b <= 1 && !any; b++) for (let a = -1; a <= 1 && !any; a++) any = !!near(x + a, y + b); if (any && from < -1) from = x; else if (!any && from >= -1) { p.fillRect(X + from * k, Y + y * k, (x - from) * k, k); from = -2; } } }
     // (each dot: a background, lighter at the top and darker at the foot, and a character on it, where there is room to see one)
     const type = k >= 7; if (type) { p.font = `700 ${Math.round(k * 1.25)}px ${font}`; p.textAlign = "center"; p.textBaseline = "middle"; }
     for (let y = 0; y < HIGH; y++) { const back = y < 2 ? mixColor(base, 0xffffff, 0.4) : y < 5 ? base : mixColor(base, 0x000000, 0.28);
-      for (let x = 0; x < wide; x++) { if (!on[y * wide + x] || (stage > 0 && hash(x, y, sign) < stage * 0.16)) continue;
-        if (stage < 2) { p.fillStyle = cssColor(stage ? mixColor(back, board.edge, 0.45) : back); p.fillRect(X + x * k, Y + y * k, k, k); } else if (!type) { const s = Math.max(1, Math.round(k * (stage === 2 ? 0.55 : 0.35))), o = (k - s) >> 1; p.fillStyle = cssColor(back); p.fillRect(X + x * k + o, Y + y * k + o, s, s); }
+      const there = (x) => x < wide && on[y * wide + x] && !(stage > 0 && hash(x, y, sign) < stage * 0.16);
+      if (stage < 2) { p.fillStyle = cssColor(stage ? mixColor(back, board.edge, 0.45) : back); for (let x = 0, from = -1; x <= wide; x++) if (there(x)) { if (from < 0) from = x; } else if (from >= 0) { p.fillRect(X + from * k, Y + y * k, (x - from) * k, k); from = -1; } }
+      for (let x = 0; x < wide; x++) { if (!there(x)) continue;
+        if (stage >= 2 && !type) { const s = Math.max(1, Math.round(k * (stage === 2 ? 0.55 : 0.35))), o = (k - s) >> 1; p.fillStyle = cssColor(back); p.fillRect(X + x * k + o, Y + y * k + o, s, s); }
         if (type) { p.fillStyle = cssColor(stage ? mixColor(base, 0xffffff, 0.3) : mixColor(back, y < 5 ? 0xffffff : 0x000000, 0.34)); p.fillText(ALIVE[stage], X + (x + 0.5) * k, Y + (y + 0.55) * k); }
       } }
     if ((used + 1) * 5 > at.length) { const b = new Int16Array(at.length * 2); b.set(at); at = b; } const o = used * 5; at[o] = sheet; at[o + 1] = sx; at[o + 2] = sy; at[o + 3] = w; at[o + 4] = h; sx += w; if (h > row) row = h; return used++;
@@ -128,12 +131,13 @@ export function createBoard({ canvas, smooth = null, calm = false, loud = 1, edg
     /** A word, spelled once and kept. */
     word(text) { let w = words.get(text); if (!w) { if (words.size > 400) words.clear(); words.set(text, w = spell(text)); } return w; },
     /** The number of a colour, for `letter`. */
-    color(c) { for (let i = 0; i < colors.length; i++) if (colors[i] === c) return i; if (colors.length >= 63) { wipeSheets(); colors.length = 0; } return colors.push(c) - 1; },
+    color(c) { let i = colors.get(c); if (i === undefined) { if (tints.length >= 1024) { wipeSheets(); colors.clear(); tints.length = 0; } i = tints.push(c) - 1; colors.set(c, i); } return i; },
     /** How many pixels a dot is, for so many CSS pixels: whole ones. */
     dot(css) { return Math.max(1, Math.round(css * ratio)); },
     /** One letter, its corner (without its edge) at (x, y). color: its colour, 0xRRGGBB. -> how far it is to the next one, in pixels */
     letter(sign, x, y, k, color, stage = 0) {
-      if (sign === SPACE) return 4 * k; const c = board.color(color), key = (((c << 7) | sign) * 256 + k) * STAGES + stage; let n = slots.get(key); if (n === undefined) { if (full) return (SHAPES[sign].wide + 1) * k; slots.set(key, n = cut(sign, c, k, stage)); } if (n < 0) return (SHAPES[sign].wide + 1) * k;
+      if (sign === SPACE) return 4 * k; const c = board.color(color), key = (((c << 7) | sign) * 256 + k) * STAGES + stage; let n = slots.get(key); if (n === undefined) { if (full) wipeSheets(); n = cut(sign, c, k, stage); if (n < 0 && full) { wipeSheets(); n = cut(sign, c, k, stage); } slots.set(key, n); }          // (the sheets are full: what was put on the board already stays there, so they can begin anew at once)
+      if (n < 0) return (SHAPES[sign].wide + 1) * k;
       const o = n * 5; ctx.drawImage(sheets[at[o]].canvas, at[o + 1], at[o + 2], at[o + 3], at[o + 4], x - MARGIN * k, y - MARGIN * k, at[o + 3], at[o + 4]); return (SHAPES[sign].wide + 1) * k;
     },
     /** All of a word of `board.word`, its corner at (x, y). -> how wide it is */
