@@ -241,6 +241,23 @@ test("the graphics card example: both ways draw the same drive, and without a ca
   assert.equal(app.way, "today"); assert.match(app.trouble, /no WebGL2/);
 });
 
+// (A browser on Windows writes every part out at every place that calls it, and takes four times as long over twice the length: a step of 80 lines held one page for seconds.)
+test("fried-card: a step that lights characters has each long part in it once, holds one look, and draws on one picture", () => {
+  const taken = [], it = noCard(), was = it.gl.shaderSource, gl = new Proxy(it.gl, { get: (t, k) => (k === "shaderSource" ? (x, text) => { taken.push(text); return was(x, text); } : t[k]) });
+  const card = createCardRenderer({ canvas: { ...it.canvas, getContext: () => gl }, makeCanvas, fonts: null, pick: "void pick(inout Cell c) { c.tone *= .5; }" }); card.resize(20, 10, 160, 160, 1);
+  const camera = { pos: [0, 0, 0], look: [0, 0, -1], fov: 50 }, scene = { camera, sun: { dir: [0, -1, 0] }, meshes: [wall()] }, lights = () => taken.filter((t) => t.includes("Cell c = "));
+  card.render(scene, { look: createLook("scratch") }); assert.equal(lights().length, 1);
+  card.render(scene, { look: createLook("scratch"), shadows: createShadows(), layer: { meshes: [wall()] } }); card.render(scene, { look: createLook("phosphor") }); card.render(scene, { look: createLook("phosphor") });
+  assert.equal(lights().length, 4, "one for the look, one with shadows, one for the layer, one for the other look, and none made twice");
+  for (const text of lights()) {
+    const main = text.slice(text.lastIndexOf("void main()")), calls = (k) => main.split(new RegExp("\\b" + k + "\\(")).length - 1;
+    for (const k of ["pick", "ruled", "backed", "band"]) assert.equal(calls(k), 1, k); assert.ok(calls("surface") <= 2); assert.equal(calls("fold") + calls("farther"), 0);
+    assert.equal(text.match(/layout\(location = \d\) out/g).length, 1); assert.match(text, /const int kind = [0-3];/); assert.doesNotMatch(text, /uniform int kind/);
+  }
+  const all = new Map(); for (const t of taken) all.set(t, (all.get(t) || 0) + 1); assert.ok([...all].every(([t, n]) => n === 1 || /gl_Position/.test(t)));
+  card.destroy();
+});
+
 test("fried-card draws what fried-mesh and fried-grid draw (on Mesa's software card, where there is one)", { timeout: 180000 }, (t) => {
   const run = spawnSync(process.execPath, [fileURLToPath(new URL("./helpers/card-compare.mjs", import.meta.url)), "--json"], { encoding: "utf8" });
   if (run.status === 77) return t.skip(run.stdout.trim());

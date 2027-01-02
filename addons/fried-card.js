@@ -83,6 +83,12 @@ void main() {
   face = uvec4(floatBitsToUint(normal), floatBitsToUint(1. / gl_FragCoord.w)); id = uvec4(what, 1u);
 }`];
 
+// A character as it is kept: two whole numbers, its ink and its ground, each red, green, blue and eight bits more (the glyph's number, and marks).
+// (One picture of both and not two: a browser on Windows makes a step that draws on two pictures twice over.)
+const PAIR = `
+uvec4 apart4(uint v) { return uvec4(v & 255u, v >> 8 & 255u, v >> 16 & 255u, v >> 24); }
+uint whole4(ivec3 c, uint a) { return uint(c.r) | uint(c.g) << 8 | uint(c.b) << 16 | a << 24; }`;
+
 // Colours as fried-grid has them: whole numbers, 0 to 255, cut off and not rounded.
 const COLOURS = `
 ivec3 lit(ivec3 c, vec3 l) { return clamp(ivec3(vec3(c) * l + 1e-4), 0, 255); }
@@ -97,9 +103,10 @@ int band(ivec3 c) {
   return b;
 }`;
 
-// The looks, fried-look's own sums. kind: 0 light on a dark ground, 1 one amber gun, 2 ink on paper, 3 colour on paper.
-const LOOK = `
-uniform int kind; uniform ivec3 pen; uniform float sheet; uniform ivec3 plain; uniform float behind;
+// The looks, fried-look's own sums. kind: 0 light on a dark ground, 1 one amber gun, 2 ink on paper, 3 colour on paper. (Written into the step, so that only the
+// look in use is in it: a browser on Windows takes seconds over a long step, and twice the length takes it four times as long.)
+const LOOK = (kind) => `
+const int kind = ${kind}; uniform ivec3 pen; uniform float sheet; uniform ivec3 plain; uniform float behind;
 ivec3 amber(float t) { return t < .5 ? mixed(ivec3(58, 28, 2), ivec3(255, 176, 0), max(0., t) * 2.) : mixed(ivec3(255, 176, 0), ivec3(255, 243, 208), min(1., (t - .5) * 2.)); }
 ivec3 inked(ivec3 c, float t) {
   float m = float(c.r + c.g + c.b) / 3.; ivec3 s = clamp(ivec3(floor(m + (vec3(c) - m) * 1.3 + .5)), 0, 255);
@@ -139,14 +146,14 @@ ivec3 backed(ivec3 c, float tone, vec3 light) {
 // maps: the lines that lay pictures on models (fried-maps brings them; without a model that has some, this step is as it is without them).
 // shadows: the lines that say how much of a light gets to a character (fried-shadows brings them, the same way). gleams: those that say what it
 // reflects (fried-reflections). glass: in place of the characters themselves, the step that lights what is seen in a mirror.
-const characters = (own, sky, apart, maps = "", shadows = "", gleams = "", glass = "") => [WHOLE, HEAD + `
-uniform usampler2D faces, ids, coarse, coarseIds, fineIds, materials, ramps, skyInks, skyPapers;       // coarse: of whole characters, fine: of small ones; the first two: this step's
+const characters = (kind, own, sky, apart, maps = "", shadows = "", gleams = "", glass = "") => [WHOLE, HEAD + `
+uniform int four, two; uniform usampler2D faces, ids, coarse, coarseIds, fineIds, materials, ramps, skyCells;       // coarse: of whole characters, fine: of small ones; the first two: this step's
 uniform int step_, wide_; uniform vec3 eye, ahead, right, up; uniform vec4 view;      // view: focal length, the middle across and down, a character's height over its width
 uniform vec3 sun, sunlight, shade; uniform ivec3 ground; uniform bool lines; uniform float crease, fade; uniform vec2 far; uniform int per, skies; uniform bool small;
 uniform float evenly, more, high; uniform vec4 air, veil, height, strip; uniform ivec4 stripe; uniform vec4 beam[3], lift[4], breath[4]; uniform float from; uniform int line[6];
 uniform vec4 lamps[${MOST * 2}]; uniform int lit_; uniform float steps, finely;
-${glass ? "layout(location = 0) out vec4 shown; layout(location = 1) out vec4 reach;" : "layout(location = 0) out uvec4 ink; layout(location = 1) out uvec4 paper;"}
-${COLOURS}${LOOK}
+${glass ? "layout(location = 0) out vec4 shown; layout(location = 1) out vec4 reach;" : "layout(location = 0) out uvec2 made;"}
+${COLOURS}${LOOK(kind)}${PAIR}
 struct Spot { vec3 n; float z; uvec3 id; bool has, mine; };
 struct Sky { vec3 way; int glyph; vec3 ink, ground; bool small; };
 struct Cell { float tone; vec3 light, colour; float grain, depth; vec3 at, facing; int id, ramp; bool ground, small, shines; vec4 haze; int glyph; float sunned; };
@@ -154,42 +161,51 @@ ${own || "void pick(inout Cell c) {}"}
 ${sky || "void sky(inout Sky s) {}"}
 Spot spot(ivec2 p) {
   uvec4 f = texelFetch(faces, p, 0), i = texelFetch(ids, p, 0); Spot s = Spot(uintBitsToFloat(f.xyz), uintBitsToFloat(f.w), i.xyz, i.w != 0u, true);
-  ${apart ? `ivec2 q = p * wide_ + wide_ / 2; uvec4 j = texelFetch(coarseIds, q, 0); if (j.w != 0u) { f = texelFetch(coarse, q, 0); float z = uintBitsToFloat(f.w); if (!s.has || z <= s.z) return Spot(uintBitsToFloat(f.xyz), z, j.xyz, true, false); }` : ""}
+  ${apart ? `ivec2 q = p * wide_ + wide_ / 2; uvec4 j = texelFetch(coarseIds, q, 0); if (j.w != 0u) { f = texelFetch(coarse, q, 0); float z = uintBitsToFloat(f.w); if (!s.has || z <= s.z) s = Spot(uintBitsToFloat(f.xyz), z, j.xyz, true, false); }` : ""}
   return s;
 }
 uvec4 material(uint k, int row) { return texelFetch(materials, ivec2(int(k) % ${WIDE}, int(k) / ${WIDE} * 2 + row), 0); }
 int glyph(uint ramp, int k) { return int(texelFetch(ramps, ivec2(k, int(ramp)), 0).r); }
 vec3 world(ivec2 p, float z) { vec2 s = (vec2(p) + .5 - view.yz) / view.x * z; return eye + ahead * z + right * s.x - up * s.y * view.w; }
 
+// (Each of these has one way out, and stands once in the step that uses it: Direct3D's compiler writes a part out at every place that calls it. The loops
+// run to a number that the step is given, or it would write them out too.)
 // Whether b only lies farther because the flat face at a runs on away from the eye.
 bool runsOn(Spot a, ivec2 p, Spot b, ivec2 q) {
-  if (a.id.z == b.id.z) return true;
-  if (dot(a.n, b.n) < .99) return false;
-  float f = dot(a.n, ahead) * view.x, r = dot(a.n, right), u = dot(a.n, up) * view.w;
-  float x = f + r * (float(p.x) + .5 - view.y) + u * (view.z - float(p.y) - .5), y = f + r * (float(q.x) + .5 - view.y) + u * (view.z - float(q.y) - .5);
-  return abs(x / y * a.z - b.z) < b.z * .05;
+  bool on = a.id.z == b.id.z;
+  if (!on && !(dot(a.n, b.n) < .99)) {
+    float f = dot(a.n, ahead) * view.x, r = dot(a.n, right), u = dot(a.n, up) * view.w;
+    float x = f + r * (float(p.x) + .5 - view.y) + u * (view.z - float(p.y) - .5), y = f + r * (float(q.x) + .5 - view.y) + u * (view.z - float(q.y) - .5);
+    on = abs(x / y * a.z - b.z) < b.z * .05;
+  }
+  return on;
 }
-bool farther(Spot a, ivec2 p, ivec2 way, ivec2 size) {
-  ivec2 q = p + way; if (q.x < 0 || q.y < 0 || q.x >= size.x || q.y >= size.y) return true;
-  Spot b = spot(q); if (!b.has) return true;
-  float by = b.z - a.z; if (by <= a.z * .02) return false;
-  uint i = material(a.id.x, 0).z, j = material(b.id.x, 0).z;
-  return i != j || (i == ${NOBODY}u && a.id.y != b.id.y) || (by > a.z * .12 && !runsOn(a, p, b, q));
+bool farther(Spot a, ivec2 p, ivec2 q, ivec2 size) {
+  bool so = true;
+  if (q.x >= 0 && q.y >= 0 && q.x < size.x && q.y < size.y) {
+    Spot b = spot(q);
+    if (b.has) { float by = b.z - a.z; so = !(by <= a.z * .02); if (so) { uint i = material(a.id.x, 0).z, j = material(b.id.x, 0).z; so = i != j || (i == ${NOBODY}u && a.id.y != b.id.y) || (by > a.z * .12 && !runsOn(a, p, b, q)); } }
+  }
+  return so;
 }
 int fold(Spot a, ivec2 q, ivec2 size, int across) {
-  if (q.x >= size.x || q.y >= size.y) return -1;
-  Spot b = spot(q); if (!b.has || b.id.z == a.id.z || b.id.y != a.id.y || dot(a.n, b.n) >= crease) return -1;
-  vec3 l = cross(a.n, b.n); vec2 d = vec2(dot(l, right), -dot(l, up));
-  if (abs(d.x) + abs(d.y) / view.w < 1e-9) return across;
-  float w = abs(degrees(atan(d.y, d.x)));
-  return w < 22.5 || w > 157.5 ? 1 : w > 67.5 && w < 112.5 ? 0 : d.x * d.y > 0. ? 3 : 2;
+  int k = -1;
+  if (q.x < size.x && q.y < size.y) {
+    Spot b = spot(q);
+    if (b.has && b.id.z != a.id.z && b.id.y == a.id.y && !(dot(a.n, b.n) >= crease)) {
+      vec3 l = cross(a.n, b.n); vec2 d = vec2(dot(l, right), -dot(l, up));
+      if (abs(d.x) + abs(d.y) / view.w < 1e-9) k = across;
+      else { float w = abs(degrees(atan(d.y, d.x))); k = w < 22.5 || w > 157.5 ? 1 : w > 67.5 && w < 112.5 ? 0 : d.x * d.y > 0. ? 3 : 2; }
+    }
+  }
+  return k;
 }
 int ruled(Spot a, ivec2 p, ivec2 size) {
-  int s = step_; bool l = farther(a, p, ivec2(-s, 0), size), r = farther(a, p, ivec2(s, 0), size), u = farther(a, p, ivec2(0, -s), size), d = farther(a, p, ivec2(0, s), size);
-  if (l || r || u || d) { int x = int(r) - int(l), y = int(d) - int(u); return x != 0 && y != 0 ? (x * y > 0 ? 2 : 3) : x != 0 ? 0 : y > 0 ? 4 : y < 0 ? 5 : l && r ? 0 : 1; }
-  if (crease > .9999) return -1;
-  int k = fold(a, p + ivec2(s, 0), size, 0);
-  return k >= 0 ? k : fold(a, p + ivec2(0, s), size, 1);
+  // (left, right, up, down: a bit each)
+  int s = step_, ends = 0, k = -1; for (int j = 0; j < four; j++) if (farther(a, p, p + (j < 2 ? ivec2(j * 2 - 1, 0) : ivec2(0, j * 2 - 5)) * s, size)) ends |= 1 << j;
+  if (ends != 0) { int x = (ends >> 1 & 1) - (ends & 1), y = (ends >> 3 & 1) - (ends >> 2 & 1); k = x != 0 && y != 0 ? (x * y > 0 ? 2 : 3) : x != 0 ? 0 : y > 0 ? 4 : y < 0 ? 5 : (ends & 3) == 3 ? 0 : 1; }
+  else if (!(crease > .9999)) for (int j = 0; j < two && k < 0; j++) k = fold(a, p + (j == 0 ? ivec2(s, 0) : ivec2(0, s)), size, j);
+  return k;
 }
 bool away(ivec2 c) { ivec2 q = c * wide_ + wide_ / 2; if (texelFetch(coarseIds, q, 0).w == 0u) return false; float z = uintBitsToFloat(texelFetch(coarse, q, 0).w); return z >= far.x && z <= far.y; }
 ${shadows || "#define gets(j) 1."}
@@ -210,20 +226,21 @@ void main() {
     if (!small && split) flag = 128;
   }
   Spot a = spot(p);
-  ${apart ? "if (!a.has || !a.mine) { ink = paper = uvec4(0u); return; }" : `if (!a.has) {
-    uvec4 i = uvec4(0u), s = uvec4(uvec3(ground), 0u); if (big.y < skies) { i = texelFetch(skyInks, big, 0); s = texelFetch(skyPapers, big, 0); if ((s.a & 128u) == 0u) s.rgb = uvec3(ground); }
+  ivec3 fg = ground, bg = ground; int g = 0; bool still = false;       // (still: as it stands, without what comes after)
+  ${apart ? "if (!a.has || !a.mine) { made = uvec2(0u); return; }" : `if (!a.has) {
+    uvec4 i = uvec4(0u), s = uvec4(uvec3(ground), 0u); if (big.y < skies) { uvec2 v = texelFetch(skyCells, big, 0).rg; i = apart4(v.r); s = apart4(v.g); if ((s.a & 128u) == 0u) s.rgb = uvec3(ground); }
     int code = int(i.a | (s.a & 63u) << 8); Sky k = Sky(normalize(world(p, 1.) - eye), code / ${BANDS}, vec3(i.rgb), vec3(s.rgb), small); sky(k);
-    ivec3 f = clamp(ivec3(k.ink), 0, 255), b = clamp(ivec3(k.ground), 0, 255); code = small || k.glyph == 0 || f == b ? 0 : k.glyph * ${BANDS} + band(f);
-    ink = uvec4(uvec3(f), uint(code & 255)); paper = uvec4(uvec3(b), uint(code >> 8 | flag)); return;
+    fg = clamp(ivec3(k.ink), 0, 255); bg = clamp(ivec3(k.ground), 0, 255); g = small ? 0 : k.glyph; still = true;
   }`}
-  uvec4 m = material(a.id.x, 0), m2 = material(a.id.x, 1); int g, last = int(m2.y) - 1; ivec3 fg, bg = ground;
+  if (!still) {
+  uvec4 m = material(a.id.x, 0), m2 = material(a.id.x, 1); int last = int(m2.y) - 1;
   Cell c = Cell(1., vec3(1.), vec3(rgb(m.x)), .5, a.z, world(p, a.z), a.n, int(m.z), int(m2.x), (m2.z & 1u) != 0u, small, m.w != 0u, vec4(0.), -1, 1.);
-  if (c.shines) { pick(c); g = int(m.w); fg = shining(ivec3(c.colour)); if (behind > 0.) bg = backed(kind == 1 ? fg : ivec3(c.colour), .6, vec3(1.)); }
-  else {
+  bool shines = m.w != 0u; float z = a.z, lamp = 0.;
+  if (!shines) {
     ${shadows ? "marks(p); c.sunned = gets(0);" : ""}
-    vec3 light = shade + sunlight * (max(0., -dot(a.n, sun)) * c.sunned); float z = a.z, id = float(m.z);
+    vec3 light = shade + sunlight * (max(0., -dot(a.n, sun)) * c.sunned); float id = float(m.z);
     for (int k = 0; k < lit_; k++) { vec3 v = lamps[k * 2].xyz - c.at; float d = max(1e-6, length(v)), n = dot(a.n, v) / d, r = d / lamps[k * 2 + 1].w; if (n > 0.) light += lamps[k * 2 + 1].rgb * (lamps[k * 2].w * n / (1. + r * r * 4.) * gets(k + 1)); }
-    light *= fade; float lum = dot(light, vec3(.3, .59, .11)), tone = lum <= 0. ? 0. : 1. - exp(-lum * 1.85), lamp = 0.; shades = ${gleams ? "0." : "steps"}; if (shades > 0.) tone = floor(tone * shades + .5) / shades;
+    light *= fade; float lum = dot(light, vec3(.3, .59, .11)), tone = lum <= 0. ? 0. : 1. - exp(-lum * 1.85); shades = ${gleams ? "0." : "steps"}; if (shades > 0.) tone = floor(tone * shades + .5) / shades;
     ${maps ? "bool laid = m2.w > 0u; shades = " + (gleams ? "0." : "finely") + "; bent = a.n; if (laid) { tone = mapped(int(m2.w) - 1, a.id.z, a.n, a.z, c.at, p, c.colour, light); c.ground = false; }" : ""}
     ${gleams ? `bent = ${maps ? "laid ? bent : a.n" : "a.n"}; shades = ${maps ? "laid ? finely : steps" : "steps"}; float rough_ = gleam(m2.z >> 1, a.n, a.z, c.at, (vec2(p) + .5) * lensOf.y * 2. / float(size.x), c.colour, light, tone);` : ""}
     if (id < from) {
@@ -239,45 +256,52 @@ void main() {
       }
     }
     for (int k = 0; k < 4; k++) if (id >= lift[k].x && id < lift[k].y) { tone = lift[k].z + lift[k].w * tone; break; }
-    c.tone = tone; c.light = light; pick(c); ivec3 colour = ivec3(c.colour), under;
-    // (more: for the characters alone: the ground behind small ones is as bright as behind whole ones, or a seam shows between them.)
-    float base = c.tone, solid = c.ground ? base * evenly : base; bool pale = false; c.tone *= more;
+    c.tone = tone; c.light = light;
+  }
+  pick(c); ivec3 colour = ivec3(c.colour), own = colour; vec3 over = vec3(1.); float solid = .6;
+  if (shines) { g = int(m.w); fg = shining(colour); if (kind == 1) own = fg; }
+  else {
+    // (more: for the characters alone: the ground behind small ones is as bright as behind whole ones, or a seam shows between them. ink_, under: the tone of the character and of what lies behind it.)
+    float base = c.tone; solid = c.ground ? base * evenly : base; bool pale = false; c.tone *= more; float ink_ = c.tone, under = base;
     // Far off, or in the headlights, a road is drawn as one pale band, or nobody could see where it goes.
     if (stripe.x == c.ramp && (z > strip.x || lamp > .2)) {
       float k = min(1., max((z - strip.x) / strip.y, lamp * strip.z)), q = fract(c.grain * 7.13);
-      if (q < k * .92) { pale = true; float t = min(1.5, c.tone * (1. + strip.w * k)); fg = surface(colour, t, c.light); under = surface(colour, min(1.5, base * (1. + strip.w * k)), c.light); g = z > strip.x && q < k * .5 ? stripe.y : q < k * .7 ? stripe.z : stripe.w; }
+      if (q < k * .92) { pale = true; ink_ = min(1.5, ink_ * (1. + strip.w * k)); under = min(1.5, under * (1. + strip.w * k)); g = z > strip.x && q < k * .5 ? stripe.y : q < k * .7 ? stripe.z : stripe.w; }
     }
     if (!pale) {
-      if (c.ground) { float u = .62 + .5 * fract(c.grain * 7.); fg = surface(colour, c.tone * u, c.light); under = surface(colour, base * u, c.light); g = glyph(uint(c.ramp), min(last, int(c.grain * float(last + 1)))); }
-      else { fg = surface(colour, c.tone, c.light); under = surface(colour, base, c.light); g = glyph(uint(c.ramp), step_of(c.tone, c.grain - .5, last)); }
+      int n = 0; if (c.ground) { float u = .62 + .5 * fract(c.grain * 7.); ink_ *= u; under *= u; n = min(last, int(c.grain * float(last + 1))); } else n = step_of(ink_, c.grain - .5, last);
+      g = glyph(uint(c.ramp), n);
     }
+    fg = surface(colour, ink_, c.light); if (kind == 1) own = surface(colour, under, c.light); else over = c.light;
     if (c.glyph >= 0) g = c.glyph;
-    if (behind > 0.) bg = kind == 1 ? backed(under, solid, vec3(1.)) : backed(colour, solid, c.light);
     if (lines) { int k = ruled(a, p, size); if (k >= 0) { g = line[k]; fg = drawn(rgb((m.y >> 24) != 0u ? m.y : m.x)); } }
   }
+  if (behind > 0.) bg = backed(own, solid, over);
   // A breath of its own colour behind it, so that a thing that moves reads as one solid thing.
   for (int k = 0; k < 4; k++) if (float(m.z) >= breath[k].x && float(m.z) < breath[k].y && a.z < breath[k].z && g != 0) { int hi = max(fg.r, max(fg.g, fg.b)), lo = min(fg.r, min(fg.g, fg.b)); bg = ivec3(vec3(fg) * (hi - lo > 70 ? .42 : .2) + 4.); break; }
   if (veil.y > veil.x && a.z > veil.x) { float t = ceil(min(1., (a.z - veil.x) / (veil.y - veil.x)) * 6.) / 6.; fg = mixed(fg, ground, t) & 0xfc; if (behind > 0.) bg = mixed(bg, ground, t) & 0xfc; }
   if (c.haze.a > 0.) { fg = mixed(fg, ivec3(c.haze.rgb), min(1., c.haze.a)) & 0xfc; if (behind > 0.) bg = mixed(bg, ivec3(c.haze.rgb), min(1., c.haze.a)) & 0xfc; }
+  }
   if (fg == bg) g = 0;
   int code = g == 0 ? 0 : g * ${BANDS} + band(fg);
-  ink = uvec4(uvec3(fg), uint(code & 255)); paper = uvec4(uvec3(bg), uint(code >> 8 | ${apart ? 128 : "flag"}));
+  made = uvec2(whole4(fg, uint(code & 255)), whole4(bg, uint(code >> 8 | ${apart ? 128 : "flag"})));
 }`}`];
 
 // 3. The characters painted: of each point of the screen, which character it lies in, and how much ink the glyph has there.
 const MIX = "ivec3 over(ivec3 b, ivec3 f, int a) { ivec3 d = f - b, up = b + (d * a + 127) / 255, less = b - max(ivec3(0), -d * a - 127) / 255; return ivec3(d.r < 0 ? less.r : up.r, d.g < 0 ? less.g : up.g, d.b < 0 ? less.b : up.b); }";
 const PAINT = [WHOLE, HEAD + `
-uniform usampler2D inks, papers, smallInks, smallPapers; uniform sampler2D glyphs, smallGlyphs;
+uniform usampler2D cells, smallCells; uniform sampler2D glyphs, smallGlyphs;
 uniform ivec4 cell, little; uniform int per, kinds, down;   // cell: wide, high, glyphs in a row of their picture. little: the same of small ones, of which there are up to four sizes
 out vec4 colour;
+${PAIR}
 ${MIX}
 int edge(int k, int of) { return (2 * k * of + per) / (2 * per); }
 void main() {
   ivec2 p = ivec2(int(gl_FragCoord.x), down - 1 - int(gl_FragCoord.y)), c = p / cell.xy, o = p - c * cell.xy;
-  uvec4 f = texelFetch(inks, c, 0), b = texelFetch(papers, c, 0); float a = 0.; int code;
+  uvec2 v = texelFetch(cells, c, 0).rg; uvec4 f = apart4(v.r), b = apart4(v.g); float a = 0.; int code;
   if (b.a >= 128u) {
     int i = per - 1, j = per - 1; for (int k = per - 1; k > 0; k--) { if (o.x < edge(k, cell.x)) i = k - 1; if (o.y < edge(k, cell.y)) j = k - 1; }
-    ivec2 e = ivec2(edge(i, cell.x), edge(j, cell.y)), q = o - e, s = c * per + ivec2(i, j); f = texelFetch(smallInks, s, 0); b = texelFetch(smallPapers, s, 0); code = int(f.a | (b.a & 63u) << 8);
+    ivec2 e = ivec2(edge(i, cell.x), edge(j, cell.y)), q = o - e, s = c * per + ivec2(i, j); v = texelFetch(smallCells, s, 0).rg; f = apart4(v.r); b = apart4(v.g); code = int(f.a | (b.a & 63u) << 8);
     if (code > 0) { if (kinds > 1) code = code * 4 + (edge(i + 1, cell.x) - e.x > little.x ? 1 : 0) + (edge(j + 1, cell.y) - e.y > little.y ? 2 : 0); a = texelFetch(smallGlyphs, ivec2(code % little.z, code / little.z) * (little.xy + (kinds > 1 ? 1 : 0)) + q, 0).r; }
   } else { code = int(f.a | (b.a & 63u) << 8); if (code > 0) a = texelFetch(glyphs, ivec2(code % cell.z, code / cell.z) * cell.xy + o, 0).r; }
   colour = vec4(vec3(over(ivec3(b.rgb), ivec3(f.rgb), int(a * 255. + .5))) / 255., 1.);
@@ -289,16 +313,17 @@ float nearest(ivec2 c) { ivec2 q = c * wide_ + wide_ / 2; float z = reach(coarse
 
 // 4. A sheet of characters laid over the picture: each on its own ground, or where that is TRANSPARENT on what is there.
 const LAID = [WHOLE, HEAD + `
-uniform usampler2D sheetInks, sheetPapers, inks, coarse, coarseIds, layerFaces, layerIds; uniform sampler2D at, glyphs; uniform ivec4 cell; uniform ivec2 laid; uniform int down, wide_; uniform bool hiding, layered;
+uniform usampler2D sheetCells, cells, coarse, coarseIds, layerFaces, layerIds; uniform sampler2D at, glyphs; uniform ivec4 cell; uniform ivec2 laid; uniform int down, wide_; uniform bool hiding, layered;
 out vec4 colour;
+${PAIR}
 ${MIX}${COLOURS}
 ${NEAREST}
 void main() {
   ivec2 p = ivec2(int(gl_FragCoord.x), down - 1 - int(gl_FragCoord.y)), c = p / cell.xy, o = p - c * cell.xy;
   if (c.y < laid.x || c.y >= laid.y) discard;
-  uvec4 f = texelFetch(sheetInks, c, 0), b = texelFetch(sheetPapers, c, 0); int code = int(f.a | (b.a & 63u) << 8); if (code == 0 && b.a < 128u) discard;
+  uvec2 v = texelFetch(sheetCells, c, 0).rg; uvec4 f = apart4(v.r), b = apart4(v.g); int code = int(f.a | (b.a & 63u) << 8); if (code == 0 && b.a < 128u) discard;
   if (hiding && nearest(c) < texelFetch(at, c, 0).r) discard;
-  ivec3 ink = ivec3(f.rgb); if ((b.a & 64u) != 0u) { ink = ivec3(texelFetch(inks, c, 0).rgb); code += band(ink); }
+  ivec3 ink = ivec3(f.rgb); if ((b.a & 64u) != 0u) { ink = ivec3(apart4(texelFetch(cells, c, 0).r).rgb); code += band(ink); }
   float a = code < ${BANDS} ? 0. : texelFetch(glyphs, ivec2(code % cell.z, code / cell.z) * cell.xy + o, 0).r;
   colour = b.a >= 128u ? vec4(vec3(over(ivec3(b.rgb), ink, int(a * 255. + .5))) / 255., 1.) : vec4(vec3(ink) / 255., a);
 }`];
@@ -318,8 +343,9 @@ void main() {
 
 // What lies where, for `last`: how far off, whose, and if asked ink and ground of every character, one list after the other, four numbers to a point.
 const TELL = [WHOLE, HEAD + `
-uniform usampler2D coarse, coarseIds, layerFaces, layerIds, materials, inks, papers; uniform ivec4 lay; uniform int wide_; uniform bool layered;      // lay: characters across, how many, points to a list
+uniform usampler2D coarse, coarseIds, layerFaces, layerIds, materials, cells; uniform ivec4 lay; uniform int wide_; uniform bool layered;      // lay: characters across, how many, points to a list
 layout(location = 0) out uvec4 told;
+${PAIR}
 ${NEAREST}
 void main() {
   int at = int(gl_FragCoord.y) * ${ROW} + int(gl_FragCoord.x), list = at / lay.z; at = at % lay.z * 4;
@@ -328,7 +354,7 @@ void main() {
     ivec2 c = ivec2(i % lay.x, i / lay.x), q = c * wide_ + wide_ / 2; float z = nearest(c);
     if (list == 0) told[k] = z >= 1e30 ? 0x7f800000u : floatBitsToUint(z);
     else if (list == 1) { uvec4 who = layered && reach(layerFaces, layerIds, c) < reach(coarse, coarseIds, q) ? texelFetch(layerIds, c, 0) : texelFetch(coarseIds, q, 0); uint n = texelFetch(materials, ivec2(int(who.x) % ${WIDE}, int(who.x) / ${WIDE} * 2), 0).z; told[k] = who.w == 0u ? 0u : n == ${NOBODY}u ? 0x200000u + who.y : n; }
-    else { uvec4 v = list == 2 ? texelFetch(inks, c, 0) : texelFetch(papers, c, 0); told[k] = v.r << 16 | v.g << 8 | v.b; }
+    else { uvec2 w = texelFetch(cells, c, 0).rg; uvec4 v = apart4(list == 2 ? w.r : w.g); told[k] = v.r << 16 | v.g << 8 | v.b; }
   }
 }`];
 
@@ -626,7 +652,7 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     gl.bindBuffer(gl.ARRAY_BUFFER, M.buf); gl.bufferData(gl.ARRAY_BUFFER, 2 ** Math.ceil(Math.log2(total * FLOATS * 4)), gl.STREAM_DRAW); gl.bufferSubData(gl.ARRAY_BUFFER, 0, M.data, 0, total * FLOATS);
   }
   // The step that lights characters, in as many kinds as were asked for: for the layer or not, with maps, with shadows, with reflections. Each is made when it is first needed.
-  const lighting = (apart, maps, gets, gleams = "") => (on.steps[(gleams ? 8 : 0) + (apart ? 4 : 0) + (maps ? 2 : 0) + (gets ? 1 : 0)] ||= program(characters(pick, apart ? "" : sky, apart, maps, gets, gleams), `the light on the ${apart ? "layer" : "scene"}${withWhat({ maps, shadows: gets, reflections: gleams })}`));
+  const lighting = (kind, apart, maps, gets, gleams = "") => (on.steps[kind * 16 + (gleams ? 8 : 0) + (apart ? 4 : 0) + (maps ? 2 : 0) + (gets ? 1 : 0)] ||= program(characters(kind, pick, apart ? "" : sky, apart, maps, gets, gleams), `the light on the ${apart ? "layer" : "scene"}${withWhat({ maps, shadows: gets, reflections: gleams })}`));
   const withWhat = (parts) => Object.keys(parts).filter((k) => parts[k]).map((v, k) => (k ? " and " : ", with ") + v).join("");
   let cutting = false;
   // Shadows, onto a sheet as large as S: of each character which lines to which lights something stands in. One sheet to four lines, one on the other in one texture.
@@ -724,13 +750,13 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     {
       const { u } = on.paint, tiny = per > 1 ? little(per) : big, small = per > 1 ? S.small : S.big, off = tiny.many > 1 ? 1 : 0;
       go(on.paint, smear ? sheet("picture", W, H, gl.RGBA8, { one: true, smooth: true }) : null, W, H);
-      bind(u, { inks: S.big.a, papers: S.big.b, smallInks: small.a, smallPapers: small.b, glyphs: big.tex, smallGlyphs: tiny.tex });
+      bind(u, { cells: S.big.a, smallCells: small.a, glyphs: big.tex, smallGlyphs: tiny.tex });
       sets(u, { cell: [cw, ch, big.row, 0], little: [tiny.w - off, tiny.h - off, tiny.row, 0], per, kinds: tiny.many, down: H }); fire();
     }
     if (smear) { on.smear ||= program(SMEAR, "the speed blur"); go(on.smear, null, W, H); bind(on.smear.u, { picture: S.picture.a }); sets(on.smear.u, smear); fire(); }
     if (layered || laid) {
       on.laid ||= program(LAID, "what lies over the picture"); const { u } = on.laid; go(on.laid, null, W, H); gl.enable(gl.BLEND);
-      const lay = (sheet, from, to, at) => { bind(u, { sheetInks: sheet.a, sheetPapers: sheet.b, inks: S.big.a, coarse: at && wide.a, coarseIds: at && wide.b, layerFaces: at && layered && S.layer.a, layerIds: at && layered && S.layer.b, at: at || big.tex, glyphs: big.tex }); sets(u, { cell: [cw, ch, big.row, 0], laid: [from, to], down: H, wide_: wide ? wide.w / cols : 1, hiding: !!at, layered: !!(at && layered) }); fire(); };
+      const lay = (sheet, from, to, at) => { bind(u, { sheetCells: sheet.a, cells: S.big.a, coarse: at && wide.a, coarseIds: at && wide.b, layerFaces: at && layered && S.layer.a, layerIds: at && layered && S.layer.b, at: at || big.tex, glyphs: big.tex }); sets(u, { cell: [cw, ch, big.row, 0], laid: [from, to], down: H, wide_: wide ? wide.w / cols : 1, hiding: !!at, layered: !!(at && layered) }); fire(); };
       // (A layer smeared by itself: first onto a picture of its own, clear where nothing of it is, and that laid over.)
       const own = layered && along && smearOf({ ...along, ground: null });
       if (own) {
@@ -829,14 +855,14 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     if (cutting) { const list = [them, ...(top ? [top] : []), ...(also ? [also] : [])]; throwOnto("faces", F, cut, list, shadows, cam); if (!odd) throwOnto("coarse", C, cut, list, shadows, cam); if (top) throwOnto("layer", on.sheets.layer, cut, list, shadows, cam); }
     // (With maps on some model the characters are lit by a longer step, made when the first one comes.)
     const laid = on.maps.seen === pictures; if (laid) { uses("maps"); layMaps(); }
-    const chars = lighting(false, laid ? lines : "", cutting ? shadows.card.gets : "", seen ? reflections.card.lines : "");
+    const kind = look.lit ? 3 : look.paper ? 2 : look.mono ? 1 : 0, chars = lighting(kind, false, laid ? lines : "", cutting ? shadows.card.gets : "", seen ? reflections.card.lines : "");
     // 2. Characters.
     const lampList = new Float32Array(MOST * 8); lamps.forEach((l, k) => lampList.set([...l.p, l.power, ...l.col, l.r], k * 8));
     const { air, veil, beam, height, band, own } = rules, four = (v, make) => { const list = Array.isArray(v) ? v : v ? [v] : []; if (list.length > 4) warnOnce("lift and breath take four ranges of ids at most."); return [0, 1, 2, 3].flatMap((k) => (list[k] ? make(list[k]) : [0, -1, 0, 0])); };
-    let skies = 0; if (behind) { if (behind.cols !== cols) throw new RangeError(`fried-card: behind is ${behind.cols} characters wide and the picture ${cols}`); skies = Math.min(rows, behind.rows); send(sheet("behind", cols, rows, gl.RGBA8UI), behind, 0, 0, cols, skies, 0, 0, true); }
+    let skies = 0; if (behind) { if (behind.cols !== cols) throw new RangeError(`fried-card: behind is ${behind.cols} characters wide and the picture ${cols}`); skies = Math.min(rows, behind.rows); send(sheet("behind", cols, rows, gl.RG32UI, { one: true }), behind, 0, 0, cols, skies, 0, 0, true); }
     const coloured = backing && backing.on, flat = coloured ? backing.flat : ground, common = {
       eye: cam.pos, ahead: cam.fw, right: cam.rt, up: cam.up, wide_: C.w / cols, sun: sun.dir, sunlight: sun.col.map((c) => c * power), shade: scene.ambient || [0.14, 0.14, 0.15], ground: three(ground), plain: three(flat), behind: coloured ? backing.strength : 0,
-      kind: look.lit ? 3 : look.paper ? 2 : look.mono ? 1 : 0, pen: three(look.ink ?? 0x241810), sheet: look.lit ? Math.min(1, luma(look.ground) / luma(0xf4f0e6)) : 1, fade,
+      four: 4, two: 2, pen: three(look.ink ?? 0x241810), sheet: look.lit ? Math.min(1, luma(look.ground) / luma(0xf4f0e6)) : 1, fade,
       lines: scene.outline !== false, crease: foldAt(scene.creases), far: small && per > 1 ? [small.from === undefined ? 100 : small.from, small.to === undefined ? 1e30 : small.to] : [1e30, 1e30], skies,
       from: rules.from === undefined ? 1e9 : rules.from, evenly: rules.evenly === undefined ? 1 : rules.evenly, high: rules.high || 0, air: air ? [air.from || 0, air.over, air.keep === undefined ? 1 : 1 - air.keep, 0] : [0, 0, 0, 0], veil: veil ? [veil.from, veil.to, 0, 0] : [0, 0, 0, 0],
       beam: beam && beam.reach > 0 ? [...beam.at, ...beam.way, beam.wide, beam.spread, beam.under === undefined ? 1e9 : beam.under, 0, beam.reach, beam.times, 0, 0] : new Float32Array(12), height: height ? [height.at, height.over, 0, 0] : [0, 0, 0, 0],
@@ -852,23 +878,23 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     if (rampDirty) { rampDirty = false; gl.bindTexture(gl.TEXTURE_2D, on.rampTex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, LONGEST, LISTS, gl.RED_INTEGER, gl.UNSIGNED_INT, rampData); }
     if (own && !on.told) { on.told = true; for (const n in own) if (!chars.u[n]) warnOnce(`rules.own.${n}: neither pick nor sky has a uniform of that name that it uses.`); }
     // (Shadows take the first place that the game has not named for itself.)
-    const least = laid ? 12 : 9; let shade = least; while (cutting && taken.has(shade)) shade++; let mirror = cutting ? shade + 1 : least; while (seen && taken.has(mirror)) mirror++; if (shade > 15 || (seen && mirror > 15)) throw new Error("fried-card: no place left for the shadows and reflections among the game's own pictures");
+    const least = laid ? 11 : 8; let shade = least; while (cutting && taken.has(shade)) shade++; let mirror = cutting ? shade + 1 : least; while (seen && taken.has(mirror)) mirror++; if (shade > 15 || (seen && mirror > 15)) throw new Error("fried-card: no place left for the shadows and reflections among the game's own pictures");
     // S: which faces, D: onto what. step: how many of S's points a character of D is wide.
     // (view: another camera than the picture's own, that of a mirror.)
     const work = (what, S, D, step, part, view = cam, cutsOf = S === on.sheets.layer ? "layer" : S === F ? "faces" : "coarse") => {
       go(what, D, D.w, D.h); const m = S.w / cols;
-      bind(what.u, { faces: S.a, ids: S.b, coarse: C.a, coarseIds: C.b, fineIds: F.b, materials: on.matTex, ramps: on.rampTex, skyInks: skies ? on.sheets.behind.a : null, skyPapers: skies ? on.sheets.behind.b : null });
-      if (laid) for (const [n, tex, at, kind] of [["mapPictures", on.maps.tex, 9, gl.TEXTURE_2D_ARRAY], ["mapList", on.maps.listTex, 10, gl.TEXTURE_2D], ["mapFrames", on.maps.frameTex, 11, gl.TEXTURE_2D]]) if (what.u[n]) { gl.activeTexture(gl.TEXTURE0 + at); gl.bindTexture(kind, tex); gl.uniform1i(what.u[n].at, at); }
+      bind(what.u, { faces: S.a, ids: S.b, coarse: C.a, coarseIds: C.b, fineIds: F.b, materials: on.matTex, ramps: on.rampTex, skyCells: skies ? on.sheets.behind.a : null });
+      if (laid) for (const [n, tex, at, kind] of [["mapPictures", on.maps.tex, 8, gl.TEXTURE_2D_ARRAY], ["mapList", on.maps.listTex, 9, gl.TEXTURE_2D], ["mapFrames", on.maps.frameTex, 10, gl.TEXTURE_2D]]) if (what.u[n]) { gl.activeTexture(gl.TEXTURE0 + at); gl.bindTexture(kind, tex); gl.uniform1i(what.u[n].at, at); }
       if (cutting && what.u.cuts) { gl.activeTexture(gl.TEXTURE0 + shade); gl.bindTexture(gl.TEXTURE_2D_ARRAY, on.cuts[cutsOf].tex); gl.uniform1i(what.u.cuts.at, shade); }
       if (seen && what.u.glass) { gl.activeTexture(gl.TEXTURE0 + mirror); gl.bindTexture(gl.TEXTURE_2D_ARRAY, on.mirrors ? on.mirrors.tex : null); gl.uniform1i(what.u.glass.at, mirror); }
-      sets(what.u, common); let unit = 16; for (const [n, tex] of mine) if (what.u[n]) { do unit--; while (taken.has(unit) || (cutting && unit === shade) || (seen && unit === mirror)); if (unit < least) throw new Error(`fried-card: a scene takes up to seven pictures of the game's own, four beside maps, one less with shadows and one less with reflections`); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(what.u[n].at, unit); }
+      sets(what.u, common); let unit = 16; for (const [n, tex] of mine) if (what.u[n]) { do unit--; while (taken.has(unit) || (cutting && unit === shade) || (seen && unit === mirror)); if (unit < least) throw new Error(`fried-card: a scene takes up to eight pictures of the game's own, five beside maps, one less with shadows and one less with reflections`); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); gl.uniform1i(what.u[n].at, unit); }
       const tiny = D === on.sheets.small; sets(what.u, { step_: step, view: [cam.focal * m, S.w / 2, S.h / 2, aspect], per: part ? 1 : per, small: tiny, more: tiny && small.more !== undefined ? small.more : 1 });
       if (tiny && small.outline !== undefined) set(what.u, "lines", small.outline); if (tiny && small.creases !== undefined) set(what.u, "crease", foldAt(small.creases)); if (view !== cam) sets(what.u, { eye: view.pos, ahead: view.fw, right: view.rt, up: view.up }); fire();
     };
     // What the mirrors show: the same models once more for each, and lit as they are here.
     if (seen && seen.views.length) {
       const { card } = reflections, G = mirrorsOf(card.most, card.levels), S = sheet("behindGlass", cols, rows, gl.RGBA32UI, { deep: true }), all = [them, ...(top ? [top] : []), ...(beside ? [beside] : [])], dark = cutting && reflections.shadows, throwing = [...all, ...(also ? [also] : [])];
-      const glass = (on.glass[(laid ? 2 : 0) + (dark ? 1 : 0)] ||= program(characters("", "", false, laid ? lines : "", dark ? shadows.card.gets : "", "", card.glass), `the light in the mirrors${withWhat({ maps: laid, shadows: dark })}`)); on.behind ||= program(card.faces.map((text) => HEAD + text), "which face each character of a mirror shows");
+      const glass = (on.glass[(laid ? 2 : 0) + (dark ? 1 : 0)] ||= program(characters(0, "", "", false, laid ? lines : "", dark ? shadows.card.gets : "", "", card.glass), `the light in the mirrors${withWhat({ maps: laid, shadows: dark })}`)); on.behind ||= program(card.faces.map((text) => HEAD + text), "which face each character of a mirror shows");
       for (const { k, eye, up, part: [x0, y0, x1, y1], floor } of seen.views) {
         const w = Math.min(G.w, Math.ceil(x1 / 32) * 32) - x0, h = Math.min(G.h, Math.ceil(y1 / 32) * 32) - y0, whole = x1 - x0 === cols && y1 - y0 === rows; if (!whole) { gl.enable(gl.SCISSOR_TEST); gl.scissor(x0, y0, w, h); }
         faces(S, all, eye, near, cam.focal, aspect, false, on.behind, { glassUp: up, floor_: floor, middle: [cols / 2, rows / 2] });
@@ -877,9 +903,9 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
       }
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D_ARRAY, G.tex); gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
     } else if (seen) mirrorsOf(reflections.card.most, reflections.card.levels);
-    work(chars, C, sheet("big", cols, rows, gl.RGBA8UI), C.w / cols, false);
-    if (per > 1) work(chars, F, sheet("small", W, H, gl.RGBA8UI), 1, false);
-    if (layer) work(lighting(true, laid ? lines : "", cutting ? shadows.card.gets : "", seen ? reflections.card.lines : ""), on.sheets.layer, sheet("layerCells", cols, rows, gl.RGBA8UI), 1, true);
+    work(chars, C, sheet("big", cols, rows, gl.RG32UI, { one: true }), C.w / cols, false);
+    if (per > 1) work(chars, F, sheet("small", W, H, gl.RG32UI, { one: true }), 1, false);
+    if (layer) work(lighting(kind, true, laid ? lines : "", cutting ? shadows.card.gets : "", seen ? reflections.card.lines : ""), on.sheets.layer, sheet("layerCells", cols, rows, gl.RG32UI, { one: true }), 1, true);
     if (ask) tell(C, !!layer, ask === "colours", cam);
     shown = { per, blur, along: layer && layer.blur, layered: !!layer, wide: C, ...cover(over) };
     paint(shown); prove();
@@ -894,21 +920,21 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
   }
 
   // -- characters worked out elsewhere
-  let bytes = [new Uint8Array(0), new Uint8Array(0)];
+  let pairs = new Uint32Array(0);
   // `laid`: a sheet that shows what is under it: bit 7 says that a cell has a ground of its own, bit 6 that its ink is what is there.
   function send(S, g, x, y, w, h, x0, y0, laid = false) {
-    const n = w * h * 4; if (bytes[0].length < n) bytes = [new Uint8Array(n), new Uint8Array(n)];
-    const [A, B] = bytes, bare = laid ? 128 : 0; let was = -1, slot = 0, wasInk = -1, b = 0;
-    for (let r = 0, o = 0; r < h; r++) for (let c = 0, i = (y + r) * g.cols + x; c < w; c++, i++, o += 4) {
+    const n = w * h * 2; if (pairs.length < n) pairs = new Uint32Array(n);
+    const A = pairs, turn = (c) => (c & 255) << 16 | c & 0xff00 | c >> 16 & 255, bare = laid ? 128 : 0; let was = -1, slot = 0, wasInk = -1, b = 0;
+    for (let r = 0, o = 0; r < h; r++) for (let c = 0, i = (y + r) * g.cols + x; c < w; c++, i++, o += 2) {
       const k = g.ch[i], f = g.fg[i], p = g.bg[i];
-      if (k === SMALL) { A[o + 3] = 0; B[o + 3] = laid ? 0 : 128; continue; }
+      if (k === SMALL) { A[o] = 0; A[o + 1] = laid ? 0 : 0x80000000; continue; }
       if (k !== was) { was = k; slot = slots.get(k); if (slot === undefined) slot = slotOf(k); }
       if (f !== wasInk) { wasInk = f; b = f === TRANSPARENT ? 0 : inkBand(f); }
       const code = slot === 0 || (f === p && f !== TRANSPARENT) ? 0 : slot * BANDS + b;
-      A[o] = f >> 16; A[o + 1] = f >> 8; A[o + 2] = f; A[o + 3] = code; B[o] = p >> 16; B[o + 1] = p >> 8; B[o + 2] = p; B[o + 3] = code >> 8 | (p === TRANSPARENT ? 0 : bare) | (laid && f === TRANSPARENT && code ? 64 : 0);
+      A[o] = turn(f) | (code & 255) << 24; A[o + 1] = turn(p) | (code >> 8 | (p === TRANSPARENT ? 0 : bare) | (laid && f === TRANSPARENT && code ? 64 : 0)) << 24;
     }
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, S.a); gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, w, h, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, A); gl.bindTexture(gl.TEXTURE_2D, S.b); gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, w, h, gl.RGBA_INTEGER, gl.UNSIGNED_BYTE, B);
+    gl.bindTexture(gl.TEXTURE_2D, S.a); gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, w, h, gl.RG_INTEGER, gl.UNSIGNED_INT, A);
   }
   // The sheet that goes over it all: only the rows that hold something.
   function cover(over) {
@@ -916,7 +942,7 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     if (g.cols !== cols || g.rows !== rows) throw new RangeError(`fried-card: over is ${g.cols} x ${g.rows} characters and the picture ${cols} x ${rows}`);
     let first = 0, last = g.n - 1; const none = (i) => g.bg[i] === TRANSPARENT && (g.ch[i] === 32 || g.ch[i] === 0x2800);
     while (first <= last && none(first)) first++; if (first > last) return { laid: null, hiding: false }; while (none(last)) last--;
-    const a = Math.floor(first / cols), b = Math.floor(last / cols) + 1; send(sheet("over", cols, rows, gl.RGBA8UI), g, 0, a, cols, b - a, 0, a, true);
+    const a = Math.floor(first / cols), b = Math.floor(last / cols) + 1; send(sheet("over", cols, rows, gl.RG32UI, { one: true }), g, 0, a, cols, b - a, 0, a, true);
     if (at) { const S = sheet("at", cols, rows, gl.R32F, { one: true }); gl.bindTexture(gl.TEXTURE_2D, S.a); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, a, cols, b - a, gl.RED, gl.FLOAT, at.subarray(a * cols, b * cols)); }
     return { laid: [a, b], hiding: !!at };
   }
@@ -928,8 +954,8 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     if (!on) on = begin();
     collect();
     const per = fine && fine.per > 1 && fine.grid ? fine.per : 1;
-    send(sheet("big", cols, rows, gl.RGBA8UI), grid, 0, 0, cols, rows, 0, 0);
-    if (per > 1) send(sheet("small", cols * per, rows * per, gl.RGBA8UI), fine.grid, 0, 0, fine.grid.cols, fine.grid.rows, fine.x * per, fine.y * per);
+    send(sheet("big", cols, rows, gl.RG32UI, { one: true }), grid, 0, 0, cols, rows, 0, 0);
+    if (per > 1) send(sheet("small", cols * per, rows * per, gl.RG32UI, { one: true }), fine.grid, 0, 0, fine.grid.cols, fine.grid.rows, fine.x * per, fine.y * per);
     shown = { per, blur, layered: false, wide: null, ...cover(over && over.grid ? over.grid : over) };
     paint(shown); prove();
     return true;
@@ -944,7 +970,7 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     if (on.asked.length > 2) return;                               // (three on the way already: this picture isn't asked about)
     on.tell ||= program(TELL, "what lies where");
     const lists = colours ? 4 : 2, n = cols * rows, points = Math.ceil(n / 4), h = Math.ceil(points * lists / ROW), S = sheet("told", ROW, h, gl.RGBA32UI, { one: true }), { u } = on.tell, buf = gl.createBuffer(), big = on.sheets.big, L = on.sheets.layer;
-    go(on.tell, S, ROW, h); bind(u, { coarse: C.a, coarseIds: C.b, layerFaces: layered && L.a, layerIds: layered && L.b, materials: on.matTex, inks: big.a, papers: big.b });
+    go(on.tell, S, ROW, h); bind(u, { coarse: C.a, coarseIds: C.b, layerFaces: layered && L.a, layerIds: layered && L.b, materials: on.matTex, cells: big.a });
     sets(u, { lay: [cols, n, points, 0], wide_: C.w / cols, layered }); fire();
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.bufferData(gl.PIXEL_PACK_BUFFER, ROW * h * 16, gl.STREAM_READ); gl.readPixels(0, 0, ROW, h, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
     const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (!done) { gl.deleteBuffer(buf); return; }       // (the card is going)

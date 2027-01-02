@@ -28,6 +28,9 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - `fried-card`: an extra that the card doesn't do is left out and the rest is drawn: `card.without`, `card.retry()`, `spare: false` to have it thrown.
 
 ### Changed
+- `fried-card`: the step that lights characters is a quarter to two fifths shorter, with the same picture to the pixel: each long part stands in it once, the look is written
+  into it, and a character is kept in one picture in place of two. The first picture came a fifth to two fifths sooner on a software card. A game's own lines may now use
+  eight pictures in place of seven.
 - `fried-card`: a picture that the card refuses gives false, and the next one is tried; the third in a row throws. Until now the first one threw.
 - `fried-card`: whether the card took all it was told is asked again after a new step or another size, and not at the first picture alone.
 

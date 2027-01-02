@@ -1322,3 +1322,16 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: two more in `tests/fried-card.test.js`, and more in the one on mistakes in a game's own lines.
 - gates run: see the pull request.
 - consumers migrated: `examples/graphics-card`.
+
+## 127. The same picture from shorter steps for the card (unreleased)
+- date: 2027-01-02
+- friction evidence: James, of the taxi: "Swapping to GPU got message Graphics card gave up", and then asked for research on "optimized ways of browser performance" and that fried follows it.
+- read: a browser on Windows turns each step into Direct3D's own instructions with a compiler that writes a part out at every place that calls it and writes loops of a known length out too. Others measured its time growing with the square of the length (0.1 s at 158 lines, 5.3 s at 4,171, 64 s at 9,671), early ways out making it far worse, and steps that draw on two pictures being made a second time at the first draw. A browser takes the card away when its own process stands still for about 10 s.
+- measured, every call written out: the light on the scene was 2,589 operations with nothing on and 4,211 with shadows, wet roads and maps, and the game's own `pick` was in it twice, a tone's colour six times.
+- change, `addons/fried-card.js`: `pick`, the lines along edges, the ground behind a character and its brightness each stand once in the step; a tone's colour twice; the four looks around one become a loop to a number the step is given, so that it isn't written out; one way out of each part; the kind of look is written into the step; a character is two whole numbers in one picture (`RG32UI`) in place of four bytes in each of two.
+- result: 1,527 operations with nothing on (41% fewer), 3,149 with everything (25% fewer), 16 early ways out in place of 58. First two pictures of `examples/reflections` on Mesa with its own store of steps off, middle of five: 743 to 463 ms dry, 859 to 573 ms with shadows, 1,433 to 1,123 ms wet with both. A picture after that: the same or 2% sooner.
+- the same picture: 71 pictures of `card-compare.mjs` byte for byte.
+- not checked: Windows, where the time is lost. The card test page times both there.
+- tests: one more in `tests/fried-card.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none needed.
