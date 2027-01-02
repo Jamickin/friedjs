@@ -7,6 +7,21 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [Unreleased]
+
+### Added
+- `fried-instruments`: a ship's band for `fried-riff`, as a crew could have had it by 1720 and made in code: hurdy gurdy (a tune that slides, drones, a bridge that buzzes, the wheel), fiddle, fife, marching drum with a roll, Spanish
+  guitar with strums, a trumpet with no valves, boots on a deck. A game names those it wants, and only those are worked out. Smooth, or with the grain of an old console.
+- `fried-riff`: drones that hold through every change of riff (`lasts`), notes that slide into each other (`slide`, `from`), several pitches of one instrument (`sound: { 0: "low", 12: "high" }`), another sound for an `X` (`hard`),
+  a wheel's or a breath's `swell`, and `heat`: one dial, 0 to 1, by which layers come and go.
+- `fried-sound`: samples that are held as long as it's wanted (`sustain`, `soft`), and `play(name, { slide })`.
+- `examples/instruments/`: each of them alone, and all seven with one slider from calm to battle.
+
+### Fixed
+- `fried-sound`: `cut` takes back a planned sound that leaves out its beginning (`from`) too. It was let go a moment after it began.
+
+Bands and sounds that were there sound as they did, to the last sample.
+
 ## [0.105.0] - 2027-01-02
 
 ### Added

@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>A ship's band</title>
+  <meta name="claude:search" content="A ship's band made in code and drawn in text characters: hurdy gurdy, fiddle, Spanish guitar, marching drum, boots, fife and a trumpet with no valves, as a crew could have had them by 1720. Tap a player to hear them alone; one slider takes all of them from a quiet evening to a battle. A page for hearing instruments in a game with no sound files.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400&display=swap">
+  <style>
+    html, body { margin: 0; height: 100%; background: #070605; overflow: hidden; }
+    #stage { position: fixed; inset: 0; }
+    #instruments { position: absolute; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  </style>
+</head>
+<body>
+  <div id="stage"><canvas id="instruments" role="img" aria-label="Seven players, each with the bar they play and a mark at the step that is heard. Tap one to hear them alone. Below them a slider from calm to battle, and buttons to play all of them, to fire a gun, and for the grain of an old console."></canvas></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

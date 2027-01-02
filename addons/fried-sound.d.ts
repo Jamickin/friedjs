@@ -6,7 +6,7 @@ export type Wave = "sine" | "triangle" | "saw" | "square" | "noise";
 export interface SoundPart { wave?: Wave; freq: number; to?: number; dur: number; at?: number; vol?: number; attack?: number; low?: boolean; flutter?: number; /** Seconds its flutter takes from one level to the next, eased. */ drift?: number }
 export interface SoundRecipe { vol?: number; parts: readonly SoundPart[]; pitch?: readonly [number, number]; takes?: number; gap?: number; loop?: boolean }
 /** Samples of your own, played once (or with `loop`, for `voice`): numbers -1..1, `[left, right]`, or what makes either, given which take. */
-export interface SampleRecipe { samples: ArrayLike<number> | readonly [ArrayLike<number>, ArrayLike<number>] | ((take: number) => ArrayLike<number> | readonly [ArrayLike<number>, ArrayLike<number>]); rate?: number; vol?: number; pitch?: readonly [number, number]; takes?: number; gap?: number; loop?: boolean }
+export interface SampleRecipe { samples: ArrayLike<number> | readonly [ArrayLike<number>, ArrayLike<number>] | ((take: number) => ArrayLike<number> | readonly [ArrayLike<number>, ArrayLike<number>]); rate?: number; vol?: number; pitch?: readonly [number, number]; takes?: number; gap?: number; loop?: boolean; /** The seconds that go round while it's held: see `long` of `play`. */ sustain?: readonly [number, number]; /** Seconds: how softly it's let go and taken up. */ soft?: number }
 export const SOUNDS: Readonly<Record<"crackle" | "pop" | "roar" | "hiss" | "flare" | "snuff" | "drip" | "tap", SoundRecipe>>;
 export interface Grain { rate?: number; hold?: number; bits?: number; frame?: number }
 export function renderSound(sound: SoundRecipe | readonly SoundPart[], opts?: Grain & { seed?: number }): Float32Array;
@@ -72,7 +72,7 @@ export interface Sound {
   wake(): Sound;
   /** Works sounds out before they're wanted, a little at a time: all, or those named. */
   ready(names?: string | readonly string[]): Promise<void>;
-  play(name: string, opts?: { /** The moment on `time`, to the sample; not with `wait`. */ at?: number; /** Seconds until it's let go. */ long?: number; /** A name for `cut`. */ group?: string; x?: number; y?: number; volume?: number; pitch?: number; wait?: number; dull?: number; pan?: number; /** A hush doesn't touch it, or only the rest of it (0..1). */ over?: boolean | number; /** Seconds of its beginning to leave out. */ from?: number }): boolean;
+  play(name: string, opts?: { /** The moment on `time`, to the sample; not with `wait`. */ at?: number; /** Seconds until it's let go. */ long?: number; /** A name for `cut`. */ group?: string; x?: number; y?: number; volume?: number; pitch?: number; wait?: number; dull?: number; pan?: number; /** A hush doesn't touch it, or only the rest of it (0..1). */ over?: boolean | number; /** Seconds of its beginning to leave out. */ from?: number; /** It begins at this pitch and slides to its own, in so many seconds. */ slide?: { pitch: number; over: number } }): boolean;
   /** All but what is played `over` goes quiet for a moment: seconds, and how deep (0..1). */
   hush(opts?: { wait?: number; at?: number; long?: number; deep?: number; back?: number }): Sound;
   /** Takes back what was planned from `at` on, and lets go of what sounds (unless `ringing` is false). */

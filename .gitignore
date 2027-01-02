@@ -23,6 +23,7 @@ examples/map-maker/dist/
 examples/wind/dist/
 examples/foley/dist/
 examples/riff/dist/
+examples/instruments/dist/
 examples/atlas/dist/
 examples/ship/dist/
 examples/fall-front/dist/

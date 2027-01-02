@@ -36,7 +36,8 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-fluid.js` | water you can stir: currents, waves, ink, a sea |
 | `fried-swell.js` | the edge of a sea seen from the side, and what floats on it |
 | `fried-elements.js` | fire, water and light that act on each other: a candle, a spill, a burning floor, walls |
-| `fried-riff.js` | music as lines of text, on the beat: riffs, players that come and go, a tempo |
+| `fried-riff.js` | music as lines of text, on the beat: riffs, players that come and go, a tempo, drones, and a dial from calm to battle |
+| `fried-instruments.js` | a band for the age of sail: hurdy gurdy, fiddle, fife, marching drum, Spanish guitar, trumpet, boots, made in code |
 | `fried-comic.js` | a game with physics should show its sounds as a comic does: BOOOOM behind a cannonball, SPLASH, CRACK, CLANG, by what it is made of and how hard |
 | `fried-pops.js` | any word that jumps out of the picture, or trails behind what flies: HIT, DAMAGED, LEVEL 2 |
 | `fried-board.js` | big letters made of characters, over a game's picture, without drawing that picture again |
@@ -2121,6 +2122,9 @@ A player has:
 - The clock stands still while the device sleeps, is off, or the page is out of view. Turned off, what was planned is gone. `const back = sound.keep()` keeps the device from falling asleep until `back()`.
 - Samples of your own, once: `sounds: { crash: { samples, rate, vol, pitch, takes } }`. `samples` are numbers from -1 to 1, `[left, right]`, or a function that makes either (it's told which take), which
   `ready()` calls in an idle moment. They are as loud as they are; over 1 all are brought down.
+- Samples of your own can be a note that is held: `sustain: [from, to]`, the seconds of them that go round, without a seam if you made them so, for as long as `play(name, { long })` says; without `long` they're
+  played once. `soft` (seconds) is how softly it's let go, and taken up in its middle.
+- A slide: `play(name, { slide: { pitch: 0.75, over: 0.05 } })` begins at that pitch and slides to its own (`pitch`, or 1) in so many seconds.
 - Sound of your own making: connect it to `sound.out` (an AudioNode, null before the first tap; `sound.out.context` is the device). It goes by the volume, `on`, a hush, `dull` and the ceiling. fried can't know how
   loud it is, so say how much of the whole it's to have: `set({ aside: 0.4 })`, and the rest share what is left.
 - Beforehand: `ready(names?)`. A sound is worked out when it's first played, and a long one takes 3 to 15 ms on a cloud
@@ -2267,7 +2271,19 @@ band.set({ riff: "storm", bpm: 170 });                                          
   - `stop(when, { ring })` -> `"now"`, all of it, or at the next `"bar"`, `"beat"` or `"step"`. With `ring: true` what sounds may ring out.
   - `update()` -> every picture. It writes `ahead` seconds (0.5) down, so a picture that takes less than that isn't heard. A change takes back what was written past it.
   - `step`, `beat`, `bar` (gone by, with the fraction, under 0 before the first note), `into` (steps since the riff began), `riff`, `bpm`, `playing`: for what moves along with it.
+  - `heat`, 0 to 1: how hard things are. `set({ heat }, "beat")` as often as you like, the same again costs nothing.
   - `next("bar")` -> the moment the next one begins, for a sound of your own on it: `sound.play("crash", { at: band.next("bar") })`.
+
+A layer can do more, each only if it's asked for:
+
+- Several pitches: `sound: { 0: "low", 12: "high" }`, those of one instrument by the note each was made at. A note takes the nearest, so none is bent far.
+- A hard stroke: `hard`, the sound of an `X`.
+- Tied notes: `slide` (with `one`), the seconds in which it gets to a note from the one before. Not if a `-` stood between them, nor for the same note again. `from`: seconds of the sound's beginning that are left out then,
+  since a tied note has no new beginning. Two that are tied take the room of one.
+- A drone: `lasts: true`. Its `sound` is one with `loop: true`. It holds under everything, through every change of riff, until its line has another note or a `-`, or a riff has no line for it. A line of nothing but `.` lets
+  it go on as it was. It's set once a picture, so it's as exact as a picture and not to the sample.
+- A wheel, a breath: `swell` (0..1) and `turn` (2), how much louder and softer it gets as something turns, once in so many beats.
+- Who plays when: `heat: [0.3, 0.5]` is none of it up to a heat of 0.3, all from 0.5 on. `heat: [0, 0, 0.6, 0.8]`: there from the start, less from 0.6 on, gone at 0.8.
 
 Its notes are sounds like any other. They share the room with the game's (give a full band `voices: 24`), a blow's hush goes over them, and so do `dull`, the volume and `on`. A faster tempo is only shorter
 steps: nothing is played faster, so nothing is higher.
@@ -2289,6 +2305,46 @@ function change(step, at) { sound.cut({ group: "band", at, ringing: false }); n 
 ```
 
 `examples/riff/` has three riffs, seven players to tap in and out, a tempo, and a blow over all of it.
+
+## fried-instruments.js — optional: a ship's band, made in code
+
+```js
+import { createBand } from "./addons/fried-riff.js";
+import { createSound } from "./addons/fried-sound.js";
+import { fiddle, hurdyGurdy, ropeDrum, together } from "./addons/fried-instruments.js";
+
+const crew = together(hurdyGurdy(), fiddle(), ropeDrum());                       // what isn't named here is never worked out
+const sound = createSound({ voices: 32, sounds: crew.sounds });
+const layers = { ...crew.layers, fiddle: { ...crew.layers.fiddle, heat: [0.2, 0.4] }, drum: { ...crew.layers.drum, heat: [0.4, 0.6] } };
+const band = createBand(sound, { bpm: 104, beats: 2, div: 3, layers, riffs: {
+  deck: { drum: "X.x xxx", gurdy: "7.7 5.3 | 0.. 3.-", drone: "0", buzz: "x.. x.x", fiddle: "jmj hfh | cef c.-" },
+} });
+sound.ready();                                                                   // works them out while the page loads
+band.start({ riff: "deck" });
+band.set({ heat: 0.5 }, "beat");                                                 // and band.update() every picture
+```
+
+Instruments a crew could have had by 1720. No recordings: each is worked out from how it makes its sound. An instrument is plain data, `{ sounds, layers }`, for `createSound` and `createBand`; change any of it.
+
+| | layers | what it's like | notes that sit well |
+|---|---|---|---|
+| `hurdyGurdy()` | `gurdy`, `drone`, `buzz` | two strings under a wheel, sliding from note to note; a D, the one below it and its fifth, which swell as the wheel goes round; the loose bridge that rattles on an accent | `0` to `o` |
+| `fiddle()` | `fiddle` | a scratch, then a note that begins to shake; tied notes slide a little, a `-` lifts the bow | `0` to `t`; `up: -7` for the low strings |
+| `fife()` | `fife` | small, hard and high, its breath before the note | `0` to `o` |
+| `naturalTrumpet()` | `trumpet` | no valves; it opens up as it gets louder | those in `TRUMPET_NOTES`: `0 4 7 a c e g j o` |
+| `spanishGuitar()` | `guitar`, `strum` | gut strings in pairs. `strum`: `x` up, `X` down | `0` to `t`; `chord: [0, 3, 7, 12]` for another chord than D and its fifth |
+| `ropeDrum()` | `drum`, `roll` | a deep drum with a gut string that rattles. `roll`: `x` begins it, `-` ends it | `x` and `X` |
+| `footStamps()` | `stamp` | a few boots on planks, `X` for all of them | `x` and `X` |
+
+- All are in D: a line's `0` is a D on each, in the octave where it's at home (the guitar's under the fiddle's, the fife's over it). `up`: so many half tones higher, for another key.
+- Options for each: `vol`, `pan`, `name` (of its layer, for a second fiddle), `bits` and `hold` (5 and 2 give it the grain of an old console; they come smooth). The gurdy's `slide`, `swell` and `turn`, the fiddle's `slide`.
+- `together(...)` -> one `{ sounds, layers }`. Two of the same name are an error.
+- **Who stands first** in a riff finds its room first when all play at once. Put the drum there: it's missed soonest. The guitar rings on, so give a full band `voices: 32`, and a battle under it the room it needs with `band.set({ volume: 0.7 })`.
+- **What it costs**: all seven are 3.4 MB of samples and take some 0.4 seconds to work out on a cloud core, no more than 50 milliseconds for any one, each in an idle moment after `sound.ready()`; a phone takes several times
+  that, so call it while the page loads. Playing, `band.update()` takes some 11 microseconds a picture on average, 0.6 milliseconds at the worst, and the device plays a dozen or two sounds from memory. Packed small the file is 10 KB,
+  and with a bundler the fiddle alone 4.
+
+`examples/instruments/` has each of them alone, and all seven with one slider from a quiet evening to a battle.
 
 ## fried-board.js — optional: a clear sheet over a game's picture, for big letters
 
