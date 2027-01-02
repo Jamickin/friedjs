@@ -7,6 +7,21 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.69.0] - 2027-01-02
+
+### Added
+- `fried-loop`: hit stop and slow motion. `loop.impact(IMPACTS.heavy)` where the bat meets the ball: the game's time stands still for a
+  moment, goes on slowly and comes back, in steps or smoothly. The updates are the same ones, only later, and the same at any number of
+  pictures a second. A stronger blow takes over a running one, a weaker one cuts nothing short, and where less motion is asked for nothing stands still.
+- `fried-loop`: `loop.now`, the game's time for sparks, flames and colours, and `loop.pace`, how fast it goes just now, for a sound to bend by.
+- `fried-loop`: types, `addons/fried-loop.d.ts`.
+- `examples/impact/`: a light, a heavy and a perfect blow to feel, with and without.
+
+### Changed
+- `fried-panel`: "what it costs" leaves blows out while it times, or pictures that stand still would look cheap.
+
+A loop that nobody calls `impact` on does what it did, to the last digit.
+
 ## [0.68.0] - 2027-01-02
 
 ### Added
