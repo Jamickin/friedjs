@@ -7,6 +7,15 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.87.0] - 2027-01-02
+
+### Added
+- `fried-fluid`: whirlpools. With `whirlLife`, what `stir` takes round and round goes on turning by itself: one round whirl with a dip, two arms of foam and a pull on what
+  floats, that drifts on the current, breaks on a rock and dies down by itself. `water.whirls` says where they are.
+- `fried-fluid`: `splash({ over, mouth })`: the water wells up out of a small mouth over so many seconds and runs out from there, instead of standing there wide at once.
+
+Without them water is drawn and moves as it did.
+
 ## [0.86.0] - 2027-01-02
 
 ### Added
