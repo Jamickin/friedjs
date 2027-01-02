@@ -1,11 +1,11 @@
-// fried-world-mesh.js -- optional addon: a fried-world in 3D, as models for fried-mesh, fried-far and fried-card.
+// fried-world-mesh.js -- optional addon: a fried-world in 3D, as models for fried-mesh (and for the far view and the graphics card, which take the same).
 //
 //   import { createModels } from "./fried-world-mesh.js";
 //   const models = createModels(world, { stuff: { grass: { color: 0x4c8a3a }, street: { color: 0x50545e } } });
 //   const walk = world.walker({ reach: 300, most: 2 }), shown = new Map();
 //   const { came, went } = walk.move(x, y);
 //   for (const p of went) shown.delete(p.key);
-//   for (const p of came) shown.set(p.key, models.piece(p));           // { meshes: [{ mesh, color, ramp }], .. }: as fried-far takes them too
+//   for (const p of came) shown.set(p.key, models.piece(p));           // { meshes: [{ mesh, color, ramp }], .. }: as the far view takes them too
 //   renderer.render(grid, { camera, meshes: [...shown.values()].flatMap((p) => p.meshes) });
 //
 // How a kind looks is the game's, by name, and anybody can put in their own:

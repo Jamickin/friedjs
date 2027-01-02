@@ -2825,7 +2825,7 @@ A map is JSON that a person, an editor or an AI can write; `createWorld` turns i
 Nothing here draws, keeps time or asks `Math.random`. (Not `fried-maps`: pictures on models.)
 
 ### One way of measuring for 2D and 3D
-- `x` runs along (east), `y` runs away from you (north), `up` is the height above the ground. Turns are in degrees, 0 looks along x, and they go round to the left.
+- Three ways: `x` runs along (east), `y` runs away from you (north), `up` is the height above the ground. Turns are in degrees, 0 looks along x, and they go round to the left.
 - From the side you look along `y`: x across, up upwards, and `y` says how far back something stands (0: in the row where the game is played).
 - From above: x across, y up the screen. In fried-mesh's space a spot is `[x, height + up, -y]`.
 - The unit is the game's own (`unit` is only for people): metres, characters, a quarter of a metre.
@@ -2846,7 +2846,7 @@ All of it is JSON. Only `fried` is needed; what is left out is empty or off.
 | `lines` | `[{ id, kind, name, wide, keep, points: [[x, y], ..] }]`: streets, rivers, fences. `keep`: how much beside them stays free (a verge) |
 | `layers` | `[{ id: "hills", depth: 0.25 }, { id: "front", depth: 1.8 }]`: what stands behind and before, going by at a quarter of the speed or faster than the road. A thing or a rule goes there with `layer: "front"`, its x in that layer's own lengths |
 | `props` | `[{ id, kind, x, y, up, turn, size, keep, .. }]`: placed by hand. `keep`: nothing is filled in within so much of it. Whatever else you write on one stays on it |
-| `zones` | see below |
+| `zones` | where something can happen: see `fried-zones.js` |
 | `rules` | how the rest is filled in, see below |
 | `without` | `["trees:12:5"]`: filled-in things taken away by hand |
 | `locked` | `{ streets: { covers: SHAPE, ground, areas, lines, props } }`: data from outside. Nothing in fried changes it |
@@ -2879,28 +2879,6 @@ Locked data, then what was placed by hand, then the rules in the order they stan
 | `y`, `up`, `turn`, `size` | a number, or `[from, to]`. `turn: "any"` |
 | `zone` | in place of `kind`: lays zones and not things, so that endless ground has them too |
 
-#### `zones`: where something can happen
-fried says that it happens; the game does it.
-
-| option | what |
-|---|---|
-| `id`, SHAPE | |
-| `holds` | `"eagle"`, or `[["eagle", 1], ["hadeda", 3]]`. Left out: it only tells you who comes in and goes out |
-| `when` | `"start"`: made with the map, in the same spots each time. `"arrive"`: when the player comes in |
-| `odds` | the chance each time, 0 to 1 |
-| `count` | how many at a time: `1`, or `[1, 3]` |
-| `most` | how many of its things there may be at once. `zones.done(id)` frees a place |
-| `total` | how many in one run |
-| `props` | things with a spot of their own that come when it fires: the washing on its line |
-| `every` | while the player stays: again after so many seconds |
-| `rest` | after they have left: so many seconds before it can happen again |
-| `edge` | how far out they have to be to count as gone, so standing on the edge does not set it off again and again |
-| `leave` | `"stay"`, or `"go"`: what came is taken back when they leave |
-| `needs` | a fact that has to be true first: `"met-the-chief"` |
-| `spot` | where in the zone: `"any"`, `"middle"`, `"player"`, `"ahead"` of them. Or `{ where: "ahead", up: [60, 90] }`: higher than the zone itself |
-
-Every throw belongs to the seed, the zone's id, the number of the visit and the run. One more zone changes no other.
-
 #### `endless`: off at the start
 `{ "on": true, "needs": "streets-loaded", "rules": ["trees"], "roads": { "kind": "street", "wide": 7, "every": 120, "wander": 25, "odds": 0.8 } }`
 
@@ -2908,54 +2886,22 @@ Past `size` the ground goes on by the map's own hills and rules (those without a
 
 ### In a game
 
+`createWorld(map, options)` makes the world. `checkMap(map, options)` is the list of plain sentences by itself, without making one. `FORMAT` is the format's number (`"map 1"`). `way(x, y)` is the way something points, in degrees, the same on every machine.
+
 ```js
 import { createWorld } from "./addons/fried-world.js";
-import { createZones } from "./addons/fried-zones.js";
-const world = createWorld(map, { kinds: { taxi: { draw: drawTaxi } } });      // your own looks, by name: a drawing, a model, an STL
+const map = { fried: "map 1", form: "side", seed: 7, size: [0, 600], kinds: { taxi: { w: 58, h: 28 }, bin: { w: 18, h: 26 } },
+  ground: { stuff: "tar", points: [[0, 0], [300, 12], [600, 0]] }, props: [{ id: "taxi-1", kind: "taxi", x: 200 }], rules: [{ id: "bins", kind: "bin", every: 80 }] };
+const world = createWorld(map, { kinds: { taxi: { draw: () => {} } } });      // your own looks, by name: a drawing, a model, an STL
 world.problems;                                    // plain sentences: a kind that isn't there, two things in one place, a zone nobody can reach
-world.height(x);  world.slope(x, 0, out);  world.floor(x);  world.stuff(x);  world.on(x);      // for the rules, the picture and the shadows alike
-world.between(x0, x1);                             // things from left to right: { id, kind, x, y, up, ground, w, h, by: "real" | "hand" | "rule" }; the same list each time
-world.between(x0, x1, { layer: "front" });
-
-const zones = createZones(world, { odds: (zone) => (zone.id === "tower-eagle" && justBought ? 1 : undefined) });      // undefined: what the zone says
-for (const e of zones.step(dt, { x, up })) {       // { type: "in" | "come" | "gone" | "out", zone, kind, x, y, up, id }
-  if (e.type === "come" && e.kind === "eagle") fly(e);
-}
-zones.done(id);                                    // that eagle is dealt with: there is room for another
-zones.run();                                       // the next flight: nothing has come yet, limits count from 0. run(3): flight 3, always the same
-zones.save();  zones.load(data);
+world.height(40);  world.slope(40, 0, [0, 0]);  world.floor(40);  world.stuff(40);  world.on(40);      // for the rules, the picture and the shadows alike
+world.between(100, 400);                           // things from left to right: { id, kind, x, y, up, ground, w, h, by: "real" | "hand" | "rule" }; the same list each time
+world.between(100, 400, { layer: "front" });
 
 const walk = world.walker({ reach: 400, most: 2 });      // for big or endless maps: the pieces round the player
-const { came, went } = walk.move(x, y);                  // { props, parts (of streets), zones }, no more than `most` made in one go
+const { came, went } = walk.move(40, 0);                 // { props, parts (of streets), zones }, no more than `most` made in one go
 world.facts.add("streets-loaded");                       // what `needs` asks for
-world.lock("streets", data);                             // real data that turned up later
-```
-
-In 3D:
-
-```js
-import { createModels, block, roof, cone } from "./addons/fried-world-mesh.js";
-const models = createModels(world, { stuff: { grass: { color: 0x6a9a48 }, street: { color: 0x6c6e74, dashes: { color: 0xe8e2cc, every: 7, long: 3, wide: 0.45 }, edge: { color: 0xa8a294, wide: 0.5 } } }, step: 8, lift: 1 });
-world.use("tree", { model: readStl(bytes), fit: true });      // anybody's model, by name, made to fit that kind's size. Without one: a box
-world.use("roof", { model: [{ mesh: walls, color: [0xe6d7b8, 0xd9c7a0] }, { mesh: tiles, color: 0xc8603c }] });      // several colours: each thing has one of them, always the same one
-models.piece(p).meshes;                            // for fried-mesh, and as a piece for fried-far and fried-card: ground, streets and things, one mesh for each look
-models.thing(t);  models.spot(x, y, up);           // one thing alone; a spot as fried-mesh has it: [x, height + up, -y]
-models.hit(eye.pos, eye.ray(cx, cy));              // the spot on the ground under a finger: { x, y }
-```
-
-`step: 0` makes no ground, for a game that draws its own; `height: (x, y) => ..` says how high things stand then. `lift: 2` draws hills twice as steep.
-
-For an editor, a script or an AI:
-
-```js
-import { createEdit, toText, fromText, diffMaps, applyDiff, joinFaults, emptyStretches } from "./addons/fried-world-edit.js";
-const edit = createEdit(map, { world });
-const id = edit.place("taxi", { x: 700 });  edit.move(id, { x: 720 });  edit.take(id);  edit.undo();  edit.redo();
-edit.zone({ at: [860, 0, 190], r: 90, holds: "eagle" });
-edit.begin();  edit.end();                         // a finger that drags is one step back
-toText(edit.map);  fromText(text);                 // one thing on each line; { map, problems }
-joinFaults(street, market);                        // "The ground ends at 3 and goes on at 0."
-emptyStretches(world, 300);                        // "There is nothing from 256 to 1000."
+world.lock("parked", { props: [{ id: "taxi-9", kind: "taxi", x: 480 }] });      // real data that turned up later
 ```
 
 ### A whole map, from the side
@@ -3003,9 +2949,112 @@ emptyStretches(world, 300);                        // "There is nothing from 256
 
 `world.change(map)` (every edit) makes all pieces anew when they are asked for: show a thing that is being dragged by itself, and change the map when the finger lets go, as the page does.
 
-`examples/map-maker/` is a page to make a map on with a finger: one village from above, from the side and in 3D, zones to draw and to walk into (`node examples/map-maker/build.mjs` makes it one HTML file). Types are in `addons/fried-world.d.ts`, `addons/fried-zones.d.ts`, `addons/fried-world-edit.d.ts`, `addons/fried-world-mesh.d.ts` and `addons/fried-shape.d.ts`.
+`examples/map-maker/` is a page to make a map on with a finger: one village from above, from the side and in 3D, zones to draw and to walk into (`node examples/map-maker/build.mjs` makes it one HTML file). Types are in `addons/fried-world.d.ts`.
 
 Not checked: a real phone, Safari, Firefox, a whole game with it.
+
+## fried-zones.js — optional places where something can happen
+
+An eagle when somebody comes near, washing on its line once in three visits, a word when they walk through a door. `createZones(world, options)` watches the zones of a `fried-world`, or a list of zones by itself. It says that something happens; the game does it.
+
+```js
+import { createWorld } from "./addons/fried-world.js";
+import { createZones } from "./addons/fried-zones.js";
+const world = createWorld({ fried: "map 1", form: "side", size: [0, 2000], zones: [{ id: "tower-eagle", at: [860, 0, 190], r: 90, holds: "eagle", odds: 0.6, most: 1 }] });
+let justBought = true; const flying = [];
+const zones = createZones(world, { odds: (zone) => (zone.id === "tower-eagle" && justBought ? 1 : undefined) });      // undefined: what the zone says
+for (const e of zones.step(1 / 60, { x: 850, up: 180 })) {      // { type: "in" | "come" | "gone" | "out", zone, kind, x, y, up, id }
+  if (e.type === "come" && e.kind === "eagle") flying.push(e.id);
+}
+zones.done(flying[0]);                             // that eagle is dealt with: there is room for another
+zones.run();                                       // the next flight: nothing has come yet, limits count from 0. run(3): flight 3, always the same
+zones.load(zones.save());
+```
+
+| option | what |
+|---|---|
+| `id`, SHAPE | |
+| `holds` | `"eagle"`, or `[["eagle", 1], ["hadeda", 3]]`. Left out: it only tells you who comes in and goes out |
+| `when` | `"start"`: made with the map, in the same spots each time. `"arrive"`: when the player comes in |
+| `odds` | the chance each time, 0 to 1 |
+| `count` | how many at a time: `1`, or `[1, 3]` |
+| `most` | how many of its things there may be at once. `zones.done(id)` frees a place |
+| `total` | how many in one run |
+| `props` | things with a spot of their own that come when it fires: the washing on its line |
+| `every` | while the player stays: again after so many seconds |
+| `rest` | after they have left: so many seconds before it can happen again |
+| `edge` | how far out they have to be to count as gone, so standing on the edge does not set it off again and again |
+| `leave` | `"stay"`, or `"go"`: what came is taken back when they leave |
+| `needs` | a fact that has to be true first: `"met-the-chief"` |
+| `spot` | where in the zone: `"any"`, `"middle"`, `"player"`, `"ahead"` of them. Or `{ where: "ahead", up: [60, 90] }`: higher than the zone itself |
+
+Every throw belongs to the seed, the zone's id, the number of the visit and the run. One more zone changes no other.
+
+Somebody who goes through a zone between two steps, however fast, has still been in it. Without a world: `createZones(list, { seed: 7 })`. Types are in `addons/fried-zones.d.ts`.
+
+## fried-world-edit.js — optional changing of a map, by finger, by script or by an AI
+
+```js
+import { createWorld } from "./addons/fried-world.js";
+import { createEdit, toText, fromText, joinFaults, emptyStretches } from "./addons/fried-world-edit.js";
+const map = { fried: "map 1", form: "side", size: [0, 1000], kinds: { taxi: { w: 58, h: 28 } }, ground: { stuff: "tar", points: [[0, 0], [1000, 3]] } };
+const world = createWorld(map), edit = createEdit(map, { world });
+const id = edit.place("taxi", { x: 700 });  edit.move(id, { x: 720 });  edit.take(id);  edit.undo();  edit.redo();
+edit.zone({ at: [860, 0, 190], r: 90, holds: "eagle" });
+edit.begin();  edit.end();                         // a finger that drags is one step back
+fromText(toText(edit.map));                        // one thing on each line; { map, problems }
+joinFaults(world, createWorld({ ...map, size: [1000, 1400], ground: { stuff: "tar" } }));      // "The ground ends at 3 and goes on at 0."
+emptyStretches(world, 300);                        // "There is nothing from 256 to 1000."
+```
+
+- `createEdit(map, { world, undo, changed })`: each change is a new map, the one before stays as it was. What is locked can't be moved or taken, and a filled-in thing that is moved by hand becomes the hand's own.
+- `toText(map)`, `fromText(text)`: a map to send, keep or paste. Text that can't be read gives sentences, never an error.
+- `diffMaps(a, b)`, `applyDiff(map, changes)`: what differs, as data, so that two people's work can be put together.
+- `joinFaults(a, b, { step, steep })`: what one would trip over where world b comes after world a. `emptyStretches(world, most)`: where there is nothing to do for too long.
+
+Types are in `addons/fried-world-edit.d.ts`.
+
+## fried-world-mesh.js — optional models for a fried-world, in 3D
+
+```js
+import { createWorld } from "./addons/fried-world.js";
+import { createModels, block, roof, cone } from "./addons/fried-world-mesh.js";
+const world = createWorld({ fried: "map 1", seed: 7, size: [-60, -60, 60, 60], kinds: { tree: { w: 4, h: 7, keep: 3 }, house: { w: 9, d: 7, h: 7 } },
+  lines: [{ id: "church-street", kind: "street", wide: 7, points: [[-60, 0], [60, 4]] }], props: [{ id: "home", kind: "house", x: 10, y: 20 }], rules: [{ id: "trees", kind: "tree", every: 12 }] });
+const models = createModels(world, { step: 8, lift: 1, stuff: { grass: { color: 0x6a9a48 },
+  street: { color: 0x6c6e74, dashes: { color: 0xe8e2cc, every: 7, long: 3, wide: 0.45 }, edge: { color: 0xa8a294, wide: 0.5 } } } });
+world.use("tree", { model: cone(4, 7), fit: true });      // anybody's model, by name, such as readStl(bytes), made to fit that kind's size. Without one: a box
+world.use("house", { model: [{ mesh: block(9, 4, 7), color: [0xe6d7b8, 0xd9c7a0] }, { mesh: roof(10, 3, 8, 4), color: 0xc8603c }] });      // each house has one of the colours, always the same one
+for (const p of world.walker({ reach: 60, most: 99 }).move(0, 0).came) models.piece(p).meshes;      // for fried-mesh, and as a piece for fried-far and fried-card
+models.thing(world.thing("home"));                 // one thing alone
+models.spot(10, 20, 2);                            // a spot as fried-mesh has it: [x, height + up, -y]
+models.hit([0, 20, 0], [0, -1, -1]);               // the spot on the ground under a finger, from an eye and a ray: { x, y }
+```
+
+`step: 0` makes no ground, for a game that draws its own; `height: (x, y) => ..` says how high things stand then. `lift: 2` draws hills twice as steep.
+
+- `createModels(world, options)`: pieces, single things and the ground under a finger. What was made is kept until the map changes.
+- `block(w, h, d, at)`, `roof(w, h, d, at, hip)`, `cone(w, h, { at, sides, top })`: three plain solids to make houses, trees and poles of, standing on the ground, `at` so much above it.
+
+Types are in `addons/fried-world-mesh.d.ts`.
+
+## fried-shape.js — optional shapes as plain data, and dice that always fall the same way
+
+What `fried-world` and `fried-zones` stand on, and of use without them: a shape in JSON, and chance that depends on nothing but what one puts in.
+
+```js
+import { createShape, roll, dice, code } from "./addons/fried-shape.js";
+const shape = createShape({ box: [0, 0, 20, 8], turn: 30 });
+shape.has(4, 3);                                   // is it in there?
+roll(code("church"), 12, 5);                       // 0 to 1, always the same for these three
+const next = dice(7);  next();  next();            // a row of them from one seed
+```
+
+- `createShape(data, { form, line })`: any SHAPE of a `fried-world` map. `shapeFault(data, side)`: what is wrong with one, as a sentence, or nothing.
+- `roll(a, b, c, d)`: a number from 0 up to 1 out of up to four others. `code(..parts)`: words and numbers made into one number for it. `dice(seed)`: one throw after another.
+- `sin(degrees)`, `cos(degrees)`: the same last digit in every browser, which `Math.sin` doesn't promise.
+
+Types are in `addons/fried-shape.d.ts`.
 
 ## fried-far.js — optional far view for a big fried-mesh scene
 
