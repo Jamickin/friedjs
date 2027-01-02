@@ -28,7 +28,7 @@ export function createApp({ canvas, over, size, loopOptions = {}, pointerOptions
   let grid = null, hud = null, foot = 9, inLine = false, aspect = 2, wide = 14, from = 4, to = 9.5, dirty = true, said = 0, pick = THINGS[1], nextDrop = 0, side = 0, thick = 4, count = 0;
 
   // ---- the world: all that fried-body has to be told of mud and water
-  const mud = { glue: set.mud, bounce: 0.6, grip: 1.4 }, grass = {}, bed = { bounce: 0.5 }, pond = { water: LEVEL, thick: 1000 };
+  const mud = { tack: set.mud, bounce: 0.6, grip: 1.4 }, grass = {}, bed = { bounce: 0.5 }, pond = { water: LEVEL, thick: 1000 };
   const kind = (x) => (x < from ? "mud" : x < to ? "bed" : "grass"), land = { kind, height: (x) => { if (x <= from || x >= to) return 0; const t = (x - from) / (to - from); return -DEEP * Math.min(1, 4 * t * (1 - t) * 1.4); } };
   const bodies = createBodies({ rest: 0.5, ground: { height: land.height, surface: (x) => (x < from ? mud : x < to ? bed : grass) }, place: (x) => (x > from && x < to ? pond : null) });
   /** One of what is picked, at (x, y). Its own mark says what it is. */
@@ -70,7 +70,7 @@ export function createApp({ canvas, over, size, loopOptions = {}, pointerOptions
   function sliderAt(x, y) { for (let k = 0; k < SLIDERS.length; k++) { const b = boxOf(k); if (x >= b.x && x <= b.x + b.w && y >= b.y && y < b.y + 3) return k; } return -1; }
   const tOf = (s, v) => (v - s.from) / (s.to - s.from), vOf = (s, t) => Math.round((s.from + (s.to - s.from) * Math.max(0, Math.min(1, t))) / s.by) * s.by;
   /** The mud and the water are other ones now, so who sleeps on them has to look again: `wake()`. */
-  function change(s, v) { v = Math.round(v * 1000) / 1000; if (v === set[s.id]) return; set[s.id] = v; mud.glue = set.mud; pond.thick = set.water * 1000; bodies.wake(); dirty = true; }
+  function change(s, v) { v = Math.round(v * 1000) / 1000; if (v === set[s.id]) return; set[s.id] = v; mud.tack = set.mud; pond.thick = set.water * 1000; bodies.wake(); dirty = true; }
   function slide(k, x) { const b = boxOf(k), s = SLIDERS[k]; change(s, vOf(s, (x - b.x - 1.5) / (b.w - 4))); }
   /** Which character of the words is over a place in the world, and the other way round for a tap. */
   function cell(x, y) { const uw = parseFloat(over.style.width) / hud.cols, px = (x / eye.u) * thick + side - (parseFloat(over.style.left) || 0), py = (grid.rows - (y - eye.y) / (eye.u * aspect)) * thick * aspect; return { x: Math.floor(px / uw), y: HEAD + Math.floor(py / (uw * 2)) }; }

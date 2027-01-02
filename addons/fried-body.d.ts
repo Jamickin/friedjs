@@ -1,12 +1,12 @@
 // Types for fried-body.js, for consumers written in TypeScript. Metres, seconds, kilograms, newtons, radians; y runs up, angles anticlockwise.
 export type BodyProperty = "mass" | "radius" | "rim" | "bounce" | "grip" | "roll" | "stick" | "drag" | "lift" | "curl" | "float" | "pull"
-  | "soft" | "wobble" | "settle" | "forceX" | "forceY" | "twist" | "push" | "brake" | "side" | "tail" | "trim" | "whirl" | "fades" | "sides";
+  | "soft" | "wobble" | "settle" | "forceX" | "forceY" | "twist" | "push" | "brake" | "side" | "tail" | "trim" | "whirl" | "fades" | "sides" | "lies";
 /** Every property of a body: [what it normally is, the least, the most]. */
 export const BODY: Record<BodyProperty, [number, number, number]>;
 /** `v` with `by` taken off, never past 0. */
 export function slowed(v: number, by: number): number;
 /** Multipliers of the body's own, 1 where nothing is said; `vx`: how fast the surface itself moves. Anything of the game's own beside them. */
-export interface Surface { bounce?: number; grip?: number; roll?: number; stick?: number; /** m/s of its own, beside what the body has. */ glue?: number; vx?: number; [own: string]: any }
+export interface Surface { bounce?: number; grip?: number; roll?: number; stick?: number; /** m/s of its own, beside what the body has. */ tack?: number; vx?: number; [own: string]: any }
 /** What is missing is the world's. */
 /** `water`: how high it stands, `thick`: kg/m³, 1000 where nothing is said, `flowX`, `flowY`: how fast it goes; `forceX`, `forceY`: a push, N. */
 export interface Place { gravity?: number; air?: number; windX?: number; windY?: number; water?: number; thick?: number; flowX?: number; flowY?: number; forceX?: number; forceY?: number; [own: string]: any }
@@ -58,6 +58,8 @@ export interface Bodies {
   remove(body: Body): boolean;
   place(body: Body, x: number, y: number, angle?: number): Body;
   step(): void;
+  /** To sleep now, wherever it is: it stops, and is left out until something happens to it. */
+  sleep(body: Body): Body;
   /** One of them, and what sleeps against it; or all, for when the world has changed under them. */
   wake(body?: Body | null): void;
   at(body: Body, alpha?: number, out?: Partial<Seen>): Seen;

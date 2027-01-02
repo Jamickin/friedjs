@@ -1155,6 +1155,50 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: 2 more in `tests/fried-backing.test.js`.
 - gates run: see the pull request.
 
+## 99. A wind that gets fuller, not higher (0.67.0)
+- id: 99
+- date: 2026-12-29
+- friction evidence: James, of the wind in Bat That Slime, passed on by its session: "The wind is too high pitched, check fried for other sounds." fried had none, so the game took a looped noise at 900 Hz and turned its pitch from 0.7 to 2.2 with the speed.
+- measured: rebuilt from those numbers, half of that wind lies over 1,300 Hz at a tenth of the speed and over 3,100 at full speed. One narrow band that slides up is heard as a tone.
+- change: `soundWind` in `addons/fried-sound.js`, on top of `sound.voice`. No other line of it is touched, since the engines' draft (pull request 39) has changed the voices.
+- why three noises let through from below and nothing that lets a band through: such a filter has no peak, so there's nothing that can whistle, whatever the speed. Their places stay, only their shares move.
+- from sources: at a microphone in wind the noise is level to about 300 Hz, falls 26 dB an octave above, and gains 12 dB for each doubling of the speed; under motorcycle helmets 15.5 dB were measured. Here a doubling gives 8 to 10: with all of it a game has no wind at half its speed. Choice, not measurement (`rise`).
+- why the noise is its own and not the device's: `sound.voice`'s noise is three seconds long, and low noise lets an ear hear that it comes round. These are 5, 6 and 7 seconds and share no measure.
+- why a lull is a lower speed and not a lower volume: then loudness and fullness go together, as they do when the speed itself changes.
+- how deep it starts, changed on 29 Dec: James, asked whether this wind, the hit stop and the hits may go in: "Deeper is better", read as being about the wind. `tone` was 1 and is 0.8. At full speed half of it now lies under 339 Hz
+  (398 before; the slime's own has 328). Over 450 Hz, which is what a small phone's loudspeaker has of it, it's 2 dB quieter at full speed, as loud as the slime's own there. 0.7 would lose 4 dB and 0.6 6, at low speeds more: that's why it stops at 0.8.
+- cost: 12 ms of a cloud core for each second of sound in the test's device, 5 for the old wind; 0.6 MB for the noise, made once when the first wind is.
+- heard: by the owner, on its page, first the lighter one, then this; asked whether it sounds right and may go in, he said yes. Not checked: what a real phone makes of it, in figures; the game with it.
+- change 2, `drift`: the slime's session found that a loop's `flutter` rattles in a wind: it takes a new level in hard steps (told as 20 a second; 10 it is, every sixth of 60). For a fire that's what crackling is, so the roar stays, and who wants gusts says how slowly.
+- not changed: all of `SOUNDS` and the page's old wind, three seeds each, compared with 0.65.0: the same to the last sample.
+- tests: 12 more in `tests/fried-sound.test.js`, most by rendering it (`tests/helpers/offline-audio.js`, which the engines' draft has as well, the same file).
+- gates run: see the pull request.
+- consumers migrated: none. The slime's session made a wind of its own meanwhile: a loop at 320 Hz with a quarter more pitch at full speed. It's on the preview page beside this one.
+
+## 102. A scene drawn by the graphics card (0.66.0)
+- id: 102
+- date: 2026-12-28
+- friction evidence: James, of the taxi with its background colours on: "AWESOME! now, im on desktop, can we cater for desktop little more and have the farther parts be settingsable where it can be finer as to where it feels 3d and not painted? i wanna push this engine as far as it can go." Finer characters cost by the character: at 2560 x 1440 in 4 x 8 pixels a picture took 41 ms on the server (26 the scene, 15 the painting), and 63 in 3 x 6.
+- change, `addons/fried-card.js`: the three steps of today's way on the card. Triangles onto a picture with a point for each character; each point lit, given its character, ink, ground and lines by `fried-mesh`'s, `fried-look`'s and `fried-backing`'s own sums; the characters painted with `fried-grid`'s own glyphs, bands and rounding.
+- not a flag in `fried-mesh`: `pick` is JavaScript and can't run there. What the taxi's says is in `rules`, as numbers, and what is left a game writes in the card's language. A canvas is 2D or the card's for good, so a game has one for each.
+- measured on James's desktop (GTX 1660 Ti, his browser, 1095 x 784, colours on), the first version, ms a picture, today and card: 6 x 12 9.1 and 0.5; 4 x 8 12 and 0.9; 3 x 6 17 and 0.5.
+- what the taxi reads back from a picture (the taxi's own session wrote the list): depth at a few points, for words, smoke, dashes, trails. Asking a card holds the page up until it is done, so the question goes to the card with the character (`over`, `at`), and what a game has to know by itself comes back later (`ask`, `last`, `hides`).
+- the taxi lifted its own characters out of the finished picture by id, which can't be done here: `layer` draws those models by themselves, hidden by the scene. `fried-mesh` got the same (`before`), so a game keeps one way of doing it.
+- the blur went onto the card too. Smeared by a 2D canvas on top, all that lies on the card's one canvas would smear, words and car included.
+- the character is chosen in two places now, which is what this costs. `tests/helpers/card-compare.mjs` draws 36 scenes both ways and compares every pixel, on Mesa's software card through an addon built on the spot (`tests/helpers/gl/`): 99.85% to 100% of the characters are the same, 98.2% for a woodcut in an ink of its own (the rest one step of colour off). The test skips itself where there is no gcc, Xvfb or Mesa.
+- found on the way: a keep of 0.55 handed on as 0.45 changed one character in twenty and looked right to the eye. The comparison found it at once.
+- 29 Dec, eight faults found by the taxi, which had it running on its page. All eight were real, each with a test that failed first. The worst: `ramp.flat` is true for every list, since lists have a method of that name, so all surfaces took their characters from their grain and not from the light. The comparison had missed it because its own "today" asked the same wrong way: one character in four was wrong in both. It asks for `true` now, as do the two road examples, whose walls and cars show their light again.
+- the other seven: one key for ramp, id, lamp and colour was more than a number holds exactly from id 255 on (nearly equal colours mixed); a model rewritten where it stood stayed as it was (a few of its corners are looked at now, `mesh.stamp` for a single one); a ramp was known by which list it was, not by what is in it; `more` brightened the ground of small characters too, a seam; a game's own pictures had no way in but the raw card (`rules.own` takes `{ width, height, data }` now, `put` sends a part: the same plain picture that maps on models are to use); no smear for a layer, no breath for what shines; small characters took the scene's lines.
+- the taxi tried it with those mended and all its workarounds came out. The look at corners cost it: from 1.9 to 2.9 ms a picture of the processor's time with 460 models. A mesh with a `stamp` goes by that alone now: 460 models 0.17 ms with the look, 0.04 stamped (Node, everything else of a picture left out), as it was before the look.
+- looking for a street lamp's dot in the taxi that was another one after a switch (it was the taxi's own), this turned up: a model that only got another colour was sent with the picture until it had stood still for up to 16 pictures, and was drawn after all that is kept; of two faces in one plane the first drawn shows, so another one did. Now it is written anew where it lies, in the same picture, and only one that changes in every picture goes over with it
+- what goes over with each picture was given as much room on the card as the most that ever went over at once, and that is a game's first picture, with everything in it: 6.4 MB twice a picture where 0.5 was needed, 1.2 ms a picture of the processor's time in a scene like the taxi's (Mesa's software card), 0.1 now
+- the taxi's 460 models were 2,400 with `fried-far`'s plainer copies, and those had no `stamp`, so 1,660 were looked at in every picture. A copy of a stamped mesh gets a stamp of its own now (`addons/fried-far.js`)
+- measured again on James's desktop after the fixes, the example in his browser at 1095 x 784, ms a picture, today and card: 6 x 12 15 and 0.9; 4 x 8 14 and 0.7; 3 x 6 21 and 0.8. It runs on the taxi's page too.
+- not checked: what a layer, words, blur and asking back cost on a real card, each by itself; another desktop than his; Safari, Firefox.
+- tests: `tests/fried-card.test.js` (16), one more in `tests/fried-far.test.js`, three more in `tests/fried-mesh.test.js`, one line in `tests/fried-look.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
 ## 107. Things that fly by how they lie (unreleased)
 - id: 107 (99 to 106 are taken by open drafts)
 - date: 2026-12-29
@@ -1170,14 +1214,16 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - the page, `examples/glide/`: a window shows from close by how it lies to the air, as on the field it is three characters thick. Looked at as pictures drawn from its grids at 280, 360, 390, 740 by 360 and 1280.
 - the line on `foot()`: it lets go only while `step()` runs.
 - not checked: a real browser or phone, Safari, Firefox, and the game with it.
-- tests: 12 more in `tests/fried-body.test.js` (47).
+- 2 Jan, tried by the batting game. It took the rest and kept its own glide, and found two faults, both repeated first. Lift from a function went by the side the nose was on: a thing with its `angle` at 0 thrown to the left was pulled down. It is towards its top now, also tail first, and `wing` with it. And `body.drag += 0.1` on what `wing` made is a string, which counted as the normal number without a word: it is said now.
+- why it kept its own: a nose took 9.2 radii of way to come round, however stiff the tail, as the air that slows the turning grew with the tail. Now a stiff one is slowed no more than keeps it from swinging past. What the turning needs comes out of the way, and a tail of 1000 used up all of it, so it turns no faster than a tenth of that is enough for. The disc and the glider fly as before, to the last bit.
+- tests: 13 more in `tests/fried-body.test.js` (48).
 - gates run: see the pull request.
 
-## 108. Things that lie still, stick and float (unreleased)
-- id: 108
+## 113. Things that lie still, stick and float (unreleased)
+- id: 113 (108 to 112 are taken by open drafts)
 - date: 2026-12-29
 - friction evidence: a batting game used fried-body hard and wrote down 15 things; 1 to 11 are about the rules. It froze and woke bodies by hand (a new body each time), added a stickiness of its own to every body on sticky ground, held things at the water's top because they trembled there, and kept a map from bodies to what they are.
-- change, `addons/fried-body.js`: `rest` and `wake()`, a surface's `glue`, water with a level from `place`, a push from `place`, `data`, `sides`, `share` in what `hit` says, the speed of a box said of the box itself.
+- change, `addons/fried-body.js`: `rest` and `wake()`, a surface's `tack`, water with a level from `place`, a push from `place`, `data`, `sides`, `share` in what `hit` says, the speed of a box said of the box itself.
 - all of it off unless asked for: 270,000 steps with 5,500 meetings are the same to the last bit as 0.65.0.
 - sleep: still is a place left by less than a fiftieth of a radius, not a speed: with a limit on speed no heap ever slept, as round things in one stir for good. A blow used to wake a whole heap, link by link; now who is woken by a neighbour that was still itself starts half way to sleep again. What lay on something that went away is woken with it, so nothing is left hanging.
 - 12 lying still, `meetAll` included, Node 22 on a cloud machine: 0.0029 ms a step before, 0.0029 with sleep off, 0.00016 asleep and apart, 0.00027 asleep and touching. 36 that move: 0.007 to 0.009 before and after.
@@ -1185,8 +1231,11 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - `crosses` keeps what a game wrote into `out`: the docs promise that, and the games lean on it. So it isn't wiped; a box says its own speed, and that is taken off again.
 - `sides` stayed small, as the ground alone knows of them. Two crates that touch by their corners would be another kind of meeting, by faces and edges, for every pair: not in it.
 - lines in the docs for the rest: no joining or removing inside `each`, a trampoline is `strike`, `meet` across two worlds; and a warning for tyres seen from the side.
-- known: a light thing held down in the water by a heavy one doesn't sleep, nor does the one on it. A heap of 40 takes over half a minute to fall asleep, and a few in it go on stirring.
+- known: a light thing held down in the water by a heavy one doesn't sleep, nor does the one on it. 40 piled deep in a pit go on stirring and most stay awake.
+- 2 Jan, tried by the batting game, which takes it for all that lies about. Two faults, both repeated first. A ball wedged on two others never slept: it was asked to be held from below by more than half; held by both at a slant counts now. And `glue` was a mark that game already had on its mud, so it stuck twice, unasked: it is `tack`, and the changelog says which names are new. What `place` says of `water` counts only as a number, for the same reason.
+- looked at over a hundred heaps then: most that stayed awake only turned on the spot, one against the other, for ever. Under 2 radians a second that is still now, and in a heap 3 hundredths of a radius is, not 2. Left awake after 40 s, 15 on the flat: 59 of 300 before, 4 now; 40 on the flat: 632 of 800 before, 20 now. With 5 hundredths nearly all slept, but some in mid roll: woken, they went on by up to two radii.
+- its wishes: `sleep()`, for the thirteenth that moves; what has sides comes round on top of the water, which no step did as nothing there turns it; `lies`, the angle at which a long thing drawn upright lies. All small, and off.
 - the page, `examples/pond/`. Looked at as pictures drawn from its grids at 280, 360, 390, 740 by 360 and 1280. The first time two crates lay on each other on their corners: something with sides now lies down on what it lies on, not only on the ground.
 - not checked: a real browser or phone, Safari, Firefox, and the game with it.
-- tests: 15 more in `tests/fried-body.test.js` (62).
+- tests: 18 more in `tests/fried-body.test.js` (66).
 - gates run: see the pull request.

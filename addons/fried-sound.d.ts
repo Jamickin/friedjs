@@ -3,7 +3,7 @@ import type { Elements } from "./fried-elements.js";
 
 export type Wave = "sine" | "triangle" | "saw" | "square" | "noise";
 /** One part of a sound that is played once (or of one with `loop`). */
-export interface SoundPart { wave?: Wave; freq: number; to?: number; dur: number; at?: number; vol?: number; attack?: number; low?: boolean; flutter?: number }
+export interface SoundPart { wave?: Wave; freq: number; to?: number; dur: number; at?: number; vol?: number; attack?: number; low?: boolean; flutter?: number; /** Seconds its flutter takes from one level to the next, eased. */ drift?: number }
 export interface SoundRecipe { vol?: number; parts: readonly SoundPart[]; pitch?: readonly [number, number]; takes?: number; gap?: number; loop?: boolean }
 export const SOUNDS: Readonly<Record<"crackle" | "pop" | "roar" | "hiss" | "flare" | "snuff" | "drip" | "tap", SoundRecipe>>;
 export interface Grain { rate?: number; hold?: number; bits?: number; frame?: number }
@@ -72,3 +72,18 @@ export interface ElementSoundRules { roar: number; crackles: number; crackle: nu
 export const ELEMENT_SOUNDS: Readonly<ElementSoundRules>;
 export interface ElementSounds { readonly rules: ElementSoundRules; set(next: Partial<ElementSoundRules>): ElementSounds; update(dt?: number): ElementSounds; stop(): void }
 export function soundElements(sound: Sound, world: Elements, opts?: Partial<ElementSoundRules> & { seed?: number }): ElementSounds;
+
+/** How a wind sounds: how loud, by what speed, how high, how unsteady, and how soon it comes and goes. */
+export interface WindRules { volume: number; full: number; rise: number; tone: number; gusts: number; flutter: number; swell: number; fade: number }
+export const WIND: Readonly<WindRules>;
+export interface Wind {
+  readonly rules: WindRules;
+  /** How fast it sounds now, 0..1. */
+  readonly speed: number;
+  readonly sounding: boolean;
+  set(next: Partial<WindRules>): Wind;
+  update(now?: { speed?: number; volume?: number; pan?: number; dull?: number; x?: number; y?: number }, dt?: number): Wind;
+  stop(): void;
+}
+/** The wind past something fast: louder and fuller with the speed, and no higher. */
+export function soundWind(sound: Sound, opts?: Partial<WindRules> & { seed?: number }): Wind;

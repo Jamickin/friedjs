@@ -1,0 +1,163 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { createCardRenderer } from "../addons/fried-card.js";
+import { createGrid, TRANSPARENT } from "../addons/fried-grid.js";
+import { createLook } from "../addons/fried-look.js";
+import { createMesh } from "../addons/fried-mesh.js";
+import { createApp } from "../examples/graphics-card/app.js";
+import { createScene } from "../examples/graphics-card/scene.js";
+
+// A card that takes every order and draws nothing: what fried-card asks of one can be counted, and nothing else is checked here.
+// (What it draws is checked by the last test, on a software card where there is one.)
+function noCard({ refuse = false } = {}) {
+  const calls = {}, uniforms = []; let id = 0;
+  const own = {
+    getShaderParameter: () => !refuse, getShaderInfoLog: () => "0:7: no such thing", getProgramParameter: (p, q) => (q === "ACTIVE_UNIFORMS" ? 0 : true), isContextLost: () => false, getError: () => 0, getExtension: () => null, getParameter: () => "none",
+    clientWaitSync: () => "ALREADY_SIGNALED", readPixels: (...a) => { if (ArrayBuffer.isView(a[6])) a[6].fill(0); }, getUniformLocation: () => ({}),
+  };
+  const gl = new Proxy(own, { get: (t, k) => { if (typeof k !== "string") return undefined; if (/^[A-Z][A-Z0-9_]*$/.test(k)) return /^TEXTURE0$/.test(k) ? 0 : k; return (...a) => { calls[k] = (calls[k] || 0) + 1; return t[k] ? t[k](...a) : /^create|^fence/.test(k) ? { id: ++id } : undefined; }; } });
+  const heard = {}, canvas = { width: 0, height: 0, style: {}, getContext: (kind) => (kind === "webgl2" ? gl : null), addEventListener: (n, f) => { heard[n] = f; }, removeEventListener: (n) => { delete heard[n]; } };
+  return { canvas, calls, uniforms, heard, fire: (n) => heard[n]({ preventDefault() {} }) };
+}
+const pen = { clearRect() {}, save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, fillText() {}, fillRect() {}, measureText: () => ({ width: 1 }), getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }), putImageData() {}, createPattern: () => null };
+const makeCanvas = () => ({ width: 1, height: 1, style: {}, getContext: (kind) => (kind === "2d" ? pen : null) });
+const wall = () => ({ mesh: createMesh([-1, -1, -5, 1, -1, -5, 1, 1, -5, -1, -1, -5, 1, 1, -5, -1, 1, -5]), color: 0x40a0c0, id: 3 });
+const look = createLook(), camera = { pos: [0, 0, 0], look: [0, 0, -1], fov: 50 };
+const make = (options = {}, o = {}) => { const it = noCard(o), card = createCardRenderer({ canvas: it.canvas, makeCanvas, fonts: null, ...options }); return { ...it, card }; };
+
+test("fried-card: null where there is no WebGL2, and a plain word where the canvas isn't one", () => {
+  assert.equal(createCardRenderer({ canvas: { getContext: () => null } }), null);
+  assert.throws(() => createCardRenderer(/** @type {any} */ ({ canvas: null })), /canvas must be the <canvas> element itself/);
+});
+
+test("fried-card: nothing is drawn before it knows its size, and then every picture", () => {
+  const { card, canvas, calls } = make(), scene = { camera, meshes: [wall()] };
+  assert.equal(card.render(scene, { look }), false);
+  assert.equal(card.resize(40, 20, 330, 330, 1), true);
+  assert.deepEqual([canvas.width, canvas.height, canvas.style.width], [320, 320, "320px"], "whole pixels a character");
+  assert.equal(card.resize(40, 20, 330, 330, 1), false, "the same size once more is no change");
+  assert.equal(card.render(scene, { look }), true);
+  assert.equal(calls.drawArrays, 3, "faces, characters, paint");
+  card.render(scene, { look, small: { per: 2, from: 10 } });
+  assert.equal(calls.drawArrays, 3 + 5, "with 2 x 2 small ones: faces twice, characters twice, paint");
+  assert.throws(() => card.render(scene, /** @type {any} */ ({})), /takes its characters and inks from a look/);
+});
+
+test("fried-card: a model seen twice stays on the card, one that changes goes over again", () => {
+  const { card, calls } = make(), a = wall(), b = wall(); card.resize(40, 20, 320, 320, 1);
+  const draw = (...meshes) => { card.render({ camera, meshes }, { look }); return [card.stats.triangles, card.stats.moving, card.stats.held]; };
+  assert.deepEqual(draw(a, b), [4, 4, 0]);
+  assert.deepEqual(draw(a, b), [4, 0, 4]);
+  assert.deepEqual(draw(a, wall()), [4, 2, 4], "a new one each time is sent each time");
+  // Written anew where it lies, and in the same picture: else it would be drawn after all that is kept, and of two faces in one plane another one would show for a while.
+  const none = calls.bufferSubData; for (const color of [0xff0000, 0x00ff00, 0xff0000]) { a.color = color; assert.deepEqual(draw(a), [2, 0, 4], "another colour: sent anew, and it stays"); assert.deepEqual(draw(a), [2, 0, 4]); }
+  a.ramp = ["#", "%"]; assert.deepEqual(draw(a), [2, 0, 4]); a.emit = { ch: "*" }; assert.deepEqual(draw(a), [2, 0, 4]); assert.equal(calls.bufferSubData, none + 5, "once for each change, and not once more");
+  a.ramp = ["#", "%"]; draw(a); assert.equal(calls.bufferSubData, none + 5, "a list made anew that says the same is no change");
+  let sent = 0; for (let k = 0; k < 40; k++) { a.color = k; sent += draw(a)[1]; } assert.ok(sent >= 60, "one that changes in every picture goes over with the picture");
+  for (let k = 0; k < 20; k++) draw(a); assert.deepEqual(draw(a), [2, 0, 4], "and is kept again, where it lay before");
+});
+
+test("fried-card: a model rewritten where it stands goes over again, and isn't kept while it moves", () => {
+  const { card } = make(), a = wall(); card.resize(40, 20, 320, 320, 1);
+  const draw = () => { card.render({ camera, meshes: [a] }, { look }); return card.stats.moving; };
+  draw(); assert.equal(draw(), 0, "kept");
+  for (let k = 0; k < 12; k++) { for (let i = 0; i < a.mesh.positions.length; i += 3) a.mesh.positions[i] += 0.01; assert.equal(draw(), 2, "moved: sent, picture " + k); }
+  assert.equal(card.stats.held, 2, "and not kept anew each time");
+  for (let k = 0; k < 40; k++) draw(); assert.equal(draw(), 0, "kept once it stands still");
+  a.mesh.stamp = 1; assert.equal(draw(), 2, "a stamp of its own says so too"); a.emit = { ch: "*" }; assert.equal(draw(), 2, "so does a light of its own");
+});
+
+test("fried-card: what goes over with a picture takes room for itself, not for the most there ever was", () => {
+  const it = noCard(), gl = it.canvas.getContext("webgl2"), rooms = [], canvas = { ...it.canvas, getContext: () => new Proxy({}, { get: (_, k) => (k === "bufferData" ? (at, room, kind) => { if (kind === "STREAM_DRAW") rooms.push(room); } : gl[k]) }) };
+  const card = createCardRenderer({ canvas, makeCanvas, fonts: null }), many = Array.from({ length: 200 }, wall); card.resize(40, 20, 320, 320, 1);
+  card.render({ camera, meshes: many }, { look }); card.render({ camera, meshes: [...many, wall()] }, { look });
+  assert.equal(rooms.length, 2); assert.ok(rooms[0] >= 200 * 2 * 3 * 36); assert.equal(rooms[1], 256, "one wall, two triangles");
+});
+
+test("fried-card: a stamped model goes by its stamp alone, one without is looked at", () => {
+  const { card } = make(), a = wall(), draw = () => { card.render({ camera, meshes: [a] }, { look }); return card.stats.moving; }, move = () => { for (let i = 0; i < 18; i++) a.mesh.positions[i] += 0.1; }; card.resize(40, 20, 320, 320, 1);
+  // Its corners are read when it goes over, and not again while its stamp stays.
+  let read = 0; const P = a.mesh.positions; a.mesh.positions = new Proxy(P, { get: (t, k) => { if (typeof k === "string" && /^\d+$/.test(k)) read++; const v = t[k]; return typeof v === "function" ? v.bind(t) : v; }, set: (t, k, v) => { t[k] = v; return true; } });
+  a.mesh.stamp = 1; for (let k = 0; k < 4; k++) draw(); read = 0; assert.equal(draw(), 0); assert.equal(read, 0, "not one corner looked at");
+  move(); read = 0; assert.equal(draw(), 0, "moved under the same stamp: that isn't seen"); assert.equal(read, 0); a.mesh.stamp = 2; assert.equal(draw(), 2, "another stamp: sent"); a.color = 0x123456; assert.equal(draw(), 2, "its colour is still seen");
+  delete a.mesh.stamp; for (let k = 0; k < 40; k++) draw(); assert.equal(draw(), 0); move(); assert.equal(draw(), 2, "without a stamp it is looked at again");
+});
+
+test("fried-card: a list of characters is known by what is in it, however often it is made anew", () => {
+  const { card } = make(), a = wall(); card.resize(40, 20, 320, 320, 1);
+  for (let k = 0; k < 200; k++) { a.ramp = [" ", ".", "#"]; card.render({ camera, meshes: [a] }, { look }); }
+  assert.equal(card.stats.moving, 0, "the same list made anew is no change");
+  assert.equal(card.ramp([" ", ".", "#"]), card.ramp(a.ramp)); assert.notEqual(card.ramp([" ", ".", "#"]), card.ramp(Object.assign([" ", ".", "#"], { flat: true })), "ground that takes its characters from its grain is another");
+  assert.equal(card.ramp(" .#"), card.ramp(a.ramp), "a word is a list too");
+  for (let k = 0; k < 150; k++) card.ramp(["a", String.fromCodePoint(200 + k)]);
+});
+
+test("fried-card: a game's own pictures go to the card once, and what was changed in them after that", () => {
+  const { card, calls } = make(), scene = { camera, meshes: [wall()] }, spots = { width: 8, height: 4, data: new Uint8Array(32) }; card.resize(40, 20, 320, 320, 1); card.render(scene, { look });
+  const own = { spots, unit: 3 }, sent = () => { calls.texSubImage2D = 0; card.render(scene, { look, rules: { own } }); return calls.texSubImage2D; };
+  const none = (card.render(scene, { look }), calls.texSubImage2D = 0, card.render(scene, { look }), calls.texSubImage2D);
+  assert.equal(sent(), none + 1); assert.equal(sent(), none); card.put(spots, 2, 1, 3, 2); assert.equal(sent(), none + 1); assert.equal(sent(), none); spots.stamp = 1; assert.equal(sent(), none + 1);
+  assert.throws(() => card.render(scene, { look, rules: { own: { spots: { width: 8, height: 4, data: new Uint8Array(7) } } } }), /spots.*8 x 4/);
+});
+
+test("fried-card: a layer smeared by itself, for what is seen from a thing that moves along", () => {
+  const { card, calls } = make(), scene = { camera, meshes: [wall()] }; card.resize(40, 20, 320, 320, 1);
+  const draws = (layer) => { calls.drawArrays = 0; card.render(scene, { look, layer }); return calls.drawArrays; }, car = { meshes: [wall()] };
+  const sharp = draws(car); assert.equal(draws({ ...car, blur: { by: [30, 0] } }), sharp + 1); assert.equal(draws({ ...car, blur: { by: [0.5, 0] } }), sharp);
+});
+
+test("fried-card: what lies over the picture has to be as large as it, and an empty sheet costs nothing", () => {
+  const { card, calls } = make(), scene = { camera, meshes: [wall()] }, over = createGrid(40, 20).clear(" ", 0, TRANSPARENT); card.resize(40, 20, 320, 320, 1);
+  card.render(scene, { look, over }); assert.equal(calls.drawArrays, 3);
+  over.put(3, 3, "word", 0xffffff, TRANSPARENT); card.render(scene, { look, over: { grid: over, at: new Float32Array(800) } }); assert.equal(calls.drawArrays, 7);
+  assert.throws(() => card.render(scene, { look, over: createGrid(10, 10) }), /over is 10 x 10 characters and the picture 40 x 20/);
+  assert.throws(() => card.render(scene, { look, behind: createGrid(10, 10) }), /behind is 10 characters wide and the picture 40/);
+  assert.equal(card.draw(createGrid(10, 10)), false); assert.equal(card.draw(createGrid(40, 20)), true); assert.equal(card.again(), true);
+});
+
+test("fried-card: a blur too small to see isn't drawn", () => {
+  const { card, calls } = make(), scene = { camera, meshes: [wall()] }; card.resize(40, 20, 320, 320, 1);
+  for (const [blur, steps] of [[{ grow: 0.1 }, 4], [{ grow: 0.001 }, 3], [{ by: [1, 0] }, 3], [{ by: [30, 0], clear: 40, full: 90 }, 4], [{ grow: 0.1, much: 0 }, 3]]) { calls.drawArrays = 0; card.render(scene, { look, blur }); assert.equal(calls.drawArrays, steps, JSON.stringify(blur)); }
+});
+
+test("fried-card: a lost card says so, draws nothing, and mends itself", () => {
+  let told = 0; const { card, fire, heard } = make({ changed: () => told++ }), scene = { camera, meshes: [wall()] }; card.resize(40, 20, 320, 320, 1); card.render(scene, { look, ask: true });
+  const star = card.glyph("*"), list = ["a", "b"], ramp = card.ramp(list);
+  fire("webglcontextlost"); assert.equal(card.lost, true); assert.equal(card.render(scene, { look }), false); assert.equal(card.draw(createGrid(40, 20)), false); assert.equal(card.again(), false); assert.equal(card.last, null);
+  fire("webglcontextrestored"); assert.equal(card.lost, false); assert.equal(card.render(scene, { look }), true); assert.equal(told, 2);
+  assert.deepEqual([card.glyph("*"), card.ramp(list)], [star, ramp], "the numbers a game wrote into its own lines still hold");
+  card.destroy(); assert.deepEqual(heard, {}); assert.equal(card.lost, true);
+});
+
+test("fried-card: what was asked comes back at a later picture, and nothing is hidden until then", () => {
+  const { card } = make(), scene = { camera, meshes: [wall()] }; card.resize(40, 20, 320, 320, 1);
+  assert.equal(card.hides([0, 0, -9]), false);
+  card.render(scene, { look, ask: true }); assert.equal(card.last, null); card.render(scene, { look, ask: true });
+  assert.equal(card.last.picture, 1); assert.equal(card.picture, 2); assert.equal(card.last.depth.length, 800); assert.equal(card.last.fg, null);
+  card.last.depth.fill(5); assert.equal(card.hides([0, 0, -9]), true); assert.equal(card.hides([0, 0, -9], 5), false); assert.equal(card.hides([0, 0, -4]), false); assert.equal(card.hides([90, 0, -9]), false, "off the picture"); assert.equal(card.hides([0, 0, 9]), false, "behind the eye");
+});
+
+test("fried-card: a mistake in a game's own lines says whose they are", () => {
+  const { card } = make({ pick: "void pick(inout Cell c) { nonsense; }" }, { refuse: true }); card.resize(40, 20, 320, 320, 1);
+  assert.throws(() => card.render({ camera, meshes: [wall()] }, { look }), /doesn't take its instructions.*no such thing/);
+});
+
+test("the graphics card example: both ways draw the same drive, and without a card it says so", () => {
+  const scene = createScene({ length: 300 }), { card } = make(), grid = createGrid(60, 24); while (scene.ready()); card.resize(60, 24, 480, 384, 1); scene.small = 60;
+  scene.present(grid, { cell: 8 }); assert.ok(grid.ch.some((c) => c !== 32)); assert.equal(scene.onCard(card, 60, 24, { per: 2, blur: 0.1 }), true); assert.ok(card.stats.triangles > 100);
+  const dress = () => ({ ...makeCanvas(), getBoundingClientRect: () => ({ left: 0, top: 0, width: 280, height: 600 }) });
+  const app = createApp({ canvas: /** @type {any} */ (dress()), cardCanvas: /** @type {any} */ (dress()), over: /** @type {any} */ (dress()), size: () => ({ w: 280, h: 600, dpr: 2 }), rendererOptions: { makeCanvas, fonts: null }, sceneOptions: { length: 300 }, makeCanvas, makeCard: () => null, loopOptions: { raf: () => 0, caf: () => {}, doc: /** @type {any} */ ({}) } });
+  for (let t = 16; t < 400; t += 16) app.loop.tick(t);
+  assert.equal(app.way, "today"); assert.match(app.trouble, /no WebGL2/);
+});
+
+test("fried-card draws what fried-mesh and fried-grid draw (on Mesa's software card, where there is one)", { timeout: 180000 }, (t) => {
+  const run = spawnSync(process.execPath, [fileURLToPath(new URL("./helpers/card-compare.mjs", import.meta.url)), "--json"], { encoding: "utf8" });
+  if (run.status === 77) return t.skip(run.stdout.trim());
+  assert.equal(run.status, 0, run.stderr.slice(0, 2000));
+  const rows = JSON.parse(run.stdout.trim().split("\n").pop()); assert.ok(rows.length > 25);
+  // (Which triangle covers a character's middle right at an edge, and a colour that lies on the border of two steps, may differ.)
+  for (const r of rows) { assert.ok(r.near >= 99.7, `${r.name}: ${r.near}% about the same`); assert.ok(r.same >= 98, `${r.name}: ${r.same}% the same`); assert.ok(r.depth >= 99.9 && r.ids >= 99.9, `${r.name}: how far ${r.depth}%, whose ${r.ids}%`); assert.equal(r.error, 0, r.name); }
+});

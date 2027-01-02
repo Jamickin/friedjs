@@ -266,7 +266,7 @@ const level = (v, up = 0.12, lies = up + 0.05) => ({ vx: v * Math.cos(up), vy: v
 
 test("a wing: the lift and the drag of the rule it was asked for, a stall, and nothing left across the air or backwards", () => {
   const shape = { most: 2.3, stall: 0.42, bulge: 0.1, drag: 0.075, cost: 0.075, broad: 1.1 }, { lift, drag } = wing(shape), ease = (t) => t * t * (3 - 2 * t);
-  for (let u = -1.5; u <= 1.5; u += 0.01) { const a = Math.abs(u), cl = 2.3 * Math.sign(u) * (a <= 1 ? (a * (3 - a * a)) / 2 : 1 - 0.45 * ease((a - 1) / 0.5)), t = u * 0.42 - 0.1; near(lift(t), cl, 1e-9, `lift at ${u}`); near(drag(t), 0.075 + 0.075 * cl * cl + 1.1 * Math.max(0, a - 1), 1e-9, `drag at ${u}`); near(lift(t + Math.PI), -lift(-t), 1e-9, "backwards, with the same side up"); }
+  for (let u = -1.5; u <= 1.5; u += 0.01) { const a = Math.abs(u), cl = 2.3 * Math.sign(u) * (a <= 1 ? (a * (3 - a * a)) / 2 : 1 - 0.45 * ease((a - 1) / 0.5)), t = u * 0.42 - 0.1; near(lift(t), cl, 1e-9, `lift at ${u}`); near(drag(t), 0.075 + 0.075 * cl * cl + 1.1 * Math.max(0, a - 1), 1e-9, `drag at ${u}`); near(lift(t + Math.PI), lift(-t), 1e-9, "backwards, with the same side up"); }
   near(lift(Math.PI / 2), 0, 1e-9); near(lift(-Math.PI / 2), 0, 1e-9); near(drag(Math.PI / 2), 1.175, 1e-9); shape.most = 3; near(lift(0.32), 3, 1e-9, "an upgrade counts at once");
   for (const odd of [{}, undefined, { most: NaN, stall: 0, drag: -5, broad: Infinity }, { stall: 9, bulge: 9, cost: "a" }]) for (let t = -3.2; t < 3.2; t += 0.1) { const q = wing(odd); assert.ok(Number.isFinite(q.lift(t)) && q.drag(t) >= 0); }
 });
@@ -275,8 +275,11 @@ test("a function for lift and drag is told how it lies and how fast it is, which
   const told = [], tell = (t, v) => { told.push([t, v]); return 0; }, lies = (vx, vy, angle, more) => { told.length = 0; const w = createBodies({ gravity: 0, ground: false, ...more }); w.add({ vx, vy, angle, lift: tell }); w.step(); return told[0]; };
   for (const a of [-1.2, -0.3, 0, 0.2, 1, 1.5]) for (const way of [-1, 0, 0.7]) { if (Math.abs(way + a) > 1.5) continue; const [t, v] = lies(12 * Math.cos(way), 12 * Math.sin(way), way + a); near(t, a, 1e-12, "tilt"); near(v, 12, 1e-12); near(lies(-12 * Math.cos(way), 12 * Math.sin(way), Math.PI - way - a)[0], a, 1e-12, "to the left"); near(lies(12 * Math.cos(way), 12 * Math.sin(way), way + a + 20 * Math.PI)[0], a, 1e-9, "after ten turns"); }
   near(lies(5, 0, 0, { windX: -7 })[1], 12, 1e-12, "against the wind"); for (let a = -3.1; a < 3.1; a += 0.05) near(lies(Math.cos(a), Math.sin(a), 0)[0], -a, 1e-12, "all the way round");
-  const path = (o, more) => { const w = createBodies(more), b = w.add({ y: 9, vx: 20, vy: 6, spin: 3, curl: 0.4, ...o }); run(w, 4); return [b.x, b.y, b.vx, b.vy, b.angle, b.spin]; };
+  const path = (o, more) => { const w = createBodies(more), b = w.add({ y: 9, vx: 20, vy: 6, spin: -0.1, curl: 0.4, ...o }); run(w, 4); return [b.x, b.y, b.vx, b.vy, b.angle, b.spin]; };
   assert.deepEqual(path({ lift: () => 0.05, drag: () => 0.3 }, { ground: false }), path({ lift: 0.05, drag: 0.3 }, { ground: false })); for (const wheels of [false, true]) assert.deepEqual(path({ drag: () => 0.3, wheels }, { view: "top" }), path({ drag: 0.3, wheels }, { view: "top" }));
+  for (const vx of [-20, 20]) for (const angle of [0, 1, 2, Math.PI, 4]) { const lift = path({ vx, angle, spin: 0, lift: () => 0.5 }, { ground: false, gravity: 0 }), plain = path({ vx, angle, spin: 0, lift: 0.5 }, { ground: false, gravity: 0 }); if (Math.abs(Math.cos(angle)) > 0.7) near(lift[3] > 6, plain[3] > 6, 0, `held up, nose first or tail first: ${vx}, ${angle}`); }
+  const up = (o) => { const w = createBodies({ ground: false }), b = w.add({ y: 50, ...o }); run(w, 0.5); return b.vy; }; for (const vx of [-20, 20]) for (const angle of [0, Math.PI]) near(up({ vx, angle, lift: () => 0.5 }), up({ vx, angle, lift: 0.5 }), 1e-12, `${vx}, ${angle}`);
+  for (const a of [-0.2, 0.2]) { const plate = wing({ most: 1, stall: 0.5 }); near(up({ vx: 20, angle: a, ...plate }), up({ vx: -20, angle: -a, ...plate }), 1e-9, "a wing flies tail first as it does nose first"); assert.ok(up({ vx: 20, angle: a, ...plate }) > up({ vx: 20, angle: 0, ...plate }) === a > 0); }
   assert.deepEqual(path({ lift: () => NaN, drag: () => "much" }), path({}), "what is no number counts as the normal one");
 });
 
@@ -287,7 +290,9 @@ test("a disc: its whirl holds it as it was thrown and it carries; without one it
 });
 
 test("a tail: it comes round to its trim, doesn't swing past however stiff, to the left as to the right, and a glider finds its own way", () => {
-  for (const tail of [0.3, 5, 1000]) for (const trim of [-0.3, 0, 0.2]) { const w = createBodies({ gravity: 0, ground: false }), b = w.add({ vx: 30, angle: 1, tail, trim, drag: 0, mass: 50 }), c = w.add({ vx: -30, angle: Math.PI - 1, tail, trim, drag: 0, mass: 50 }); run(w, 40); near(b.angle, trim, 0.01, `tail ${tail}`); near(c.angle, Math.PI - trim, 0.01, "to the left"); }
+  for (const tail of [0.3, 5, 1000]) for (const trim of [-0.3, 0, 0.2]) { const w = createBodies({ gravity: 0, ground: false }), b = w.add({ vx: 30, angle: 1, tail, trim, drag: 0, mass: 50 }), c = w.add({ vx: -30, angle: Math.PI - 1, tail, trim, drag: 0, mass: 50 }); run(w, 40); assert.ok(b.vx > 28.4, `what the turning takes: ${b.vx}`); near(b.angle, trim, 0.01, `tail ${tail}`); near(c.angle, Math.PI - trim, 0.01, "to the left"); }
+  const quick = (tail, v) => { const w = createBodies({ gravity: 0, ground: false }), b = w.add({ radius: 1, mass: 4, drag: 0, vx: v, tail, trim: 0.4 }); let t = 0, most = 0; for (let i = 0; i < 400; i++) { w.step(); if (b.angle < 0.36) t += 1 / 120; most = Math.max(most, b.angle); } assert.ok(tail < 0.3 || most < 0.4001, `tail ${tail} swings to ${most}`); return t; };
+  assert.ok(quick(1, 20) < 0.2 && quick(4, 20) < 0.1 && quick(0.1, 20) > 0.35, `a stiffer one is quicker: ${[0.1, 1, 4].map((k) => quick(k, 20))}`); for (const v of [5, 10, 40]) near(quick(1 * (20 / v) ** 2, v), quick(1, 20), 0.03, `as quick at ${v} m/s with a tail by 1 over its speed squared`);
   const { b, high, gained } = thrown({ ...FLYERS.glider, ...level(5, 0, 0.1) }); assert.ok(b.x > 8 * 1.4, `glides ${b.x} m from 1.5 m`); assert.ok(high < 1.8 && gained <= 1e-12);
   const swoops = thrown({ ...FLYERS.glider, ...level(8, 0.2), y: 6 }); assert.ok(swoops.high > 7.5 && swoops.b.x > 20); const again = thrown({ ...FLYERS.glider, ...level(8, 0.2), y: 6 }, { step: 1 / 960 }); near(swoops.b.x, again.b.x, 1, "with steps an eighth as long");
   // Fast enough it loops, over the top and round again: what was its top as it set out stays its top. And thrown to the left it does the same.
@@ -301,6 +306,12 @@ test("nothing gains energy in still air, whatever a function says, however stiff
     const { gained, b: q } = thrown(b, { seconds: 4, air: rnd() < 0.2 ? 1000 : 1.2, ...(calm ? {} : { windX: 40, windY: 9 }) }); if (calm) assert.ok(gained <= 1e-9, `${k}: ${gained}`); for (const key of ["x", "y", "vx", "vy", "angle", "spin", "whirl"]) assert.ok(Number.isFinite(q[key]), `${key} is ${q[key]}`); assert.ok(q.y >= q.radius - 1e-9);
   }
   for (const key of ["tail", "trim", "whirl", "fades"]) for (const v of [NaN, Infinity, -Infinity, 1e30, "a", null]) { const w = createBodies(), b = w.add({ ...FLYERS.disc, ...level(20) }); b[key] = v; run(w, 2); assert.ok(Number.isFinite(b.x + b.angle + b.whirl), `${key} ${v}`); }
+});
+
+test("what wing() made can't be added to: it is said, once, and it flies on as with the normal number", () => {
+  const was = console.warn, said = []; console.warn = (t) => said.push(t); try {
+    for (const spoil of [(b) => { b.drag += 0.1; }, (b) => { b.lift *= 0.5; }]) { said.length = 0; const w = createBodies(), b = w.add({ ...wing({}), y: 5, vx: 9 }); w.step(); assert.equal(said.length, 0); spoil(b); run(w, 1); assert.equal(said.length, 1); assert.match(said[0], /^fried-body: (drag has become a string, so it counts as 0.47|lift has become NaN, so it counts as 0)\. .*the shape you gave it/); assert.ok(Number.isFinite(b.x + b.y)); }
+  } finally { console.warn = was; }
 });
 
 test("carries: whether the air can hold it, and whether it glides at all", () => {
@@ -328,10 +339,26 @@ test("asleep: what moves wakes what it touches, a heap goes to sleep, a knock do
   w = createBodies({ rest: 0.5, ground: false }); w.add({ y: -20, radius: 20, held: true }); const p = [0, 1, 2, 3].map((i) => w.add({ y: 0.5 + i * 0.999, mass: 2, bounce: 0, roll: 5 })); still(w, 6); assert.ok(p.every((q) => q.asleep), "a column on something held"); w.remove(p[0]); still(w, 4); near(p[1].y, 0.5, 0.05); near(p[3].y, 2.5, 0.1);
 });
 
+test("wedged between two it falls asleep as well, however steep they hold it, and a heap does where all but a few turned on the spot", () => {
+  for (const d of [1.2, 1.5, 1.8, 1.9]) { const w = createBodies({ rest: 0.5 }); for (const x of [-d / 2, d / 2]) w.add({ x, y: 0.5, held: true }); const b = w.add({ x: 0.02, y: 2 }); let at = 0; for (let i = 0; i < 1200 && !at; i++) { w.step(); w.meetAll(); if (b.asleep) at = i / 120; } assert.ok(at && at < 4 && b.y > 0.7, `${d} m apart: ${at} s, ${b.y}`); }
+  let awake = 0; for (let k = 1; k <= 6; k++) { const rnd = dice(k), w = createBodies({ rest: 0.5, ground: { height: (x) => (Math.abs(x) > 9 ? 3 : 0) } }); for (let i = 0; i < 15; i++) w.add({ x: rnd() * 4 - 2, y: 1 + i * 0.5, radius: 0.2 + rnd() * 0.2, bounce: 0.3 }); for (let i = 0; i < 40 * 120; i++) { w.step(); w.meetAll(); } awake += w.list.filter((b) => !b.asleep).length; } assert.ok(awake <= 6, `${awake} of 90 awake after 40 s`);
+});
+
+test("put to sleep by hand it stops where it is, in the air too, until something happens to it, with or without rest", () => {
+  for (const rest of [0, 0.5]) { const w = createBodies({ rest }), b = w.add({ y: 5, vx: 4, soft: 1, bounce: 0.6 }), c = w.add({ x: 30, y: 5 }); run(w, 0.3); const { x, y } = b; assert.equal(w.sleep(b), b); run(w, 2); assert.deepEqual([b.x, b.y, b.vx, b.vy, b.wide], [x, y, 0, 0, 1]); assert.ok(b.asleep && !(c.y > 4)); if (!rest) assert.ok(!c.asleep, "nobody else falls asleep"); w.shove(b, 1, 0); run(w, 0.1); assert.ok(!b.asleep && b.y < y); }
+  const w = createBodies({ gravity: 0, air: 0 }), still = w.add({ x: 5, y: 9 }), ball = w.add({ y: 9, vx: 6 }); w.sleep(still); for (let i = 0; i < 240; i++) { w.step(); w.meetAll(); } assert.ok(!still.asleep && still.vx > 3, "hit, it flies on"); w.sleep(still); w.gravity = 5; run(w, 0.5); assert.ok(!still.asleep && still.vy < 0, "a changed gravity wakes it"); still.held = true; w.sleep(still); assert.equal(still.asleep, false, "what is held stays held");
+});
+
+test("something with sides comes round on top of the water, and lies on the side it is told to", () => {
+  for (const angle of [0.7, -0.7, 2.2, 0.2]) { const w = createBodies({ ground: { height: () => -5 }, place: () => ({ water: 0 }) }), b = w.add({ y: 1, angle, sides: 4, radius: 0.4, mass: 134, float: 1 }); run(w, 6); const q = Math.PI / 2; near(b.angle, Math.round(angle / q) * q, 0.01, `in at ${angle}`); near(b.wet, 0.5, 0.01); }
+  const lie = (o, angle) => { const w = createBodies(), b = w.add({ y: 2, angle, rim: 1, ...o }); run(w, 4); return ((b.angle % Math.PI) + Math.PI) % Math.PI; }; for (const a of [0.3, 1.2, 2, 2.9]) { const flat = lie({ sides: 2 }, a); assert.ok(flat < 0.01 || flat > Math.PI - 0.01, `${flat}`); near(lie({ sides: 2, lies: Math.PI / 2 }, a), Math.PI / 2, 0.01, "one drawn upright"); }
+  const w = createBodies({ place: () => ({ water: true }) }), a = w.add({ y: 0.9, float: 1 }); run(w, 0.1); assert.equal(a.wet, 0, "a mark of a game's own is no level");
+});
+
 test("the ground's own glue holds what isn't sticky itself, on the flat, on a wall and hanging", () => {
-  let w = createBodies({ ground: { surface: () => ({ glue: 9 }) } }), b = w.add({ y: 3 }), top = 0, down = false; for (let i = 0; i < 400; i++) { w.step(); down ||= b.landed > 0; if (down) top = Math.max(top, b.y); } near(top, 0.5, 1e-9); w.shove(b, 0, 5); run(w, 0.1); near(b.y, 0.5, 1e-9); w.shove(b, 0, 12); run(w, 0.1); assert.ok(b.y > 0.7, "a kick harder than the glue takes it off");
-  const hung = (on) => { const q = createBodies({ air: 0 }), c = q.add({ y: 5, vx: 3 }); q.strike(c, { nx: -1, ny: 0 }, on); run(q, 1); return c.y; }; near(hung({ glue: 9, bounce: 0 }), 5, 1e-9); assert.ok(hung({ bounce: 0 }) < 1);
-  const path = (on, stick) => { const q = createBodies({ ground: { surface: () => on } }), c = q.add({ y: 6, vx: 4, bounce: 0.8, stick }); run(q, 3); return [c.x, c.y, c.vx, c.spin]; }; assert.deepEqual(path({ glue: 2 }, 0), path({}, 2), "the same as if it were its own"); assert.deepEqual(path({ glue: 1 }, 1), path({}, 2));
+  let w = createBodies({ ground: { surface: () => ({ tack: 9 }) } }), b = w.add({ y: 3 }), top = 0, down = false; for (let i = 0; i < 400; i++) { w.step(); down ||= b.landed > 0; if (down) top = Math.max(top, b.y); } near(top, 0.5, 1e-9); w.shove(b, 0, 5); run(w, 0.1); near(b.y, 0.5, 1e-9); w.shove(b, 0, 12); run(w, 0.1); assert.ok(b.y > 0.7, "a kick harder than the glue takes it off");
+  const hung = (on) => { const q = createBodies({ air: 0 }), c = q.add({ y: 5, vx: 3 }); q.strike(c, { nx: -1, ny: 0 }, on); run(q, 1); return c.y; }; near(hung({ tack: 9, bounce: 0 }), 5, 1e-9); assert.ok(hung({ bounce: 0 }) < 1);
+  const path = (on, stick) => { const q = createBodies({ ground: { surface: () => on } }), c = q.add({ y: 6, vx: 4, bounce: 0.8, stick }); run(q, 3); return [c.x, c.y, c.vx, c.spin]; }; assert.deepEqual(path({ tack: 2 }, 0), path({}, 2), "the same as if it were its own"); assert.deepEqual(path({ tack: 1 }, 1), path({}, 2));
 });
 
 test("water with a level: it lies as deep as it is heavy and lies still, sinks when it is too heavy, drifts with the flow, and a cork doesn't jump about", () => {
@@ -362,7 +389,7 @@ test("sides: it tumbles over its corners, lies down on one, and slides instead o
 
 test("nothing new gains energy or breaks, all of it at once, however far a game goes", () => {
   const rnd = dice(17); for (let k = 0; k < 250; k++) {
-    const sea = { water: rnd() < 0.7 ? rnd() * 4 - 2 : undefined, thick: 10 ** (rnd() * 6 - 1), flowX: rnd() < 0.3 ? rnd() * 1e6 : 0 }, on = { glue: rnd() < 0.5 ? rnd() * 20 : 0 }, w = createBodies({ rest: rnd() * 0.5, place: () => sea, ground: { height: (x) => Math.sin(x / 4) - 2, surface: () => on } });
+    const sea = { water: rnd() < 0.7 ? rnd() * 4 - 2 : undefined, thick: 10 ** (rnd() * 6 - 1), flowX: rnd() < 0.3 ? rnd() * 1e6 : 0 }, on = { tack: rnd() < 0.5 ? rnd() * 20 : 0 }, w = createBodies({ rest: rnd() * 0.5, place: () => sea, ground: { height: (x) => Math.sin(x / 4) - 2, surface: () => on } });
     for (let i = 0; i < 5; i++) w.add({ x: rnd() * 5, y: rnd() * 6, vx: (rnd() - 0.5) * 60, mass: 10 ** (rnd() * 6 - 3), radius: 0.1 + rnd(), float: rnd() * 3, sides: Math.floor(rnd() * 7), soft: rnd(), stick: rnd() });
     for (let i = 0; i < 480; i++) { w.step(); w.meetAll(); if (i % 90 === 50) { const b = w.list[Math.floor(rnd() * 5)]; w.shove(b, rnd() * b.mass * 9, rnd() * b.mass * 9); } } for (const b of w.list) { assert.ok(Number.isFinite(b.x + b.y + b.vx + b.vy + b.angle + b.spin + b.wet + b.wide), `${k}`); assert.ok(b.y - b.radius >= Math.sin(b.x / 4) - 2 - 1e-6); }
   }

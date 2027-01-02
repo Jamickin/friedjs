@@ -12,17 +12,45 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 ### Added
 - `fried-body`: `lift` and `drag` take a function of how a body lies to the air and how fast it is, in place of a number. `wing(shape)` makes both, with a
   stall; `FLYERS` has a disc and a glider ready to throw.
-- `fried-body`: `tail` and `trim`, for what the air turns by itself; `whirl` and `fades`, the spin of a disc out of the picture, which holds it as it was thrown.
+- `fried-body`: `tail` and `trim`, for what the air turns by itself, the stiffer the quicker; `whirl` and `fades`, the spin of a disc out of the picture, which holds it as it was thrown.
 - `fried-body`: `carries(body)`, how much of its weight the air can hold: whether a glide is one at all.
 - `examples/glide/`: a brick, a ball, a disc and a glider to throw.
-- `fried-body`: `createBodies({ rest })`, seconds of lying still until a body falls asleep and is left out of the steps; `asleep`, `wake()`. It wakes as the same body.
-- `fried-body`: `glue`, for ground that is sticky by itself. `water`, `thick`, `flowX` and `flowY` from `place`, for water with a level: things lie in it as deep as they are heavy; `wet`.
-- `fried-body`: `forceX` and `forceY` from `place`, a push; `data`, a game's own mark on a body; `sides`, for crates and planks that tumble and lie down; `share` in what `hit` says of the bat;
+- `fried-body`: `createBodies({ rest })`, seconds of lying still until a body falls asleep and is left out of the steps; `asleep`, `wake()`, and `sleep()` for one the game wants to stop. It wakes as the same body.
+- `fried-body`: `tack`, for ground that is sticky by itself. `water`, `thick`, `flowX` and `flowY` from `place`, for water with a level: things lie in it as deep as they are heavy; `wet`.
+- `fried-body`: `forceX` and `forceY` from `place`, a push; `data`, a game's own mark on a body; `sides` and `lies`, for crates and planks that tumble, lie down, and come round in water; `share` in what `hit` says of the bat;
   `vx`, `vy` and `mass` of a box, which `crosses` hands on to `strike` and takes off again.
 - `fried-body`: a warning, once a world, for `wheels`, `push`, `brake` and `side` seen from the side, and `tail` and `whirl` seen from above, which do nothing there.
 - `examples/pond/`: mud, a pond and grass, and things to drop on them.
 
-Everything that uses none of them gives the same results.
+Everything that uses none of them gives the same results. A game that puts marks of its own on things now has new names to keep clear of: `tack` on a surface, and `water`, `thick`,
+`flowX`, `flowY`, `forceX`, `forceY` on what `place` says.
+
+## [0.67.0] - 2027-01-02
+
+### Added
+- `fried-sound`: `soundWind(sound, rules)`, the wind past something that flies or falls. `update({ speed }, seconds)` every frame: faster is louder and
+  fuller, and hardly higher. It swells, beats a little, starts and ends softly, and doesn't come round again. `WIND` has its settings: how loud, at what speed, how deep. It starts deep; `tone: 1` is lighter.
+- `fried-sound`: `drift` for a part with `flutter`: seconds from one level to the next, eased. A loop can swell like a gust; without it the
+  levels change in steps of a tenth of a second, as they did.
+- `examples/wind/`: a page to hear it, with a slider for the speed, a whole flight, and a wind whose pitch climbs beside it.
+
+Without them every sound is what it was, to the last sample.
+
+## [0.66.0] - 2026-12-29
+
+### Added
+- `fried-far`: a plainer copy of a mesh that has a `stamp` gets one of its own, so `fried-card` doesn't look at its corners in every picture.
+- `fried-card`: a scene of `fried-mesh`'s drawn in characters by the graphics card (WebGL2), for desktops. `createCardRenderer({
+  canvas })` gives null where there is none; `render(scene, { look, backing, rules, small, behind, layer, over, blur, ask })` draws
+  what `fried-mesh` and `fried-grid` draw, in all four looks, with small characters far off, lamps, a sky, models on a layer of
+  their own, characters hidden by depth and speed blur on one canvas. `rules` says in numbers what a `pick` would, and a game's own
+  `pick` and `sky` may be written in the card's language, with pictures of its own as plain data. `last` and `hides` tell what lies where, a picture or two later.
+- `fried-mesh`: `before`, the `depth` of another picture: only what is nearer is drawn, the rest left empty, for models on a layer.
+  `hideBehind(grid, at, depth)` empties the characters that something stands before.
+- `fried-grid`: `drawGlyph` and `inkBand`, how it draws a glyph and which of its eight brightnesses an ink takes.
+- `fried-look`: a look says its `ink`.
+
+Without them everything is drawn as it was.
 
 ## [0.65.0] - 2026-12-29
 
