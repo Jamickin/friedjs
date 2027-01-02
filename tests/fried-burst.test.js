@@ -4,7 +4,7 @@ import assert from "node:assert/strict";
 import { createGrid, luma } from "../addons/fried-grid.js";
 import { BURST_COLORS, createBursts } from "../addons/fried-burst.js";
 import { createMouse } from "../addons/fried-probe.js";
-import { createApp, SLIDERS, THINGS } from "../examples/blast/app.js";
+import { createApp, EARS, SLIDERS, THINGS } from "../examples/blast/app.js";
 
 const SKY = 0x5a93c6, GRASS = 0x3f6a2a, view = { x: 0, y: -1.2, unit: 0.12, aspect: 2, floor: () => 0 };
 function field(cols = 100, rows = 50) { const g = createGrid(cols, rows); for (let i = 0; i < g.n; i++) g.bg[i] = yOf(g, i) < 0 ? GRASS : SKY; return g; }
@@ -59,6 +59,12 @@ for (const [w, h] of [[280, 653], [280, 560], [360, 740], [390, 844], [740, 360]
   for (const t of THINGS.slice(1)) { p.press(t.id); assert.equal(app.pick, t); const n = app.bodies.list.length; p.mouse.click(p.spot(app.hud.cols >> 1, 5)); assert.equal(app.bodies.list.length, n + 1); assert.equal(app.kinds.get(app.bodies.list[n]), t); p.run(0.3); } p.press("bomb"); p.mouse.click(p.spot(app.hud.cols >> 1, app.hud.rows - app.foot - 4)); assert.equal(app.told.off, 1, "a tap sets one off at once"); p.run(3);
   for (let k = 0; k < 12; k++) { p.mouse.click(p.spot((k * 7) % app.hud.cols, 4 + k % 5)); if (k % 4 === 3) p.press("again"); p.run(0.4); for (const b of app.bodies.list) assert.ok(b.x > -0.5 && b.x < app.wide + 0.5 && b.y > 0, `${b.x}, ${b.y}`); for (let y = 0; y < app.hud.rows; y++) assert.equal(p.line(y).length, app.hud.cols); }
   p.press("barrel"); for (let k = 0; k < 50; k++) p.mouse.click(p.spot((k * 11) % app.hud.cols, 4)); assert.equal(app.bodies.list.length, 40); p.press("SET IT OFF"); p.run(6); assert.ok(!app.bodies.list.some((b) => app.kinds.get(b).id === "barrel"), "forty of them come to an end too");
+});
+
+test("each one is heard once the page was touched: from near by at once, from far off later and quieter, under water, and not when it is off", () => {
+  const heard = (k, off) => { const p = page(390, 844), { app } = p, log = []; p.run(0.1); assert.equal(app.ear, EARS[0]); if (k) p.press(EARS[k].id); assert.equal(app.ear, EARS[k]); app.sound.hush = () => app.sound; app.sound.play = (name, o) => { if (app.sound.on) log.push({ name, ...o }); return app.sound.on; }; if (off) { p.mouse.click(p.spot(app.hud.cols - 4, 1)); p.run(0.1); } app.bang(5, 1); return log; };
+  const [near, far, wet] = EARS.map((_, k) => heard(k)); assert.ok(near[0].name.startsWith("thump") && near[0].wait < 0.1, JSON.stringify(near[0])); assert.ok(far[0].wait > 0.5 && far[0].wait < 0.7 && far[0].volume < near[0].volume / 2 && far[0].dull > near[0].dull); assert.ok(wet[0].name.startsWith("deep") && wet[0].dull > 0.3); assert.deepEqual(heard(0, true), []);
+  let asked = 0; const p = page(390, 844, { soundOptions: { context: () => { asked++; throw new Error("not yet"); } } }); p.run(0.1); p.app.bang(5, 1); p.run(0.5); assert.equal(asked, 0, "no device before a touch");
 });
 
 test("the page asked for less motion: nothing flashes and the picture doesn't shake", () => { const p = page(390, 844, { calm: true }); p.run(0.1); p.press("SET IT OFF"); for (let i = 0; i < 20; i++) { p.run(0.05); assert.ok(p.app.bursts.list.every((b) => !b.flash)); } });

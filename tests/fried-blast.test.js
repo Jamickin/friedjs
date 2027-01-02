@@ -5,6 +5,8 @@ import { existsSync } from "node:fs";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { createBodies } from "../addons/fried-body.js";
+import { createBreaks, TOUGH } from "../addons/fried-break.js";
+import { createSolids } from "../addons/fried-solid.js";
 import { BLAST, createBlasts } from "../addons/fried-blast.js";
 
 const near = (a, b, by, what = "") => assert.ok(Math.abs(a - b) <= by, `${what}: ${a}, not ${b}`);
@@ -97,9 +99,8 @@ test("it breaks as it is reached: what is left of it gets its own push, and noth
   const b = space(), p = createBlasts(b, { up: 0, twirl: 0, onReach: (h) => { h.body.mass = 2; h.body.radius = 0.25; } }), ball = b.add({ x: 5.5, mass: 20, radius: 0.5 }); p.set({ reach: 1000 }); go(b, p, 0.1); near(ball.vx, (600 / 5.25) * Math.PI * 0.0625 / 2, 1e-9, "round ones too");
 });
 
-const ships = ["solid", "break"].map((name) => fileURLToPath(new URL(`../addons/fried-${name}.js`, import.meta.url)));
-test("with fried-solid and fried-break: a wall is blown to pieces that fly no faster than the front", { skip: !ships.every(existsSync) && "they aren't here yet" }, async () => {
-  const [{ createSolids }, { createBreaks, TOUGH }] = await Promise.all(ships.map((f) => import(f))), run = (power) => { const w = createSolids({ gravity: 0 }), cracks = createBreaks(w, { seed: 7 }), shapes = []; for (let y = 0; y < 6; y++) for (let x = 0; x < 4; x++) shapes.push({ points: box(0.5, 0.25, x * 0.5, y * 0.25), density: 2000, deep: 0.3, tough: TOUGH.stone }); const wall = w.add({ shapes });
+test("with fried-solid and fried-break: a wall is blown to pieces that fly no faster than the front", () => {
+  const run = (power) => { const w = createSolids({ gravity: 0 }), cracks = createBreaks(w, { seed: 7 }), shapes = []; for (let y = 0; y < 6; y++) for (let x = 0; x < 4; x++) shapes.push({ points: box(0.5, 0.25, x * 0.5, y * 0.25), density: 2000, deep: 0.3, tough: TOUGH.stone }); const wall = w.add({ shapes });
     w.meet = cracks.meet; const q = createBlasts(w, { onReach: (h) => { if (h.body === wall) cracks.hit(h.body, { x: h.x, y: h.y, energy: h.energy, reach: 1.5 }); } }); q.set({ x: -2, y: 0, power }); for (let i = 0; i < 6; i++) { w.step(); cracks.step(); q.step(); } return w.list; };
   assert.equal(run(1).length, 1, "a little one doesn't break it"); const list = run(3000); assert.ok(list.length > 3, `${list.length}`); for (const b of list) assert.ok(Math.hypot(b.vx, b.vy) < BLAST.speed * 1.2 && Number.isFinite(b.spin)); assert.deepEqual(run(3000).map((b) => b.x), list.map((b) => b.x));
 });
