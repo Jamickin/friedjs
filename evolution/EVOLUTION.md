@@ -1916,6 +1916,7 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - a zoom doesn't run on when it is let go, a pull does: fingers that lift from a pinch never lift together, and what they did last says nothing.
 - a long way is flown higher up and down again, by the shortest way between two views (van Wijk and Nuij, 2003), eased at both ends.
 - found on the way: a zoom to a ship went to the water behind her, so `pick` says what the picture itself has there; and two fingers that are read one event at a time look like a pinch when they slide together, so they are read once a picture.
+- found by James on his phone, the same evening: "Sail with her drag and hold causes camera stutter". With a camera that turns with a ship, each word from the finger set the turn back to where it was when she was taken hold of, and the step after it added all that she had turned since, once more each time: up to 18 degrees to and fro at 90 pictures a second. The test had a ship that stood still while she was pulled. Found beside it: a shiver of one or two pixels where the game goes sixty times a second and the screen ninety, and a jump when a finger comes down while the camera is still on its way.
 - left out: walls between the eye and what it looks at, rolling the picture, two cameras in one, a path of many places.
 - measured: in Node on a cloud machine, see the docs.
 - not checked: a real browser, a real phone, the graphics card, a touchpad, Safari, Firefox, What Floats on it.

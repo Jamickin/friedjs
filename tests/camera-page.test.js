@@ -33,4 +33,9 @@ test("the camera's page: three pinches from the bay to her deck, a tap on her, a
   p.press(/island/, 2.6); cam.turnBy(0, -60); for (let i = 0; i < 24; i++) { cam.turnBy(15); p.run(0.5); const [a, b, c] = cam.camera.pos; assert.ok(b > ground(a, c), "over the land"); }
 });
 
+test("the camera's page: sailing with her, a thumb that pulls and then holds turns the picture evenly", () => {
+  const p = page(360, 657), { app } = p; p.press(/a ship/, 2.6); const ship = app.chosen; p.press(/with her/, 2.6); const off = () => ((app.cam.yaw + (ship.yaw * 180) / Math.PI + 540 + 3600) % 360) - 180; let was = off(), most = 0;
+  p.a.down(0, [180, 260]); for (let i = 0; i < 60; i++) { if (i < 30 || i % 3 === 0) p.a.move([180 + Math.min(i, 30) * 2, 260 + (i % 2) * 0.2]); p.run(0.03); const v = ((off() - was + 540) % 360) - 180; most = Math.max(most, Math.abs(v)); assert.ok(v < 0.1, `back by ${v}`); was = off(); } p.a.up(); assert.ok(most < 9, `${most} degrees in one picture`); assert.equal(app.cam.following, ship);
+});
+
 test("the camera's page for who wants less motion: each place at once, and nothing shakes", () => { const p = page(360, 657, true); p.press(/island/, 0.05); assert.ok(Math.abs(p.app.cam.away - 80) < 0.01); const look = [...p.app.cam.camera.look]; p.press(/blast/, 0.15); assert.deepEqual(p.app.cam.camera.look, look); });

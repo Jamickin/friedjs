@@ -83,6 +83,30 @@ test("camera: frame has all of them in the part that is free, and as large as th
   const one = make(); one.frame({ x: 9, z: 9 }); rest(one); near(one.away, 6, 0.01);
 });
 
+test("camera: a finger that turns it round a ship that is turning herself: no swinging to and fro, held still or not, at any number of pictures", () => {
+  const DEG = 180 / Math.PI, turn = (a) => ((a % 360) + 540) % 360 - 180;
+  for (const fps of [60, 90, 120]) {
+    const ship = { x: 0, y: 0, z: 0, yaw: 0 }, r = rig({ fling: 0 }), { cam } = r; cam.follow(ship, { seconds: 0, keep: true, away: 17, yaw: () => ship.yaw * DEG }); let was = cam.yaw, speed = 0, most = 0;
+    const go = (n, finger) => { for (let i = 0; i < n; i++) { ship.yaw += 0.17 / fps; finger(i); cam.step(1 / fps); const v = turn(cam.yaw - was) * fps; if (i > 8) most = Math.max(most, Math.abs(v - speed)); speed = v; was = cam.yaw; } };
+    r.a.down(0, [100, 300]); let x = 100; go(fps, () => r.a.move([(x += 60 / fps), 300])); near(speed, 0.17 * DEG - 24, 0.3, "her own turn and the finger's");
+    // (A thumb that is held still trembles: a word from it in every third picture.)
+    go(fps * 2, (i) => { if (i % 3 === 0) r.a.move([x + (i % 2) * 0.1, 300]); }); near(speed, 0.17 * DEG, 1.5); const off = turn(cam.yaw - ship.yaw * DEG); assert.ok(off < -15 && off > -24, `as far as the finger went: ${off}`); r.a.up(); go(fps, () => {}); near(turn(cam.yaw - ship.yaw * DEG), off, 0.1, "and it stays there");
+    assert.ok(most < 12, `${fps}: the speed changes by ${most} degrees a second from one picture to the next`);
+  }
+});
+
+test("camera: a ship that is led doesn't shiver where a game moves sixty times a second and the screen ninety", () => {
+  const ship = { x: 0, z: 0 }, c = make({ away: 30 }); c.follow(ship, { seconds: 0, ahead: 0.6 }); let t = 0, done = 0, was = 0, most = 0;
+  for (let i = 0; i < 400; i++) { t += 1 / 90; while ((done + 1) / 60 <= t + 1e-9) { done++; ship.x += 2.8 / 60; } c.step(1 / 90); const lead = c.x - ship.x; if (i > 300) most = Math.max(most, Math.abs(lead - was)); was = lead; } near(was, 1.68, 0.02); assert.ok(most * c.unit < 0.15, `${most * c.unit} pixels`);
+});
+
+test("camera: a finger that comes down while it is still on its way to somebody takes the picture as it is, without a jump", () => {
+  for (const wait of [5, 20, 45]) {
+    const ship = { x: 0, z: 0 }, c = make({ x: 30, z: 20 }); c.follow(ship, { away: 17, tilt: 20, keep: true, yaw: () => 90 }); for (let i = 0; i < wait; i++) c.step(1 / 90); const yaw = c.yaw; let x = c.x; c.grab();
+    for (let i = 0; i < 90; i++) { c.pull(0, 0, 1, i * 0.1); c.step(1 / 90); near(c.yaw, yaw + i * 0.1, 0.5, "the turn is the finger's"); assert.ok(Math.abs(c.x - x) < 3, `${c.x - x}`); x = c.x; } near(c.x, 0, 0.05);
+  }
+});
+
 test("camera: it goes along with what moves, without lag, lets go when it is pulled, and turns with it", () => {
   const ship = { x: 0, y: 2, z: 0, yaw: 0 }, c = make(); c.follow(ship, { away: 20, seconds: 0.4, up: 1 }); for (let i = 0; i < 90; i++) { ship.x += 0.3; c.step(1 / 60); if (i > 30) { near(c.x, ship.x, 1e-9); near(c.y, 3, 1e-9); } } assert.equal(c.following, ship);
   c.zoomBy(2); rest2(c, ship); near(c.away, 10, 0.01); near(c.x, ship.x, 1e-9); c.back(); rest(c); assert.equal(c.following, null); near(c.x, 0); near(c.away, 80, 1e-6);

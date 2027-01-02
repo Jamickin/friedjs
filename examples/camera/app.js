@@ -104,9 +104,9 @@ export function createApp({ canvas, cardCanvas = null, over, size, loopOptions =
   }
   const loop = createLoop({
     step: 1 / 60, maxSteps: 4, ...loopOptions,
-    update(dt) { sea.step(dt); world.step(dt); },
-    render() {
-      if (!hud) return; const now = clock(), moved = cam.tick(now); took += (clock() - now - took) * 0.05;
+    // (The ships sail on with every picture and not sixty times a second: whoever goes along with one sees the whole bay move in those steps.)
+    render(_, dt) {
+      if (!hud) return; sea.step(dt); world.step(dt); const now = clock(), moved = cam.tick(now); took += (clock() - now - took) * 0.05;
       if (chosen && !cam.following) { choose(null); says = FIRST; }
       // (The sea goes on by itself, thirty times a second; the camera with every picture of the screen.)
       if (moved || stale || now - drawn > 31) { stale = false; drawn = now; paint(); }

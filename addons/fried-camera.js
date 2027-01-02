@@ -275,8 +275,9 @@ export function createGameCamera(options = {}) {
     let px = p.x, pz = zOf(p); if (!Number.isFinite(pz)) { letGo(); return; }
     if (who.ahead > 0) {
       if (who.seen && dt > 0) {
-        const e = Math.exp(-dt / 0.4); who.vx = (px - who.px) / dt + (who.vx - (px - who.px) / dt) * e;
-        who.vz = (pz - who.pz) / dt + (who.vz - (pz - who.pz) / dt) * e;
+        // (Evened out twice: a game that moves sixty times a second on a screen of ninety pictures stands still in every third, and once isn't enough to hide that.)
+        const e = Math.exp(-dt / 0.22), ux = (px - who.px) / dt, uz = (pz - who.pz) / dt; who.wx = ux + (who.wx - ux) * e; who.wz = uz + (who.wz - uz) * e;
+        who.vx = who.wx + (who.vx - who.wx) * e; who.vz = who.wz + (who.vz - who.wz) * e;
       }
       who.px = px; who.pz = pz; who.seen = true; px += who.vx * who.ahead; pz += who.vz * who.ahead;
     }
@@ -358,7 +359,7 @@ export function createGameCamera(options = {}) {
     const p = typeof thing === "function" ? thing() : thing;
     if (!p || !Number.isFinite(p.x) || !Number.isFinite(zOf(p))) throw new TypeError(`fried-camera: follow wants a thing with x and ${flat ? "y" : "z"}, or a function that gives them`);
     if (view_.note !== false) note(); if (held) freeze(); else loosen(); held = false;
-    who = { thing, keep: !!view_.keep, ahead: view_.ahead ?? 0, up: view_.up ?? 0, yaw: typeof view_.yaw === "function" ? view_.yaw : null, off: 0, px: 0, pz: 0, vx: 0, vz: 0, seen: false, view: view_ };
+    who = { thing, keep: !!view_.keep, ahead: view_.ahead ?? 0, up: view_.up ?? 0, yaw: typeof view_.yaw === "function" ? view_.yaw : null, off: 0, px: 0, pz: 0, vx: 0, vz: 0, wx: 0, wz: 0, seen: false, view: view_ };
     aim(p, { ...view_, yaw: who.yaw ? who.yaw() : view_.yaw }); goal[Y] += flat ? 0 : who.up; leave(view_); return cam;
   }
   /** Stays where it is, and whom it followed goes on without it. */
@@ -443,19 +444,21 @@ export function createGameCamera(options = {}) {
   }
 
   // ---- for hands
-  function halt() { if (flying) land(false); if (who) { const a = now[A], w = now[W], tl = now[T]; goal[A] = a; if (!who.yaw) goal[W] = w; goal[T] = tl; } else freeze(); }
+  function halt() { if (flying) land(false); if (who) { if (who.yaw) who.off += now[W] - goal[W]; goal[A] = now[A]; goal[W] = now[W]; goal[T] = now[T]; } else freeze(); }
   /** Stands still at once, as a finger on it makes it: what ran on stops. It stays with whom it follows. */
   function hold() { if (!who || flying) halt(); anchored = false; for (let i = A; i < SX; i++) vel[i] = 0; vel[X] = vel[Z] = 0; touched = true; return cam; }
   /** Takes hold of what is under this place. Without one, or while it follows somebody, of nothing: it is then turned round what it looks at. Then `pull`, and `drop`. */
   function grab(px = undefined, py = undefined) {
     halt(); held = true; anchored = false; if (px !== undefined && !who) catchAt(px, py); start.set(now); a0 = now[A];
     start[A] = unsoften(a0, lnNear(), lnFar(), SOFT); lift0 = now[Y]; off0 = who ? who.off : 0; tau.fill(set.hand, 0, SX);
+    if (who) tau.fill(HOME, 0, A);                        // (taken hold of on the way to them: it gets there gently)
     tau[PX] = tau[PY] = set.hand; touched = true; return cam;
   }
   /** What was taken hold of is at (px, py) now. by: how many times larger than then, turn: degrees clockwise, tilt: degrees up. All since `grab`, not since the last one. */
   function pull(px, py, by = 1, turn = 0, tilt_ = 0) {
     if (!held) return cam; goal[A] = soften(start[A] - Math.log(by > 0 ? by : 1), lnNear(), lnFar(), SOFT);
-    if (who && who.yaw) { who.off = off0 + turn; goal[W] = start[W] + turn; } else goal[W] = start[W] + turn;
+    // (Who turns with a ship goes on turning with her under the finger: what it has turned with her since `grab` is in the goal already, and stays in it.)
+    if (who && who.yaw) { const off = off0 + turn; goal[W] += off - who.off; who.off = off; } else goal[W] = start[W] + turn;
     if (!flat) { const l = leanAt(goal[A]); goal[T] = clamp(start[T] + tilt_, set.low + l, Math.min(89.7, set.high) + l); }
     if (anchored) { goal[PX] = px; goal[PY] = py; goal[Y] = heightFor(Math.exp(goal[A] - a0), lift0); } return cam;
   }
