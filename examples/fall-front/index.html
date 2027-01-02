@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Physics, your way</title>
+  <meta name="claude:search" content="A settings screen for a game's physics, in a gold frame drawn in text characters. Pick what a ball is made of, change its weight, size, bounce, grip, squish and air drag, and the gravity and wind around it, then drop it, hit it with a bat, throw it or let it fall into a pool. A pale ball beside it shows how it was before. Versions can be saved by a name and opened again.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+  <style>
+    html, body { margin: 0; height: 100%; background: #0b0806; overflow: hidden; }
+    #stage { position: fixed; inset: 0; overflow: hidden; }
+    #stage canvas { position: absolute; }
+    #metal { pointer-events: none; }
+    #words { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  </style>
+</head>
+<body>
+  <div id="stage"><canvas id="picture" role="img" aria-label="Two balls on a meadow beside a pool: yours, and fried's own as a pale one."></canvas><canvas id="metal" aria-hidden="true"></canvas><canvas id="words" role="img" aria-label="What the ball did, its settings, and the buttons to drop it, hit it, save your version and open another."></canvas></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
