@@ -65,7 +65,9 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `patcher.js` (Patch API) | a small edit to a file you'd rather not rewrite |
 | `fried-map.mjs` (fried.map) | what a file holds, without reading it all |
 | `fried-sync.mjs` (Copying fried into an app) | an app in another folder needs fried, or a newer one |
-| `fried-panel.js` | a game is being made and needs switches, sliders, slow motion and timing that players never see |
+| `fried-panel.js` | a game is being made and needs switches, sliders, slow motion, the time of day and timing that players never see |
+| `fried-peek.js` | a menu stands before the very thing its slider changes, and should make way while it is moved |
+| `fried-day.js` | the hour of a day in words, on a clock, as a colour, or as a slider |
 | `fried-probe.js` | testing a grid app with no browser: a mouse, a clock, the screen as text |
 | `tests/helpers/mini-dom.js` (Scoped roots) | testing a `ui(...)` page with no browser |
 
@@ -4563,7 +4565,7 @@ that open; a single one stands open.
 drops the module: `const panel = TESTING ? createPanel({ ... }) : null`, with
 `esbuild --define:TESTING=false`.
 
-- `createPanel({ name, version, theme, font, loop, speed, backing, fine, pictures, figures, timing, save, last, groups, changed, into, side })`
+- `createPanel({ name, version, theme, font, loop, speed, backing, fine, hour, smooth, peek, pictures, figures, timing, save, last, groups, changed, into, side })`
   -> `{ shown, says, tried, times, open, close, toggle, fold, add, listen, report, load, measure, giveBack, keep, again, remove }`.
   Everything may be left out, and the panel then lacks that part. `theme`: the
   game's `ui.theme`. `backing`: anything with `on`. `fine`: a slider without its
@@ -4572,6 +4574,18 @@ drops the module: `const panel = TESTING ? createPanel({ ... }) : null`, with
   `{ Characters: "92 x 104" }`. `changed(what)` is called after anything was set.
   `side`: "left" or "right" (that), or a function that says so: where it stands on a wide
   screen, for a game with a panel of its own there.
+- **`hour: { get, set }`**: the time of day in the game, one number from 0 to 24, which is what `fried-light`'s `hour` and
+  `dayAt(hour)` take. The panel makes a slider for it with the day's colours along it and dawn, noon, dusk and night
+  under it. A game without one leaves it out, and there is none. More of a slider's own may be given (`stops`,
+  `step`, `about`); see fried-day.js.
+- **`smooth`**: how things move, from in steps (0, 8-bit) to smooth (1). Hand over the game's one setting, the very object
+  its tools have (anything with a `value`), and there is a slider "Movement"; without one there is none.
+  Where the setting has `pictures`, the slider says how many a second that is. At 1 the panel itself fades smoothly too.
+  `{ get, set }` is taken as well.
+- **A slider to look at the scene with**, `look: true`: while it is in the hand all of the panel fades but that
+  slider, and comes back when it is let go. A tap or an arrow key shows the scene for 0.9 seconds. The hour and
+  `smooth` have it; give it to fog, a hill, how far one sees. `peek: { least, steps, time, glance, reducedMotion }` are
+  fried-peek.js's settings for that.
 - **Controls**: the kind and the words in one. `{ switch, get, set }`;
   `{ choice, of: [[value, "words"], ...], get, set }`; `{ slider, min, max, step, get, set, say(v) }`;
   `{ number, min, max, step, get, set }`, typed in, `set` when the typing is done;
@@ -4579,7 +4593,8 @@ drops the module: `const panel = TESTING ? createPanel({ ... }) : null`, with
   it), `hold: false` and `keep: false` (below). On a slider or a number, `real()`: what
   it comes to after all else has worked on it. A slider that may also be left alone:
   `unset: "its own"`. `get` gives null while it is, the words stand in place of a value, and a
-  button at its end calls `set(null)`. On a switch, `cost()`: ms a
+  button at its end calls `set(null)`. Any slider may have `stops: [[6, "dawn"], ...]`, values with a word to press under
+  it, and `tint(v)`, the colour (0xRRGGBB) of its line at that value. On a switch, `cost()`: ms a
   picture, where the game counts that. `panel.add("Heading", [controls])` adds
   some later and returns what takes them away. A pose to look at: a choice of
   them, with the time stopped.
@@ -4629,6 +4644,74 @@ drops the module: `const panel = TESTING ? createPanel({ ... }) : null`, with
 Not in it: a recording of what was pressed, and a strip of the last run over time.
 `examples/panel/` is a road to test with it (`node examples/panel/build.mjs` makes it one HTML
 file). Types are in `addons/fried-panel.d.ts`.
+
+## fried-peek.js — optional menu that makes way for the scene
+
+```js
+const { createPeek } = await addon("fried-peek.js");
+let t = 0, gone = 0; const peek = createPeek(null, { changed: (at) => { gone = at; }, clock: () => t, raf: null, reducedMotion: false });
+peek.hold();                                       // a slider is being moved
+for (; t <= 400; t += 16) peek.step(t);
+gone;                                              // 1: the scene is free
+peek.let();                                        // let go
+```
+
+A slider for the light, the fog or how far one sees stands in a menu, and the menu stands
+before the very thing it changes. With this the menu fades while the slider is in the hand,
+all of it but that slider, and is back when it is let go. In a page made of HTML:
+
+    const peek = createPeek(menu);      // its outermost element, the one with the ground
+    peek.watch(input, row);             // <input type="range">, and what stays: its row
+
+`row` needs a ground of its own to be read over the scene. It works for a menu drawn on
+a canvas too, as long as that canvas is not the scene's: hand it over as the menu.
+
+- `peek.hold(what)` fades it until `peek.let()`. `what` stays: an element, `{ x, y, w, h }` in CSS px
+  from the menu's corner, a function that gives one of these (a list may scroll under the
+  finger), or null for nothing. `peek.glance(what)`: for a tap or a key, gone for a moment.
+  `peek.end()`: back at once, as when the menu is closed.
+- `peek.watch(input, what)` does all of that for one slider. It begins when the slider has
+  really moved, so a finger that only pulls the page changes nothing. Returns what stops it.
+- `peek.at`: how far it is gone, 0 to 1, and `changed(at)` tells of it. With null in place of
+  the menu that is all it does, for a menu that is drawn into the scene's own picture.
+- `createPeek(menu, { least, steps, time, glance, pad, reducedMotion, changed, clock, raf, caf })`: `least` (0) is
+  what is left to see of the menu. `steps` (4): in how many steps it goes, `Infinity` smoothly;
+  a function is asked each time. `time` (0.16) and `glance` (0.9) are seconds, `pad` (4) px round an
+  element that stays. With reduced motion it is one step (null: as the device asks). `raf: null`:
+  nothing runs by itself, and the menu calls `peek.step(ms)` in its own frame.
+- It is a CSS mask: nothing is laid out anew, and the menu goes on getting every press, so a finger
+  that strays lands on nothing of the game's. A mask the menu had is put back.
+
+`examples/panel/menu.js` is a player's menu made with it. Types are in `addons/fried-peek.d.ts`.
+
+## fried-day.js — optional words for the hour of a day
+
+```js
+const { DAY, clockOf, dayColor, dayControl, hourOf, partOfDay } = await addon("fried-day.js");
+let hour = 18.75;
+partOfDay(hour);                                   // "dusk"
+clockOf(hour);                                     // "18:45"
+const slider = dayControl({ get: () => hour, set: (h) => { hour = h; } });
+slider.say(slider.get());                          // "18:45, dusk"
+```
+
+The hour is one plain number from 0 to 24, midnight to midnight, and that is all a game and
+its tools need to agree on. It is what `fried-light`'s `paint({ hour })` and `dayAt(hour)` take. What an
+hour looks like is the game's: nothing here draws.
+
+- `DAY`: `[[6, "dawn"], [12, "noon"], [18.75, "dusk"], [22, "night"]]`, the words one can press.
+- `partOfDay(h)`: night, dawn, morning, noon, afternoon or dusk. `clockOf(h)`: "18:45".
+  `hourOf(h)`: any number as an hour (25 is 1). `dayColor(h)`: 0xRRGGBB, what the sky is like at a glance.
+- `createDay({ hour, smooth, time, reducedMotion })` -> `{ hour, seen, update(dt), settle() }`, for a day that jumps or glides by the
+  game's one setting. `day.hour` is what is chosen: put it on the slider, save it. `day.seen` is what to draw,
+  and `day.update(dt)`, in seconds of the player's time, says whether there is another one: work the light out only then.
+  With `smooth.value` at 0, or no `smooth`, `seen` is `hour` at once. Above 0 it glides there, the short way round the
+  clock, in as many pictures a second as `smooth` asks for. `settle()`: there at once, for a game that was loaded. Less
+  motion on the device: always at once. `smooth` is anything with a `value`; this file needs no other.
+- `dayControl({ get, set, ... })`: the slider as plain data: `{ slider, min, max, step, stops, tint, look, say, get, set }`,
+  as fried-panel takes one (its `hour` makes it by itself) and as a menu of your own can read it. What you give wins.
+
+Types are in `addons/fried-day.d.ts`.
 
 ## fried-probe.js — optional tests with no screen
 
