@@ -85,6 +85,19 @@ test("fried-atlas: a view keeps its spot when it is zoomed, tells the same both 
   assert.deepEqual([90, 0, 180, 270, 45].map((t) => arrowFor(t)).join(""), "↑→←↓↗"); assert.equal(arrowFor(0, 90), "↑", "on a map whose up is east");
 });
 
+test("fried-atlas: what is fitted, and the furthest zoom, leave no edge out", () => {
+  const sees = (v, b) => [[0, 1], [2, 1], [0, 3], [2, 3]].every(([i, j]) => { const [cx, cy] = v.to(b[i], b[j]); return cx > -1e-4 && cy > -1e-4 && cx < v.cols + 1e-4 && cy < v.rows + 1e-4; });
+  // As the village found it: 16 of its 720 were cut off, and the furthest was never reached.
+  const v = createMapView({ box: [0, 0, 720, 720], cols: 56, rows: 22 }); assert.ok(sees(v, v.box)); assert.equal(v.unit, v.most); v.zoom(4); assert.ok(v.unit < v.most); const units = new Set(); for (let i = 0; i < 9; i++) { v.zoom(1 / Math.SQRT2); units.add(v.unit); } assert.equal(v.unit, v.most); assert.ok(sees(v, v.box));
+  const steps = [...units].sort((a, b) => a - b); for (let i = 1; i < steps.length; i++) assert.ok(steps[i] / steps[i - 1] > 1.15, "no press of a button that hardly does a thing: " + steps);
+  // Maps that don't begin at 0, odd numbers of rows, any turn; and a part of a map.
+  for (const box of [[0, 0, 720, 720], [-360, -360, 360, 360], [13, -77, 400, 31], [-5, 2, 95, 900]]) for (const [cols, rows] of [[56, 22], [57, 23], [20, 61], [111, 30]]) for (const turn of [0, 90, 37, 200]) {
+    const v = createMapView({ box, cols, rows, turn }), said = `${box}, ${cols} x ${rows}, ${turn}`; assert.ok(sees(v, box), said); assert.ok(v.unit < Math.max(box[2] - box[0], box[3] - box[1]) * 3 / Math.min(cols, rows * 2), "and no further off than it has to be: " + said);
+    const w = (box[2] - box[0]) / 5, h = (box[3] - box[1]) / 5, part = [box[0] + w, box[1] + h * 3.3, box[0] + w * 2, box[1] + h * 4.3]; v.fit(part); assert.ok(sees(v, part), "a part, " + said); v.fit(); assert.ok(sees(v, box));
+  }
+  const m = createMinimap(MAP, { look: plain(), cols: 21, rows: 11, unit: 3 }); for (let i = 0; i < 12; i++) m.zoom(0.5); assert.equal(m.unit, m.view.most); for (let i = 0; i < 24; i++) m.zoom(2); assert.ok(m.unit >= m.view.least && m.unit < m.view.least * 1.5);
+});
+
 test("fried-atlas: a game's own map, by functions, by its own names, changed while it runs", () => {
   const rows = ["######", "#..~~#", "#..~~#", "######"], map = { size: [0, 0, 6, 4], stuff: (x, y) => ({ "#": "bricks", ".": "floor", "~": "goo" })[rows[3 - Math.floor(y)][Math.floor(x)]], stamp: 0 }; const a = createAtlas(map, { look: bare(), as: { bricks: "wall", goo: "water" }, aspect: 1 }), v = createMapView({ box: a.box, cols: 6, rows: 4, aspect: 1 }), g = createGrid(6, 4); a.draw(g, v);
   assert.equal(gridText(g).replace(/./g, (c) => ({ wall: "#", floor: ".", water: "~" })[SORT_NAMES[c.codePointAt(0) - 48]]), rows.join("\n")); rows[1] = "#....#"; a.draw(g, v); assert.equal(sortAt(g, [3, 1]), "water", "it can't know by itself"); map.stamp++; a.draw(g, v); assert.equal(sortAt(g, [3, 1]), "floor"); rows[1] = "#~~~~#"; a.fresh().draw(g, v); assert.equal(sortAt(g, [1, 1]), "water");

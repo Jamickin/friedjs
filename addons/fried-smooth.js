@@ -13,7 +13,7 @@
 //   world.update(time); if (world.moved) drawTheWorld();
 //   water.apply(grid, time);
 //   // and in the settings:
-//   smooth.value = ui.slider("smooth", 2, 6, 20, smooth.value, 0, 1);
+//   smooth.value = ui.slider("smooth", 2, 6, 20, smooth.value);   // 0 to 1
 //
 // The rules never hear of it. A fire takes the same steps at the same moments,
 // spreads as far and burns as long at 0, at a half and at 1. Only the drawing
