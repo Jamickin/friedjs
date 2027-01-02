@@ -1261,3 +1261,4 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-smooth.test.js`, 20.
 - gates run: see the pull request.
 - after Bat That Ori had tried it: `update` answers the steps taken, 0 for a picture between two of them, so a page that drew only on a step stood still at smooth; the docs say it where `update` is told. And `gui.slider` takes `h`, as `button` does: one row is 16 px on a phone, a finger wants 44. With it a knob is drawn through all its rows; without it every slider is as it was. The page's own slider uses it in place of its trick with the rows beside it.
+- found while it was tried with Pivot's whirls: at any setting above 8-bit all thin foam on a sea went out together and came back, every three steps, 0 to 500 flecks of it. Each fleck was given its own time to change so that they wouldn't, but by the same number that says when it is its turn, so they did. Its time goes by another number now; 8-bit never had it.

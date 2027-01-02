@@ -115,6 +115,17 @@ test("smooth: at 0 the pictures of water, fire, sparks, colour cycles and a turn
 
 // ---- between the steps
 
+test("smooth: thin foam winks here and there, and never all of it at once", () => {
+  // (Each fleck changed in its own time, but that went by the same number as its turn: all of a sea's foam went out together, and came back.)
+  for (const v of [0.5, 1]) {
+    const w = createFluid(80, 40, { inks: 1, foam: 0.6, smooth: createSmooth({ value: v }) }), g = createGrid(80, 40), many = [], ring = (a) => [40 + Math.cos(a) * 16, 20 + Math.sin(a) * 8];
+    for (let k = 0; k < 42; k++) { if (k < 30) w.stir(...ring(k * 0.5), ...ring(k * 0.5 + 0.5), { dt: 1 / 8, ink: -1 }); w.step(1 / 8); }
+    w.update(0);
+    for (let k = 1; k <= 90; k++) { w.update(k / 60); w.draw(g, { inks: [BLUES], sea: { colors: SEA } }); many.push(g.ch.reduce((n, c, i) => n + (c === 39 && SEA.indexOf(g.fg[i]) >= 5 ? 1 : 0), 0)); }
+    assert.ok(Math.min(...many) > Math.max(...many) * 0.5, `at ${v}: ${many.join(" ")}`);
+  }
+});
+
 test("smooth: from one step to the next in small parts: the biggest jump is a fraction of the 8-bit one", () => {
   const biggest = (make) => [0, 1].map((v) => {
     const smooth = createSmooth({ value: v }), { update, draw } = make(smooth), g = createGrid(40, 20), jumps = [];

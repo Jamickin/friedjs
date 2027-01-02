@@ -1372,7 +1372,7 @@ export function createFluid(cols, rows, opts = {}) {
           const src = fy * cols + fx, h = dice[src] / 256, swell = phase[src] - rolled, p = (rolling > h ? swell - 1 : swell) & 15;
           // Foam is finer than the squares: each character has its own, and it winks.
           const froth = foamy ? white[y * nx + (x >> 1)] : 0;
-          if (froth > 0.05 && ((dice[at] + (E ? Math.floor(T / 3 + dice[at] / 256) * 89 : wink)) & 255) / 256 < froth * 0.8) {
+          if (froth > 0.05 && ((dice[at] + (E ? Math.floor(T / 3 + dice[dice.length - 1 - at] / 256) * 89 : wink)) & 255) / 256 < froth * 0.8) {
             const thick = Math.min(FOAM.length - 1, Math.floor(froth * FOAM.length));
             ch[at] = FOAM[thick][dice[at] & 1];
             fg[at] = sea.colors[thick > 1 ? lie : Math.max(0, lie - 1)];
