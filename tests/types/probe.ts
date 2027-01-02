@@ -36,3 +36,12 @@ const [red]: number[] = L.lightAt(0, 0);
 L.paint(cells, { day: { ...dayAt(18), high: 0.3 } });
 L.slide(2, 0).paint(cells, { inset: [0, 0] });
 void [same, red, L.daylight({ ...dayAt(6), view: [0, 0, 9, 4] }).cells, L.day?.r[0]];
+
+import { createWorld, type MapData, type Piece } from "../../addons/fried-world.js";
+import { createZones } from "../../addons/fried-zones.js";
+import { createEdit, fromText, toText } from "../../addons/fried-world-edit.js";
+const street: MapData = { fried: "map 1", form: "side", size: [0, 100], kinds: { taxi: { w: 9, h: 4 } }, props: [{ id: "a", kind: "taxi", x: 4 }], zones: [{ id: "z", at: [5, 0, 9], r: 4, holds: [["taxi", 1]], spot: { where: "ahead", up: [1, 2] } }] };
+const world = createWorld(street, { kinds: { taxi: { draw: () => 1 } } }), edits = createEdit(street, { world }), zoned = createZones(world, { odds: (z, n) => (z.id === "z" && n > 1 ? 1 : undefined) });
+const pieces: Piece[] = world.walker({ reach: 9 }).move(3).came, high: number = world.height(3) + world.between(0, 9)[0].ground;
+for (const e of zoned.step(0.1, { x: 1 })) if (e.type === "come") zoned.done(e.id ?? "");
+void [pieces, high, edits.place("taxi", { x: 9 }), fromText(toText(edits.map)).problems];
