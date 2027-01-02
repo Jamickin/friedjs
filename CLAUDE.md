@@ -90,7 +90,8 @@ and timers are plain JavaScript. Everything else is optional, in `addons/`:
   `fried-materials.js` (what oak, iron, glass and the like weigh, hold and cost to
   break: take numbers from it, don't make them up; `fried-materials-facts.js` has
   the sources),
-  `fried-minds.js` and `fried-drivers.js` (those who decide for themselves).
+  `fried-minds.js` and `fried-drivers.js` (those who decide for themselves),
+  `fried-world.js`, `fried-zones.js`, `fried-world-edit.js`, `fried-world-mesh.js` and `fried-shape.js` (maps as plain data, and what happens in them).
 - **Text, sites, records**: `fried-epub.js`, `fried-lexicon.js`,
   `fried-forge.js`, `fried-brain.js`.
 - **A local server**, in `addons/server/`, Node only: `fried-score.js`,
