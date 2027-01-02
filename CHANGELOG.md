@@ -12,6 +12,8 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 ### Added
 - `fried-solid`: things with corners. `createSolids({ ground })`, `add({ w, h })`, `{ points }`, `{ radius }` or `{ shapes }`, a thing of many parts: they fall, stack, slide, tip over and sleep once they lie still. `step(each)` tells who hit
   whom and how hard, `meet` is asked before, `part` takes a thing apart. A cannonball doesn't jump a plank, however fast, and a crate doesn't catch on the seams of a deck.
+- `fried-break`: things that come apart where they are hit. `createBreaks(solids, { seed })`, `hit(body, { x, y, kick })` -> null or the pieces; `solids.meet = breaks.meet` for what flies into them. `TOUGH` has what a square metre of crack costs in glass,
+  stone, wood and iron. A hull's rooms go with their walls and are open where those are gone.
 
 Nothing that was there changes.
 
