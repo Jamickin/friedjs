@@ -30,9 +30,11 @@ export function paintRobin(grid, r, turn = 0) {
   return grid;
 }
 
+// A red sun in a blue sky, and no purple: what red and blue both have over green is taken from both.
+const calm = (c) => { const r = c >> 16 & 255, g = c >> 8 & 255, b = c & 255, p = Math.min(r - g, b - g); return p > 0 ? r - p << 16 | g << 8 | b - p : c; };
 /** The meadow in an hour's light: sky, hills, grass; and the legs of whoever stands. `ground`: the row the grass begins on. level: the light on what looks at us. bare: characters alone, so the air stays empty. */
 export function paintMeadow(grid, ground, { sky, level, bare = false }) {
-  const { cols, rows } = grid, top = litColor(0x5c9cd8, ...sky), low = litColor(0xc4dce8, ...sky), far = (x, a, b, k) => Math.round(ground - a - Math.sin(x / b + k) * a * 0.55 - Math.sin(x / b * 2.3 + k * 2) * a * 0.2);
+  const { cols, rows } = grid, top = calm(litColor(0x5c9cd8, ...sky)), low = calm(litColor(0xc4dce8, ...sky)), far = (x, a, b, k) => Math.round(ground - a - Math.sin(x / b + k) * a * 0.55 - Math.sin(x / b * 2.3 + k * 2) * a * 0.2);
   for (let x = 0; x < cols; x++) {
     const h1 = far(x, ground * 0.2, 19, 1), h2 = far(x, ground * 0.09, 13, 4);
     for (let y = 0; y < rows; y++) {

@@ -14,7 +14,7 @@ export interface ReliefOptions {
   rim?: number;
   /** How much higher than wide a character is (2). */
   aspect?: number;
-  /** How often the skin is gone over; left out, as often as its size asks for. */
+  /** How often the skin is gone over; 16: each costs as much as the last, and the first guess is near. */
   sweeps?: number;
 }
 /** A sun, in fried-mesh's words: dir is the way its light goes, [x, y, z], y up and z towards us. */
@@ -33,12 +33,14 @@ export interface ReliefLight {
   wrap?: number;
   /** 0 flat, 1 the usual, more is rounder than round. */
   strength?: number;
+  /** How far a thing keeps its own hue in the shade (1): cream stays cream under a blue sky, and nothing turns purple. 0: colours are multiplied by the light and no more. */
+  hue?: number;
   /** The game's own tones in place of sun and ambient, the dark side first: what each leaves of a colour, a number or [r, g, b]. */
   tones?: readonly (number | LightColor)[] | null;
   /** One number a character; not 0 leaves it alone. */
   keep?: ArrayLike<number> | null;
-  /** The last word on a colour: its own, the light on it, how much of the sun it gets (0 to 1), and what it would be. Asked once for each. */
-  pick?: ((color: number, light: [number, number, number], tone: number, lit: number) => number) | null;
+  /** The last word on a colour: its own, the light on it (one array, used again), how much of the sun it gets (0 to 1), what it would be, which character (its place in the picture's arrays), and whether it is that one's ink or its ground. */
+  pick?: ((color: number, light: [number, number, number], tone: number, lit: number, i: number, ink: boolean) => number) | null;
   /** Another number when the picture's colours, or keep's, have changed under it. */
   stamp?: number;
   /** Write into this grid of the same size. */

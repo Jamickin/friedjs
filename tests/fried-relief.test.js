@@ -90,13 +90,13 @@ test("fried-relief: a rim leaves the middle of a wide thing flat", () => {
 
 test("fried-relief: the same light again is the same object and no work; another light, stamp or outline is not", () => {
   const g = disc(12), R = createRelief(g), o = { ...sceneLight(9, { front: true }), lamps: [{ x: 1, y: 2 }] }, lit = R.light(o); let asked = 0; const pick = (c, l, t, w) => { asked++; return w; };
-  R.light({ ...o, pick }); const n = asked; assert.ok(n > 2 && n < 40, `each colour asked once in each light, ${n}`); R.light({ ...o, pick }); assert.equal(asked, n, "kept");
+  R.light({ ...o, pick }); const n = asked; assert.equal(n, count([...R.own]) * 2, "asked for the ink and the ground of each character"); R.light({ ...o, pick }); assert.equal(asked, n, "kept");
   const before = R.light(o).bg.slice(); g.bg.fill(0x4040c0); assert.deepEqual(R.light(o).bg, before); assert.notDeepEqual(R.light({ ...o, stamp: 1 }).bg, before);
   g.clear(" ", 0, TRANSPARENT); g.set(3, 3, "o", INK, BODY); R.update(); assert.equal(count([...R.own]), 1); assert.equal(R.light(o), lit); R.update(disc(12)); assert.deepEqual([...R.normals], [...createRelief(disc(12)).normals], "read again or made anew, it is the same");
 });
 
 test("fried-relief: a game's own tones, the dark side first, and its own last word on a colour", () => {
-  const R = createRelief(disc(14)), lit = R.light({ sun: SUN(0.6, 0.6, 0.5), tones: [[0.5, 0.6, 0.6], 0.8, 1, 1.2] }), seen = new Set([...lit.bg].filter((_, i) => R.own[i])); assert.equal(seen.size, 4); assert.ok(seen.has(BODY)); assert.ok(seen.has((0x80 * 0.5 | 0) << 16 | (0xc0 * 0.59375 | 0) << 8 | (0xa0 * 0.59375 | 0)));
+  const R = createRelief(disc(14)), lit = R.light({ sun: SUN(0.6, 0.6, 0.5), tones: [[0.5, 0.6, 0.6], 0.8, 1, 1.2], hue: 0 }), seen = new Set([...lit.bg].filter((_, i) => R.own[i])); assert.equal(seen.size, 4); assert.ok(seen.has(BODY)); assert.ok(seen.has((0x80 * 0.5 | 0) << 16 | (0xc0 * 0.59375 | 0) << 8 | (0xa0 * 0.59375 | 0)));
   assert.ok(new Set(R.light({ sun: SUN(0.6, 0.6, 0.5), tones: [0.4, 1.2], steps: 0 }).bg).size > 12, "steps 0 goes smoothly from one to the next");
   const warm = R.light({ pick: (c, light, tone) => (tone < 0.5 ? 0x112233 : c) }); assert.deepEqual(new Set([...warm.bg].filter((_, i) => R.own[i])), new Set([0x112233, BODY]));
 });
@@ -106,6 +106,37 @@ test("fried-relief: into another grid, and a mistake is said and not thrown", ()
   const warned = [], was = console.warn; console.warn = (m) => warned.push(m);
   try { assert.equal(R.light({ to: createGrid(3, 3) }).cols, 3); R.light({ sun: { dir: [0, 0, 0] } }); R.light({ lamps: [{ x: NaN, y: 1 }, { x: 1, y: 1, color: "red" }] }); R.update(createGrid(2, 2)); } finally { console.warn = was; }
   assert.equal(warned.length, 5); assert.ok([...R.light({ sun: { dir: [NaN, 0, 1] } }).bg].every((c) => c >= 0));
+});
+
+// What one colour becomes in the shade and in the sun of an hour: [dark side, .. , lit side].
+const CREAM = 0xf4ecd8, MINT = 0x8fe0c3, rgb = (c) => [c >> 16 & 255, c >> 8 & 255, c & 255];
+function shades(color, o) { const g = disc(14); for (let i = 0; i < g.n; i++) if (g.bg[i] <= 0xffffff) g.bg[i] = color; const R = createRelief(g), lit = R.light(o), sum = (c) => rgb(c).reduce((a, b) => a + b); return [...new Set([...lit.bg].filter((_, i) => R.own[i]))].sort((a, b) => sum(a) - sum(b)); }
+
+test("fried-relief: cream stays cream in the shade at every hour, and is not as dark there as all the rest", () => {
+  for (let h = 0; h < 24; h += 0.25) for (const steps of [3, 0]) for (const c of shades(CREAM, { ...sceneLight(h, { front: true }), steps })) { const [r, g, b] = rgb(c); assert.ok(r >= g - 1 && g >= b - 1, `${h}: ${rgb(c)}`); }
+  const o = sceneLight(12.5, { front: true }), cream = rgb(shades(CREAM, o)[0]), mint = rgb(shades(MINT, o)[0]), plain = rgb(shades(CREAM, { ...o, hue: 0 })[0]); assert.ok(cream[0] / 0xf4 > 0.68, `${cream}`); assert.ok(mint[1] / 0xe0 < 0.65); assert.ok(plain[2] > plain[0], "hue 0 multiplies, and the sky is blue");
+  // Mint stays as strong a colour in the shade as it was painted, and is green by night too, near enough.
+  const strong = ([r, g, b]) => 1 - Math.min(r, g, b) / Math.max(r, g, b); assert.ok(strong(mint) > strong(rgb(MINT)) * 1.15); const [, g, b] = rgb(shades(MINT, sceneLight(23, { front: true }))[0]); assert.ok(b < g * 1.25, `${g} ${b}`);
+});
+
+test("fried-relief: the sun and the sky make no colour more purple than it was painted, and snow stays blue in the shade", () => {
+  let seed = 5; const next = () => (seed = Math.imul(seed, 48271) >>> 0 & 0x7fffffff) % 256, over = ([r, g, b]) => Math.min(r, b) / Math.max(1, g);
+  for (let n = 0; n < 300; n++) { const c = next() << 16 | next() << 8 | next(), h = n * 0.08; if (Math.min(...rgb(c)) < 24) continue; for (const w of shades(c, { ...sceneLight(h, { front: true }), lamps: n % 2 ? [{ dir: [0, 1, 0], color: 0xff7020 }] : null })) if (Math.max(...rgb(w)) > 40 && Math.max(...rgb(w)) < 255) assert.ok(over(rgb(w)) <= Math.max(1, over(rgb(c))) * 1.06, `${rgb(c)} at ${h.toFixed(1)}: ${rgb(w)}`); }
+  const [r, , b] = rgb(shades(0xdcecff, sceneLight(12.5, { front: true }))[0]); assert.ok(b > r * 1.2); const rune = shades(CREAM, { ...sceneLight(23, { front: true }), lamps: [{ dir: [0, 1, 0], color: 0x4060ff, power: 2 }] }).at(-1); assert.ok(rgb(rune)[2] > rgb(rune)[0], "a lamp that is blue is blue");
+});
+
+test("fried-relief: pick knows which character it is, and whether it is its ink", () => {
+  const g = disc(12), eye = 6 * g.cols + 10; g.bg[eye] = 0x181410; const R = createRelief(g), seen = new Set(), lit = R.light({ ...sceneLight(23, { front: true }), pick: (c, light, tone, was, i, ink) => { seen.add(i); return c === 0x181410 && !ink && R.normals[i * 3 + 2] > 84 ? 0xf8f0a0 : was; } });
+  assert.equal(lit.bg[eye], 0xf8f0a0); assert.equal([...lit.bg].filter((c) => c === 0xf8f0a0).length, 1); assert.equal(seen.size, count([...R.own]));
+});
+
+test("fried-relief: the quick way and the long one say the same", () => {
+  for (let k = 0; k < 60; k++) { const g = paintRobin(createGrid(45, 25), 14, k), R = createRelief(g), o = { ...sceneLight(k * 0.4, { front: true }), steps: 1 + k % 6, strength: (k % 5) * 0.4, wrap: (k % 4) * 0.2 }, a = R.light(o).bg.slice(); assert.deepEqual(R.light({ ...o, pick: (c, l, t, was) => was }).bg, a); }
+});
+
+test("fried-relief: after its few sweeps the skin lies near where it would come to rest, also of a thing with ears", () => {
+  const cat = createGrid(60, 34).clear(" ", 0, TRANSPARENT); for (let y = 0; y < 34; y++) for (let x = 0; x < 60; x++) if ((x - 30) ** 2 + ((y - 20) * 2) ** 2 < 484 || (Math.min(Math.abs(x - 16), Math.abs(x - 44)) < (y - 2) * 0.6 && y < 14)) cat.set(x, y, " ", 0, BODY);
+  for (const g of [cat, paintRobin(createGrid(69, 37), 22, 1)]) { const a = createRelief(g), b = createRelief(g, { sweeps: 2000 }); let off = 0, n = 0; for (let i = 0; i < a.n; i++) if (a.own[i]) { let d = 0; for (let k = 0; k < 3; k++) d += a.normals[i * 3 + k] * b.normals[i * 3 + k]; off += Math.acos(Math.min(1, d / 127 / 127)); n++; } assert.ok(off / n * 57.3 < 2.5, `${off / n * 57.3} degrees`); }
 });
 
 // ---- the page

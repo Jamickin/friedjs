@@ -1034,7 +1034,7 @@ const lit = round.light({ ...sceneLight(9, { front: true }) });      // { cols, 
   or a colour behind it (all but blanks on `flat`, a grid's one ground colour), or where `filled` (given, or the picture's own) isn't 0. `rim` is how many
   columns in from its outline it bends: 0 all the way, a ball; 3 or 4 for a wall, a van, a hill, whose middle is flat. A thing that goes on past the picture's edge
   bends there too, so give the picture more room than is shown.
-- Light on it, `light({ sun?, ambient?, lamps?, steps?, wrap?, strength?, tones?, keep?, pick?, stamp?, to? })`, gives the picture's colours lit, ink and ground together, and
+- Light on it, `light({ sun?, ambient?, lamps?, steps?, wrap?, strength?, hue?, tones?, keep?, pick?, stamp?, to? })`, gives the picture's colours lit, ink and ground together, and
   leaves the picture as it was. What it returns is written over by the next call. The same light again is the same object and no work.
   `sun` and `ambient` are `fried-mesh`'s: `{ dir, col, power }`, `dir` the way the light goes, `[x, y, z]`, y up and z towards us. `sceneLight(hour, { front: true })` gives both,
   the very sun a map has at that hour, brought to our side; `sun: null` is none.
@@ -1042,15 +1042,19 @@ const lit = round.light({ ...sceneLight(9, { front: true }) });      // { cols, 
   `steps: v < 1 ? Math.round(3 / (1 - v)) : 0`.
   `wrap` (0.35) is how far round a light reaches; 0 is the hard edge of a place without air. The far side gets `ambient` and nothing else.
   `strength`: 0 flat (that hour's light all over), 1 the usual, 1.5 a lot.
+  `hue` (1) is how far a thing keeps its own colour in the shade. The sky is blue, and half of a figure gets only the sky: multiplied by it cream goes slate, a
+  yellow goes olive, and with a red sun both go lilac. With `hue` what is warm stays warm, what is pale stays paler, a green thing by night is dark and not blue, and
+  no colour gets more purple than it was painted. Snow, painted bluish, stays bluish. A blue lamp is still blue. 0 multiplies and no more.
 - Lamps are `relight`'s, `{ x, y, h, radius, color, power }`, in characters of this picture: take off where it stands. Or `{ dir, color, power }`, a light with no place:
   lava below is `{ dir: [0, 1, 0], color: 0xff7020 }`. They throw no shadows here.
 - A game's own tones, `tones: [[0.5, 0.64, 0.65], [0.76, 0.87, 0.86], 1, 1.2]`, the dark side first, in place of sun and ambient: what each leaves of a colour. And
-  `pick(color, light, tone, lit)` has the last word on a colour, asked once for each in each light: for fur that stays pale, or a yellow that mustn't go olive.
+  `pick(color, light, tone, lit, i, ink)` has the last word, asked for the ink and the ground of each character, `i` its place in the picture's arrays. Eyes that shine by
+  night: `(c, light, tone, lit, i) => (night && c === EYE && round.normals[i * 3 + 2] > 84 ? 0xf8f0a0 : lit)`. A `pick` made once and kept costs least.
   `keep` leaves characters alone (eyes, a lit window). `stamp`: another number when colours, or `keep`, have changed in the arrays they are in.
 - A figure that changes its outline: `update()`, or `update(next)` with another picture of its size. Nothing new is made.
 - With other lamps of the scene, shadows aside: `into(L, x, y)` puts heights and normals into a sheet of `createLighting`; then `L.ambient().point(lamp)`, and not
   `L.normals()`, which takes the empty air beside an outline for a cliff.
-- It costs (Node 22, a cloud machine) 0.06 ms for the outline of 206 characters, 0.02 for a sun on it, 0.03 with a fire; for 2,700 characters 2.4, 0.2 and 0.3. 16 bytes a
+- It costs (Node 22, a cloud machine) 0.04 ms for the outline of 206 characters, 0.01 for a sun on it, 0.03 with a fire; for 2,700 characters 0.7, 0.07 and 0.3. 16 bytes a
   character of the picture. `examples/relief/` has a robin twice, flat and round (`node examples/relief/build.mjs` makes it one HTML file).
 
 ## fried-look.js — optional: the look fried games are drawn in
