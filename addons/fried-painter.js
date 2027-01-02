@@ -43,8 +43,9 @@ import { createMeshRenderer } from "./fried-mesh.js";
 
 const WAYS = ["auto", "card", "processor"], IDLE = 250;
 // In pictures: how many a way is watched before anything is done, how many each turn of a trial has, how many of a turn aren't counted (and of a card's very
-// first), and after how many a way that is FAR slower is left. In milliseconds: how long a choice stands at the least, and until it is looked at again, at first and at most.
-const ENOUGH = 20, TURN = 10, SKIP = 3, FIRST = 6, EARLY = 5, FAR = 2.5, WORSE = 1.3, LEAST = 5000, AGAIN = 20000, MOST = 160000;
+// first), and after how many a way that is FAR slower is left. CALM: how many times ENOUGH smooth pictures in a row it takes to begin anew. In milliseconds: how long a
+// choice stands at the least, and until it is looked at again, at first and at most; LONGER: how many times as long after each time the answer stayed the same.
+const ENOUGH = 20, TURN = 10, SKIP = 3, FIRST = 6, EARLY = 5, FAR = 2.5, WORSE = 1.3, CALM = 10, LEAST = 5000, AGAIN = 20000, LONGER = 3, MOST = 600000;
 const middle = (a) => (a.length ? [...a].sort((x, y) => x - y)[a.length >> 1] : 0);
 
 /**
@@ -60,12 +61,12 @@ export function createPainter({ canvas, cardCanvas = null, way: way0 = "auto", s
   const plain = createGridRenderer({ canvas, pixels: true, ...both }), mesh = createMeshRenderer();
   let asked = "auto", now = "processor", card = null, gone = !cardCanvas, size = null, grid = null, trouble = null;
   // What is known of each way at this number of characters: how far apart its pictures came, and how long the page was busy with each. trial: the turns that are
-  // left to draw, and what came of those before. since: when it was last settled, wait: how long that stands while pictures don't come smoothly.
-  let known = {}, apart = [], busy = [], seen = 0, was = 0, settled = false, weighed = 0, trial = null, met = false, since = 0, wait = AGAIN, slow = 0, told = "";
+  // left to draw, and what came of those before. since: when it was last settled, same: how many times in a row the answer was the same, worst: the slowest its pictures came when it was; calm: how many times in a row they came smoothly, which begins all that anew.
+  let known = {}, apart = [], busy = [], seen = 0, was = 0, settled = false, weighed = 0, trial = null, met = false, since = 0, same = 0, worst = 0, slow = 0, calm = 0, told = "";
 
   const check = (w) => { if (!WAYS.includes(w)) throw new TypeError(`fried-painter: there is no way ${JSON.stringify(w)}. They are ${WAYS.map((n) => JSON.stringify(n)).join(", ")}.`); return w; };
   function wipe() { apart = []; busy = []; seen = 0; was = 0; }
-  function weigh() { if (trial) use(trial.from); known = {}; settled = false; trial = null; wait = AGAIN; weighed = size ? size.cols * size.rows : 0; wipe(); }
+  function weigh() { if (trial) use(trial.from); known = {}; settled = false; trial = null; same = worst = 0; weighed = size ? size.cols * size.rows : 0; wipe(); }
   const show = () => { if (canvas.style) canvas.style.visibility = now === "card" ? "hidden" : "visible"; if (cardCanvas && cardCanvas.style) cardCanvas.style.visibility = now === "card" ? "visible" : "hidden"; };
   function lose(e) { trouble = { say: (e && e.say) || "The graphics card can't draw this here.", more: (e && (e.more || e.message)) || String(e) }; if (card) try { card.destroy(); } catch { /* it is gone already */ } card = null; gone = true; if (now === "card") use("processor"); }
   // The card is made when it is first needed: a game that never does holds none of its memory.
@@ -78,7 +79,7 @@ export function createPainter({ canvas, cardCanvas = null, way: way0 = "auto", s
   }
   function use(w) { if (w === "card" && !open()) { w = "processor"; trial = null; } if (w !== now) { now = w; if (w === "processor") plain.invalidate(); } wipe(); show(); }
   function settle(w) {
-    const same = settled && trial && w === trial.from; wait = same ? Math.min(MOST, wait * 2) : AGAIN; trial = null; settled = true; slow = 0; since = was; use(w);
+    const again = settled && trial && w === trial.from, apart_ = known[w] ? known[w].apart : 0; same = again ? same + 1 : 0; worst = again ? Math.max(worst, apart_) : apart_; trial = null; settled = true; slow = 0; since = was; use(w);
     if (found && told !== now) { told = now; found(now); }
   }
   // By turns: the other way, this one, the other, this one.
@@ -104,20 +105,22 @@ export function createPainter({ canvas, cardCanvas = null, way: way0 = "auto", s
       if (n < TURN) return;
       got[now].apart.push(...apart); got[now].busy.push(...busy); turns.push(middle(apart));
       // Each turn against its neighbour: how many times as long the other way's pictures take. Should the machine change its pace once in all this, one of the three
-      // is wrong and the middle one isn't. (Far enough apart already after one turn of each: that will do.)
+      // is wrong and the middle one isn't. (Far enough apart already after one turn of each: that will do. And so will plainly slower, where the other way was weighed before: nothing changes by it.)
       const ratios = turns.slice(1).map((v, k) => (k % 2 ? v / turns[k] : turns[k] / v)), ratio = middle(ratios);
-      if (left.length && !(turns.length === 2 && Math.max(ratio, 1 / ratio) > FAR)) { turn(); return; }
+      if (left.length && !(turns.length === 2 && (Math.max(ratio, 1 / ratio) > FAR || (settled && ratio * (1 - sooner) > 1)))) { turn(); return; }
       for (const w of [from, other]) known[w] = { apart: middle(got[w].apart), took: middle(got[w].busy) };
       settle(ratio < 1 - sooner ? other : ratio * (1 - sooner) > 1 ? from : known[other].took < known[from].took ? other : from); return;
     }
     if (n < ENOUGH) return;
     const mine = { apart: middle(apart), took: middle(busy) }; apart = []; busy = [];
     if (!settled) { if (now === "card" || mine.took > few) { known[now] = mine; begin(); } return; }                        // (quick enough, and the card stays asleep)
-    // Settled: looked at again only where pictures don't come smoothly.
-    const last = known[now]; if (!last) known[now] = mine;
-    if (mine.apart <= smooth) { slow = 0; return; }
-    slow = last && mine.apart > last.apart * WORSE ? slow + 1 : 0; const stood = was - since;
-    if ((slow > 1 && stood > LEAST) || stood > wait) { known = { [now]: mine }; begin(); }
+    // Settled: looked at again only where pictures don't come smoothly, at once when they come slower than they ever did with this answer, and otherwise after a while,
+    // longer each time. (A phone's pace goes up and down by half all the time in a full battle. To ask at every dip costs pictures, and the answer is the same.)
+    if (!known[now]) { known[now] = mine; worst = mine.apart; }
+    if (mine.apart <= smooth) { slow = 0; if (++calm >= CALM) { same = 0; worst = mine.apart; } return; }
+    calm = 0;
+    slow = mine.apart > worst * WORSE ? slow + 1 : 0; const stood = was - since, longer = LONGER ** same;
+    if ((slow > 1 && stood > Math.min(MOST, LEAST * longer)) || stood > Math.min(MOST, AGAIN * longer)) { known = { [now]: mine }; begin(); }
   }
 
   /**

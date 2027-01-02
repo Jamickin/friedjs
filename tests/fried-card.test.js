@@ -268,3 +268,11 @@ test("fried-card draws what fried-mesh and fried-grid draw (on Mesa's software c
   // (Which triangle covers a character's middle right at an edge, and a colour that lies on the border of two steps, may differ. With maps more colours lie there.)
   for (const r of rows) { assert.ok(r.near >= 99.7, `${r.name}: ${r.near}% about the same`); assert.ok(r.same >= (/wet|water/.test(r.name) ? 94 : r.name.includes("maps") ? 97 : 98), `${r.name}: ${r.same}% the same`); assert.ok(r.depth >= 99.9 && r.ids >= 99.9, `${r.name}: how far ${r.depth}%, whose ${r.ids}%`); assert.equal(r.error, 0, r.name); }
 });
+
+test("fried-card: ground seen straight down keeps its grain while the camera drifts (on Mesa's software card, where there is one)", { timeout: 60000 }, (t) => {
+  const run = spawnSync(process.execPath, [fileURLToPath(new URL("./helpers/card-compare.mjs", import.meta.url)), "--drift"], { encoding: "utf8" });
+  if (run.status === 77) return t.skip(run.stdout.trim());
+  assert.equal(run.status, 0, run.stderr.slice(0, 2000)); const changed = JSON.parse(run.stdout.trim().split("\n").pop()); assert.equal(Object.keys(changed).length, 17);
+  // (Two centimetres higher. In 0.105.0 a fifth to a third of all characters became others where patches double. Close by, one of the dozen patches in the picture may.)
+  for (const [where, much] of Object.entries(changed)) assert.ok(much <= (where.startsWith("13 ") ? 10 : 1), `${where}: ${much}% of the characters changed`);
+});

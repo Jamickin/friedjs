@@ -21,7 +21,7 @@ import { createReflections } from "../../addons/fried-reflections.js";
 import { createShadows } from "../../addons/fried-shadows.js";
 import { bricks, cobbles, planks, plate, windows } from "../../examples/maps/pictures.js";
 import { createCamera } from "../../addons/fried-march.js";
-import { createMesh, createMeshRenderer, hideBehind } from "../../addons/fried-mesh.js";
+import { createMesh, createMeshRenderer, groundGrain, hideBehind } from "../../addons/fried-mesh.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const nothing = (why) => { console.log("no software graphics card here: " + why); process.exit(77); };
@@ -103,11 +103,11 @@ function today({ cols, rows, cell, camera, meshes, lights, look, backing, ground
     let id = 0, away = 0, lamp = 0, level = 0, east = 0, south = 0;
     const grain = (cx, cy) => {
       const i = cy * out.cols + cx; id = mesh.ids[i]; away = mesh.depth[i]; lamp = level = 0;
-      const z = away, u = (cx + (part ? part.x : 0) + 0.5 - w / 2) / eye.focal * z, v = (h / 2 - cy - (part ? part.y : 0) - 0.5) * aspect / eye.focal * z, [x, y, q] = [0, 1, 2].map((k) => pos[k] + fw[k] * z + rt[k] * u + up[k] * v), k = z < 13 ? 2.3 : 1.15 / 2 ** Math.max(0, Math.floor(Math.log2(z / 26))); east = x; south = q; if (id >= from) return 0.5;
+      const z = away, u = (cx + (part ? part.x : 0) + 0.5 - w / 2) / eye.focal * z, v = (h / 2 - cy - (part ? part.y : 0) - 0.5) * aspect / eye.focal * z, [x, y, q] = [0, 1, 2].map((k) => pos[k] + fw[k] * z + rt[k] * u + up[k] * v); east = x; south = q; if (id >= from) return 0.5;
       if (beam) { const dx = x - beam.at[0], dy = q - beam.at[1], f = dx * beam.way[0] + dy * beam.way[1], l = Math.abs(dx * beam.way[1] - dy * beam.way[0]), open = beam.wide + f * beam.spread; if (f > 1 && f < beam.reach && l < open && y < beam.under) lamp = (1 - f / beam.reach) * Math.min(1, (open - l) / (1 + f * 0.06)); }
       if (height) level = Math.max(-1, Math.min(1, (y - height.at) / height.over));
       if (withMaps.has(id)) return 0.5;
-      let g = (Math.floor(x * k) * 374761393 + Math.floor(q * k) * 668265263 + Math.floor(y * high) * 2147483) | 0; g = Math.imul(g ^ (g >>> 13), 1274126177); return ((g ^ (g >>> 16)) >>> 0) / 4294967296;
+      return groundGrain(x, y, q, z, high);
     };
     const pick = (c) => {
       if (id < from) {
@@ -190,7 +190,19 @@ export const CASES = {
   "its own lines, small ones": { haze: HAZE, rules: RULES, small: { per: 3, from: 60 }, cell: 9 },
 };
 
+// Ground seen straight down, and again with the camera a hand's breadth higher: how many characters of a hundred are others, at the distances where patches of grain get larger.
+async function drift() {
+  const { canvasOf, gl, close } = await openCard(), cols = 120, rows = 110, cell = 4, said = {}, look = createLook("scratch"), quad = (y) => createMesh([-2000, y, 2000, 2000, y, 2000, 2000, y, -2000, -2000, y, 2000, 2000, y, -2000, -2000, y, -2000]);
+  const canvas = canvasOf(), card = createCardRenderer({ canvas, makeCanvas: inkCanvas, fonts: null }); card.resize(cols, rows, cols * cell, rows * cell * 2, 1);
+  const shot = (mesh, camera) => { for (let k = 0; k < 3; k++) { card.render({ camera, meshes: [{ mesh, color: 0xd8c080, id: 1, ramp: RAMPS.dense }], sun: { dir: [0.3, -0.9, 0.2], power: 1 }, ambient: [0.2, 0.2, 0.2] }, { look, ask: "colours", rules: { high: 1.6 } }); card.finish(); } return new Uint32Array(gl.image().slice().buffer); };
+  const other = (a, b) => { let n = 0; for (let y = 0; y < rows; y++) for (let x = 0; x < cols; x++) { let same = true; for (let v = 0; v < cell * 2; v++) for (let u = 0, p = (y * cell * 2 + v) * cols * cell + x * cell; u < cell; u++, p++) if (a[p] !== b[p]) same = false; if (!same) n++; } return +((n * 100) / cols / rows).toFixed(2); };
+  for (const ground of [0, 1.25]) { const mesh = quad(ground); for (const line of [13, 52, 104, 208, 416, 832, 150, 300]) { const at = (d) => ({ pos: [10, ground + line + d, 20.001], look: [10, ground, 20], fov: 16 }); said[`${line} over ${ground}`] = other(shot(mesh, at(-0.01)), shot(mesh, at(0.01))); } }
+  const wall = createMesh([0, -50, -50, 0, 50, -50, 0, 50, 50, 0, -50, -50, 0, 50, 50, 0, -50, 50]), by = (d) => ({ pos: [20 + d, 0.3, 0.2], look: [0, 0.1, 0], fov: 30 }); said["a wall at 0"] = other(shot(wall, by(0)), shot(wall, by(0.002)));
+  console.log(JSON.stringify(said)); close(); process.exit(0);
+}
+
 async function main() {
+  if (process.argv.includes("--drift")) return drift();
   const args = process.argv.slice(2), json = args.includes("--json"), told = args.includes("-v"), only = args.find((a) => !a.startsWith("-")), said = [], { canvasOf, gl, close } = await openCard();
   for (const [name, o] of Object.entries(CASES)) {
     if (only && !name.includes(only)) continue;

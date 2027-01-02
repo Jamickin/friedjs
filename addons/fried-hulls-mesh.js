@@ -27,7 +27,9 @@ export function createHullMesh(hulls, { colors = {}, paint = null, ropes = 0xd9c
   const fills = new Map(), /** @type {any[]} */ meshes = [], C = new Float64Array(24), { on, pos, was, quat, before, cm, parts, corners, made, color, serial } = hulls;
   // What a part looks like from each of its six sides, kept as long as it is there: which way the side faces, in the frame it was built in, and in which colour it is.
   const most = serial.length, sides = new Float32Array(most * 18), order = new Uint8Array(most * 24), known = new Int32Array(most).fill(-1), /** @type {any[]} */ of = new Array(most).fill(null);
-  function fillOf(c) { let f = fills.get(c); if (!f) { f = { n: 0, room: 256, P: new Float32Array(2304), N: new Float32Array(768), entry: null }; f.entry = { mesh: { name: "hulls", triangles: 0, positions: f.P, normals: f.N, stamp: 0 }, color: c, id, ...own }; fills.set(c, f); meshes.push(f.entry); } return f; }
+  // (After `repaint` every part is asked again, so a model with nothing in it yet is free for another colour: or a light that changes would leave a model behind for each colour it ever had.)
+  let asked = false;
+  function fillOf(c) { let f = fills.get(c); if (!f && asked) for (const [was, g] of fills) if (g.n === 0) { fills.delete(was); g.entry.color = c; fills.set(c, g); return g; } if (!f) { f = { n: 0, room: 256, P: new Float32Array(2304), N: new Float32Array(768), entry: null }; f.entry = { mesh: { name: "hulls", triangles: 0, positions: f.P, normals: f.N, stamp: 0 }, color: c, id, ...own }; fills.set(c, f); meshes.push(f.entry); } return f; }
   function grow(f) { const { mesh } = f.entry, P = f.P, N = f.N; f.room *= 2; mesh.positions = f.P = new Float32Array(9 * f.room); mesh.normals = f.N = new Float32Array(3 * f.room); f.P.set(P); f.N.set(N); }
   function learn(p) {
     known[p] = serial[p]; const c = p * 24; let mx = 0, my = 0, mz = 0; for (let k = 0; k < 24; k += 3) { mx += corners[c + k] / 8; my += corners[c + k + 1] / 8; mz += corners[c + k + 2] / 8; }
@@ -65,10 +67,10 @@ export function createHullMesh(hulls, { colors = {}, paint = null, ropes = 0xd9c
         }
       }
       if (ropes !== null) for (const t of hulls.ties) if (!t.hinge && !t.hidden && (t.a < 0 || hulls.used[t.a]) && (t.b < 0 || hulls.used[t.b])) rope(fillOf(ropes), t, alpha);
-      wood.triangles = 0; for (const f of fills.values()) { f.entry.mesh.triangles = f.n; f.entry.mesh.stamp++; wood.triangles += f.n; } return wood;
+      wood.triangles = 0; for (const f of fills.values()) { f.entry.mesh.triangles = f.n; f.entry.mesh.stamp++; wood.triangles += f.n; } asked = false; return wood;
     },
     /** Looks at every part's colour again: after `paint` has come to say something else. */
-    repaint() { known.fill(-1); return wood; },
+    repaint() { known.fill(-1); asked = true; return wood; },
   };
   return wood;
 }
