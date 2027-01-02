@@ -2032,3 +2032,18 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-camera.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 179. A loading screen that is the page, and a wave that washes it off
+- id: 179
+- date: 2027-01-02
+- friction evidence: James, of Pivot's first load (December 2026): "Fried gets loading animation where builds screen top to bottom as loads, showing real progress". On 2 January 2027, in the channel of his pirate game: "Bring in friedjs wave loading states". Both were live in Pivot and nowhere else. The first draft for fried, PR 24, was made before Pivot's own got its steady pace and its wave.
+- change: new `fried-raise` (Pivot's own file, with `kept` and `shares`, `work`, and `by` in `over`) and `fried-wash` (Pivot's wave between pages, without what was Pivot's in it). In the place of PR 24.
+- why two files: the loading screen has to be there before any other file is, so it imports nothing and goes into a page's own script. The wave needs the water and the grid, which are what is being waited for.
+- why `by` may answer no: whether there should be a wave is known at that moment only (less motion, a hidden tab, a game's own setting), and the cover must go in any case. For the same reason `done` comes by a timer where a browser gives no frames.
+- why `work`: a game in one file has no bytes to wait for. Its wait is work, which keeps the page from drawing, so each piece has to let a picture through before it starts.
+- left in Pivot: its wave from one page to the next, which keeps a copy of the page that is left, rises from what was tapped and runs backwards.
+- measured: in Node on a cloud machine, canvases pretended: 360 x 740 2 ms a picture (8 at most, the first ones, which `ready` takes beforehand), 1440 x 900 3.4 ms.
+- not checked: a phone, a browser, a screen reader. Pivot's own, which the parts come from, was seen in a cloud browser.
+- tests: `tests/fried-raise.test.js`, `tests/fried-wash.test.js`, `tests/loading-page.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.

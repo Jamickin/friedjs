@@ -24,6 +24,8 @@ mount(() => ui("button", { onclick: () => { count.value++; } }, ["Pressed " + co
 * `fried-virtual.js`: Long lists: only the rows on the screen are drawn.
 * `fried-router.js`: Screens with addresses, with `:param` routes (`/plans/:id`) and query strings: `#/` addresses that work on any static server, or real ones.
 * `fried-preload.js`: Loads every part of an app up front, with progress for a loading screen.
+* `fried-raise.js`: A loading screen that is the page itself, laid from the top down by what has really arrived. It imports nothing, so it can be up before any other file.
+* `fried-wash.js`: A wave of `fried-fluid`'s water that washes a loading screen, or anything else that lies over the page, off it. Nothing of it is left once it has gone.
 * `fried-grid.js`: A character grid for real-time drawing: typed-array cells, per-cell light, Braille sub-cell dots, and a canvas renderer that redraws only the cells that changed.
 * `fried-raster.js`: Shapes in character cells (lines, ellipses, polygons, fat lines), so a figure can be drawn at any grid resolution.
 * `fried-light.js`: Lighting for a character grid: heights, normals, point lights that cast shadows, a glyph for a brightness, a kept light that works out again only what a moved thing changed, and `shareLight`, so that many lamps in one place don't add up to plain white. And depth for a picture seen from above: painted flat, it gets a sun for any hour, lit and dark sides, shadows that lengthen toward dusk and a little darkness where things meet the ground, from how high each thing stands. `examples/depth/` is a village with a switch between the two.

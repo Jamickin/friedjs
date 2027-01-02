@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>A loading screen and its wave</title>
+  <meta name="claude:search" content="A game's loading screen, drawn in text characters: the screen to come is laid from the top down by what has really arrived, and then a wave washes it off and the game lies there. Play a slow first open, one with everything already here, and a plain hand-over.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+  <style>
+    html, body { margin: 0; height: 100%; background: #0b1119; overflow: hidden; }
+    #stage { position: fixed; inset: 0; overflow: hidden; }
+    canvas { position: absolute; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    /* Over the page, in the game's own dark, and the drawing of the screen to come in one dim ink. */
+    .cover { position: fixed; inset: 0; z-index: 5; overflow: hidden; background: #0b1119; color: #8fb4c8; font-family: "JetBrains Mono", "Cascadia Mono", Consolas, "DejaVu Sans Mono", monospace; }
+    .drawing pre { position: absolute; margin: 0; overflow: hidden; font-family: inherit; color: #4f6f86; }
+    .raise-edge { color: #e8c98a; }
+    .raise-words { background: #0b1119; }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <canvas id="view" role="img" aria-label="A ship at anchor at night, under the moon. Tap the sea to drop a stone."></canvas>
+    <canvas id="words"></canvas>
+  </div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
