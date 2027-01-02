@@ -60,6 +60,10 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-minds.js` | anything with a mind: traits from a seed, whose turn it is to think |
 | `fried-drivers.js` | cars in a game that follow, stop, give way, change lane, get fed up and hear a hoot |
 | `fried-body.js` | things with weight: they fall, bounce, roll, slide, stick, squash, fly as a disc or a glider does, float, fall asleep, are hit and knock into each other |
+| `fried-solid.js` | things with corners: crates, planks, walls and hulls that stack, slide, tip over and are hit |
+| `fried-break.js` | things that come apart where they are hit, into pieces with their own weight |
+| `fried-float.js` | what the water does to things: they float, tilt, drift, fill by a hole and sink |
+| `fried-current.js` | water or air that goes somewhere: streams, swirls, tides |
 | **Text, sites and records** | |
 | `fried-epub.js` | reading an EPUB book as plain paragraphs |
 | `fried-lexicon.js` | names in a text that can be tapped, a note for each |
@@ -1774,6 +1778,9 @@ renderer.draw(grid);
   radius, power, jets, turn, wide, deep })` drops a blob that spreads, and
   heaves the water up `deep` high over `wide` rows: that runs out as a ring,
   a real wave that bounces off what it meets and is carried by the current.
+  With `over` (seconds, 0.5 for a fingertip) none of that is there at once: the same water wells
+  up over that time out of a `mouth` so many rows wide (default a third of `radius`), its ink with
+  it, and whatever shows further out has run there. Use it for a tap, where all at once looks stuck on.
   `wipe(x0, y0, x1, y1, { radius, amount, ink })` is a rag: it takes the share
   `amount` (0..1, all of it unless you say) of the ink along a stroke, of one `ink` or of
   every one (-1, the default), and moves no water; for a rag that drags it too, `stir` with `ink: -1`.
@@ -1815,6 +1822,24 @@ renderer.draw(grid);
   its own (0, the default: none do); `stream` colours clear water while it
   moves, when there is no `sea`; `rock` and `float` are ramps for the two kinds of rock; `glyphs` (bands as in `INK_GLYPHS`), `glint` and `min` are
   the rest.
+
+**Whirlpools.** `whirlLife` (seconds until half of its turn has gone, default 0: none form) keeps
+turning what was stirred round and round:
+
+```js
+import { createFluid } from "./addons/fried-fluid.js";
+
+const pool = createFluid(80, 40, { whirlLife: 4, foam: 0.6 });
+for (let q = 0, a = 0; q < 16; q++, a += 1) {
+  pool.stir(40 + Math.cos(a) * 10, 20 + Math.sin(a) * 5, 40 + Math.cos(a + 1) * 10, 20 + Math.sin(a + 1) * 5, { dt: 1 / 8 });
+  pool.step(1 / 8);
+}
+pool.whirls;   // [{ x, y, r, spin }]: where its eye is, how wide it is (rows), how fast it turns
+```
+
+Each `stir` must begin where the last one ended, as a finger's do. The whirl dips in the middle,
+winds its foam and its ink into two arms, draws in floats, drifts on the current and breaks up on a rock. A stroke
+that doesn't go round leaves the water exactly as it did. While one turns a step costs about a fifth more.
 
 For an 8-bit look, step it 5 to 10 times a second and hold each picture.
 **Gravity.** `gravityX` and `gravityY` (rows a second faster each second, right and
@@ -3195,6 +3220,160 @@ narrower than its radius can be jumped at more than 32 radii a step, but it
 never ends up in the ground. Air slows its flight, and its spin only where it has a `tail`. No engine,
 gears or steering. `examples/body/` is one to hit. Types are in
 `addons/fried-body.d.ts`.
+
+## fried-solid.js — optional things with corners: they stack, slide, tip and are hit
+
+Reach for it when things lie on each other, lean, or hit with an edge: crates, planks, a wall, a hull. What is round and
+alone (a ball, a slime, a car with tyres) is better off with `fried-body`, which knows squash, air and tyres. Rules only:
+the game keeps the world and draws.
+
+```js
+import { box, createSolids, measure, SOLID } from "./addons/fried-solid.js";
+
+const solids = createSolids({ ground: { height: (x) => 0 } });
+const crate = solids.add({ x: 0, y: 3, w: 1, h: 1, density: 300, data: { id: "crate" } });
+const ball = solids.add({ x: -9, y: 1, radius: 0.1, density: 7200, vx: 90 });
+const raft = solids.add({ x: 20, y: 1, shapes: [0, 1, 2].map((i) => ({ points: box(1, 0.2, i, 0), deep: 2 })) });
+
+for (let i = 0; i < 120; i++) solids.step((a, b, at) => { if (at.hard > 2) { /* a thud, as loud as at.hard */ } });
+const seen = solids.at(crate, 0.5);                                   // where to draw it: seen.x, seen.y, seen.angle
+const corner = solids.spot(raft, 2.5, 0.1);                           // a point of the raft's own drawing, in the world
+measure(raft.shapes[0]).area * SOLID.density;                         // kg for each metre of depth
+```
+
+**How it works.** Think of a doorman with three questions. Who stands near whom? All of them are kept in a row from left to right, which hardly changes
+from one step to the next. Do the boxes round them touch? That throws out most of what is left. Only then are corners held against edges. What
+touches pushes back like a very stiff spring with a good damper, in four small pieces of a step, and starts from what it pushed with a step ago: that is what keeps a tower still.
+
+**Units**: metres, seconds, kilograms, newtons, radians; y up, angles and spin anticlockwise. The picture is a slice, so a thing has a
+depth, `deep`, and weighs its area times `deep` times `density`.
+
+- `createSolids({ step, slices, gravity, rest, ground, meet })`. `step` 1 / 60 s; `slices` 4, more for very heavy things on very light ones; `gravity` 9.81, and 0 for a
+  world seen from above; `rest` 0.5, seconds of lying still until things sleep, 0 for never; `ground`: `height(x)`, `slope(x)` (missing: measured), `surface(x, body)` -> `{ grip, bounce, vx }`,
+  multipliers, and `vx` for a belt. Without `ground` there is none. `meet`: see below.
+- `solids.add({ ... })` -> the thing, a plain object. Its shape: `w` and `h`; or `radius`, a ball; or `points`, x, y, x, y, ... without an inward corner, 16 at most; or `shapes`, several of those, each with
+  `density`, `deep`, `grip`, `bounce` and whatever the game wants to find on it again. `SOLID` has what is normal: 600 kg/m³ (wood), 1 m, 0.5, 0.1. A ball is as deep as a ball. `x`, `y` is the middle of its weight;
+  `vx`, `vy`, `angle`, `spin`, `forceX`, `forceY` and `twist` (N and N·m while they are set), `pull` (gravity times this), `held` (carried by the game: move `x` and `y` before a step), `data`.
+- What it says: `mass`, `turns` (how hard it is to turn, kg·m²), `radius` (to its furthest corner), `x0`, `y0`, `x1`, `y1` (the box round it), `asleep`, `on` (it touched something), `landed` (m/s it was hit with).
+- `solids.step(each)`: `each(a, b, at)` hears of every two that begin to touch: `at.x`, `at.y`, `at.nx`, `at.ny` (from `a` to `b`), `at.hard` (m/s), `at.kick` (N·s), `at.energy` (J), `at.partA`, `at.partB`. `a` is null where it is the ground.
+- `solids.meet = (a, b, at) => ...` is asked just before two touch for the first time: false, and they pass through each other until they are apart. `fried-break` has one ready.
+- `solids.part(body, pieces)` -> the things it is now, the biggest first and still the same object. Each goes on as its place in the whole did; not while a step runs. `solids.remove(body)`, `solids.list`.
+- `solids.shove(body, jx, jy, x, y)`: a kick in N·s, at a point of the world or through its middle. `solids.place(body, x, y, angle)`: it is there now and came from nowhere.
+- `solids.pick(x, y)` -> what is there. `solids.ray(x0, y0, x1, y1, out)` -> the first thing on the way, with `x`, `y`, `nx`, `ny`, `far`, `part` in `out`. `solids.spot(body, x, y)` and `solids.back(body, x, y)`: from its own drawing to the world and back.
+- For blasts: `solids.shields(x0, y0, x1, y1, body)` -> 1 where nothing stands between, else 0; `solids.facing(body, x, y)` -> m² it turns to a point.
+- `solids.wake()` after the ground has changed, `solids.wake(body)` for one. A touch, a shove, a force, a new place or speed wakes by itself, and the whole heap with it.
+- `box(w, h, x, y)` -> the points of a box. `measure(shape)` -> `area`, `x`, `y`, `turns`.
+
+What flies further in a step than it is big is looked for along its way, so a cannonball at 300 m/s doesn't jump a plank. Crates slide over the seams of a deck without catching on them: an edge that lies against a neighbour is never touched.
+The same calls give the same path in any browser. `JSON` puts a thing away and `add` takes it back.
+
+**What it costs** (Node 22, a cloud machine, no phone), ms a step of 1 / 60 s: 12 things in a heap 0.02, 50 0.11, 200 0.63; asleep 0.001, 0.005 and 0.02.
+
+**Simplified**: nothing bends; air does nothing (`fried-body` has that); the ground is asked under the corners of a thing, so a sharp peak can poke into the middle of a long plank: make peaks things that are `held`. A thing seen from above
+(`gravity: 0`) meets and turns as it should, and nothing rubs on the ground under it yet. In 3D all of it needs another solver: a corner then has three ways to go, and a thing three ways to turn. Types are in `addons/fried-solid.d.ts`.
+
+## fried-break.js — optional breaking: things come apart where they are hit
+
+Reach for it when a blow should leave something in pieces: a hull, a wall, a crate. Rules only, and repeatable: the same seed and the same blows break it the same way.
+
+```js
+import { createBreaks, cut, TOUGH } from "./addons/fried-break.js";
+import { box, createSolids } from "./addons/fried-solid.js";
+
+const solids = createSolids({ ground: { height: () => 0 } }), breaks = createBreaks(solids, { seed: 7 });
+const bricks = []; for (let y = 0; y < 6; y++) for (let x = 0; x < 4; x++) bricks.push({ points: box(0.5, 0.25, x * 0.5, y * 0.25), density: 2000, deep: 0.3, tough: TOUGH.stone });
+const wall = solids.add({ y: 0.75, shapes: bricks });
+solids.meet = breaks.meet;                                            // what flies into it breaks it
+solids.add({ x: -5, y: 1, radius: 0.1, density: 7200, vx: 40 });
+for (let i = 0; i < 60; i++) { solids.step(); breaks.step((pieces, at) => { /* a crash, as loud as at.hard */ }); }
+const now = breaks.hit(wall, { x: wall.x, y: wall.y, kick: 900 });    // or a blow of the game's own: null if it held
+cut(box(2, 1), 0, 0, 0.3, 1).length;                                  // a shape in two
+```
+
+**How it works.** A bar of chocolate breaks at its grooves. A thing here is made of parts, and the grooves are the seams where two parts lie against each other. Tearing costs work, so many joules for every square metre torn open, and a blow brings so much work and no more.
+The nearest crack is offered all of it, those further off less and less of what is left. A crack that gets what it costs goes right through; one that gets a tenth of it or more has begun, and the next blow finds it there. What no longer hangs together is a thing of its own, with its own weight, and floats or sinks by itself.
+
+- `createBreaks(world, { seed, hole, shards, crumb, reach })`. `world`: what `createSolids` gives. `reach` 0.5: how far a blow spreads, m. `shards` 4: the most pieces a part that is hit through breaks into, and `crumb` 0.003: smaller than so many m² they are gone. `hole` 0.3: how far into the picture a shot goes, for the water.
+- **Toughness**: `tough` on a part says what it costs, J/m², and only parts that have it break. `TOUGH`: `glass` 10, `ice` 5, `stone` 120, `wood` 8000, `iron` 150000, real ones, roundly. For a game that wants more splinters, take less. No two seams are quite as good: a third more or less, by the seed.
+- `breaks.hit(body, { x, y, kick, energy, reach })` -> null, or the things it is now, the biggest first and still the same object, so a game's `ship` stays its ship. `kick` in N·s (it does kick² / (2 × mass) of work), or `energy` in J. They keep the speed they had: a push is the game's to give. Not while `solids.step()` runs.
+- `solids.meet = breaks.meet` and `breaks.step(each)` after every step: what is hit hard enough comes apart, and what hit it goes on through the hole with the work that is left. Half of its push goes into the splinters. `each(pieces, at)` hears of it. A game with a `meet` of its own calls this one in it.
+- `breaks.frame(body)` finds the seams, and the gaps in its `rooms`, before the first blow does: for a hull without a deck. `breaks.worn(body)` -> 0 to 1, how cracked it is. `breaks.spent`: J that the last blow used up.
+- **Rooms**, `rooms` (see `fried-float`), go with the piece that has most of their walls. A wall that was shot away leaves a gap `hole` metres deep, one that tore off along its seams leaves the whole side open, and a wall between two rooms lets one run into the other.
+- `cut(points, x, y, dx, dy)` -> the shape in two, along that line.
+
+**With a blast** (`fried-blast`): in its `onReach(hit)` call `breaks.hit(hit.body, { x: hit.x, y: hit.y, energy: hit.energy, reach: 1.5 })` and don't return false. Take `energy`, not `kick`: the planks that caught it get all the work, and a kick on the whole of a heavy ship is little. The pieces are in the world then, and the blast pushes each by its size. A wooden ship of 24 t stays whole at a `power` of 600 and of 2000, gets holes at 6000 from a metre or so off, and breaks up at 12000 under her keel.
+
+**Simplified**: a thing at rest never breaks under its own weight, however long and thin, so a ship doesn't break her back on a rock unless she hits it; cracks run along seams and across the part that was hit, and not through the middle of a part next to it; nothing bends or dents.
+
+**What it costs** (Node 22, a cloud machine, no phone): nothing until a blow falls. The seams once 0.06 ms for 12 parts, 0.8 for 48, 1.9 for 200; a blow that breaks it 0.3, 0.7 and 3.4. Types are in `addons/fried-break.d.ts`.
+
+## fried-float.js — optional buoyancy: what the water does to things, and to a hull with a hole in it
+
+Reach for it when things have to float, drift, tilt with their load, fill and sink. Rules only: `fried-fluid` draws water,
+this says what it does to what lies in it. It works on `fried-solid`'s things and on any object with the same few fields.
+
+```js
+import { createFloat, SEA } from "./addons/fried-float.js";
+
+const sea = createFloat({ level: (x) => 0.2 * Math.sin(x), flow: (x, y, out) => { out.x = 0.5; out.y = 0; } }), dt = 1 / 60;
+// A box of wood, 4 m long, 1 m high and hollow, that weighs 1200 kg: with fried-solid `solids.add` makes one, here it is made by hand.
+const plank = (x0, y0, x1, y1) => ({ points: [x0, y0, x1, y0, x1, y1, x0, y1], deep: 2 });
+const hull = { x: 0, y: 1, angle: 0, vx: 0, vy: 0, spin: 0, mass: 1200, turns: 2400, cx: 0, cy: 0.3, shapes: [plank(-2, 0, 2, 0.2), plank(-2, 0.2, -1.8, 1), plank(1.8, 0.2, 2, 1)], rooms: [{ ...plank(-1.8, 0.2, 1.8, 1), water: 0, gaps: [] }] };
+sea.hole(hull.rooms[0], 1, 0.2, 0.3);                                  // 0.3 m wide, in her bottom
+for (let i = 0; i < 600; i++) {
+  sea.push([hull], dt);                                                // with fried-solid: sea.push(solids.list, solids.stepTime); solids.step();
+  if (!hull.borne) hull.vy -= SEA.gravity * dt; hull.borne = false;
+  hull.x += hull.vx * dt; hull.y += hull.vy * dt; hull.angle += hull.spin * dt;
+}
+hull.inside;                                                          // kg of water in her
+```
+
+**How it works.** A bath that is full to the brim runs over when you get in, by as much as you are big. Water pushes up with the weight of what ran over, and that is all there is to it: a thing goes down until what it
+pushes aside weighs as much as it does. So each part is cut off at the waterline, and what lies under it is pushed up at its own middle: that is why a hull tilts with its load, a plank lies flat, and a square beam half as heavy as water lies on its corner (real ones do).
+A hull is mostly air, so it pushes aside much more than it weighs. Let the sea into that air and it no longer does.
+
+- `createFloat({ level, flow, ... })`. `level`: how high the water stands, a number or a function of x, so waves are yours to choose (two sines, a tide, or `fried-swell`: `(x) => 5 * swell.height(x * 4)` at four characters a metre). `flow(x, y, out)`: how it goes, m/s (`fried-current`'s `at`). All can be changed at any time.
+- `SEA` has the other settings and what is normal: `thick` 1000 kg/m³ (1025 for the sea, 1400 for honey), `gravity`, `front` 1 and `back` 0.3 (what a face that goes through the water costs, before it and behind it), `skin` 0.02 (along it), `ripple` 0.25 (what bobs sends waves out and comes to rest),
+  `along` 0.5 (water that has to move with it), `leak` 0.6 (how much of the water that could come in by a hole does).
+- `sea.push(solids.list, dt)` before every step. What sleeps is left out: after the water has risen call `solids.wake()`. Afterwards each thing has `wet` (0 to 1) and `wasWet` (a splash: the first step over 0), and `inside`, kg of water in its rooms.
+- **Rooms**: `rooms` on a thing are its hollow places: `{ points, deep, water, gaps }`, `water` in m³, which a pump may take out. `gaps` are where there is no wall: `{ x0, y0, x1, y1, deep, to }` in the thing's own coordinates; `to` is the number of the room behind it, or the sea.
+  Water comes in as fast as the height of the sea over the hole sends it, runs level in there however the hull lies, and weighs where it is. `fried-break` finds the gaps of a broken hull by itself.
+- `sea.hole(room, x, y, long, deep)` -> a gap, there. `sea.air(body)` -> m³ of air left. `sea.at(x)` -> how high the water stands. `sea.lies(density)` -> how much of such a thing is under water; over 1 it goes down.
+
+**Without `fried-solid`** a thing needs `x`, `y`, `angle`, `vx`, `vy`, `spin`, `mass`, `turns`, `cx`, `cy` (the middle of its weight in its own coordinates) and `shapes` with `points` and `deep`. Where `borne` is true after `push`, its weight is in its speed already: add no gravity in that step, and set it to false.
+
+**What is real**: what floats lies within a millimetre of where the sum says, and water comes in by a hole as in the school book (Torricelli, times `leak`). **Simplified**: the sea doesn't feel the ship, so no wake; air never stays caught in a room, so a diving bell fills; water in a room is always level and never sloshes;
+the faces of the parts are all there is, so a hull that isn't smooth in the picture isn't smooth in the water either. From above a ship is always in the water: give her a drag of her own there. 3D would need the same cuts through a solid, by a plane in place of a line.
+
+**What it costs** (Node 22, a cloud machine, no phone): 0.005 ms a step for 12 things in waves, 0.02 for 50, 0.08 for 200. Types are in `addons/fried-float.d.ts`.
+
+## fried-current.js — optional currents: water or air that goes somewhere
+
+Reach for it when things should drift: a river, a whirlpool, a tide, a wind over a field. A few plain pieces that add up, to ask at any point and to draw. For water that is stirred and has waves of its own there is `fried-fluid`.
+
+```js
+import { arrow, createCurrent, KINDS } from "./addons/fried-current.js";
+
+const current = createCurrent({ parts: [{ kind: "stream", y: -1, flowX: 1.2, wide: 6 }, { kind: "tide", flowX: 0.8, period: 60, high: 0.5 }] });
+const whirl = current.add({ kind: "swirl", x: 30, y: -4, speed: 3, radius: 2, pull: 0.5 });
+current.step(1 / 60);
+const w = current.at(31, -4);                                          // m/s: w.x, w.y
+arrow(w.x, w.y);                                                       // the arrow for a chart
+current.drift([{ x: 1, y: -1 }], 1 / 60);                              // a leaf goes along
+KINDS.length;                                                          // stream, swirl, tide
+```
+
+- `createCurrent({ parts, bed, top })`. `KINDS` has the three kinds of pieces there are. They are plain objects in `current.parts`, and every number in them can be changed at any time:
+  - `stream`: `x`, `y` a point in its middle, `flowX`, `flowY` m/s there, `wide` from bank to bank (everywhere if left out). Fastest in the middle and nothing at the banks.
+  - `swirl`: `x`, `y`, `speed` m/s at `radius`, where it is fastest (below 0 it goes round clockwise), `pull` m/s towards its middle there, `reach`, where nothing is left of it. Inside it turns like a wheel, outside ever more slowly.
+  - `tide`: `flowX`, `flowY` at its strongest, `period` s from flood to flood, `high` m it rises and falls, `from` s it is ahead. It runs fastest at half height and stands still when it turns.
+- `current.at(x, y, out)` -> `out.x`, `out.y`. It can be handed on by itself: `createFloat({ flow: current.at })`. `current.high`: how high the tides stand now, to add to the water's level.
+- **The bottom**: `bed` (a number or a function of x) and `top`: from the side, the water goes slower the nearer the bottom it is. `current.strength`: all of it times this.
+- `current.add(part)`, `current.remove(part)`, `current.step(dt)`, `current.time`, which can be set.
+- `current.drift(points, dt)` moves `{ x, y }` along: foam or leaves that show how it goes. `arrow(x, y, least)` -> one of eight arrows, or a dot.
+
+It is the same field from the side and from above: a swirl is a whirlpool from above, and water that turns over from the side. **Simplified**: the pieces don't know of each other, of rocks or of the shore, and nothing that swims stirs them. In 3D a swirl would need an axis, the rest stays.
+1000 questions to three pieces take 0.05 ms (Node 22, a cloud machine, no phone). Types are in `addons/fried-current.d.ts`.
 
 ## fried-epub.js — optional: an EPUB book read into plain paragraphs
 

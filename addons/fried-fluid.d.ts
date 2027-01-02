@@ -28,6 +28,8 @@ export interface FluidSettings {
   gravityY: number;
   /** 0..1, the share of its speed the ground takes back for every row the water runs. */
   bed: number;
+  /** Seconds until half the turn of a whirlpool has gone; 0: none form. */
+  whirlLife: number;
 }
 /** `float`: it drifts and bobs instead of staying put. `seed` picks a rock's outline. */
 export interface FluidRock { x: number; y: number; r: number; float?: boolean; seed?: number }
@@ -58,6 +60,8 @@ export interface Fluid {
   readonly idle: boolean;
   readonly settings: FluidSettings;
   readonly rocks: Required<FluidRock>[];
+  /** The whirlpools in it now: where the eye of each is, how wide it is in rows and how fast it turns (above 0: clockwise). */
+  readonly whirls: { x: number; y: number; r: number; spin: number }[];
   set(next: Partial<FluidSettings>): Fluid;
   step(dt: number): Fluid;
   /** Steps on to a loop's clock, `rate` times a second; returns how many it took. */
@@ -69,7 +73,7 @@ export interface Fluid {
   stir(x0: number, y0: number, x1: number, y1: number, opts?: { dt?: number; ink?: number; amount?: number; radius?: number; force?: number }): Fluid;
   /** Takes ink away along a stroke: `amount` is the share that goes, `ink` which one (-1, the default: all of them). */
   wipe(x0: number, y0: number, x1?: number, y1?: number, opts?: { radius?: number; amount?: number; ink?: number }): Fluid;
-  splash(x: number, y: number, opts?: { ink?: number; amount?: number; radius?: number; power?: number; jets?: number; turn?: number; wide?: number; deep?: number }): Fluid;
+  splash(x: number, y: number, opts?: { ink?: number; amount?: number; radius?: number; power?: number; jets?: number; turn?: number; wide?: number; deep?: number; over?: number; mouth?: number }): Fluid;
   setRocks(rocks?: readonly FluidRock[]): Fluid;
   /** Walls the page draws itself: one number a character, 0 for none; null for no walls. */
   setWalls(cells: Uint8Array | Float32Array | readonly number[] | null): Fluid;

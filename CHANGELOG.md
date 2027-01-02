@@ -7,7 +7,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
-## [Unreleased]
+## [0.93.0] - 2027-01-02
 
 ### Added
 - `fried-foley`: `boom({ size, far, wet })`, something blows up: a crack, a low thump, a tail and bits that fall after it. Further off it's later, quieter and duller, under water there's no
@@ -15,6 +15,53 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - `examples/foley/`: a button for it, further off at each press.
 
 Without it every sound is what it was, to the last sample.
+
+## [0.92.0] - 2027-01-02
+
+### Added
+- `examples/ship/`: a small ship sawn open, to shoot holes in, load, blow up and pump dry, in a swell or a storm, with all four of them.
+
+Nothing that was there changes.
+
+## [0.91.0] - 2027-01-02
+
+### Added
+- `fried-current`: streams, swirls and tides that add up. `createCurrent({ parts })`, `at(x, y)`, `drift(points, dt)` for foam that shows how it goes, `arrow` for a chart.
+
+Nothing that was there changes.
+
+## [0.90.0] - 2027-01-02
+
+### Added
+- `fried-break`: things that come apart where they are hit. `createBreaks(solids, { seed })`, `hit(body, { x, y, kick })` -> null or the pieces; `solids.meet = breaks.meet` for what flies into them. `TOUGH` has what a square metre of crack costs in glass,
+  stone, wood and iron. A hull's rooms go with their walls and are open where those are gone.
+
+Nothing that was there changes.
+
+## [0.89.0] - 2027-01-02
+
+### Added
+- `fried-float`: what the water does to things. `createFloat({ level, flow }).push(list, dt)` before every step: each part is held up by what it pushes aside, so a plank lies flat and a hull tilts with its load. `rooms` with `gaps` fill, run into each
+  other, and take a hull down.
+
+Nothing that was there changes.
+
+## [0.88.0] - 2027-01-02
+
+### Added
+- `fried-solid`: things with corners. `createSolids({ ground })`, `add({ w, h })`, `{ points }`, `{ radius }` or `{ shapes }`, a thing of many parts: they fall, stack, slide, tip over and sleep once they lie still. `step(each)` tells who hit
+  whom and how hard, `meet` is asked before, `part` takes a thing apart. A cannonball doesn't jump a plank, however fast, and a crate doesn't catch on the seams of a deck.
+
+Nothing that was there changes.
+
+## [0.87.0] - 2027-01-02
+
+### Added
+- `fried-fluid`: whirlpools. With `whirlLife`, what `stir` takes round and round goes on turning by itself: one round whirl with a dip, two arms of foam and a pull on what
+  floats, that drifts on the current, breaks on a rock and dies down by itself. `water.whirls` says where they are.
+- `fried-fluid`: `splash({ over, mouth })`: the water wells up out of a small mouth over so many seconds and runs out from there, instead of standing there wide at once.
+
+Without them water is drawn and moves as it did.
 
 ## [0.86.0] - 2027-01-02
 

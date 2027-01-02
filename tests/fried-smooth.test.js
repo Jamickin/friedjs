@@ -126,6 +126,18 @@ test("smooth: thin foam winks here and there, and never all of it at once", () =
   }
 });
 
+test("smooth: a whirl goes round between the steps too, evenly, and its water is the same at every setting", () => {
+  const swirl = (o) => { const w = createFluid(100, 50, { inks: 1, whirlLife: 8, halfLife: 60, ...o }), ring = (a) => [50 + Math.cos(a) * 18, 25 + Math.sin(a) * 9]; for (let k = 0; k < 56; k++) { if (k < 40) w.stir(...ring(k * 0.4), ...ring(k * 0.4 + 0.4), { dt: 1 / 8, amount: 0.6 }); w.step(1 / 8); } return w; };
+  all((v) => { const w = swirl(with_(v)); assert.equal(w.whirls.length, 1); return [w.whirls, w.ink(50, 30), w.height(44, 25)]; });
+  const w = swirl({ smooth: createSmooth({ value: 1 }) }), steps = [], rest = [], g = createGrid(100, 50), mean = (a) => a.reduce((x, y) => x + y, 0) / a.length;
+  let was = null;
+  w.update(0);
+  for (let k = 1; k <= 180; k++) { const n = w.update(k / 60); g.clear(); w.draw(g, { inks: [REDS], relief: 0, glint: false }); if (was) (n ? steps : rest).push(g.fg.reduce((a, c, i) => a + Math.abs(((c >> 8) & 255) - ((was[i] >> 8) & 255)), 0)); was = g.fg.slice(); }
+  assert.ok(mean(steps) < mean(rest) * 1.4, `its arms jump: ${mean(steps)} at a step, ${mean(rest)} between`);
+  w.set({ whirlLife: 0 }); w.step(1 / 8); w.between(0.5); assert.ok(w.draw(g, { inks: [REDS] }) >= 0, "one that is gone goes down on the way"); assert.equal(w.whirls.length, 0);
+  w.clear(); g.clear(); w.between(0.5); w.draw(g, { inks: [REDS] }); assert.ok(g.ch.every((c) => c === 32));
+});
+
 test("smooth: from one step to the next in small parts: the biggest jump is a fraction of the 8-bit one", () => {
   const biggest = (make) => [0, 1].map((v) => {
     const smooth = createSmooth({ value: v }), { update, draw } = make(smooth), g = createGrid(40, 20), jumps = [];
