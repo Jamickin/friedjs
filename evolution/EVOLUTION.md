@@ -1239,7 +1239,37 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - gates run: see the pull request.
 - consumers migrated: none.
 
-## 112. Maps on models (unreleased)
+## 110. A menu that makes way (0.70.0)
+- id: 110
+- date: 2026-12-29
+- friction evidence: James, in the taxi's channel: "time of day picker in fried tools and here to slect time of day which fades menu so you can see outside". A panel along the bottom of a phone hides the road that its sliders change.
+- change: `addons/fried-panel.js`: `hour`, one number from 0 to 24, and `smooth`, a place for how things move; on any slider `look`, `stops`, `tint`. Two small addons that it uses and a game can use alone: `addons/fried-peek.js` (the fading) and `addons/fried-day.js` (the hour's words, clock, colours).
+- a mask, not `opacity`: what stays stays inside the menu, so nothing is moved or drawn twice, and the menu still gets every press while it can't be seen. All of it goes, since a dark menu left at a tenth would dim the very light that is being chosen.
+- it begins when the slider moves, not when it is touched: a finger that starts on a slider may be pulling the list. A tap or a key shows the scene for 0.9 seconds.
+- in four steps, 8-bit; one with reduced motion; smoothly where `smooth` is at 1.
+- the hour glides: a slider in quarters of an hour moves the light in jumps, right at 8-bit. `createDay` in `fried-day` goes there evenly when the game's `smooth` is above 0. Neither file imports the setting: anything with a `value` will do, so this and that one can go in in either order.
+- a new light only when there is one: `update` says so, and it asks for no more pictures a second than the setting.
+- not changed: a panel with neither `hour` nor `smooth` nor a slider marked `look` has the same rows as in 0.65.0. The far road and all else that draws it keep their light (`scene.light` has the numbers it had).
+- checked: Chromium at 280, 360 and 390 wide by touch and 1280 by mouse and arrow key: dragged, let go, tapped, put back, reduced motion, the player's menu; looked at. With the draft of `fried-smooth` in one copy as well. Not checked: a real phone, Safari, Firefox; the taxi with it.
+- tests: `tests/fried-peek.test.js` (6), 2 more in `tests/fried-panel.test.js`.
+- gates run: see the pull request.
+
+## 121. A card that is taken away for a moment (0.71.0)
+- id: 121 (103 to 120 are drafts beside it)
+- date: 2027-01-02
+- friction evidence: James, in his notes, of the taxi: "Swapping to GPU got message Graphics card gave up." The taxi says that one sentence for three different things, and why it was stood in the console alone.
+- looked for it in the files the taxi carries, on Mesa's software card with a browser's rules laid on top (pictures a step, numbers, corners past the end of a buffer, things used after they were thrown away, an error asked for after each call): eight mixes of shadows, wet roads and maps, each with a switch from the processor, and 100 changes at random on the road. None failed. What can't be run here is the compiler for Direct3D, which a browser on Windows hands the card's steps to.
+- found on the way: a browser can take a card away in the middle of a picture and says so only after it. Until then `fenceSync` gives null, and asking about null throws; the page took that for the end. Made up in a test (`fried-card: a card that goes away in the middle of a picture`), at the first step, at the last and while it draws: the old file throws in the picture after it, this one misses pictures until the card is back. Whether that is what James met isn't known.
+- change, `addons/fried-card.js`: every picture goes through `one`, which asks first whether the card is there, takes what breaks off while it is going for a picture missed, and puts the card's settings back in order after one that broke off. `card.trouble` and what is thrown say why, in a sentence and in lines to copy.
+- asked again after a new step or another size (`getError`): a refusal there left the page dark and nobody was told. Not at every picture, because asking holds the page up.
+- a step refused without a word of why is a card that is going, so the next picture tries it again; with a word of why it is thrown at once.
+- not changed: the pictures, the steps themselves and how often the card is asked in a game that runs.
+- not checked: a real card that is taken away; Windows; Safari, Firefox.
+- tests: two more in `tests/fried-card.test.js`, and more in the one on mistakes in a game's own lines.
+- gates run: see the pull request.
+- consumers migrated: `examples/graphics-card`.
+
+## 112. Maps on models (0.72.0)
 - id: 112 (103 to 120 are drafts beside it)
 - date: 2026-12-29
 - friction evidence: James, in the taxi's channel: "fried addition: able to stick normal maps, light maps and rough maps etc on top of the fried models very easily, fried allows this and thus one can find maps and make the game look like they want it to look like fairly easily. still fried, still ai first, jsut additionally."
