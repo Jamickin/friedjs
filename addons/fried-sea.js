@@ -31,12 +31,14 @@
 // Metres, seconds, y up. `toward` is degrees on the ground: 0 is where x grows, 90 where z grows.
 
 const LN2 = 0.6931471805599453, G = 9.81, MOST = 32, STEEP = 0.142, PATCH = 1.5, PATCHES = 0.046, HIGH = 2 * Math.SQRT2, HIGHEST = HIGH / 0.6, FULL = 1 / 6, GONE = 1 / 3;
+// 2 to every whole power from -1010 up: what halving or doubling as often comes to, to the last digit.
+const TWO = new Float64Array(2034); TWO[1010] = 1; for (let i = 1011; i < 2034; i++) TWO[i] = TWO[i - 1] * 2; for (let i = 1009; i >= 0; i--) TWO[i] = TWO[i + 1] * 0.5;
 const mod1 = (v) => v - Math.floor(v);
 // Sine, powers and logarithms of its own: the browsers' differ in the last digit, and two players would see two seas in the end.
 function exp(x) {
   if (x < -700) return 0; const n = Math.floor(x / LN2 + 0.5), r = x - n * LN2;
   let s = 1 + r * (1 + r * (1 / 2 + r * (1 / 6 + r * (1 / 24 + r * (1 / 120 + r * (1 / 720 + r * (1 / 5040 + r * (1 / 40320 + r * (1 / 362880 + r * (1 / 3628800 + r * (1 / 39916800 + r / 479001600)))))))))));
-  for (let i = n; i > 0; i--) s *= 2; for (let i = n; i < 0; i++) s *= 0.5; return s;
+  return n < 1024 ? s * TWO[n + 1010] : n > 1024 ? Infinity : s * TWO[2033] * 2;
 }
 function ln(x) { let n = 0; while (x > 1.5) { x /= 2; n++; } while (x < 0.75) { x *= 2; n--; } const s = (x - 1) / (x + 1), q = s * s; let t = s, sum = 0; for (let i = 1; i < 40; i += 2) { sum += t / i; t *= q; } return 2 * sum + n * LN2; }
 const tanh = (x) => { if (x > 20) return 1; const e = exp(-2 * x); return (1 - e) / (1 + e); };
@@ -46,7 +48,7 @@ const cosOf = (t) => { t -= Math.floor(t + 0.5); return wave(0.25 - (t < 0 ? -t 
 const sinOf = (t) => { t -= Math.floor(t + 0.5); return wave(t > 0.25 ? 0.5 - t : t < -0.25 ? -0.5 - t : t); };
 const hash = (n) => { let h = Math.imul(n ^ 0x5bd1e995, 0x2c1b3c6d); h = Math.imul(h ^ (h >>> 13), 0x297a2d39); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 // How many radians a metre a wave has that comes by every so often, over ground `depth` down.
-function turnsFor(w2, gravity, depth) { const deep = w2 / gravity; if (!(depth < 1e6)) return deep; let k = Math.max(deep, Math.sqrt(w2 / (gravity * depth))); for (let i = 0; i < 40; i++) k = (k + deep / tanh(k * depth)) / 2; return k; }
+function turnsFor(w2, gravity, depth) { const deep = w2 / gravity; if (!(depth < 1e6)) return deep; let k = Math.max(deep, Math.sqrt(w2 / (gravity * depth))); for (let i = 0; i < 40; i++) { const was = k; k = (k + deep / tanh(k * depth)) / 2; if (k === was) break; } return k; }
 
 /**
  * How fast a wave runs, m/s: `long` metres from crest to crest, over ground `depth` metres down.
@@ -88,8 +90,21 @@ export function createGusts({ toward = 0, speed = 8, size = 70, share = 0.3 } = 
   if (!Number.isFinite(toward + speed) || !(size > 0) || !(share >= 0 && share <= 1)) throw new TypeError(`createGusts({ toward, speed, size, share }): size is metres above 0, share 0 to 1, the others are numbers (got ${JSON.stringify({ toward, speed, size, share })})`);
   const c = cosOf(mod1(toward / 360)), s = sinOf(mod1(toward / 360)), a = 1 / size, b = 2.3 / size;
   // (Two sheets of blots over each other, one a little slower: so they form and fade on their way.)
-  const gusts = { toward, speed, size, share, at(x, z, time = 0) { const u = x * c + z * s, v = z * c - x * s, n = 0.5 + 1.35 * (0.68 * blot((u - speed * time) * a * 0.7, v * a) + 0.32 * blot((u - speed * 0.6 * time) * b + 31.7, v * b)), g = (n - 1 + gusts.share) * 5 + 0.5; return !(g > 0 && gusts.share > 0) ? 0 : g > 1 ? 1 : g; } }; return gusts;
+  const gusts = {
+    toward, speed, size, share,
+    at(x, z, time = 0) { ONE[0] = 0; gusts.line(x, z, 0, 0, 1, ONE, time); return ONE[0]; },
+    /** The same for `many` spots in a row, the first at (x, z) and each (dx, dz) further, into the list `out`. */
+    line(x, z, dx, dz, many, out, time = 0) {
+      for (let i = 0; i < many; i++) {
+        const px = x + dx * i, pz = z + dz * i, u = px * c + pz * s, v = pz * c - px * s, n = 0.5 + 1.35 * (0.68 * blot((u - speed * time) * a * 0.7, v * a) + 0.32 * blot((u - speed * 0.6 * time) * b + 31.7, v * b)), g = (n - 1 + gusts.share) * 5 + 0.5;
+        out[i] = !(g > 0 && gusts.share > 0) ? 0 : g > 1 ? 1 : g;
+      }
+      return out;
+    },
+  };
+  return gusts;
 }
+const ONE = new Float64Array(1);
 // Smooth blots, -1/2 to 1/2, one to each square of 1.
 const dot = (i, j) => { let h = Math.imul(i, 374761393) + Math.imul(j, 668265263) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296 - 0.5; };
 function blot(x, z) { const i = Math.floor(x), j = Math.floor(z); let u = x - i, v = z - j; u *= u * (3 - 2 * u); v *= v * (3 - 2 * v); const a = dot(i, j), c = dot(i, j + 1); return (a + (dot(i + 1, j) - a) * u) * (1 - v) + (c + (dot(i + 1, j + 1) - c) * u) * v; }
@@ -199,58 +214,67 @@ export function createSea(options = {}) {
     fields = kept;
   }
   // How high (GA), how much sharper (GB), how far on (GT), which way (GX, GZ: turns a metre) and how short (GK) each wave is at a spot. Gives how much of it all is left where it breaks: waves get no higher than six tenths of the depth.
-  let worn = 1, rush = 0, tall = 0;
-  function feel(x, z, slopes) {
-    const d = tide - bed.at(x, z); worn = 0; rush = 0; tall = 0; if (!(d > 0)) return false; let e = 0, past = 0;
+  // (`worn`, `rush` and `tall` are in a list, LEFT, and so is the spot, SPOT: a number with a fraction that two functions share, or hand to each other, is a new little thing to throw away each time it is written.)
+  const LEFT = new Float64Array(3), SPOT = new Float64Array(2), WORN = 0, RUSH = 1, TALL = 2;
+  function feel(slopes) {
+    const x = SPOT[0], z = SPOT[1], d = tide - bed.at(x, z); LEFT[WORN] = LEFT[RUSH] = LEFT[TALL] = 0; if (!(d > 0)) return false; let e = 0, past = 0;
     for (let i = 0; i < n; i++) {
-      const f = FIELD[i]; let g = 1, p = 0, k = 1, c2 = C2[i], r = d; GX[i] = KX[i]; GZ[i] = KZ[i];
+      const f = FIELD[i], kx = KX[i], kz = KZ[i], a0 = A[i]; let g = 1, p = 0, c2 = C2[i], r = d; if (slopes) { GX[i] = kx; GZ[i] = kz; GK[i] = 1; }
       if (f) {
-        const V = f.D, w = f.nn + 1; let u = ((x * DX[i] + z * DZ[i]) - f.s0) * f.by, v = ((z * DX[i] - x * DZ[i]) - f.n0) * f.by; u = u > 0 ? (u < f.ns ? u : f.ns) : 0; v = v > 0 ? (v < f.nn ? v : f.nn) : 0; const a = u === f.ns ? f.ns - 1 : u | 0, b = v === f.nn ? f.nn - 1 : v | 0, o = (a * w + b) * PER, q = o + w * PER; u -= a; v -= b; const A0 = (1 - u) * (1 - v), B0 = (1 - u) * v, A1 = u * (1 - v), B1 = u * v;
-        p = V[o] * A0 + V[o + 5] * B0 + V[q] * A1 + V[q + 5] * B1; g = V[o + 1] * A0 + V[o + 6] * B0 + V[q + 1] * A1 + V[q + 6] * B1; c2 = V[o + 2] * A0 + V[o + 7] * B0 + V[q + 2] * A1 + V[q + 7] * B1; k = V[o + 3] * A0 + V[o + 8] * B0 + V[q + 3] * A1 + V[q + 8] * B1;
+        const V = f.D, ex = DX[i], ez = DZ[i], ns = f.ns, nn = f.nn, w = (nn + 1) * PER; let u = ((x * ex + z * ez) - f.s0) * f.by, v = ((z * ex - x * ez) - f.n0) * f.by; u = u > 0 ? (u < ns ? u : ns) : 0; v = v > 0 ? (v < nn ? v : nn) : 0; const a = u === ns ? ns - 1 : u | 0, b = v === nn ? nn - 1 : v | 0, o = a * w + b * PER, q = o + w; u -= a; v -= b; const A0 = (1 - u) * (1 - v), B0 = (1 - u) * v, A1 = u * (1 - v), B1 = u * v;
+        p = V[o] * A0 + V[o + 5] * B0 + V[q] * A1 + V[q + 5] * B1; g = V[o + 1] * A0 + V[o + 6] * B0 + V[q + 1] * A1 + V[q + 6] * B1; c2 = V[o + 2] * A0 + V[o + 7] * B0 + V[q + 2] * A1 + V[q + 7] * B1;
         r = V[o + 4] * A0 + V[o + 9] * B0 + V[q + 4] * A1 + V[q + 9] * B1;
-        if (slopes) { const ps = ((V[q] - V[o]) * (1 - v) + (V[q + 5] - V[o + 5]) * v) * f.by, pn = ((V[o + 5] - V[o]) * (1 - u) + (V[q + 5] - V[q]) * u) * f.by; GX[i] += ps * DX[i] - pn * DZ[i]; GZ[i] += ps * DZ[i] + pn * DX[i]; }
+        if (slopes) { GK[i] = V[o + 3] * A0 + V[o + 8] * B0 + V[q + 3] * A1 + V[q + 8] * B1; const ps = ((V[q] - V[o]) * (1 - v) + (V[q + 5] - V[o + 5]) * v) * f.by, pn = ((V[o + 5] - V[o]) * (1 - u) + (V[q + 5] - V[q]) * u) * f.by; GX[i] = kx + (ps * ex - pn * ez); GZ[i] = kz + (ps * ez + pn * ex); }
       }
-      const a = A[i] * g, b = c2 * a * a; GA[i] = a; GB[i] = sharp * (b < a / 4 ? b : a / 4); GT[i] = KX[i] * x + KZ[i] * z + PH[i] + p; GK[i] = k; e += a * a; if (g > 0) { const w = A[i] / (r > 1e-3 ? r : 1e-3); past += (w * w * g * g) / (g * g + 0.05); }
+      const a = a0 * g, b = c2 * a * a; GA[i] = a; GB[i] = sharp * (b < a / 4 ? b : a / 4); GT[i] = kx * x + kz * z + PH[i] + p; e += a * a; if (g > 0) { const w = a0 / (r > 1e-3 ? r : 1e-3); past += (w * w * g * g) / (g * g + 0.05); }
     }
     // (What is as good as gone there says nothing. And foam is where they break now, not where they broke before.)
-    const here = e / (d * d), q = (8 / 0.36) * (past > here ? past : here); worn = 1 / Math.sqrt(Math.sqrt(1 + q * q)); rush = HIGHEST * Math.sqrt(here); if (past > here) rush *= Math.sqrt(here / past); tall = HIGH * Math.sqrt(e) * worn; return true;
+    const here = e / (d * d), q = (8 / 0.36) * (past > here ? past : here), worn = 1 / Math.sqrt(Math.sqrt(1 + q * q)); LEFT[WORN] = worn; if (slopes) { LEFT[RUSH] = past > here ? HIGHEST * Math.sqrt(here) * Math.sqrt(here / past) : HIGHEST * Math.sqrt(here); LEFT[TALL] = HIGH * Math.sqrt(e) * worn; } return true;
   }
   // Above 0 where a breaker is white: `crest`, how high over the rest it stands just there, for waves `high`, over ground `room` times as deep as waves like that need to stay whole. Going down by the depth, so that
   // between two corners of a cloth the edge of the white follows the ground. `seen`: how much of the waves a picture can show; of the rest it shows the white where there is most of it.
-  const surf = (crest, room, high, x, z, seen = 1, spots = 1) => Math.max(-1, Math.min(0.6, crest + spots * 0.5 * blot(x / PATCH, z / PATCH) - seen * (room > 1.43 ? 1.1 + (room - 1.43) * 3 : room > 0.77 ? 0.5 + (room - 0.77) * 0.91 : room > 0.25 ? 0.5 : 0.5 - (0.25 - room) * 6) - (1 - seen) * (room - 0.31) * 3 - (high < 0.15 ? (0.15 - high) * 20 : 0)));
+  // (`spot`: the blot that lies there, as much of it as the picture can show. What `surf` is asked lies in SURF, in that order, and what it says comes last in it.)
+  const SURF = new Float64Array(6);
+  function surf() {
+    const room = SURF[1], high = SURF[2], seen = SURF[4];
+    SURF[5] = Math.max(-1, Math.min(0.6, SURF[0] + SURF[3] - seen * (room > 1.43 ? 1.1 + (room - 1.43) * 3 : room > 0.77 ? 0.5 + (room - 0.77) * 0.91 : room > 0.25 ? 0.5 : 0.5 - (0.25 - room) * 6) - (1 - seen) * (room - 0.31) * 3 - (high < 0.15 ? (0.15 - high) * 20 : 0)));
+  }
   function coastLevel(x, z, fine) {
-    if (!feel(x, z, false)) return tide; let y = 0, y2 = 0;
+    SPOT[0] = x; SPOT[1] = z; if (!feel(false)) return tide; const worn = LEFT[WORN]; let y = 0, y2 = 0;
     for (let i = 0; i < n; i++) { let part = 1; if (fine > 0) { const l = L[i]; if (l <= fine) break; if (l < 2 * fine) part = l / fine - 1; } const c = cosOf(GT[i]); y += part * GA[i] * c; y2 += part * GB[i] * (2 * c * c - 1); }
     return tide + worn * y + worn * worn * y2;
   }
-  function coastLine(x, z, dx, dz, many, y, fine, foam) {
+  function coastLine(x, z, dx, dz, many, y, fine, foam, wet) {
     if (E.length < many) { E = new Float64Array(many * 2); Y2 = new Float64Array(many * 2); UP = new Float64Array(many * 2); UP2 = new Float64Array(many * 2); D = new Float64Array(many * 2); }
     const next = typeof fine !== "number" ? fine : null, short = next ? 0 : fine; let any = false; for (let j = 0; j < many; j++) { const d = tide - bed.at(x + j * dx, z + j * dz); D[j] = d; if (d > 0) any = true; y[j] = E[j] = Y2[j] = UP[j] = UP2[j] = 0; }
-    if (S.length < E.length) { S = new Float64Array(E.length); W = new Float64Array(E.length); } S.fill(0, 0, many); W.fill(0, 0, many); let whole = 0, kept = 0; const across = next ? Math.hypot(dx, dz) : 0, along = next ? Math.hypot(next[0], next[1]) : 0;
+    if (S.length < E.length) { S = new Float64Array(E.length); W = new Float64Array(E.length); } S.fill(0, 0, many); W.fill(0, 0, many); let whole = 0, kept = 0; const deep = D, e2 = E, y2 = Y2, up = UP, up2 = UP2, sure = S, worst = W, pointed = sharp, across = next ? Math.hypot(dx, dz) : 0, along = next ? Math.hypot(next[0], next[1]) : 0;
     if (any) for (let i = 0; i < n; i++) {
       const a0 = A[i], w = F[i] * F[i], kx = KX[i], kz = KZ[i], f = FIELD[i], l = L[i], turn = kx * dx + kz * dz; if (a0 === 0) continue; let part = 1, turns = Math.abs(turn);
       if (next) { turns = Math.max(turns, Math.abs(kx * next[0] + kz * next[1])); part = turns >= GONE ? 0 : turns > FULL ? (GONE - turns) / (GONE - FULL) : 1; } else if (short > 0) part = l <= short ? 0 : l < 2 * short ? l / short - 1 : 1;
       whole += a0 * a0 * w * w; kept += part * part * a0 * a0 * w * w; let t = kx * x + kz * z + PH[i], u = 0, v = 0, du = 0, dv = 0, V = null, wide = 0;
       if (f) { V = f.D; wide = f.nn + 1; u = ((x * DX[i] + z * DZ[i]) - f.s0) * f.by; v = ((z * DX[i] - x * DZ[i]) - f.n0) * f.by; du = (dx * DX[i] + dz * DZ[i]) * f.by; dv = (dz * DX[i] - dx * DZ[i]) * f.by; }
+      const c0 = C2[i];
       for (let j = 0; j < many; j++, t += turn, u += du, v += dv) {
-        if (!(D[j] > 0)) continue; let a = a0, c2 = C2[i], p = 0, q = part;
+        if (!(deep[j] > 0)) continue; let a = a0, c2 = c0, p = 0, q = part;
         if (V) {
           const uu = u > 0 ? (u < f.ns ? u : f.ns) : 0, vv = v > 0 ? (v < f.nn ? v : f.nn) : 0, m = uu === f.ns ? f.ns - 1 : uu | 0, b = vv === f.nn ? f.nn - 1 : vv | 0, o = (m * wide + b) * PER, r = o + wide * PER, s = uu - m, h = vv - b, A0 = (1 - s) * (1 - h), B0 = (1 - s) * h, A1 = s * (1 - h), B1 = s * h;
-          const g = V[o + 1] * A0 + V[o + 6] * B0 + V[r + 1] * A1 + V[r + 6] * B1; a *= g; if (!(a > 0)) continue; E[j] += a * a; const least = V[o + 4] * A0 + V[o + 9] * B0 + V[r + 4] * A1 + V[r + 9] * B1, w0 = a0 / (least > 1e-3 ? least : 1e-3); W[j] += (w0 * w0 * g * g) / (g * g + 0.05);
+          const g = V[o + 1] * A0 + V[o + 6] * B0 + V[r + 1] * A1 + V[r + 6] * B1; a *= g; if (!(a > 0)) continue; e2[j] += a * a; const least = V[o + 4] * A0 + V[o + 9] * B0 + V[r + 4] * A1 + V[r + 9] * B1, w0 = a0 / (least > 1e-3 ? least : 1e-3); worst[j] += (w0 * w0 * g * g) / (g * g + 0.05);
           // (Where it is shorter it can show falsely sooner.)
           if (next) { const k = turns * (V[o + 3] * A0 + V[o + 8] * B0 + V[r + 3] * A1 + V[r + 8] * B1); if (k > FULL) q = k >= GONE ? 0 : (GONE - k) / (GONE - FULL); } if (q === 0) continue;
           p = V[o] * A0 + V[o + 5] * B0 + V[r] * A1 + V[r + 5] * B1; c2 = V[o + 2] * A0 + V[o + 7] * B0 + V[r + 2] * A1 + V[r + 7] * B1;
-        } else { E[j] += a * a; const w0 = a / D[j]; W[j] += (w0 * w0) / 1.05; }
-        if (q === 0) continue; let b = c2 * a * a; b = sharp * (b < a / 4 ? b : a / 4); const c = cosOf(t + p), e = 2 * c * c - 1; S[j] += q * a * a; a *= q; b *= q; y[j] += a * c; Y2[j] += b * e; UP[j] += a * w * c; UP2[j] += 4 * b * w * e;
+        } else { e2[j] += a * a; const w0 = a / deep[j]; worst[j] += (w0 * w0) / 1.05; }
+        if (q === 0) continue; let b = c2 * a * a; b = pointed * (b < a / 4 ? b : a / 4); const c = cosOf(t + p), e = 2 * c * c - 1; sure[j] += q * a * a; a *= q; b *= q; y[j] += a * c; y2[j] += b * e; up[j] += a * w * c; up2[j] += 4 * b * w * e;
       }
     }
-    const wet = edge < Infinity, apart = Math.max(across, along), part = apart > PATCH ? 0 : apart > PATCH / 2 ? 2 - apart / (PATCH / 2) : 1, own = PATCHES * rough * rough, from = wet ? edge * Math.sqrt((kept + 2 * part * part * own) / (whole + 2 * own || 1)) : 0;
+    if (wet) for (let j = 0; j < many; j++) wet[j] = D[j];
+    const white = edge < Infinity, apart = Math.max(across, along), part = apart > PATCH ? 0 : apart > PATCH / 2 ? 2 - apart / (PATCH / 2) : 1, own = PATCHES * rough * rough, from = white ? edge * Math.sqrt((kept + 2 * part * part * own) / (whole + 2 * own || 1)) : 0;
     for (let j = 0; j < many; j++) {
       const d = D[j]; if (!(d > 0)) { y[j] = tide; if (foam) foam[j] = -0.15; continue; }
       const e = Math.sqrt(E[j]), here = E[j] / (d * d), past = W[j], q = (8 / 0.36) * (past > here ? past : here), left = 1 / Math.sqrt(Math.sqrt(1 + q * q)), sx = x + j * dx, sz = z + j * dz;
       if (foam) {
         let r = HIGHEST * Math.sqrt(here); if (past > here) r *= Math.sqrt(here / past);
-        let g = wet ? (left * UP[j] + left * left * UP2[j] + (part > 0 ? part * patch(sx, sz) : 0) - from) * (1.5 / edge) : -1; const s = surf(e > 0 ? y[j] / e : 0, r > 0 ? 1 / r : 1e9, HIGH * e * left, sx, sz, e > 0 ? S[j] / E[j] : 1, part > 0 ? part : 0); foam[j] = s > g ? s : g; }
+        const spot = part > 0 ? blot(sx / PATCH, sz / PATCH) : 0, g = white ? (left * UP[j] + left * left * UP2[j] + (part > 0 ? part * (rough * spot) : 0) - from) * (1.5 / edge) : -1;
+        SURF[0] = e > 0 ? y[j] / e : 0; SURF[1] = r > 0 ? 1 / r : 1e9; SURF[2] = HIGH * e * left; SURF[3] = part > 0 ? part * 0.5 * spot : 0; SURF[4] = e > 0 ? S[j] / E[j] : 1; surf(); const s = SURF[5]; foam[j] = s > g ? s : g; }
       y[j] = tide + left * y[j] + left * left * Y2[j];
     }
     // (Up to the waterline, and not only up to the last spot that is under water.)
@@ -268,8 +292,8 @@ export function createSea(options = {}) {
     return y;
   }
   // The same for a row of spots, a step (dx, dz) apart. From one to the next a wave has turned by the same bit, so no sine is asked but the first two: a quarter of the time.
-  function line(x, z, dx, dz, many, y, fine = 0, foam = null) {
-    if (bed) return coastLine(x, z, dx, dz, many, y, fine, foam);
+  function line(x, z, dx, dz, many, y, fine = 0, foam = null, deep = null) {
+    if (bed) return coastLine(x, z, dx, dz, many, y, fine, foam, deep); if (deep) deep.fill(depth, 0, many);
     const next = typeof fine !== "number" ? fine : null, short = next ? 0 : fine;
     for (let j = 0; j < many; j++) y[j] = tide; const wet = foam !== null && edge < Infinity; if (foam) foam.fill(wet ? 0 : -1, 0, many); let kept = 0, whole = 0;
     for (let i = 0; i < n; i++) {
@@ -289,7 +313,7 @@ export function createSea(options = {}) {
     return y;
   }
   function up(x, z = 0, fine = 0) {
-    let v = 0; if (bed) { if (!feel(x, z, false)) return 0; for (let i = 0; i < n; i++) { let part = 1; if (fine > 0) { const l = L[i]; if (l <= fine) break; if (l < 2 * fine) part = l / fine - 1; } v += part * F[i] * sinOf(GT[i]) * (GA[i] + 4 * worn * GB[i] * cosOf(GT[i])); } return v * worn * 6.283185307179586; }
+    let v = 0; if (bed) { SPOT[0] = x; SPOT[1] = z; if (!feel(false)) return 0; const worn = LEFT[WORN]; for (let i = 0; i < n; i++) { let part = 1; if (fine > 0) { const l = L[i]; if (l <= fine) break; if (l < 2 * fine) part = l / fine - 1; } v += part * F[i] * sinOf(GT[i]) * (GA[i] + 4 * worn * GB[i] * cosOf(GT[i])); } return v * worn * 6.283185307179586; }
     for (let i = 0; i < n; i++) {
       let part = 1; if (fine > 0) { const l = L[i]; if (l <= fine) break; if (l < 2 * fine) part = l / fine - 1; }
       const t = KX[i] * x + KZ[i] * z + PH[i]; v += part * F[i] * sinOf(t) * (A[i] + 4 * B[i] * cosOf(t));
@@ -297,25 +321,25 @@ export function createSea(options = {}) {
     return v * 6.283185307179586;
   }
   function at(x, z, out = /** @type {any} */ ({}), fine = 0) {
-    let y = tide, v = 0, sx = 0, sz = 0, g = 0, white = false;
+    let y = tide, v = 0, sx = 0, sz = 0, g = 0, white = false; const spot = bed || edge < Infinity ? blot(x / PATCH, z / PATCH) : 0;
     if (bed) {
-      let crest = 0, e = 0; if (feel(x, z, true)) for (let i = 0; i < n; i++) {
+      let crest = 0, e = 0; SPOT[0] = x; SPOT[1] = z; const any = feel(true), worn = LEFT[WORN], rush = LEFT[RUSH], tall = LEFT[TALL]; if (any) for (let i = 0; i < n; i++) {
         let part = 1; if (fine > 0) { const l = L[i]; if (l <= fine) break; if (l < 2 * fine) part = l / fine - 1; }
         const a = part * worn * GA[i], b = part * worn * worn * GB[i], c = cosOf(GT[i]), d = sinOf(GT[i]) * (a + 4 * b * c), c2 = 2 * c * c - 1; y += a * c + b * c2; v += F[i] * d; sx += GX[i] * d; sz += GZ[i] * d; g += F[i] * F[i] * (a * c + 4 * b * c2); crest += part * GA[i] * c; e += GA[i] * GA[i];
       }
-      white = tall > 0 && surf(crest / Math.sqrt(e), rush > 0 ? 1 / rush : 1e9, tall, x, z) > 0; if (!(worn > 0)) g = -Infinity;
+      if (tall > 0) { SURF[0] = crest / Math.sqrt(e); SURF[1] = rush > 0 ? 1 / rush : 1e9; SURF[2] = tall; SURF[3] = 0.5 * spot; SURF[4] = 1; surf(); white = SURF[5] > 0; } if (!(worn > 0)) g = -Infinity;
     } else for (let i = 0; i < n; i++) {
       let part = 1; if (fine > 0) { const l = L[i]; if (l <= fine) break; if (l < 2 * fine) part = l / fine - 1; }
       const t = KX[i] * x + KZ[i] * z + PH[i], c = cosOf(t), d = part * sinOf(t) * (A[i] + 4 * B[i] * c), c2 = 2 * c * c - 1; y += part * (A[i] * c + B[i] * c2); v += F[i] * d; sx += KX[i] * d; sz += KZ[i] * d; g += part * F[i] * F[i] * (A[i] * c + 4 * B[i] * c2);
     }
-    sx *= 6.283185307179586; sz *= 6.283185307179586; const l = 1 / Math.sqrt(1 + sx * sx + sz * sz); out.y = y; out.up = v * 6.283185307179586; out.nx = sx * l; out.ny = l; out.nz = sz * l; out.white = white || (edge < Infinity && g + patch(x, z) > edge); return out;
+    sx *= 6.283185307179586; sz *= 6.283185307179586; const l = 1 / Math.sqrt(1 + sx * sx + sz * sz); out.y = y; out.up = v * 6.283185307179586; out.nx = sx * l; out.ny = l; out.nz = sz * l; out.white = white || (edge < Infinity && g + rough * spot > edge); return out;
   }
   function moves(x, y, z, out = /** @type {any} */ ({})) {
     let vx = 0, vy = 0, vz = 0; if (flow) { stream.x = stream.y = 0; const s = flow(x, z, stream) || stream; vx = +s.x || 0; vz = +s.y || 0; }
     if (bed) {
-      const ground = bed.at(x, z), d0 = tide - ground; if (!(d0 > 0)) { out.x = out.y = out.z = 0; return out; } const h = Math.min(y, level(x, z)) - tide; feel(x, z, true); let rides = 0;
+      const ground = bed.at(x, z), d0 = tide - ground; if (!(d0 > 0)) { out.x = out.y = out.z = 0; return out; } const h = Math.min(y, level(x, z)) - tide; SPOT[0] = x; SPOT[1] = z; feel(true); const worn = LEFT[WORN]; let rides = 0;
       if (!(h < -d0)) for (let i = 0; i < n; i++) {
-        const t = GT[i], c = cosOf(t), turn = Math.hypot(GX[i], GZ[i]) || 1, k = (6.283185307179586 * GK[i]) / L[i], deep = k * d0, a = worn * GA[i]; let across, rise;
+        const t = GT[i], c = cosOf(t), turn = Math.sqrt(GX[i] * GX[i] + GZ[i] * GZ[i]) || 1, k = (6.283185307179586 * GK[i]) / L[i], deep = k * d0, a = worn * GA[i]; let across, rise;
         if (deep < 20) { const d = ((h - rides) * d0) / Math.max(d0 * 0.1, d0 + rides), e = exp(k * d), far = exp(-2 * k * (d + d0)), all = 1 - exp(-2 * deep); across = (e * (1 + far)) / all; rise = (e * (1 - far)) / all; } else across = rise = exp(k * (h - rides));
         const v = a * F[i] * 6.283185307179586, u = v * across * c; vx += (u * GX[i]) / turn; vz += (u * GZ[i]) / turn; vy += v * rise * sinOf(t); rides += a * c + worn * worn * GB[i] * (2 * c * c - 1);
       }
@@ -334,7 +358,7 @@ export function createSea(options = {}) {
   const sea = {
     /** How high the water stands at (x, z), m. `fine`: leave out the waves shorter than this (and, little by little, those up to twice that). */
     level,
-    /** The heights of `many` spots in a row, the first at (x, z) and each (dx, dz) further, into the list `y`: what `level` says of each, in a quarter of the time. `fine`: as `level`'s; or the way to the next row, `[x, z]`, for a picture: then the waves that rows so far apart would show as others, longer and false, are left out. `foam`: a list that gets numbers above 0 where it is white. */
+    /** The heights of `many` spots in a row, the first at (x, z) and each (dx, dz) further, into the list `y`: what `level` says of each, in a quarter of the time. `fine`: as `level`'s; or the way to the next row, `[x, z]`, for a picture: then the waves that rows so far apart would show as others, longer and false, are left out. `foam`: a list that gets numbers above 0 where it is white; `deep`: one that gets what `deep` says of each. */
     line,
     /** How much water there is at (x, z) when there are no waves, m: below 0 it is land, by so much. */
     deep(x, z = 0) { return bed ? tide - bed.at(x, z) : depth; },
@@ -350,7 +374,7 @@ export function createSea(options = {}) {
       return water ? { ...side, thick: water.density } : side;
     },
     /** `dt` seconds later. */
-    step(dt) { if (!(dt >= 0)) throw new TypeError(`fried-sea: step takes seconds (got ${dt})`); time += dt; if (changing) grow(dt); phases(); return sea; },
+    step(dt) { if (!(dt >= 0 && dt < Infinity)) throw new TypeError(`fried-sea: step takes seconds (got ${dt})`); time += dt; if (changing) grow(dt); phases(); return sea; },
     /** Changes any of its options. With `seconds`, the waves come and go little by little in that time. */
     set(next = {}, seconds = 0) {
       for (const k of Object.keys(next)) if (!["waves", "white", "tide", "depth", "gravity", "sharp", "water", "flow", "coast"].includes(k)) throw new TypeError(`fried-sea: there is no ${k}; it takes waves, white, tide, depth, gravity, sharp, water, flow and coast`);
@@ -365,7 +389,7 @@ export function createSea(options = {}) {
       if (g !== gravity || d !== depth) { gravity = g; depth = d; for (let i = 0; i < n; i++) { const now = PH[i]; lay(i, L[i], WAY[i], 0); P[i] = mod1(now + F[i] * time); GOAL[i] = Math.min(GOAL[i], tallest(L[i]) / 2); A[i] = Math.min(A[i], tallest(L[i]) / 2); } }
       if (next.waves !== undefined) setWaves(next.waves, seconds);
       if (next.coast !== undefined) { const c = next.coast, two = (v) => Array.isArray(v) && Number.isFinite(v[0] + v[1]); if (c !== null && (typeof c.bed !== "function" || !two(c.from) || !two(c.to) || c.from[0] === c.to[0] || c.from[1] === c.to[1] || !(c.cells === undefined || (c.cells >= 4 && c.cells <= 1024)))) throw new TypeError("fried-sea: coast is { bed: (x, z) => how high the ground is there, from: [x, z], to: [x, z], cells: 96 }, or null"); coast = c; bed = c && createBed(c); fields.clear(); }
-      if (bed || FIELD.length) survey(); foam(); shape(); phases(); version++; return sea;
+      if (bed || FIELD.length) survey(); if (next.waves !== undefined || next.white !== undefined || next.sharp !== undefined || next.depth !== undefined || next.gravity !== undefined) foam(); shape(); phases(); version++; return sea;
     },
     /** Seconds. It can be set: the sea of any moment, at once. */
     get time() { return time; }, set time(t) { time = number("time", t, -1e12, 1e12); phases(); },

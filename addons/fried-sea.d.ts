@@ -30,7 +30,7 @@ export interface Sea {
   /** How high it stands there. `fine`: without the waves shorter than this. */
   level(x: number, z?: number, fine?: number): number;
   /** The same for a row of spots, a step (dx, dz) apart, into `y`. `fine`: a length, or the way to the next row, [x, z]: then without the waves that rows so far apart can't show. `foam` gets numbers above 0 where it is white. */
-  line(x: number, z: number, dx: number, dz: number, many: number, y: Float64Array | Float32Array | number[], fine?: number | readonly [number, number] | readonly number[], foam?: Float64Array | Float32Array | number[] | null): Float64Array | Float32Array | number[];
+  line(x: number, z: number, dx: number, dz: number, many: number, y: Float64Array | Float32Array | number[], fine?: number | readonly [number, number] | readonly number[], foam?: Float64Array | Float32Array | number[] | null, deep?: Float64Array | Float32Array | number[] | null): Float64Array | Float32Array | number[];
   /** How much water there is without waves, m: below 0 it is land. */
   deep(x: number, z?: number): number;
   /** How fast it rises there, m/s. */
@@ -65,6 +65,8 @@ export function blown(wind: number, options?: { toward?: number; fetch?: number;
 /** How fast a wave runs, m/s. */
 export function waveSpeed(long: number, options?: { depth?: number; gravity?: number }): number;
 /** Patches where the wind is stronger. */
-export interface Gusts { readonly toward: number; readonly speed: number; readonly size: number; /** How much of the sea they cover, 0 to 1. */ share: number; /** 0 to 1. */ at(x: number, z: number, time?: number): number }
+export interface Gusts { readonly toward: number; readonly speed: number; readonly size: number; /** How much of the sea they cover, 0 to 1. */ share: number; /** 0 to 1. */ at(x: number, z: number, time?: number): number;
+  /** The same for `many` spots in a row, the first at (x, z) and each (dx, dz) further, into the list `out`. */
+  line(x: number, z: number, dx: number, dz: number, many: number, out: Float64Array | Float32Array | number[], time?: number): Float64Array | Float32Array | number[] }
 /** `toward`: where they run, degrees. `speed`: m/s. `size`: metres across. */
 export function createGusts(options?: { toward?: number; speed?: number; size?: number; share?: number }): Gusts;

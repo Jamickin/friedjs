@@ -568,9 +568,13 @@ export function createFlame(cols, rows, opts = {}) {
           if (sy > 0) up += heat[i - cols] * 0.06;
           if (sy + 1 < rows) up += heat[i + cols] * 0.06;
         }
-        const cu = mod(Math.round(across * aspect), CW), cv = mod(Math.round(-along) + ticks, CH);
-        const c = Math.max(0, 1 + bumps[cv * CW + cu] * ragged) * k / breathe;
-        let h = up > c ? up - c : 0;
+        // (Where nothing is hot there is nothing to cool: most of the cells.)
+        let h = 0;
+        if (up > 0) {
+          const cu = mod(Math.round(across * aspect), CW), cv = mod(Math.round(-along) + ticks, CH);
+          const c = Math.max(0, 1 + bumps[cv * CW + cu] * ragged) * k / breathe;
+          h = up > c ? up - c : 0;
+        }
         // The core: fuel, hottest in its middle, each part flaring and dying on its own clock.
         const e = (across / rx) ** 2 + (along / ry) ** 2;
         if (e < 1) {

@@ -25,12 +25,23 @@ import { createCamera } from "./fried-march.js";
 const ROWS = 300;
 // Twice the room in a model.
 function more(f) { const { mesh } = f.entry, P = f.P, N = f.N; f.room *= 2; mesh.positions = f.P = new Float32Array(9 * f.room); mesh.normals = f.N = new Float32Array(3 * f.room); f.P.set(P); f.N.set(N); }
+// The spots a triangle is made of, three numbers each, and at WAY the way it faces. Every function below is told WHERE in this list a corner is, and never the
+// numbers themselves: one with a fraction that is handed on is a new little thing to throw away, twelve for each triangle.
+const Q = new Float64Array(24), CA = 0, CB = 3, CC = 6, LONG = 9, SHORT = 12, CUT1 = 15, CUT2 = 18, WAY = 21;
+const spot = (to, x, y, z) => { Q[to] = x; Q[to + 1] = y; Q[to + 2] = z; };
 // One triangle, its corners in the order that makes it face up, and the way it faces, for the light.
-function tri(f, ax, ay, az, bx, by, bz, cx, cy, cz, nx, ny, nz) {
+function tri(f, a, b, c) {
   if (f.n === f.room) more(f); const P = f.P, N = f.N, k = f.n * 3, o = f.n * 9; f.n++;
-  P[o] = ax; P[o + 1] = ay; P[o + 2] = az; P[o + 3] = bx; P[o + 4] = by; P[o + 5] = bz; P[o + 6] = cx; P[o + 7] = cy; P[o + 8] = cz; N[k] = nx; N[k + 1] = ny; N[k + 2] = nz;
+  P[o] = Q[a]; P[o + 1] = Q[a + 1]; P[o + 2] = Q[a + 2]; P[o + 3] = Q[b]; P[o + 4] = Q[b + 1]; P[o + 5] = Q[b + 2]; P[o + 6] = Q[c]; P[o + 7] = Q[c + 1]; P[o + 8] = Q[c + 2]; N[k] = Q[WAY]; N[k + 1] = Q[WAY + 1]; N[k + 2] = Q[WAY + 2];
 }
-function out(f, flip, ax, ay, az, bx, by, bz, cx, cy, cz, nx, ny, nz) { if (flip) tri(f, ax, ay, az, cx, cy, cz, bx, by, bz, nx, ny, nz); else tri(f, ax, ay, az, bx, by, bz, cx, cy, cz, nx, ny, nz); }
+const out = (f, flip, a, b, c) => { if (flip) tri(f, a, c, b); else tri(f, a, b, c); };
+// Three corners of a piece, into the list.
+function pick(p, a, b) { Q[CA] = p[0]; Q[CA + 1] = p[1]; Q[CA + 2] = p[2]; Q[CB] = p[a]; Q[CB + 1] = p[a + 1]; Q[CB + 2] = p[a + 2]; Q[CC] = p[b]; Q[CC + 1] = p[b + 1]; Q[CC + 2] = p[b + 2]; }
+// The way the piece between the three corners faces, its heights `lean` times as high as they are.
+function turn(lean) {
+  const ux = Q[CB] - Q[CA], uy = (Q[CB + 1] - Q[CA + 1]) * lean, uz = Q[CB + 2] - Q[CA + 2], vx = Q[CC] - Q[CA], vy = (Q[CC + 1] - Q[CA + 1]) * lean, vz = Q[CC + 2] - Q[CA + 2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz);
+  Q[WAY] = nx * l; Q[WAY + 1] = ny * l; Q[WAY + 2] = nz * l;
+}
 // A flat piece of corners (x, y, z, w) cut where w is 0: what lies above goes to `over`, the rest to `under`. How many corners each has is in `got`.
 const got = [0, 0], piece = new Float64Array(24), one = new Float64Array(24), two = new Float64Array(24);
 function cut(from, n, over, under) {
@@ -69,7 +80,7 @@ const blend = (a, b, t) => { let c = 0; for (const k of [16, 8, 0]) { const v = 
  * `gusts`: dark patches where the wind is stronger, fried-sea's createGusts() or whatever has an `at(x, z, time)` from 0 to 1, and `dark`: how much darker (0.22).
  * `skip(x, z)`: true where no water is to be drawn: inside a hull. `id`: as a model's. Everything else (`reflect`, `ripple`, `ramp`, `shadow`) is handed on to its models.
  * @param {any} sea
- * @param {{ colors?: readonly number[], foam?: number | null, grain?: number | null, near?: number, far?: number, span?: number | null, relief?: number, skip?: ((x: number, z: number) => boolean) | null, shallows?: readonly number[], clear?: number, under?: number, gusts?: { at(x: number, z: number, time?: number): number, share?: number } | null, dark?: number, id?: number | string, [own: string]: any }} [options]
+ * @param {{ colors?: readonly number[], foam?: number | null, grain?: number | null, near?: number, far?: number, span?: number | null, relief?: number, skip?: ((x: number, z: number) => boolean) | null, shallows?: readonly number[], clear?: number, under?: number, gusts?: { at(x: number, z: number, time?: number): number, line?: Function, share?: number } | null, dark?: number, id?: number | string, [own: string]: any }} [options]
  */
 export function createSeaMesh(sea, { colors = [0x14677f, 0x1b7f97, 0x2497ab, 0x4db9bf], foam = 0xe9fbff, grain = null, near = 0.4, far = 4000, span = null, relief = 2, skip = null, shallows = [], clear = 12, under = 0.5, gusts = null, dark = 0.22, id = 1514, ...own } = {}) {
   if (!sea || typeof sea.line !== "function") throw new TypeError("fried-sea-mesh: the first thing it takes is a sea, createSea() of fried-sea.js");
@@ -79,63 +90,62 @@ export function createSeaMesh(sea, { colors = [0x14677f, 0x1b7f97, 0x2497ab, 0x4
   const mid = colors[colors.length >> 1], over = [...colors, ...shallows.flatMap((c) => colors.map((w) => { const t = blend(c, w, 0.25), m = blend(c, mid, 0.25); return blend(m, t, 1.6); }))], all = gusts ? [...over, ...over.map((c) => blend(c, 0x0a2a44, dark))] : over, steps = shallows.map((_, i) => clear * ((i + 1) / shallows.length) * ((i + 1) / shallows.length));
   // A model for each colour, with room that grows: P its corners, N the way its triangles face, n how many there are.
   const first = over.length === colors.length && !gusts ? 512 : 64, fills = [...all, ...(foam === null ? [] : [foam])].map((color) => { const P = new Float32Array(9 * first), N = new Float32Array(3 * first); return { n: 0, room: first, P, N, entry: { mesh: { name: "sea", triangles: 0, positions: P, normals: N, stamp: 0 }, color, id, ...own } }; }), bands = colors.length, froth = fills[all.length];
-  const last = new Float64Array(17), next = [0, 0], list = () => new Float64Array(64); let drawn = -1, rows = { a: { x: 0, z: 0, step: 0, y: list(), w: list(), d: list(), g: list(), s: list() }, b: { x: 0, z: 0, step: 0, y: list(), w: list(), d: list(), g: list(), s: list() } };
+  const last = new Float64Array(17), next = [0, 0], list = () => new Float64Array(64); let drawn = -1, row = () => ({ x: 0.5, z: 0.5, dx: 0.5, dz: 0.5, y: list(), w: list(), d: list(), g: list(), s: list() }), rows = { a: row(), b: row() };
 
-  // One triangle of the cloth, cut along the borders of its colours and of the foam.
+  // Corner `i` of a row of the cloth, into the list. (A row starts at x, z, and each corner lies dx, dz further.)
   let step = 1, base = 0, lean = 1, frothy = false, off = 0;
-  function lay(ax, ay, az, aw, bx, by, bz, bw, cx, cy, cz, cw) {
-    const ux = bx - ax, uy = (by - ay) * lean, uz = bz - az, vx = cx - ax, vy = (cy - ay) * lean, vz = cz - az; let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx; const l = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz); nx *= l; ny *= l; nz *= l;
-    if (!frothy || (aw <= 0 && bw <= 0 && cw <= 0)) { shade(ax, ay, az, bx, by, bz, cx, cy, cz, nx, ny, nz); return; }
-    if (aw > 0 && bw > 0 && cw > 0) { tri(froth, ax, ay, az, bx, by, bz, cx, cy, cz, nx, ny, nz); return; }
-    piece[0] = ax; piece[1] = ay; piece[2] = az; piece[3] = aw; piece[4] = bx; piece[5] = by; piece[6] = bz; piece[7] = bw; piece[8] = cx; piece[9] = cy; piece[10] = cz; piece[11] = cw; cut(piece, 3, one, two);
-    for (let i = 8; i < got[0] * 4; i += 4) tri(froth, one[0], one[1], one[2], one[i - 4], one[i - 3], one[i - 2], one[i], one[i + 1], one[i + 2], nx, ny, nz);
-    for (let i = 8; i < got[1] * 4; i += 4) shade(two[0], two[1], two[2], two[i - 4], two[i - 3], two[i - 2], two[i], two[i + 1], two[i + 2], nx, ny, nz);
+  function corners(a, i, b, j, c, k) { Q[CA] = a.x + a.dx * i; Q[CA + 1] = a.y[i]; Q[CA + 2] = a.z + a.dz * i; Q[CB] = b.x + b.dx * j; Q[CB + 1] = b.y[j]; Q[CB + 2] = b.z + b.dz * j; Q[CC] = c.x + c.dx * k; Q[CC + 1] = c.y[k]; Q[CC + 2] = c.z + c.dz * k; turn(lean); }
+  // One triangle of the cloth, between three corners of two rows, cut along the borders of its colours and of the foam.
+  function lay(a, i, b, j, c, k) {
+    corners(a, i, b, j, c, k); const foam = frothy ? (a.w[i] > 0 ? 1 : 0) + (b.w[j] > 0 ? 1 : 0) + (c.w[k] > 0 ? 1 : 0) : 0;
+    if (foam === 0) { shade(); return; } if (foam === 3) { tri(froth, CA, CB, CC); return; }
+    for (let q = 0; q < 3; q++) { piece[q * 4] = Q[q * 3]; piece[q * 4 + 1] = Q[q * 3 + 1]; piece[q * 4 + 2] = Q[q * 3 + 2]; } piece[3] = a.w[i]; piece[7] = b.w[j]; piece[11] = c.w[k]; cut(piece, 3, one, two);
+    for (let q = 8; q < got[0] * 4; q += 4) { pick(one, q - 4, q); tri(froth, CA, CB, CC); }
+    for (let q = 8; q < got[1] * 4; q += 4) { pick(two, q - 4, q); shade(); }
   }
   // And one off a coast, or under a gust: cut where the land begins, along the steps of the ground, along the gusts and along the foam, and each piece goes to its colour.
-  function layAll(nx, ny, nz) {
+  function layAll() {
     let from = corner, n = 3; const d0 = corner[4], d1 = corner[10], d2 = corner[16], least = Math.min(d0, d1, d2);
     if (least <= -under) { if (Math.max(d0, d1, d2) <= -under) return; part(from, n, 4, -under, wet, dry); from = wet; n = split[0]; }
     for (let k = 0, q = 0; k < steps.length; k++) {
-      let some = false, rest = false; for (let i = 0; i < n; i++) if (from[i * SIX + 4] > steps[k]) rest = true; else some = true; if (!some) continue; if (!rest) { gust(from, n, k + 1, nx, ny, nz); return; }
-      const to = deeps[q]; q = 1 - q; part(from, n, 4, steps[k], to, calmer); const left = split[0]; gust(calmer, split[1], k + 1, nx, ny, nz); from = to; n = left;
+      let some = false, rest = false; for (let i = 0; i < n; i++) if (from[i * SIX + 4] > steps[k]) rest = true; else some = true; if (!some) continue; if (!rest) { gust(from, n, k + 1); return; }
+      const to = deeps[q]; q = 1 - q; part(from, n, 4, steps[k], to, calmer); const left = split[0]; gust(calmer, split[1], k + 1); from = to; n = left;
     }
-    gust(from, n, 0, nx, ny, nz);
+    gust(from, n, 0);
   }
-  function gust(from, n, k, nx, ny, nz) {
-    if (!gusts) { crests(from, n, k * bands, nx, ny, nz); return; } let some = false, rest = false; for (let i = 0; i < n; i++) if (from[i * SIX + 5] > 0.5) some = true; else rest = true;
-    if (!some || !rest) { crests(from, n, (some ? over.length : 0) + k * bands, nx, ny, nz); return; } part(from, n, 5, 0.5, windy, still); const left = split[1]; crests(windy, split[0], over.length + k * bands, nx, ny, nz); crests(still, left, k * bands, nx, ny, nz);
+  function gust(from, n, k) {
+    if (!gusts) { crests(from, n, k * bands); return; } let some = false, rest = false; for (let i = 0; i < n; i++) if (from[i * SIX + 5] > 0.5) some = true; else rest = true;
+    if (!some || !rest) { crests(from, n, (some ? over.length : 0) + k * bands); return; } part(from, n, 5, 0.5, windy, still); const left = split[1]; crests(windy, split[0], over.length + k * bands); crests(still, left, k * bands);
   }
-  function crests(from, n, to, nx, ny, nz) {
-    let some = false, rest = false; if (frothy) for (let i = 0; i < n; i++) if (from[i * SIX + 3] > 0) some = true; else rest = true; if (some && !rest) { fan(from, n, true, nx, ny, nz); return; }
-    off = to; if (some) { part(from, n, 3, 0, white, plain); fan(plain, split[1], false, nx, ny, nz); fan(white, split[0], true, nx, ny, nz); } else fan(from, n, false, nx, ny, nz); off = 0;
+  function crests(from, n, to) {
+    let some = false, rest = false; if (frothy) for (let i = 0; i < n; i++) if (from[i * SIX + 3] > 0) some = true; else rest = true; if (some && !rest) { fan(from, n, true); return; }
+    off = to; if (some) { part(from, n, 3, 0, white, plain); fan(plain, split[1], false); fan(white, split[0], true); } else fan(from, n, false); off = 0;
   }
-  function fan(p, n, foamy, nx, ny, nz) { for (let i = 2; i < n; i++) { const a = (i - 1) * SIX, b = i * SIX; if (foamy) tri(froth, p[0], p[1], p[2], p[a], p[a + 1], p[a + 2], p[b], p[b + 1], p[b + 2], nx, ny, nz); else shade(p[0], p[1], p[2], p[a], p[a + 1], p[a + 2], p[b], p[b + 1], p[b + 2], nx, ny, nz); } }
+  function fan(p, n, foamy) { for (let i = 2; i < n; i++) { const a = (i - 1) * SIX, b = i * SIX; pick(p, a, b); if (foamy) tri(froth, CA, CB, CC); else shade(); } }
   const corner = new Float64Array(3 * SIX), still = room();
-  // Three corners of two rows, and the way the piece between them faces.
-  function take(k, r, i, r0, r2) { const o = k * SIX; corner[o] = r.x + r0 * r.step * i; corner[o + 1] = r.y[i]; corner[o + 2] = r.z + r2 * r.step * i; corner[o + 3] = r.w[i]; corner[o + 4] = r.d[i]; corner[o + 5] = r.g[i]; }
+  const take = (k, r, i) => { const o = k * SIX, q = k * 3; corner[o] = Q[q]; corner[o + 1] = Q[q + 1]; corner[o + 2] = Q[q + 2]; corner[o + 3] = r.w[i]; corner[o + 4] = r.d[i]; corner[o + 5] = r.g[i]; };
   // (Most pieces lie whole in one colour's water, and go straight there.)
-  function three(a, i, b, j, c, k, r0, r2) {
-    const s = a.s[i], foam = (a.w[i] > 0 ? 1 : 0) + (b.w[j] > 0 ? 1 : 0) + (c.w[k] > 0 ? 1 : 0);
-    if (s >= 0 && s === b.s[j] && s === c.s[k] && (!frothy || foam === 0 || foam === 3)) {
-      const ax = a.x + r0 * a.step * i, az = a.z + r2 * a.step * i, ay = a.y[i], bx = b.x + r0 * b.step * j, bz = b.z + r2 * b.step * j, by = b.y[j], cx = c.x + r0 * c.step * k, cz = c.z + r2 * c.step * k, cy = c.y[k], ux = bx - ax, uy = (by - ay) * lean, uz = bz - az, vx = cx - ax, vy = (cy - ay) * lean, vz = cz - az, nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz);
-      if (frothy && foam === 3) tri(froth, ax, ay, az, bx, by, bz, cx, cy, cz, nx * l, ny * l, nz * l); else { off = s; shade(ax, ay, az, bx, by, bz, cx, cy, cz, nx * l, ny * l, nz * l); off = 0; } return;
-    }
-    take(0, a, i, r0, r2); take(1, b, j, r0, r2); take(2, c, k, r0, r2); const p = corner, ux = p[6] - p[0], uy = (p[7] - p[1]) * lean, uz = p[8] - p[2], vx = p[12] - p[0], vy = (p[13] - p[1]) * lean, vz = p[14] - p[2], nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx, l = 1 / Math.sqrt(nx * nx + ny * ny + nz * nz);
-    layAll(nx * l, ny * l, nz * l);
+  function three(a, i, b, j, c, k) {
+    const s = a.s[i], foam = (a.w[i] > 0 ? 1 : 0) + (b.w[j] > 0 ? 1 : 0) + (c.w[k] > 0 ? 1 : 0); corners(a, i, b, j, c, k);
+    if (s >= 0 && s === b.s[j] && s === c.s[k] && (!frothy || foam === 0 || foam === 3)) { if (frothy && foam === 3) tri(froth, CA, CB, CC); else { off = s; shade(); off = 0; } return; }
+    take(0, a, i); take(1, b, j); take(2, c, k); layAll();
   }
-  const band = (y) => { const k = Math.ceil(y * step + base) - 1; return k < 0 ? 0 : k >= bands ? bands - 1 : k; };
-  function shade(ax, ay, az, bx, by, bz, cx, cy, cz, nx, ny, nz) {
-    const ka = band(ay), kb = band(by), kc = band(cy); if (ka === kb && kb === kc) { tri(fills[off + ka], ax, ay, az, bx, by, bz, cx, cy, cz, nx, ny, nz); return; }
+  // Which of the waves' colours the spot at `at` has.
+  const band = (at) => { const k = Math.ceil(Q[at + 1] * step + base) - 1; return k < 0 ? 0 : k >= bands ? bands - 1 : k; };
+  // The three corners' own piece, cut along the borders between the waves' colours.
+  function shade() {
+    let a = CA, b = CB, c = CC; const ka = band(a), kb = band(b), kc = band(c); if (ka === kb && kb === kc) { tri(fills[off + ka], a, b, c); return; }
     // From its lowest corner up: a, then b, then c. `flip`: they go round the other way now.
-    let flip = false, x, y, z; if (by < ay) { x = ax; y = ay; z = az; ax = bx; ay = by; az = bz; bx = x; by = y; bz = z; flip = !flip; } if (cy < by) { x = bx; y = by; z = bz; bx = cx; by = cy; bz = cz; cx = x; cy = y; cz = z; flip = !flip; if (by < ay) { x = ax; y = ay; z = az; ax = bx; ay = by; az = bz; bx = x; by = y; bz = z; flip = !flip; } }
-    const top = band(cy); let px = ax, py = ay, pz = az, qx = ax, qy = ay, qz = az, under = true, first = true, k = band(ay);
+    let flip = false, t = 0; if (Q[b + 1] < Q[a + 1]) { t = a; a = b; b = t; flip = !flip; } if (Q[c + 1] < Q[b + 1]) { t = b; b = c; c = t; flip = !flip; if (Q[b + 1] < Q[a + 1]) { t = a; a = b; b = t; flip = !flip; } }
+    const ax = Q[a], ay = Q[a + 1], az = Q[a + 2], bx = Q[b], by = Q[b + 1], bz = Q[b + 2], cx = Q[c], cy = Q[c + 1], cz = Q[c + 2], top = band(c); let under = true, first = true, k = band(a), p = a, q = a, g = CUT1, e = CUT2;
     // (p climbs along the long side, q along the two short ones, and what lies between two borders goes to its colour.)
     for (; k < top; k++) {
-      const h = (k + 1 - base) / step, t = (h - ay) / (cy - ay), f = fills[off + k], ex = ax + (cx - ax) * t, ez = az + (cz - az) * t, past = h > by; let gx, gz; if (past) { const u = (h - by) / (cy - by); gx = bx + (cx - bx) * u; gz = bz + (cz - bz) * u; } else { const u = (h - ay) / (by - ay); gx = ax + (bx - ax) * u; gz = az + (bz - az) * u; }
-      if (past && under) { under = false; if (!first) out(f, flip, px, py, pz, qx, qy, qz, bx, by, bz, nx, ny, nz); out(f, flip, px, py, pz, bx, by, bz, gx, h, gz, nx, ny, nz); } else if (!first) out(f, flip, px, py, pz, qx, qy, qz, gx, h, gz, nx, ny, nz);
-      out(f, flip, px, py, pz, gx, h, gz, ex, h, ez, nx, ny, nz); first = false; px = ex; py = h; pz = ez; qx = gx; qy = h; qz = gz;
+      const h = (k + 1 - base) / step, t = (h - ay) / (cy - ay), f = fills[off + k], past = h > by; Q[e] = ax + (cx - ax) * t; Q[e + 1] = h; Q[e + 2] = az + (cz - az) * t; Q[g + 1] = h;
+      if (past) { const u = (h - by) / (cy - by); Q[g] = bx + (cx - bx) * u; Q[g + 2] = bz + (cz - bz) * u; } else { const u = (h - ay) / (by - ay); Q[g] = ax + (bx - ax) * u; Q[g + 2] = az + (bz - az) * u; }
+      if (past && under) { under = false; if (!first) out(f, flip, p, q, b); out(f, flip, p, b, g); } else if (!first) out(f, flip, p, q, g);
+      out(f, flip, p, g, e); if (first) { first = false; p = LONG; q = SHORT; } const P = p, S = q; p = e; q = g; e = P; g = S;
     }
-    const f = fills[off + top]; if (under) { out(f, flip, px, py, pz, qx, qy, qz, bx, by, bz, nx, ny, nz); out(f, flip, px, py, pz, bx, by, bz, cx, cy, cz, nx, ny, nz); } else out(f, flip, px, py, pz, qx, qy, qz, cx, cy, cz, nx, ny, nz);
+    const f = fills[off + top]; if (under) { out(f, flip, p, q, b); out(f, flip, p, b, c); } else out(f, flip, p, q, c);
   }
 
   const cloth = {
@@ -169,24 +179,23 @@ export function createSeaMesh(sea, { colors = [0x14677f, 0x1b7f97, 0x2497ab, 0x4
       for (const r of [rows.a, rows.b]) if (r.y.length < many) for (const k of ["y", "w", "d", "g", "s"]) r[k] = new Float64Array(many * 2);
       let go = from, count = 0, before = null, half = 0;
       while (go < Infinity && count < ROWS) {
-        let on = go + stride(go); const done = go >= to || count === ROWS - 1; if (open && on > to && !done) on = to; const r = before === rows.a ? rows.b : rows.a; half = tx * (deep(go) + most * Math.abs(f1)) * 1.03 + 0.2; r.step = (2 * half) / (many - 1);
-        r.x = ex + gx * go - r0 * half; r.z = ez + gz * go - r2 * half; next[0] = gx * (on - go); next[1] = gz * (on - go); sea.line(r.x, r.z, r0 * r.step, r2 * r.step, many, r.y, next, frothy ? r.w : null);
-        if (rich) for (let i = 0; i < many; i++) { const x = r.x + r0 * r.step * i, z = r.z + r2 * r.step * i; r.d[i] = shore ? sea.deep(x, z) : Infinity; r.g[i] = gusts ? gusts.at(x, z, time) : 0; let k = r.d[i] > -under ? 0 : -1; if (!k && steps.length && r.d[i] <= steps[steps.length - 1]) { while (r.d[i] > steps[k]) k++; k++; } r.s[i] = k < 0 ? -1 : k * bands + (r.g[i] > 0.5 ? over.length : 0); }
+        let on = go + stride(go); const done = go >= to || count === ROWS - 1; if (open && on > to && !done) on = to; const r = before === rows.a ? rows.b : rows.a; half = tx * (deep(go) + most * Math.abs(f1)) * 1.03 + 0.2; const gap = (2 * half) / (many - 1); r.dx = r0 * gap; r.dz = r2 * gap;
+        r.x = ex + gx * go - r0 * half; r.z = ez + gz * go - r2 * half; next[0] = gx * (on - go); next[1] = gz * (on - go); if (shore) r.d[0] = NaN; sea.line(r.x, r.z, r.dx, r.dz, many, r.y, next, frothy ? r.w : null, shore ? r.d : null);
+        if (rich) { const told = shore && r.d[0] === r.d[0], blown = gusts && typeof gusts.line === "function"; if (blown) gusts.line(r.x, r.z, r.dx, r.dz, many, r.g, time); else if (!gusts) r.g.fill(0, 0, many); for (let i = 0; i < many; i++) { const x = r.x + r.dx * i, z = r.z + r.dz * i; if (!told) r.d[i] = shore ? sea.deep(x, z) : Infinity; if (gusts && !blown) r.g[i] = gusts.at(x, z, time); let k = r.d[i] > -under ? 0 : -1; if (!k && steps.length && r.d[i] <= steps[steps.length - 1]) { while (r.d[i] > steps[k]) k++; k++; } r.s[i] = k < 0 ? -1 : k * bands + (r.g[i] > 0.5 ? over.length : 0); } }
         if (done && open) { r.y.fill(tide, 0, many); r.w.fill(-1, 0, many); }
         if (before) {
-          const a = before, ay = a.y, aw = a.w, ry = r.y, rw = r.w, sx = r0 * a.step, sz = r2 * a.step, tX = r0 * r.step, tZ = r2 * r.step;
+          const a = before;
           for (let i = 0; i + 1 < many; i++) {
-            const x0 = a.x + sx * i, z0 = a.z + sz * i, x1 = a.x + sx * (i + 1), z1 = a.z + sz * (i + 1), x2 = r.x + tX * i, z2 = r.z + tZ * i, x3 = r.x + tX * (i + 1), z3 = r.z + tZ * (i + 1); if (gone && gone((x0 + x3) / 2, (z0 + z3) / 2)) continue;
-            if (rich) { if ((i + count) & 1) { three(a, i, a, i + 1, r, i, r0, r2); three(a, i + 1, r, i + 1, r, i, r0, r2); } else { three(a, i, a, i + 1, r, i + 1, r0, r2); three(a, i, r, i + 1, r, i, r0, r2); } continue; }
+            if (gone && gone((a.x + a.dx * i + (r.x + r.dx * (i + 1))) / 2, (a.z + a.dz * i + (r.z + r.dz * (i + 1))) / 2)) continue;
             // (Cut across one way and the other in turn, or all of it would have a grain.)
-            if ((i + count) & 1) { lay(x0, ay[i], z0, aw[i], x1, ay[i + 1], z1, aw[i + 1], x2, ry[i], z2, rw[i]); lay(x1, ay[i + 1], z1, aw[i + 1], x3, ry[i + 1], z3, rw[i + 1], x2, ry[i], z2, rw[i]); }
-            else { lay(x0, ay[i], z0, aw[i], x1, ay[i + 1], z1, aw[i + 1], x3, ry[i + 1], z3, rw[i + 1]); lay(x0, ay[i], z0, aw[i], x3, ry[i + 1], z3, rw[i + 1], x2, ry[i], z2, rw[i]); }
+            if ((i + count) & 1) { if (rich) { three(a, i, a, i + 1, r, i); three(a, i + 1, r, i + 1, r, i); } else { lay(a, i, a, i + 1, r, i); lay(a, i + 1, r, i + 1, r, i); } }
+            else if (rich) { three(a, i, a, i + 1, r, i + 1); three(a, i, r, i + 1, r, i); } else { lay(a, i, a, i + 1, r, i + 1); lay(a, i, r, i + 1, r, i); }
           }
         }
         before = r; count++; if (done) break; go = on;
       }
       // Flat from there to the horizon.
-      if (open && before) { const e = Math.max(4 * end, high * 400), w = tx * deep(go + e) * 1.03, f = fills[bands >> 1], x = ex + gx * (go + e), z = ez + gz * (go + e), lx = ex + gx * go, lz = ez + gz * go; tri(f, lx - r0 * half, tide, lz - r2 * half, lx + r0 * half, tide, lz + r2 * half, x + r0 * w, tide, z + r2 * w, 0, 1, 0); tri(f, lx - r0 * half, tide, lz - r2 * half, x + r0 * w, tide, z + r2 * w, x - r0 * w, tide, z - r2 * w, 0, 1, 0); }
+      if (open && before) { const e = Math.max(4 * end, high * 400), w = tx * deep(go + e) * 1.03, f = fills[bands >> 1], x = ex + gx * (go + e), z = ez + gz * (go + e), lx = ex + gx * go, lz = ez + gz * go; spot(CA, lx - r0 * half, tide, lz - r2 * half); spot(CB, lx + r0 * half, tide, lz + r2 * half); spot(CC, x + r0 * w, tide, z + r2 * w); spot(LONG, x - r0 * w, tide, z - r2 * w); spot(WAY, 0, 1, 0); tri(f, CA, CB, CC); tri(f, CA, CC, LONG); }
       if (time !== back) sea.time = back;
       cloth.triangles = 0; for (const f of fills) { f.entry.mesh.triangles = f.n; f.entry.mesh.stamp++; cloth.triangles += f.n; } return true;
     },
