@@ -1239,7 +1239,7 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - gates run: see the pull request.
 - consumers migrated: none.
 
-## 110. A menu that makes way (unreleased)
+## 110. A menu that makes way (0.70.0)
 - id: 110
 - date: 2026-12-29
 - friction evidence: James, in the taxi's channel: "time of day picker in fried tools and here to slect time of day which fades menu so you can see outside". A panel along the bottom of a phone hides the road that its sliders change.

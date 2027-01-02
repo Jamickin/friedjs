@@ -7,7 +7,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
-## [Unreleased]
+## [0.70.0] - 2027-01-02
 
 ### Added
 - `fried-panel`: the time of day. `hour: { get, set }`, one number from 0 to 24 (what `fried-light`'s `dayAt` takes), is a slider with the
