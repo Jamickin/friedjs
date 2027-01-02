@@ -67,12 +67,14 @@ export function createModels(world, { stuff = {}, step = world.piece / 8, lift =
   }
   const groundStuff = (x, y) => { const q = world.on(x, y); return stuff[q.parts ? world.map.ground?.stuff : q.stuff ?? world.map.ground?.stuff] ?? GREY; };
   function streets(p, G) {
+    // (Where another street crosses, neither kerb nor dashes go on.)
+    const crossed = (s, x, y, deep) => { const r = world.road(x, y, 0); return !!r && r.line !== s.line && r.line.half - r.d > deep; };
     const inside = (x, y) => x >= p.x0 && x < p.x1 && y >= p.y0 && y < p.y1, long = step > 0 ? step : world.piece / 8;
     for (const s of p.parts) {
       const q = stuff[s.line.stuff ?? s.line.kind] ?? GREY, half = s.line.half; if (!half) continue; const n = Math.max(1, Math.ceil(s.l / long));
       const strip = (o0, o1, a, b, e, look) => { const at = (t, o) => V(s.ax + s.ux * t - s.uy * o, s.ay + s.uy * t + s.ux * o, e); G.into(look.color ?? GREY.color, look.ramp).push(...quad(at(a, o1), at(a, o0), at(b, o0), at(b, o1))); };
-      for (let k = 0; k < n; k++) { const a = s.l * k / n, b = s.l * (k + 1) / n, m = (a + b) / 2; if (!inside(s.ax + s.ux * m, s.ay + s.uy * m)) continue; strip(-half, 0, a, b, over, q); strip(0, half, a, b, over, q); if (q.edge) { const w = q.edge.wide ?? 0.4; strip(-half, -half + w, a, b, over * 1.5, q.edge); strip(half - w, half, a, b, over * 1.5, q.edge); } }
-      if (q.dashes) { const w = (q.dashes.wide ?? 0.3) / 2, e = q.dashes.every ?? 6, l = q.dashes.long ?? 2.4; for (let k = Math.ceil(s.s / e); k * e < s.s + s.l; k++) { const a = k * e - s.s, b = Math.min(s.l, a + l); if (inside(s.ax + s.ux * a, s.ay + s.uy * a)) strip(-w, w, a, b, over * 2, q.dashes); } }
+      for (let k = 0; k < n; k++) { const a = s.l * k / n, b = s.l * (k + 1) / n, m = (a + b) / 2; if (!inside(s.ax + s.ux * m, s.ay + s.uy * m)) continue; strip(-half, 0, a, b, over, q); strip(0, half, a, b, over, q); if (q.edge) { const w = q.edge.wide ?? 0.4, e = Math.max(1, Math.ceil((b - a) / Math.max(w * 2, 1))); for (let c = 0; c < e; c++) for (const o of [-half, half - w]) { const t0 = a + (b - a) * c / e, t1 = a + (b - a) * (c + 1) / e, t = (t0 + t1) / 2, h = o + w / 2; if (!crossed(s, s.ax + s.ux * t - s.uy * h, s.ay + s.uy * t + s.ux * h, w)) strip(o, o + w, t0, t1, over * 1.5, q.edge); } } }
+      if (q.dashes) { const w = (q.dashes.wide ?? 0.3) / 2, e = q.dashes.every ?? 6, l = q.dashes.long ?? 2.4; for (let k = Math.ceil(s.s / e); k * e < s.s + s.l; k++) { const a = k * e - s.s, b = Math.min(s.l, a + l); const t = (a + b) / 2, x = s.ax + s.ux * t, y = s.ay + s.uy * t; if (b > a && inside(x, y) && !crossed(s, x, y, 0)) strip(-w, w, a, b, over * 2, q.dashes); } }
       // (A round where two parts meet, so that a bend has no gap.)
       for (const [x, y] of [[s.ax, s.ay], [s.bx, s.by]]) if (inside(x, y)) { const P = G.into(q.color ?? GREY.color, q.ramp); for (let k = 0; k < 10; k++) P.push(...V(x, y, over), ...V(x + cos(k * 36) * half, y + sin(k * 36) * half, over), ...V(x + cos(k * 36 + 36) * half, y + sin(k * 36 + 36) * half, over)); }
     }
