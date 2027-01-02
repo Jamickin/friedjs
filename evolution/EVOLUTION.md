@@ -1238,3 +1238,17 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-card.test.js` (16), one more in `tests/fried-far.test.js`, three more in `tests/fried-mesh.test.js`, one line in `tests/fried-look.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 130. Things with corners (no number yet)
+- id: 130
+- date: 2027-01-02
+- friction evidence: James, 2 Jan: "I'd also like fried to have collision, destruction, buoyancy, currents. This will come in, handy in "what floats" a pirate game". `fried-body` is round in every meeting, and its docs say so: "Not in it: boxes that tumble on their corners, towers that bear weight".
+- change: `addons/fried-solid.js`, a module of its own and not a flag in `fried-body`: round things that touch in one point can be worked out exactly, one after the other; corners in a stack push on each other all at once and need to be solved together.
+- how: soft contacts in four slices of a step, warm started, as Box2D's third version does it. Tried on a tower of 12 and a pyramid of 105: both asleep within a second.
+- found on the way: a crate that slid over a deck of planks turned a somersault at every seam. Leaving out the covered edges of the deck wasn't enough: the crate's own front edge met them. Now an edge isn't touched either way where it would meet a covered one.
+- found on the way: what rouses a sleeping heap in the middle of a step had its contacts left out for that step, so it dropped by 3 mm each time.
+- what is fast goes to where it is first stopped, and not further in that step: it loses a sixtieth of a second and never a wall.
+- not checked: a real phone, Safari, Firefox, any game with it.
+- tests: `tests/fried-solid.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.

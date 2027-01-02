@@ -48,6 +48,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-minds.js` | anything with a mind: traits from a seed, whose turn it is to think |
 | `fried-drivers.js` | cars in a game that follow, stop, give way, change lane, get fed up and hear a hoot |
 | `fried-body.js` | things with weight: they fall, bounce, roll, slide, stick, squash, are hit and knock into each other |
+| `fried-solid.js` | things with corners: crates, planks, walls and hulls that stack, slide, tip over and are hit |
 | **Text, sites and records** | |
 | `fried-epub.js` | reading an EPUB book as plain paragraphs |
 | `fried-lexicon.js` | names in a text that can be tapped, a note for each |
@@ -2498,6 +2499,57 @@ narrower than its radius can be jumped at more than 32 radii a step, but it
 never ends up in the ground. Air slows its flight and not its spin. No engine,
 gears or steering. `examples/body/` is one to hit. Types are in
 `addons/fried-body.d.ts`.
+
+## fried-solid.js — optional things with corners: they stack, slide, tip and are hit
+
+Reach for it when things lie on each other, lean, or hit with an edge: crates, planks, a wall, a hull. What is round and
+alone (a ball, a slime, a car with tyres) is better off with `fried-body`, which knows squash, air and tyres. Rules only:
+the game keeps the world and draws.
+
+```js
+import { box, createSolids, measure, SOLID } from "./addons/fried-solid.js";
+
+const solids = createSolids({ ground: { height: (x) => 0 } });
+const crate = solids.add({ x: 0, y: 3, w: 1, h: 1, density: 300, data: { id: "crate" } });
+const ball = solids.add({ x: -9, y: 1, radius: 0.1, density: 7200, vx: 90 });
+const raft = solids.add({ x: 20, y: 1, shapes: [0, 1, 2].map((i) => ({ points: box(1, 0.2, i, 0), deep: 2 })) });
+
+for (let i = 0; i < 120; i++) solids.step((a, b, at) => { if (at.hard > 2) { /* a thud, as loud as at.hard */ } });
+const seen = solids.at(crate, 0.5);                                   // where to draw it: seen.x, seen.y, seen.angle
+const corner = solids.spot(raft, 2.5, 0.1);                           // a point of the raft's own drawing, in the world
+measure(raft.shapes[0]).area * SOLID.density;                         // kg for each metre of depth
+```
+
+**How it works.** Think of a doorman with three questions. Who stands near whom? All of them are kept in a row from left to right, which hardly changes
+from one step to the next. Do the boxes round them touch? That throws out most of what is left. Only then are corners held against edges. What
+touches pushes back like a very stiff spring with a good damper, in four small pieces of a step, and starts from what it pushed with a step ago: that is what keeps a tower still.
+
+**Units**: metres, seconds, kilograms, newtons, radians; y up, angles and spin anticlockwise. The picture is a slice, so a thing has a
+depth, `deep`, and weighs its area times `deep` times `density`.
+
+- `createSolids({ step, slices, gravity, rest, ground, meet })`. `step` 1 / 60 s; `slices` 4, more for very heavy things on very light ones; `gravity` 9.81, and 0 for a
+  world seen from above; `rest` 0.5, seconds of lying still until things sleep, 0 for never; `ground`: `height(x)`, `slope(x)` (missing: measured), `surface(x, body)` -> `{ grip, bounce, vx }`,
+  multipliers, and `vx` for a belt. Without `ground` there is none. `meet`: see below.
+- `solids.add({ ... })` -> the thing, a plain object. Its shape: `w` and `h`; or `radius`, a ball; or `points`, x, y, x, y, ... without an inward corner, 16 at most; or `shapes`, several of those, each with
+  `density`, `deep`, `grip`, `bounce` and whatever the game wants to find on it again. `SOLID` has what is normal: 600 kg/m³ (wood), 1 m, 0.5, 0.1. A ball is as deep as a ball. `x`, `y` is the middle of its weight;
+  `vx`, `vy`, `angle`, `spin`, `forceX`, `forceY` and `twist` (N and N·m while they are set), `pull` (gravity times this), `held` (carried by the game: move `x` and `y` before a step), `data`.
+- What it says: `mass`, `turns` (how hard it is to turn, kg·m²), `radius` (to its furthest corner), `x0`, `y0`, `x1`, `y1` (the box round it), `asleep`, `on` (it touched something), `landed` (m/s it was hit with).
+- `solids.step(each)`: `each(a, b, at)` hears of every two that begin to touch: `at.x`, `at.y`, `at.nx`, `at.ny` (from `a` to `b`), `at.hard` (m/s), `at.kick` (N·s), `at.energy` (J), `at.partA`, `at.partB`. `a` is null where it is the ground.
+- `solids.meet = (a, b, at) => ...` is asked just before two touch for the first time: false, and they pass through each other until they are apart. `fried-break` has one ready.
+- `solids.part(body, pieces)` -> the things it is now, the biggest first and still the same object. Each goes on as its place in the whole did; not while a step runs. `solids.remove(body)`, `solids.list`.
+- `solids.shove(body, jx, jy, x, y)`: a kick in N·s, at a point of the world or through its middle. `solids.place(body, x, y, angle)`: it is there now and came from nowhere.
+- `solids.pick(x, y)` -> what is there. `solids.ray(x0, y0, x1, y1, out)` -> the first thing on the way, with `x`, `y`, `nx`, `ny`, `far`, `part` in `out`. `solids.spot(body, x, y)` and `solids.back(body, x, y)`: from its own drawing to the world and back.
+- For blasts: `solids.shields(x0, y0, x1, y1, body)` -> 1 where nothing stands between, else 0; `solids.facing(body, x, y)` -> m² it turns to a point.
+- `solids.wake()` after the ground has changed, `solids.wake(body)` for one. A touch, a shove, a force, a new place or speed wakes by itself, and the whole heap with it.
+- `box(w, h, x, y)` -> the points of a box. `measure(shape)` -> `area`, `x`, `y`, `turns`.
+
+What flies further in a step than it is big is looked for along its way, so a cannonball at 300 m/s doesn't jump a plank. Crates slide over the seams of a deck without catching on them: an edge that lies against a neighbour is never touched.
+The same calls give the same path in any browser. `JSON` puts a thing away and `add` takes it back.
+
+**What it costs** (Node 22, a cloud machine, no phone), ms a step of 1 / 60 s: 12 things in a heap 0.02, 50 0.11, 200 0.63; asleep 0.001, 0.005 and 0.02.
+
+**Simplified**: nothing bends; air does nothing (`fried-body` has that); the ground is asked under the corners of a thing, so a sharp peak can poke into the middle of a long plank: make peaks things that are `held`. A thing seen from above
+(`gravity: 0`) meets and turns as it should, and nothing rubs on the ground under it yet. In 3D all of it needs another solver: a corner then has three ways to go, and a thing three ways to turn. Types are in `addons/fried-solid.d.ts`.
 
 ## fried-epub.js — optional: an EPUB book read into plain paragraphs
 
