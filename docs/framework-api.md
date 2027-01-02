@@ -90,6 +90,8 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-map.mjs` (fried.map) | what a file holds, without reading it all |
 | `fried-sync.mjs` (Copying fried into an app) | an app in another folder needs fried, or a newer one |
 | `fried-custom.mjs` (Changed copies) | one app wants a module to be different, and the others don't |
+| `fried-front.js` | a person should turn an engine's settings on a screen and keep versions of their own |
+| `fried.fall.front.js` | that screen for physics: weight, bounce, what it's made of, gravity |
 | `fried-panel.js` | a game is being made and needs switches, sliders, slow motion, the time of day and timing that players never see |
 | `fried-peek.js` | a menu stands before the very thing its slider changes, and should make way while it is moved |
 | `fried-day.js` | the hour of a day in words, on a clock, as a colour, or as a slider |
@@ -5846,6 +5848,8 @@ node tooling/fried-custom.mjs update ../game                                    
 - `update` joins fried's own changes to yours, line by line, and runs the app's `test` from its `fried.json`; when that fails
   the copy is put back. **Where both changed the same lines the copy stays as it was**, on its old version, and both are
   laid side by side in custom/bouncy-fall.js.clash: choose at each mark, take the marks out, and update again.
+- `settings <app> '<line>' [name] ["why"]` makes one of what somebody set on an engine's front (fried-front.js): a cover that begins as set.
+  The app needs the engine by its name, `addons/fried.fall.js`, in its `fried.json`.
 - A sync that brings a newer file says which changed copies wait. If the app's test can't pass
   before they are joined: `fried-sync --no-test`, then `update`.
 - A limit: fried's modules go on using the main ones. A changed `fried-fire` isn't the
@@ -5878,6 +5882,86 @@ passing when touching `fried.js`, `tooling/patcher.js` or
 addons. `tests/patcher-edits.test.js` holds ordinary edits on the example
 apps, and `tests/create-fried-app.test.js` runs the installer with a
 stand-in for `curl`.
+
+## fried-front.js — optional front of an engine: settings a person turns, and versions of their own
+
+```js
+import { browserShelf, createFront, createFrontScreen, defineFront, memoryShelf } from "./addons/fried-front.js";
+import { FALL_FRONT } from "./addons/fried.fall.front.js";
+
+const front = createFront(FALL_FRONT, { shelf: memoryShelf() });            // the numbers; no page is needed
+front.set("stuff", "oak"); front.set("bounce", 0.9); front.set("where", "Moon");
+front.settle();                                                             // the slider was let go: undo comes back to here
+front.says();                                                               // "made of oak, changed, weight 372 kg, bounce 90%, grip 50%, gravity 1.6, air none"
+front.save("Moon ball");                                                    // fried's own stays as it is
+const line = front.text();                                                  // one line, for tooling/fried-custom.mjs
+```
+
+fried's engines have two faces. The back is their files, which a game and an AI
+work with. The front is for a person: the engine's settings as sliders and
+choices in a worked frame, beside a small scene that shows at once what each
+does, next to fried's own. What was set is saved by a name, and becomes a file
+that a game imports in place of fried's. **No game loads this.**
+
+**From a front to a game**: the "copy" under a front's versions gives a line of text.
+
+```sh
+node tooling/fried-custom.mjs settings ../game '{"front":"fried.fall","name":"Moon ball","set":{"gravity":1.62}}' "Moon ball" "For level 2."
+```
+
+writes custom/moon-ball.js in the game: everything of `fried.fall`, beginning as set. What the game says itself goes before it.
+The same name again takes its place, and one that was changed by hand since is left alone. See "Changed copies".
+
+**A front of another engine is a list and a scene**, in a file of its own, `fried.fall.front.js` for `fried.fall`:
+
+```js
+import { createFront, defineFront } from "./addons/fried-front.js";
+
+const TINY = defineFront({ id: "tiny", of: "fried.tiny", thing: "flame", groups: [
+  { id: "fire", label: "fire", settings: [
+    { id: "heat", type: "range", label: "heat", min: 0, max: 10, default: 5, say: (v) => v.toFixed(1), info: "How hot it burns" },
+    { id: "smoke", type: "checkbox", label: "smoke", default: true },
+  ] },
+] });
+createFront(TINY).values;                                                   // { heat: 5, smoke: true }
+```
+
+- `defineFront({ id, of, thing, groups, sounds, scene, file })` checks the list, and says in words what is wrong with it. `groups` are the tabs on a
+  phone; on a big screen all stand under each other. A setting is written as the Forge writes one: `{ id, type, label, default, info }` with
+  `min`, `max` and `step` for a `range`, `options: [{ value, label }]` for a `select`, and `checkbox` for yes or no (the page draws ranges and selects; a checkbox isn't drawn yet). More: `say(value, values)`, how
+  it reads; `times: true`, as far from 1 to 10 as from 10 to 100; `bend: 2`, more room at the low end; `idle(values)`, why it does nothing just
+  now; `get(values)` and `set(values, value)` for one that stands for several (a planet: gravity and air).
+- Its scene is a function, `scene({ front, sound, view })` -> `{ buttons, says, step, draw, resize, changed, again, down, drag, up, tap }`, all of them in `addons/fried-front.d.ts`. `file({ name, set, main, on, fried })` -> the text of the game's file.
+- `createFront(def, { shelf })` -> `values`, `get`, `set`, `settle`, `undo`, `canUndo`, `restore`, `changed()` (only what isn't fried's own), `says()`, `show(id)`; versions: `open`, `edited`, `versions()`,
+  `save(name)`, `load(id)` (`null`: fried's own), `remove(id)`, `free()` (a name nobody has); `text()` and `read(text)`; `listen(f)`.
+- Where versions are kept is a shelf, `{ where, all, put, drop }`: `memoryShelf(list)`, `browserShelf(key)` (this browser, on this device), or your own. `save` says with `held` whether it will still be there tomorrow.
+- `readFront(def, text)` -> `{ name, set }`, or an error in words. `fileName("Moon ball")` is `"moon-ball"`. `placeOf(setting, value)` and `valueAt(setting, place)`: to a slider's 0 to 1 and back.
+- `createFrontScreen({ front, picture, metal, words, size, copy, after, look })` -> the page, on three canvases over each other: the scene, the metal
+  (drawn only when something changes) and the words. `{ fit, loop, ptr, gui, sound, scene, view, tell, redraw, remove }`; put `ptr.props` on `words`, as `examples/fall-front/` does. `FRONT_LOOK` has its colours.
+- On every front: fried's own beside yours, slow motion, smooth in place of 8-bit, sound, undo, save, and the versions behind the name at the top. These belong to looking, not to a version.
+
+It fits from 280 CSS pixels up, standing or lying, and every control is 48 tall (47 on a phone that lies with the browser's bars on it). A picture takes 0.2 ms, and 0.8 with a slider in the hand
+(Node, a cloud machine, without the canvas). Types are in `addons/fried-front.d.ts`.
+
+## fried.fall.front.js — optional front of fried.fall: weight, bounce, and what it's made of
+
+```js
+import { FALL_FRONT, fallFile } from "./addons/fried.fall.front.js";
+
+fallFile({ name: "Moon ball", set: { gravity: 1.62 }, main: "./addons/fried.fall.js" });    // the file a game gets, as text
+```
+
+A meadow with a pool, your ball, and fried's own as a pale one beside it. Drop it, hit it with a bat, let it fall into the
+water, throw it with a finger; a tap lets it fall from there. Letting go of a slider does the last thing once more.
+
+- **thing**: what it's made of (`fried-materials`: a tap sets weight, bounce and grip, and the sliders change them from there), weight, size, bounce, grip. A bigger ball of the same is heavier.
+- **feel**: squish, wobble, sways for, sticky, rolls out, air drag. **world**: Earth, Moon, Mars, Jupiter, in space; gravity, air, wind.
+- Each `id` is a property of `fried-body`'s, and begins where that begins.
+- `FALL_FRONT` is the list and the scene, for `createFront`. `createFallScene({ front, sound, view })` the scene alone. `fallFile(...)`: the game's `createBodies` and `createSolids` begin as
+  set; `WORLD`, `THING` and `STUFF` (for `createMaterials`) are exported beside them. `float` is 1 in it, so that where a game has water things float by their weight.
+- It's for one round thing. What has corners takes its gravity and, by `STUFF`, what it's made of; joints, breaking and blasts aren't on this front.
+
+`node examples/fall-front/build.mjs` makes the page one HTML file. Types are in `addons/fried.fall.front.d.ts`.
 
 ## fried-panel.js — optional panel for testing a game
 

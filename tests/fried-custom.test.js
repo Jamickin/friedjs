@@ -7,7 +7,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { sync } from '../tooling/fried-sync.mjs';
-import { list, make, update, why } from '../tooling/fried-custom.mjs';
+import { list, make, settings, update, why } from '../tooling/fried-custom.mjs';
 
 const BODY = (push, extra = '') => `import { g } from "./fried-grid.js";
 import * as core from "../fried.js";
@@ -163,4 +163,27 @@ test('from the command line, and a history that was cut short says so', async t 
   const shown = run('list', f.app); assert.equal(shown.code, 0); assert.match(shown.out, /isn't in this copy of FriedJS[\s\S]*Because\.[\s\S]*And so\./);
   assert.equal(run('update', f.app).code, 0); for (const bad of [[], ['make', f.app], ['list'], ['update', f.app, '--force'], ['toString', f.app]]) assert.equal(run(...bad).code, 2, bad.join(' '));
   assert.equal(run('why', f.app, 'nobody', 'x').code, 1);
+});
+
+test('settings: what was set on a front is a file that a game imports in place of the engine, and fried stays as it is', async t => {
+  const base = await mkdtemp(path.join(os.tmpdir(), 'fried-front-test-')), app = path.join(base, 'game'), at = p => path.join(app, p); t.after(() => rm(base, { recursive: true, force: true }));
+  await mkdir(app); await writeFile(at('package.json'), '{"type":"module"}'); await writeFile(at('fried.json'), JSON.stringify({ dest: 'vendor', files: ['addons/fried-grid.js'], needs: true }));
+  const line = JSON.stringify({ front: 'fried.fall', name: 'Moon ball', set: { stuff: 'oak', mass: 46.5, radius: 0.25, bounce: 0.9, grip: 0.5, gravity: 1.62, air: 0 } }), on = { now: new Date('2027-01-02T08:00:00Z') };
+  await sync(app, { noTest: true, log() {} }); await assert.rejects(settings(app, line, on), /has no addons\/fried\.fall\.js.*fried\.json/);
+  await writeFile(at('fried.json'), JSON.stringify({ dest: 'vendor', files: ['addons/fried.fall.js'], needs: true })); await sync(app, { noTest: true, log() {} });
+  const main = 'vendor/addons/fried.fall.js', before = await readFile(at(main), 'utf8'), made = await settings(app, line, { ...on, why: 'The drums in level 2.' });
+  assert.deepEqual([made.name, made.file, made.main, made.again], ['moon-ball', 'custom/moon-ball.js', main, false]); assert.equal(await readFile(at(main), 'utf8'), before);
+  let n = 0; const load = p => import(`${pathToFileURL(at(p)).href}?f${n++}`), mine = await load(made.file), fried = await load(main);
+  for (const k of Object.keys(fried)) assert.ok(k in mine, `${k} is handed on`);
+  const world = mine.createBodies(), ball = world.add({ x: 3 }); assert.equal(world.gravity, 1.62); assert.equal(world.air, 0); assert.deepEqual([ball.x, ball.mass, ball.radius, ball.bounce, ball.soft], [3, 46.5, 0.25, 0.9, 0]);
+  assert.equal(world.add({ bounce: 0 }).bounce, 0, 'what the game says goes first'); assert.equal(mine.createBodies({ gravity: 3 }).gravity, 3);
+  const plain = fried.createBodies(); assert.equal(plain.gravity, 9.81); assert.equal(plain.add().bounce, 0.5); assert.equal(fried.createMaterials(mine.STUFF).part('Moon ball').density, mine.STUFF['Moon ball'].density);
+  const crate = mine.createSolids(), still = fried.createSolids(), a = crate.add({ y: 50, w: 1, h: 1 }), b = still.add({ y: 50, w: 1, h: 1 }); for (let i = 0; i < 60; i++) { crate.step(); still.step(); } assert.ok(Math.abs((50 - a.y) / (50 - b.y) - 1.62 / 9.81) < 0.02);
+  // The same name again takes its place; one that somebody worked on by hand isn't written over.
+  const again = await settings(app, line.replace('1.62', '3'), on); assert.equal(again.again, true); assert.equal((await load(made.file)).WORLD.gravity, 3);
+  const [row] = await list(app); assert.deepEqual([row.kind, row.of, row.changes.length, row.behind], ['settings', 'addons/fried.fall.js', 2, null]); assert.match(row.changes[0].why, /^The drums in level 2\. Set on the front: made of oak.*gravity 1\.6, air none\.$/);
+  await writeFile(at(made.file), `${await readFile(at(made.file), 'utf8')}export const mine = 1;\n`); await assert.rejects(settings(app, line, on), /changed by hand/); assert.equal((await load(made.file)).mine, 1);
+  assert.equal((await settings(app, line, { ...on, name: 'Moon ball 2' })).file, 'custom/moon-ball-2.js'); assert.deepEqual((await update(app, null, { noTest: true })).map(r => r.state), ['same', 'same']);
+  await assert.rejects(settings(app, '{"front":"fried.burn","set":{}}', on), /no front yet/); await assert.rejects(settings(app, '{"front":"../x"}', on), /no front called/); await assert.rejects(settings(app, 'hello', on), /saved version/); await assert.rejects(settings(app, '{"front":"fried.fall","name":"x","set":{"gravity":"1"}}', on), /gravity can't be/);
+  const nasty = await settings(app, JSON.stringify({ front: 'fried.fall', name: 'a */ b\n`${1}`', set: { bounce: 1 } }), on); assert.equal((await load(nasty.file)).THING.bounce, 1);
 });
