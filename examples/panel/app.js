@@ -10,6 +10,7 @@ import { createPanel } from "../../addons/fried-panel.js";
 import { createScene, look } from "../far-road/scene.js";
 import { headingAt, LONG, spot } from "../far-road/road.js";
 import { createMenu } from "./menu.js";
+import { createSmooth } from "../../addons/fried-smooth.js";
 
 const KEEP = "fried-panel-road", BLACK = look.ground, MOST = 220, ONCE = 5;
 const hash = (x, y) => { let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263)) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -21,7 +22,7 @@ function lightAt(hour) { const day = dayAt(hour); return { ambient: day.sky.map(
 const slope = (s) => (spot(s + 2)[1] - spot(s - 2)[1]) / 4;
 
 /** `size()` says how big the page is (tests give their own); `store` keeps the drive (localStorage); `testing: false` is the game as players get it. */
-export function createApp({ canvas, over = null, size, store = null, testing = true, loopOptions = {}, pointerOptions = {}, rendererOptions = {}, sceneOptions = {}, smooth = { value: 0 }, panelOptions = {} }) {
+export function createApp({ canvas, over = null, size, store = null, testing = true, loopOptions = {}, pointerOptions = {}, rendererOptions = {}, sceneOptions = {}, smooth = createSmooth(), panelOptions = {} }) {
   const backing = createBacking({ own: false, on: true, flat: BLACK }), renderer = createGridRenderer({ canvas, overlay: over, pixels: true, fill: 1.12, ...rendererOptions }), scene = createScene({ ...sceneOptions, backing }), everyone = scene.others;
   let grid = null, aspect = 2, cell = 4, left = 1, speed = 60, brakes = 8, cars = true, day = createDay({ hour: 17.75, smooth }), goes = false, passed = 0, heaven = skyAt(day.hour), holding = false, steps = 0, place = 0, saves = 0;
   // Braking: from where and how fast, and how far it took.

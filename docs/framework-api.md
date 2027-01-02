@@ -27,6 +27,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-raster.js` | shapes: lines, ellipses, polygons, at any size |
 | `fried-light.js` | lamps, lit sides and shadows; a sun over a whole map, so that a flat picture seen from above gets depth |
 | `fried-relief.js` | a figure seen from the side: a flat sprite made round, with a sun and lamps on it |
+| `fried-smooth.js` | one setting from 8-bit steps to smooth, for everything that moves; a game's settings can offer it |
 | `fried-cycle.js` | water, rain, a glow: colours that flow through a still drawing |
 | `fried-fire.js` | fire, sparks, embers, smoke |
 | `fried-fluid.js` | water you can stir: currents, waves, ink, a sea |
@@ -992,6 +993,9 @@ if (!matchMedia("(prefers-reduced-motion: reduce)").matches) loop.start();
   stable hash of the cell) roughens the band edges, `bands` snaps to hard
   steps first.
 
+- `createLighting(cols, rows, { smooth })`, with a `fried-smooth` setting: `paint` lights in finer steps, and the shadows of `movers`
+  glide from cell to cell. Without it, and at 0, as ever.
+
 ### Depth for a picture seen from above
 
 ```js
@@ -1342,6 +1346,76 @@ them as without; a phone takes longer. `examples/backing/` has a farmyard painte
 drawn in characters, each with the switch (`node examples/backing/build.mjs`
 makes it one HTML file). Types are in `addons/fried-backing.d.ts`.
 
+## fried-smooth.js — optional setting for how smoothly a game moves
+
+fried moves in steps, as an 8-bit machine did: that is where it starts. A game that wants more,
+or that lets its player choose, makes one of these and gives it to its tools.
+
+```js
+import { createSmooth } from "./addons/fried-smooth.js";
+import { createGrid } from "./addons/fried-grid.js";
+import { createElements } from "./addons/fried-elements.js";
+import { createCycle } from "./addons/fried-cycle.js";
+
+const smooth = createSmooth({ value: 0.5 });             // 0 is 8-bit (as without it), 1 is smooth
+const world = createElements(40, 20, { smooth }), sea = createCycle(40, 20, { palette: [0x0b2a5a, 0x1f5fa8, 0x6fb6ff], ranges: [{ from: 0, to: 2, rate: 6 }], smooth });
+const grid = createGrid(40, 20);
+
+// with fried-loop: createLoop({ step, update, render(alpha) { frame(loop.time + alpha * step); } })
+function frame(time) {
+  world.update(time);                                    // the rules: the same steps at any value
+  if (!world.moved) return;                              // no other picture is due yet
+  grid.clear();                                          // your ground: draw it by world.seen
+  sea.apply(grid, time);
+  world.draw(grid, { water: [0x1c5364, 0xa9e6ea], fire: [0x6e1c08, 0xffe08a] });
+}
+frame(0); frame(0.05);
+smooth.value = 1;                                        // the player's slider, live
+```
+
+**The rules never hear of it.** What burns, how far a wave runs, when a step comes: the same at every
+value, so a game plays the same for everyone. Between two steps the drawing shows pictures of the way
+there, and with that everything is seen up to one step later than it is (a tenth of a second for a ground, an eighth for water): draw what
+a finger holds yourself, at the finger.
+
+- `createSmooth({ value })` -> the setting. `value` is 0 to 1 and may change at any time.
+  `pictures` is how many pictures a second that asks for: 0 at 8-bit, where each tool shows its own steps; 20 at
+  0.25; 30 at 0.5; 60 at 0.75; Infinity at 1, one for every frame of the screen. All tools
+  share that clock, so what they draw falls into the same frames. Something that steps
+  faster by itself (a fire takes 24 a second) keeps its own steps.
+- Who takes it, as `smooth`: `createFire`, `createFlame`, `createSparks`, `createFluid`, `createElements`
+  (which hands it to its own water, fire and light), `createCycle`, `createLighting`, and `fried-mesh`'s `stepAngle`. Sparks glide anyway: only their colours change.
+  Each works without it, and none loads this file.
+- Light: `createLighting(cols, rows, { smooth })` makes the steps of light in `paint` finer (1/32 at 8-bit, 1/128 at 1), and lets the
+  shadow of a `mover` pass from one cell into the next instead of jumping. Lamps and the hour take any number:
+  let them go in your steps, `hour: 6 + smooth.steps(time, 2) / 60`, and the sun jumps twice a second at 8-bit and glides at 1.
+- When to draw: `fire`, `flame`, `fluid` and `elements` have `moved` after `update(time)`:
+  whether there is another picture. Ask that, and not what `update` returns: that is the steps taken, as ever, and 0 for
+  every picture between two steps, so a page that draws only on a step (`if (flame.update(t)) draw()`) stays 8-bit at any value.
+  `elements.happened` is news only when it isn't 0. With a clock of your own: `step` or `tick`, then
+  `between(part)`, from 0 (as it was before that step) to 1.
+- A step of your own, `step(size)`: whole at 8-bit, half at 0.5, none at 1. For a flame that leans with the phone,
+  `createUpright({ step: () => smooth.step(Math.PI / 12) })`; for `fried-fire`'s `stepAngle(target, current, smooth.step(Math.PI / 12))`; for sprites, whose
+  `snap` counts parts of a cell, `snap: smooth.value < 1 ? 4 / (1 - smooth.value) : 0`.
+- For things of your own: `steps(time, rate)` is how many steps something has taken, whole ones at
+  8-bit and with part of the next one when smoother (`rolled: smooth.steps(time, 4)` for a sea);
+  `part(time, last, rate)` how far on from the step at `last` the picture is, 1 at 8-bit;
+  `frame(time, rate)` a number that changes when another picture is due (null: when your own step comes);
+  `color(ramp, u)` a colour of a ramp, one of its own at 8-bit, between two of them otherwise.
+
+**What it costs.** One picture costs about the same at any value, so the cost goes by how many there are. Measured in Node
+at a phone's size (72 x 68, its canvas too), a second of play took, at 0, 0.5 and 1: a fire 35, 50 and 89 ms, a sea 27, 81
+and 147, a ground with fire, water and light 38, 80 and 142, the waterfall of a colour cycle 24, 71 and 122; the sun and six
+walkers' shadows (without the canvas) 0.2 to 0.4 ms a picture at any value. A phone takes several times that: half is a good stop there.
+
+**Less motion.** A device can ask for it (`prefers-reduced-motion`), and that wins: it decides
+whether things move at all, and `smooth` only how. Hand your tools no new time, and every picture stays as it is
+at any value; nothing starts to move because of it. For what must still move then, 0 is the calmer choice for a turn or a
+pan, 1 for something that blinks.
+
+`examples/smooth/` has a fire, water, a waterfall of cycling colours and a turning model with one
+slider for all four (`node examples/smooth/build.mjs` makes it one HTML file). Types are in `addons/fried-smooth.d.ts`.
+
 ## fried-cycle.js — optional colour cycling
 
 ```js
@@ -1370,12 +1444,15 @@ for (let y = 6; y < 26; y++) cyc.set(20, y, y % 4); // paint once
 cyc.apply(grid, loop.time);                   // before shade() or r.draw(grid)
 ```
 
-- `createCycle(cols, rows, { palette, glyphs?, ranges? })` -> a cycle.
+- `createCycle(cols, rows, { palette, glyphs?, ranges?, smooth? })` -> a cycle.
   `palette` is a list of colours (at most 256); `glyphs`, if given, one per
   entry (a glyph, or `null` where the cell keeps its own); `ranges` a list
   of `{ from, to, rate, reverse? }`: entries `from..to` (inclusive) step
   `rate` times a second, forward or with `reverse` the other way. Ranges
-  may not overlap; an entry in no range never changes. Mistakes (a range
+  may not overlap; an entry in no range never changes. `smooth` is a
+  `fried-smooth` setting: between two steps a colour is on its way to the next, a glyph
+  changes half way, and an entry beside a see-through one fades into what lies under it.
+  Mistakes (a range
   off the palette, overlapping ranges, a glyph list of the wrong length,
   an entry not in the palette, a grid of another size) throw and say which.
   The cycle has `set(x, y, index, ch?)` (the cell takes entry `index` from
@@ -1477,12 +1554,14 @@ renderer.sprites(sparks.sprites());                                          // 
   `warm` steps run at once so the first picture already burns (default
   48). The fire has `update(time)` (steps on to a loop's clock at `rate`, at
   most 6 at once so a page that slept wakes to a fire, not a fast-forward;
-  returns the steps taken), `tick(n)`, `draw(grid, { colors, glyphs?,
+  returns the steps taken, 0 for a picture between two of them: with `smooth`, `moved` says when to draw), `tick(n)`, `draw(grid, { colors, glyphs?,
   min?, max?, edges?, x?, y?, bg? })` (cells at least `min` hot take a
   glyph from `glyphs`, a list of bands coolest first, a cell keeping its
   pick while the flame rises through it, and a colour from `colors`, deep
   to bright; colder cells are left as the grid has them, so fires drawn
-  one after another lie in layers; returns the cells drawn), `heat(x, y)`,
+  one after another lie in layers; returns the cells drawn), `moved` (whether the
+  last `update` made another picture) and `between(part)`, both for the option `smooth`, a
+  `fried-smooth` setting that draws the fire between its steps, `heat(x, y)`,
   `top(x0?, x1?, min?)` (the highest row that hot between two columns, for
   where sparks start; -1 for none), `setSources(list)`, `set({ height,
   rate, turbulence, wind, flicker })`, `resize(cols, rows)` (the size it has, or none yet, changes nothing), `clear()`,
@@ -1495,7 +1574,7 @@ renderer.sprites(sparks.sprites());                                          // 
   fires can lean two ways. A flame is blown by the cells it is in: lay the wind
   over all it will lean across, not over its fuel alone. Mistakes (no size, a source with no
   width, no colours) throw and say which.
-- `createFlame(cols, rows, { x?, y?, radius?, wide?, up?, aspect?, height?, sway?, power?, rate?, turbulence?, flicker?, seed?, warm? })`
+- `createFlame(cols, rows, { x?, y?, radius?, wide?, up?, aspect?, height?, sway?, power?, rate?, turbulence?, flicker?, seed?, warm?, smooth? })`
   -> one flame off a round core, like a ball of fire, that burns any way up.
   `x`, `y` is the core's middle in cells (default the grid's), `radius` half
   its height in rows (an eighth of `rows`), `wide` how many times wider than
@@ -1506,13 +1585,13 @@ renderer.sprites(sparks.sprites());                                          // 
   `createFire`. Change `up` with `set` while it burns and the root goes the new
   way at once while what's already burning bends round after it: nothing is
   rotated or snapped. It has `set({ x, y, radius, wide, up, height, sway, power,
-  rate, turbulence, flicker })`, `update(time)`, `tick(n)`, `heat(x, y)`,
+  rate, turbulence, flicker })`, `update(time)`, `tick(n)`, `moved` and `between(part)` as a fire's, `heat(x, y)`,
   `tip(min?)` (the furthest cell along `up` at least `min` hot, as `{ x, y, reach }`, `reach` in rows from the core; null when it's out), `draw(grid, { colors, glyphs?, min?, max?, bg?, inside? })` (`inside(x, y)`
   says which cells it may draw in, for a flame in a glass), `clear()`, `cols`,
   `rows`, `ticks`, `up`.
 - `FIRE_GLYPHS` -> the bands a fire is drawn in by default, coolest first;
   `FIRE_GLYPHS_THIN` -> thin all the way up, for a dim fire behind another.
-- `createSparks({ max?, seed? })` -> particles. `emit(n, { kind?, x, y,
+- `createSparks({ max?, seed?, smooth? })` -> particles. `emit(n, { kind?, x, y,
   w?, h?, colors, ... })` throws `n` from cell `(x, y)` spread over `w` x
   `h` (none past `max`, default 240): `kind` is `"spark"` (quick, bright),
   `"ember"` (slow, drifting) or `"smoke"` (slow, thinning, not additive),
@@ -1544,7 +1623,7 @@ renderer.sprites(sparks.sprites());                                          // 
   the browser doesn't ask first, gravity off `devicemotion` instead),
   allows for the screen having turned (`screen.orientation.angle`), smooths
   shaky readings (`smooth`, 0..1, default 0.25) and moves in whole steps
-  (`step` radians, default a 24th of a turn, with a little hold so a shaky
+  (`step` radians, or a function that gives them, default a 24th of a turn, with a little hold so a shaky
   hand doesn't flick it). `angle()` is the turn in radians, clockwise on
   the screen, to give the fire's canvas (a CSS `rotate`). Lying flat there
   is no up on the screen, so it holds where it was; with no sensor or no
@@ -1585,7 +1664,7 @@ wave and takes the water it passes along; the water beside the push is
 dragged with it, and eddies curl in its wake. Waves bounce off walls and
 rocks. Ink is carried along, and so is the sea itself, character by
 character. One square of water is two characters across and one down.
-Nothing in the picture is random or blended: an ink's colour steps down its
+Nothing in the picture is random or, unless you ask (`smooth`), blended: an ink's colour steps down its
 ramp as the ink thins, a wave lights its near side a shade or two, and where
 the water runs, glints step downstream. Plain data, runs in Node; ASCII only
 by default; the same pushes give the same water.
@@ -1641,6 +1720,10 @@ renderer.draw(grid);
   through a gap. The page draws them: `draw` leaves their characters as the grid has them.
   They are copied, so call it again when they change; `resize` drops them. A rock or a
   float doesn't feel them.
+- Time without a clock of your own: `update(time)` steps it on to a loop's clock, `rate` times a second (an option of
+  `createFluid`, 8), and returns the steps it took; `moved` says whether there is another picture. With the option `smooth`, a `fried-smooth`
+  setting, it is drawn between its steps; with `step` by hand, `between(part)` says how far on, and
+  `seen(x, y)` is the ink in that picture.
 - Readings: `ink(x, y, k?)`, `flow(x, y)`, `height(x, y)`, `top`, `ticks`,
   `rocks` and `settings` say how it is; `resize(cols, rows)` starts the water
   again at another size with the rocks where they were, `clear()` empties it.
@@ -1714,7 +1797,8 @@ world.ignite(5, 20);
 world.pour(28, 18, 28, 22, { dt: 0.2 });                 // a finger went from here to there
 
 function frame(time) {                                   // a loop's clock, in seconds
-  if (!world.update(time)) return;                       // (ten pictures a second: nothing new yet)
+  world.update(time);
+  if (!world.moved) return;                              // (ten pictures a second: nothing new yet)
   const L = world.relight({ ambient: 0.05 });
   for (let i = 0; i < world.n; i++) {                    // the ground is yours to draw
     const { ch, fg } = look.bare(world.wall[i] ? RAMPS.wall : RAMPS.floor, world.wet[i] > 0.25 ? 0x4a6470 : 0x8c7a68, toneOf(L.lum[i]), 0, [L.r[i], L.g[i], L.b[i]]);
@@ -1727,7 +1811,8 @@ frame(0); frame(0.1);
 
 - `createElements(cols, rows, opts?)` -> a ground. `opts` is any of `ELEMENT_RULES`, `rate`
   (steps a second, 10), `seed`, `water` (settings for its `createFluid`, or `false` for
-  none), `fire` (settings for its `createFire`) and `lighting: false` for no light. After a
+  none), `fire` (settings for its `createFire`), `lighting: false` for no light and `smooth`, a
+  `fried-smooth` setting that draws all of it between its steps. After a
   resize make another.
 - `ELEMENT_RULES` -> how it all goes, and the defaults of `set({ ... })`: `burn` (seconds a full
   load of fuel lasts), `spread` (seconds a flame needs to light what is dry a row away), `ragged`
@@ -1766,6 +1851,8 @@ what can burn lights at 1. The rest of what a ground has:
   `step(dt)` is one by hand. `happened` lists what the last one did: characters that `caught`,
   were `doused` or `burnt` out, and wicks `lit` or put `out`, for steam and words (`fried-sound`'s `soundElements` hears it).
   `calm` is true when nothing burns, runs, dries or cools, so a page can rest; `burning` counts.
+  `moved` says whether the last `update` made another picture. For `smooth`: `seen` is `{ wet, burn, ash }` as they are in the
+  picture now (the fields themselves at 8-bit), to draw the ground by, and `between(part)` is for steps taken by hand.
 - Light: `relight({ ambient, lights, fields })` gives the finished `fried-light` lighting (`r`,
   `g`, `b`, `lum`), with your own `lights` added: a moon, a headlight. Heights of your own go
   into `lighting.height`. `lights()` is the list of lamps alone, for a lighting you already have.
@@ -2166,8 +2253,8 @@ Widgets are known by the id you pass.
   down: ptr.presses.size > 0 } : { x: -1, y: -1, down: false }`, with
   `fried-pointer`). `button(id, x, y, label)` returns
   true when clicked; `row(id, x, y, w, label, value)` returns -1 / +1 for
-  a click on the left / right of its value; `slider` returns the new
-  value; `scroll(id, x, y, w, h, total, { end, stick, drag, flick })` returns the first
+  a click on the left / right of its value; `slider(id, x, y, w, value, { h, fg, bg, label })` returns the new
+  value, 0..1 (`h` rows take a finger: 1, and a thumb wants about 44 CSS pixels, so 3 of 16; from 2 on it has a knob through all of them); `scroll(id, x, y, w, h, total, { end, stick, drag, flick })` returns the first
   line to show (`drag: true` lets a finger pull the list, given a pointer
   with `down` true in `begin` while one is on the screen; with `flick: true` it also runs
   on when it's let go of in full swing, slower and slower, and a finger put on it stops it and presses
@@ -2805,9 +2892,10 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   round it (0 from the front, +Z; 90 from the right, +X), `pitch` degrees
   above it (25; kept within 85), `fov` 35, far enough back that the whole model fits a
   `cols` x `rows` picture from every side with `margin` (1.06) to spare.
-- `stepAngle(seconds, { step, fps })` -> the angle reached after `seconds`
+- `stepAngle(seconds, { step, fps, smooth })` -> the angle reached after `seconds`
   turning `step` degrees (15) a step, `fps` steps (4) a second, within
-  360. fried turns things a jump at a time, never smoothly.
+  360. fried turns things a jump at a time; with `smooth`, a `fried-smooth` setting, in smaller
+  parts and as fast round.
 - `createMeshRenderer(defaults?)` -> `{ render, depth, ids }`.
   `render(grid, scene, { top, rows, aspect, look, pick, edgeInk, ground,
   grain, cull, fade, part, only, backing, maps, steps })` draws rows `top..top+rows` of `grid` and returns

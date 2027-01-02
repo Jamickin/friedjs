@@ -102,7 +102,15 @@ function tone(c, r, g, b, far, hr, hg, hb) {
   return (x > 255 ? 255 : x) << 16 | (y > 255 ? 255 : y) << 8 | (z > 255 ? 255 : z);
 }
 
-export function createLighting(cols, rows, { aspect = 2 } = {}) {
+/**
+ * `smooth`: fried-smooth's setting, for paint(): the smoother, the finer the steps its light comes in, and a mover's shadow goes with
+ * them between two cells. Left out, or at 8-bit: steps of 1/32, and whole cells.
+ * @param {number} cols
+ * @param {number} rows
+ * @param {{ aspect?: number, smooth?: { value: number } | null }} [options]
+ */
+export function createLighting(cols, rows, { aspect = 2, smooth = null } = {}) {
+  if (smooth && typeof smooth.value !== "number") throw new TypeError(`fried-light: smooth is createSmooth({ value: 0.5 }), from fried-smooth.js, and got ${JSON.stringify(smooth)}`);
   if (!(cols >= 0 && rows >= 0 && aspect > 0)) warn("size", `createLighting(cols, rows, { aspect }) needs numbers, aspect above 0; got ${cols}, ${rows}, ${aspect}`);
   cols = Math.max(0, Math.floor(cols) || 0); rows = Math.max(0, Math.floor(rows) || 0);      // (part of a column would shear every row after the first)
   const n = cols * rows;
@@ -264,10 +272,28 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
     let top = 0;
     if (movers) for (const m of movers) {
       const { x, foot, wide = 1, tall = 1.6 } = m, v = Math.floor(foot), a = Math.max(0, Math.floor(x)), h = tall > 99 ? 99 : tall;
+      if (smooth && smooth.value > 0) { top = Math.max(top, glide(out, x, foot, wide, h, runs)); continue; }
       if (!(v >= 0 && v < rows && tall > 0)) continue;
       let u = a;
       for (; u < x + wide && u < cols; u++) if (tall > out[v * cols + u]) { out[v * cols + u] = h; if (h > top) top = h; }
       if (runs && u > a) runs.push([v, a, u - 1]);
+    }
+    return top;
+  }
+  // The same for one who is between two cells: the taller in each the more of them is in it, so their shadow leaves one as it comes
+  // into the next. (By the root: straight, it is a third thinner half way, and throbs.)
+  function glide(out, x, foot, wide, tall, runs) {
+    let top = 0;
+    if (!(tall > 0)) return top;
+    for (let v = Math.max(0, Math.floor(foot)), z = Math.floor(foot) + 1; v <= z && v < rows; v++) {
+      const down = 1 - Math.abs(foot - v); let from = -1, to = -1;
+      if (!(down > 0)) continue;
+      for (let u = Math.max(0, Math.floor(x)); u < x + wide && u < cols; u++) {
+        const h = tall * Math.sqrt(down * (Math.min(u + 1, x + wide) - Math.max(u, x)));
+        if (h > 0) { if (from < 0) from = u; to = u; }
+        if (h > out[v * cols + u]) { out[v * cols + u] = h; if (h > top) top = h; }
+      }
+      if (runs && from >= 0) runs.push([v, from, to]);
     }
     return top;
   }
@@ -1011,7 +1037,7 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
       const level = [sky[0] + sun[0], sky[1] + sun[1], sky[2] + sun[2]], dark = Math.max(0, Math.min(1, (0.85 - (level[0] * 0.3 + level[1] * 0.59 + level[2] * 0.11)) * 2.4)), D = L.day;
       let K = null;
       if (lamps && lamps.length && dark > 0) { L.relight({ lights: lamps, movers, view, ground: L._day.ground() }); K = L.kept; }
-      const hz = Math.max(0, Math.min(1, haze)), hr = (hazeColor >> 16 & 255) * level[0], hg = (hazeColor >> 8 & 255) * level[1], hb = (hazeColor & 255) * level[2], clear = 1 / Math.max(1, L.top);
+      const hz = Math.max(0, Math.min(1, haze)), hr = (hazeColor >> 16 & 255) * level[0], hg = (hazeColor >> 8 & 255) * level[1], hb = (hazeColor & 255) * level[2], clear = 1 / Math.max(1, L.top), fine = smooth && smooth.value > 0 ? 32 * (1 + Math.round(smooth.value * 3)) : 32;
       L._lamp = K ? dark : 0;
       for (let y = 0, i = 0; y < gr; y++) for (let x = 0, j = (y + over) * cols + left; x < gc; x++, i++, j++) {
         const c = grid.ch[i], f = grid.fg[i], p = grid.bg[i];
@@ -1020,7 +1046,7 @@ export function createLighting(cols, rows, { aspect = 2 } = {}) {
         let r = D.r[j], g = D.g[j], b = D.b[j];
         if (K) { r += K.r[j] * dark; g += K.g[j] * dark; b += K.b[j] * dark; }
         // (In steps, or a slow sun would change every cell at every picture, and a renderer draws what changed.)
-        r = Math.round(r * 32) / 32; g = Math.round(g * 32) / 32; b = Math.round(b * 32) / 32;
+        r = Math.round(r * fine) / fine; g = Math.round(g * fine) / fine; b = Math.round(b * fine) / fine;
         const far = hz && hz * (1 - 0.7 * Math.max(0, Math.min(1, H[j] * clear)));
         out.fg[i] = tone(f, r, g, b, far, hr, hg, hb);
         out.bg[i] = p === flat || p > 0xffffff ? p : tone(p, r, g, b, far, hr, hg, hb);

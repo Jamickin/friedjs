@@ -7,6 +7,23 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.78.0] - 2027-01-02
+
+### Added
+- `fried-smooth`: one setting for how smoothly a game moves, from 8-bit steps (0, as ever) to every picture the screen can show (1).
+  An app makes one with `createSmooth({ value })`, gives it to its tools and may change it live, from a slider in its settings.
+  The rules keep their steps at every value; only the drawing gets pictures in between.
+- `fried-fire`, `fried-fluid`, `fried-elements`, `fried-cycle`, `fried-light`: the option `smooth`. `fried-mesh`: `stepAngle(seconds, { smooth })`.
+  In `fried-light` it makes the steps of `paint` finer and lets the shadows of who walks about glide.
+- `fried-fire`: `createUpright({ step })` takes a function too, and a `step` of 0 is no steps at all, there and in `stepAngle`.
+- `fried-fire`, `fried-fluid`, `fried-elements`: `moved`, whether the last `update` made another picture, and `between(part)` for a
+  clock of your own.
+- `fried-fluid`: `update(time)` and the option `rate`, as fires have; `seen(x, y)`. `fried-elements`: `seen`, to draw the ground by.
+- `fried-grid-ui`: `slider(..., { h })`: how many rows of it take a finger, with a knob through all of them. One row, as it was, without it.
+- `examples/smooth`: a fire, water, a waterfall and a turning model with one slider.
+
+Without `smooth`, and at 0, everything is drawn as it was, at the same speed.
+
 ## [0.77.0] - 2027-01-02
 
 ### Added
