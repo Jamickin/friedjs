@@ -1903,3 +1903,20 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-comic.test.js`, `tests/comic-page.test.js`, `tests/types/comic.ts`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 172. The same pictures for less (unreleased)
+- id: 172
+- date: 2027-01-02
+- friction evidence: James: "Then I'd like you to do a optimization, performance, clarity, usability, modularity, a esthetic, ui, all modules pass please", and "always keep performance as the main aim of the game". What Floats named rubbish made in busy loops as the likeliest cause of its hitches.
+- change: `fried-grid`, `fried-raster`, `fried-burst`, `fried-reflections`, `fried-mesh`, `fried-look`, `fried-march`, `fried-backing`, `fried-card`. No option, no name and no picture changes.
+- found by running every example page without a browser and counting what each function throws away. Three causes made nearly all of it:
+  - a number with a fraction handed to a function that the engine doesn't fold into its caller, given back by one, or kept in a variable that a closure shares, is a small object of its own (16 bytes). A hundred thousand characters a second make that megabytes. Such numbers now go by way of one shared `Float64Array`.
+  - a function for every cell (`box(..., (i, dx, dy) => ...)`). The one who draws now goes through the cells himself.
+  - object literals that begin with the same key and hold another kind of value in it: `{ at: 0.5 }` here and `{ at: [..] }` in a game made the engine box ours. The keys that are numbers no longer stand first.
+- and time: `fill` on a typed array costs more than it saves below some forty pixels, and a picture of coloured cells is all such strips. Pixels in full ink are now first in a glyph's mask and are written without a sum.
+- tried and dropped: passing over blanks whose ink alone changed (a third of the changed cells of a street, and no time saved).
+- measured: in Node on a cloud machine with a pretended canvas. Pages, KB a picture, before and after: blast 891 and 57, reflections 482 and 153, panel 343 and 178, far-road 153 and 100.
+- not checked: a real browser, a real phone, a real card. What sending the picture to the screen costs is the browser's and is as it was.
+- tests: `tests/fried-same-picture.test.js` (pictures of 0.105.0 boiled down to a number each, and a limit on rubbish).
+- gates run: see the pull request.
+- consumers migrated: none.

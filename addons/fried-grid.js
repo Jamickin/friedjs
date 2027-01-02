@@ -91,6 +91,13 @@ export function cellsOf(text) {
   return out;
 }
 
+// Whether every character of a text is one cell, as it stands.
+function plain(text) {
+  if (typeof text !== "string") return false;
+  for (let k = 0; k < text.length; k++) if (text.charCodeAt(k) >= 0xad) return false;
+  return true;
+}
+
 export function createGrid(cols, rows) {
   const n = cols * rows;
   if (!(n >= 0 && Number.isInteger(cols) && Number.isInteger(rows))) {
@@ -123,6 +130,18 @@ export function createGrid(cols, rows) {
     // skipped unless `solid`.
     put(x, y, text, fg, bg, solid = false) {
       let k = 0;
+      // (Plain letters are a cell each as they are: no list of them has to be made.)
+      if (g.set === g.direct && plain(text)) {
+        const row = Math.floor(y);
+        if (!(row >= 0 && row < rows)) return;
+        if (typeof fg === "string") badColour(fg); else if (typeof bg === "string") badColour(bg);
+        for (; k < text.length; k++) {
+          const c = text.charCodeAt(k), at = Math.floor(x + k);
+          if ((c === 32 && !solid) || !(at >= 0 && at < cols)) continue;
+          const i = row * cols + at; g.ch[i] = c; g.fg[i] = fg; if (bg !== undefined) g.bg[i] = bg;
+        }
+        return;
+      }
       for (const c of cellsOf(text)) { if (solid || c !== " ") g.set(x + k, y, c, fg, bg); k++; }
     },
     // A rectangle of one cell: clipped once, then filled a row at a time.
@@ -513,7 +532,8 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
   // in each row this frame.)
   let img = null, px = null, mctx = null, rowLo = null, rowHi = null, runs = null;
   // (A size glyphs are drawn in: a cell's, and its masks; and those of the small ones, see SMALL, with what each showed last.)
-  let size = { w: 0, h: 0, px: 0, masks: new Map() }, small = null;
+  const nearby = () => (pixels ? new Array(1024).fill(undefined) : []);
+  let size = { w: 0, h: 0, px: 0, masks: new Map(), near: nearby() }, small = null;
   const stats = { drawn: 0, cells: 0, atlas: 0 };
 
   // A canvas done with gives its memory back now: left to the garbage collector
@@ -523,7 +543,7 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
   function buildAtlas() {
     letGo(atlas); atlas = actx = null; atlasRows = 0; slots = new Map();
     if (mctx) letGo(mctx.canvas);
-    size = { w: cw, h: chh, px: fontPx, masks: new Map() }; if (small) small = { ...small, sizes: smallSizes(small.per) };
+    size = { w: cw, h: chh, px: fontPx, masks: new Map(), near: nearby() }; if (small) small = { ...small, sizes: smallSizes(small.per) };
     if (!cw || !chh) return;
     if (pixels) {
       img = ctx.createImageData(cols * cw, rows * chh); px = new Uint32Array(img.data.buffer);
@@ -598,24 +618,30 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
 
   // (pixels) A glyph's mask: the pixels of a cell that get ink (`at`, counted
   // from the cell's first pixel in the picture) and how much each gets (`much`,
-  // 1..255), drawn once and read back. null for a glyph with no ink at all. A
+  // 1..255), those that get all of it first (`solid` of them), drawn once and
+  // read back. null for a glyph with no ink at all. A
   // browser gives dark text less ink than light text (at five pixels, white gets
   // twice what black does), so a glyph drawn as text has a mask for each of
   // eight bands of ink brightness, drawn in a grey of that brightness.
-  function maskOf(ch, ink, { w: cw, h: chh, px: fontPx, masks } = size) {
-    const shape = (ch >= 0x2800 && ch <= 0x28ff) || (ch >= 0x2580 && ch <= 0x2593) || ch === 0x2595 || LINE_ARMS.has(ch), band = shape ? 7 : inkBand(ink), key = ch * 8 + band;
-    let m = masks.get(key);
-    if (m !== undefined) return m;
-    if (masks.size >= 16384) masks.clear();
+  function maskOf(ch, ink, of) {
+    // (Nearly every character is one of ASCII's: those have a list of their own, which is quicker than the map.)
+    if (ch < 128) { const m = of.near[ch << 3 | inkBand(ink)]; if (m !== undefined) return m; }
+    const shape = (ch >= 0x2800 && ch <= 0x28ff) || (ch >= 0x2580 && ch <= 0x2593) || ch === 0x2595 || (ch >= 0x2500 && ch < 0x2580 && LINE_ARMS.has(ch)), band = shape ? 7 : inkBand(ink), key = ch * 8 + band;
+    const m = of.masks.get(key);
+    return m !== undefined ? m : makeMask(ch, band, key, of);
+  }
+  function makeMask(ch, band, key, { w: cw, h: chh, px: fontPx, masks, near }) {
+    if (masks.size >= 16384) { masks.clear(); near.fill(undefined); }
     mctx.clearRect(0, 0, cw, chh);
     const v = band << 5 | band << 2 | band >> 1;
     inkGlyph(mctx, ch, 0, 0, v << 16 | v << 8 | v, cw, chh, fontPx);
     const d = mctx.getImageData(0, 0, cw, chh).data, n = cw * chh;
-    let k = 0;
-    for (let i = 0; i < n; i++) if (d[i * 4 + 3]) k++;
-    m = k ? { at: new Uint32Array(k), much: new Uint8Array(k) } : null;
-    for (let i = 0, j = 0; j < k; i++) { const a = d[i * 4 + 3]; if (a) { m.at[j] = Math.floor(i / cw) * cols * size.w + i % cw; m.much[j++] = a; } }
+    let k = 0, solid = 0;
+    for (let i = 0; i < n; i++) { const a = d[i * 4 + 3]; if (a) k++; if (a === 255) solid++; }
+    const m = k ? { at: new Uint32Array(k), much: new Uint8Array(k), solid } : null;
+    for (let i = 0, j = 0, z = solid; i < n && k; i++) { const a = d[i * 4 + 3]; if (a) { const q = a === 255 ? j++ : z++; m.at[q] = Math.floor(i / cw) * cols * size.w + i % cw; m.much[q] = a; } }
     masks.set(key, m);
+    if (ch < 128) near[ch << 3 | band] = m;
     return m;
   }
 
@@ -623,13 +649,15 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
   const wordOf = (b) => (b === TRANSPARENT ? 0 : BYTES_RGBA ? ((b & 0xffffff) << 8 | 255) >>> 0 : (0xff000000 | (b & 255) << 16 | (b & 0xff00) | (b >> 16) & 255) >>> 0);
   // (pixels) One glyph's ink into the picture, over the paper that lies there already: only the pixels that get any,
   // which for most glyphs is a small part of the cell.
-  function inkCell(out, o, c, f, b, of = size) {
+  function inkCell(out, o, c, f, b, of) {
     const mask = maskOf(c, f, of);
-    if (!mask) return;
-    const at = mask.at, much = mask.much, n = at.length, fr = (f >> 16) & 255, fgn = (f >> 8) & 255, fb = f & 255;
+    if (mask === null) return;
+    const at = mask.at, much = mask.much, solid = mask.solid, n = at.length, fr = (f >> 16) & 255, fgn = (f >> 8) & 255, fb = f & 255;
+    const word = BYTES_RGBA ? (f << 8 | 255) : 0xff000000 | fb << 16 | fgn << 8 | fr;
+    for (let k = 0; k < solid; k++) out[o + at[k]] = word;
     if (b === TRANSPARENT) {                                 // (ink over nothing: its own alpha)
-      const rgbInk = BYTES_RGBA ? ((f & 0xffffff) << 8) >>> 0 : (fb << 16 | fgn << 8 | fr) >>> 0;
-      for (let k = 0; k < n; k++) out[o + at[k]] = BYTES_RGBA ? (rgbInk | much[k]) >>> 0 : (much[k] << 24 | rgbInk) >>> 0;
+      const bare = BYTES_RGBA ? f << 8 : fb << 16 | fgn << 8 | fr;
+      for (let k = solid; k < n; k++) { const a = much[k]; out[o + at[k]] = bare | (BYTES_RGBA ? a : a << 24); }
       return;
     }
     const br = (b >> 16) & 255, bgn = (b >> 8) & 255, bb = b & 255, dr = fr - br, dg = fgn - bgn, db = fb - bb;
@@ -637,16 +665,31 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     // picture on a dark ground) takes red and blue in one sum and green in another, sixteen bits apart, and is added on.
     if (dr >= 0 && dg >= 0 && db >= 0 && !BYTES_RGBA) {
       const under = wordOf(b) | 0, two = db << 16 | dr;
-      for (let k = 0; k < n; k++) {
-        const a = much[k], x = Math.imul(two, a) + 0x7f007f | 0, y = dg * a + 127;
-        out[o + at[k]] = under + ((x + 0x10001 + (x >>> 8 & 0xff00ff)) >>> 8 & 0xff00ff) + (y + 1 + (y >> 8) & 0xff00);
+      for (let k = solid; k < n; k++) {
+        const a = much[k], x = Math.imul(two, a) + 0x800080 | 0, y = dg * a + 128;
+        out[o + at[k]] = under + ((x + (x >>> 8 & 0xff00ff)) >>> 8 & 0xff00ff) + (y + (y >> 8) & 0xff00);
       }
       return;
     }
-    for (let k = 0; k < n; k++) {
-      const a = much[k], full = a === 255, r = full ? fr : br + ((dr * a + 127) / 255 | 0), g = full ? fgn : bgn + ((dg * a + 127) / 255 | 0), bl = full ? fb : bb + ((db * a + 127) / 255 | 0);
+    // Ink that is nowhere brighter than its paper (on a sheet of paper): the same way, taken off. (Cut off at the dot and
+    // not rounded, as it always was: hence the one more in every sum, and given back where there was anything to take.)
+    if (dr <= 0 && dg <= 0 && db <= 0 && !BYTES_RGBA) {
+      const under = wordOf(b) | 0, two = -db << 16 | -dr;
+      for (let k = solid; k < n; k++) {
+        const a = much[k], x = Math.imul(two, a) + 0x810081 | 0, e = (x + (x >>> 8 & 0xff00ff)) >>> 8 & 0xff00ff, y = a * -dg + 129, g = y + (y >> 8) >> 8;
+        out[o + at[k]] = under - e + (e + 0xff00ff >>> 8 & 0x10001) - (g > 0 ? g - 1 << 8 : 0);
+      }
+      return;
+    }
+    for (let k = solid; k < n; k++) {
+      const a = much[k], r = br + ((dr * a + 127) / 255 | 0), g = bgn + ((dg * a + 127) / 255 | 0), bl = bb + ((db * a + 127) / 255 | 0);
       out[o + at[k]] = BYTES_RGBA ? r << 24 | g << 16 | bl << 8 | 255 : 0xff000000 | bl << 16 | g << 8 | r;
     }
+  }
+  // (pixels) A box of the picture in one colour. (Asking the browser to fill a few pixels costs more than writing them.)
+  function lay(out, o, wide, high, W, word) {
+    if (wide > 40) { for (let l = 0; l < high; l++, o += W) out.fill(word, o, o + wide); return; }
+    for (let l = 0; l < high; l++, o += W) for (let k = o, end = o + wide; k < end; k++) out[k] = word;
   }
 
   // (pixels) per x per small characters in a cell: where each begins, and the sizes that come of it (a cell of 13 pixels is 4, 4 and 5).
@@ -655,7 +698,7 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     const kinds = new Map();
     return Array.from({ length: per * per }, (_, k) => {
       const kx = k % per, ky = Math.floor(k / per), x = edge(kx, per, cw), y = edge(ky, per, chh), w = edge(kx + 1, per, cw) - x, h = edge(ky + 1, per, chh) - y, name = w + "x" + h;
-      if (!kinds.has(name)) kinds.set(name, { w, h, px: Math.max(4, Math.floor(Math.min(h * 0.86, w * 1.72) * fill)), masks: new Map() });
+      if (!kinds.has(name)) kinds.set(name, { w, h, px: Math.max(4, Math.floor(Math.min(h * 0.86, w * 1.72) * fill)), masks: new Map(), near: nearby() });
       return { x, y, of: kinds.get(name) };
     });
   }
@@ -671,7 +714,7 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
     const { per, ch, fg, bg, sizes } = small, first = (cy * per * cols + cx) * per;
     for (let r = 0, k = 0; r < per; r++) for (let q = 0; q < per; q++, k++) {
       const i = first + r * cols * per + q, { x, y, of } = sizes[k], c = ch[i], f = fg[i], b = bg[i], at = o + y * W + x;
-      if (b !== bg[first]) for (let l = 0, word = wordOf(b); l < of.h; l++) px.fill(word, at + l * W, at + l * W + of.w);
+      if (b !== bg[first]) lay(px, at, of.w, of.h, W, wordOf(b));
       if (c !== 32 && c !== 0x2800 && f !== b) inkCell(px, at, c, f, b, of);
     }
   }
@@ -768,7 +811,7 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
   // paper first, a run of cells of one colour at once, then the ink. Then each
   // band of rows that changed goes to the canvas at once.
   function drawPixels(grid, fine) {
-    const { ch, fg, bg } = grid, W = cols * cw;
+    const { ch, fg, bg } = grid, w = cw, h = chh, W = cols * w, out = px, wasCh = pCh, wasFg = pFg, wasBg = pBg, wide = cols, all = full, list = todo, of = size;      // (by names of its own: what lies in the renderer is fetched anew for each cell)
     if (fine && !(fine.per > 1 && fine.grid && cw >= fine.per && chh >= fine.per)) fine = null;
     if (fine && (!small || small.per !== fine.per || small.ch.length !== cols * rows * fine.per ** 2)) { const n = cols * rows * fine.per ** 2; small = { per: fine.per, ch: new Uint32Array(n), fg: new Uint32Array(n), bg: new Uint32Array(n), sizes: smallSizes(fine.per) }; }
     const y2 = fine ? fine.y + fine.grid.rows / fine.per : 0, x2 = fine ? fine.x + fine.grid.cols / fine.per : 0;
@@ -792,20 +835,20 @@ export function createGridRenderer({ canvas, overlay = null, font: font0 = LOOK_
         }
         lo = rowLo[cy]; hi = rowHi[cy];
       }
-      for (let cx = a, i = cy * cols + a, from = -1, paper = -1; cx <= end; cx++) {      // (from, paper: the run in hand, where it began and its colour)
-        let b = -1;
-        if (cx < end) {
-          const c = ch[i], f = fg[i], p = bg[i];
-          if (c === SMALL && fine && cx >= fine.x && cy >= fine.y && cx < x2 && cy < y2) {
-            if (smallChanged(fine, cx, cy) || full || pCh[i] !== SMALL) { pCh[i] = c; todo[drawn++] = i; b = small.bg[(cy * fine.per * cols + cx) * fine.per]; if (cx < lo) lo = cx; if (cx > hi) hi = cx; }
-          } else if (full || c !== pCh[i] || f !== pFg[i] || p !== pBg[i]) { pCh[i] = c; pFg[i] = f; pBg[i] = p; todo[drawn++] = i; b = p; if (cx < lo) lo = cx; if (cx > hi) hi = cx; }
-          i++;
-        }
-        if (b === paper) continue;
-        if (paper >= 0) { const word = wordOf(paper); for (let o = top + from * cw, end = top + chh * W; o < end; o += W) px.fill(word, o, o + (cx - from) * cw); }
-        from = cx; paper = b;
+      let from = -1, paper = 0;                              // (the run of changed cells in hand: where it began and its colour)
+      for (let cx = a, i = cy * wide + a; cx < end; cx++, i++) {
+        const c = ch[i], f = fg[i], p = bg[i];
+        let b = p, same = c === wasCh[i] && f === wasFg[i] && p === wasBg[i] && !all;
+        if (c === SMALL && fine && cx >= fine.x && cy >= fine.y && cx < x2 && cy < y2) {
+          same = !(smallChanged(fine, cx, cy) || all || wasCh[i] !== SMALL);
+          if (!same) { wasCh[i] = c; b = small.bg[(cy * fine.per * cols + cx) * fine.per]; }
+        } else if (!same) { wasCh[i] = c; wasFg[i] = f; wasBg[i] = p; }
+        if (same) { if (from >= 0) { lay(out, top + from * w, (cx - from) * w, h, W, wordOf(paper)); from = -1; } continue; }
+        list[drawn++] = i; if (cx < lo) lo = cx; if (cx > hi) hi = cx;
+        if (from < 0) { from = cx; paper = b; } else if (b !== paper) { lay(out, top + from * w, (cx - from) * w, h, W, wordOf(paper)); from = cx; paper = b; }
       }
-      for (let k = was; k < drawn; k++) { const j = todo[k], c = ch[j], f = fg[j], b = bg[j], o = top + (j - cy * cols) * cw; if (c === SMALL) { if (fine) inkSmall(o, j - cy * cols, cy, W); } else if (c !== 32 && c !== 0x2800 && f !== b) inkCell(px, o, c, f, b); }
+      if (from >= 0) lay(out, top + from * w, (end - from) * w, h, W, wordOf(paper));
+      for (let k = was, first = cy * wide; k < drawn; k++) { const j = list[k], c = ch[j], f = fg[j], b = bg[j], o = top + (j - first) * w; if (c === SMALL) { if (fine) inkSmall(o, j - first, cy, W); } else if (c !== 32 && c !== 0x2800 && f !== b) inkCell(out, o, c, f, b, of); }
       rowLo[cy] = lo; rowHi[cy] = hi;
       if (hi >= 0) { if (cy < y0) y0 = cy; if (cy > y1) y1 = cy; }
     }
