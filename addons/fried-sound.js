@@ -193,9 +193,12 @@ export function createHearing(cols, rows, opts = {}) {
   function work() {
     stale = false;
     walk();
-    for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) {
-      const ax = Math.abs(x - ex), ay = Math.abs(y - ey), far = Math.hypot(ax / 2, ay);
-      if (far >= rules.far) { gain[i] = dull[i] = 0; continue; }
+    // (Only what lies near enough is worked out; the rest is silent.)
+    gain.fill(0); dull.fill(0);
+    const reach = rules.far, y1 = Math.min(rows - 1, Math.floor(ey + reach));
+    for (let y = Math.max(0, Math.ceil(ey - reach)); y <= y1; y++) for (let ay = Math.abs(y - ey), wide = 2 * Math.sqrt(reach * reach - ay * ay), x = Math.max(0, Math.floor(ex - wide)), x1 = Math.min(cols - 1, Math.ceil(ex + wide)), i = y * cols + x; x <= x1; x++, i++) {
+      const ax = Math.abs(x - ex), far = Math.sqrt(ax * ax / 4 + ay * ay);
+      if (far >= reach) continue;
       let w = way[i];
       // (A thing that stands in a wall sounds on every side of it: it's as near as the nearest of them.)
       if (w < 0 && solid[i]) {
@@ -252,15 +255,50 @@ export function createHearing(cols, rows, opts = {}) {
 const EVENTS = ["pointerdown", "pointerup", "touchend", "click", "keydown"];
 const EASE = 0.012;                    // how quickly what sounds goes over to a new value, in seconds: at once is a click
 const LEAD = 0.01;                     // and how soon that begins: what is due already begins in the middle of things, and clicks
+const GLIDE = 0.018;                   // a loop's speed gets there in a straight line this long: just over a sixtieth, so one follows on the last
 const GONE = 0.12;                     // seconds until what was turned down to nothing is nothing
+const FAINT = 1e-4;                    // a part's share under this is nothing
 const LASTING = 0.6;                   // the most that lasting voices take away from the room for the others
 const FILTERS = { low: "lowpass", high: "highpass", band: "bandpass" };
+const SHELLS = { ...FILTERS, peak: "peaking", shelf: "highshelf" };
 const SOFT = Float32Array.from({ length: 1025 }, (_, i) => Math.tanh(((i - 512) / 512) * 8));      // bends what is loud, and lets what is soft by
 // The ceiling: up to three quarters all is as it was, above that it's rounded off towards 1. (It takes twice the whole.)
 const CEILING = Float32Array.from({ length: 4097 }, (_, i) => { const v = (i - 2048) / 1024, a = Math.abs(v); return a <= 0.75 ? v : Math.sign(v) * (0.75 + 0.25 * Math.tanh((a - 0.75) / 0.25)); });
 const TURNS = { sine: "sine", triangle: "triangle", saw: "sawtooth", square: "square" };
 /** A blow that dies away, once a turn: what a pulse is unless you say. */
 const BLOW = (p) => Math.exp(-6 * p);
+
+/**
+ * How many turns a pitch has gone through, worked out and not asked, as a browser won't say: from it comes where each loop is.
+ * The pitch goes along `line`, points of [time, Hz],
+ * level before the first and after the last. The device reads a loop's speed once a `beat` (128 samples) and holds it, so
+ * the turns after so many beats are a plain sum. So a loop can be put away while nobody hears it, and come back in step.
+ */
+function clockOf(beat, from, line, gone = 0) {
+  const at = (t) => { let i = 0; while (i < line.length && line[i][0] <= t) i++; if (!i) return line[0][1]; const [t0, v0] = line[i - 1], next = line[i]; return next ? v0 + ((next[1] - v0) * (t - t0)) / (next[0] - t0) : v0; };
+  /** Turns gone by at beat `k`: straight pieces, each the middle of its ends times how many beats. */
+  const far = (k) => {
+    let sum = gone, a = from;
+    for (const [t] of line) { const b = Math.min(k, Math.ceil(t / beat)); if (b > a) { sum += ((at(a * beat) + at((b - 1) * beat)) / 2) * (b - a) * beat; a = b; } }
+    return k > a ? sum + at(a * beat) * (k - a) * beat : sum;
+  };
+  return {
+    at, far, copy: () => clockOf(beat, from, line.slice(), gone), get line() { return line; }, get goal() { return line[line.length - 1][1]; },
+    /** On to `to`: nothing before `edge` can change any more. Answers what the device has to be told: from when to forget, and the new points. */
+    steer(to, edge, over) {
+      const k = Math.ceil(edge / beat) - 1;
+      if (k > from) { gone = far(k); from = k; let i = 0; while (i + 1 < line.length && line[i + 1][0] <= k * beat) i++; line.splice(0, i); }
+      let keep = line.findIndex(([t]) => t >= edge) + 1, forget = null;
+      const more = [], held = !keep;
+      if (held) { keep = line.length + 1; line.push([edge, line[line.length - 1][1]]); more.push(line[line.length - 1]); }
+      if (line.length > keep) { forget = line[keep][0]; line.length = keep; }
+      const [t0, v0] = line[line.length - 1], add = (t, v) => { const q = [t, v]; line.push(q); more.push(q); };
+      if (over <= EASE) add(Math.max(edge + GLIDE, t0 + 0.006), to);
+      else for (const x of [0.25, 0.5, 0.8, 1.2, 1.7, 2.4, 3.4, 5]) add(t0 + x * over, x === 5 ? to : to + (v0 - to) * Math.exp(-x));
+      return { forget, more, held };
+    },
+  };
+}
 
 /**
  * Plays sounds. Silent until the person has tapped (`attach`), off at a word (`set({ on: false })`),
@@ -293,7 +331,8 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
   let place = hearing, broken = false, asleep = false, closed = false;
   /** @type {any[]} */ let playing = [];
   const lasting = new Set();
-  let shared = 1, lead = LEAD, under = 0;
+  let shared = 1, lead = LEAD, sure = LEAD;               // how far ahead a change is set, and how far ahead the device surely hasn't worked yet
+  let under = 0;
   /** @type {any} */ let half = null;
   number("volume", volume, 0, 1); number("voices", voices, 1, 256);
   if (typeof latency === "number") number("latency", latency, 0, 1); else if (!["interactive", "balanced", "playback"].includes(latency)) throw new Error(`fried-sound: latency is interactive, balanced, playback or seconds (got ${latency})`);
@@ -339,7 +378,7 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
   // How loud they are together, counted as sounds add up that have nothing to do with each other: two alike are 1.4 times one, not twice.
   const wanted = () => { let sum = 0; for (const b of lasting) sum += b.gain * b.gain; return Math.sqrt(sum); };
   // Lasting voices that want more than there is are all turned down alike, in one place.
-  function share(now) { const to = 1 / Math.max(1, wanted()); if (Math.abs(to - shared) > 0.002) { ease(bus.gain, to, now); shared = to; } }
+  function share(now, by) { const to = 1 / Math.max(1, wanted()); if (Math.abs(to - shared) > 0.002) { ease(bus.gain, to, now, EASE, by); shared = to; } }
 
   // What stands between a source and the loudspeaker: only as much of it as is needed.
   function wire(src, gain, dull, pan, into = still) {
@@ -354,7 +393,7 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
   }
   const tone = (dull) => Math.min(16000 * Math.pow(0.035, dull), ctx.sampleRate / 2);      // (all of it, down to about 560 Hz)
   // To another value without a click, from wherever it is now. (One such call after another needs nothing cancelled between.)
-  const ease = (param, to, now, over = EASE) => param.setTargetAtTime(to, now + lead, over);
+  const ease = (param, to, now, over = EASE, by = lead) => param.setTargetAtTime(to, now + by, over);
 
   /** One turn of a wave of your own as the device takes it, its loudest at 1; `mean` is what it lies above 0. */
   function turnOf(wave) {
@@ -509,7 +548,9 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
         half.gain.value = 0.5; top.curve = CEILING; master.connect(half); half.connect(top); top.connect(ctx.destination);
         still = ctx.createGain(); still.connect(master); bus = ctx.createGain(); bus.connect(still);
         cover();
-        if (latency !== "interactive") lead = Math.max(LEAD, Math.min(0.2, (ctx.baseLatency || 0) + 0.003));     // (it works ahead by so much: sooner than that is too late)
+        // (It works ahead by so much: sooner than that is too late. What nobody asked a reserve for changes as soon as ever; loops of your own are counted, and can't: see `voice`.)
+        const real = Math.max(LEAD, Math.min(0.2, (ctx.baseLatency || 0) + 0.003));
+        sure = real; if (latency !== "interactive") lead = real;
       }
       whenAwake(() => { for (const b of lasting) b.apply(); linger(); return true; }, true);
       return sound;
@@ -564,16 +605,25 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
      * - a loop of your own, `wave: { samples, rate, freq }`: `freq` is the pitch it has as it is, and it
      *   follows the voice from there; leave it out for one with no pitch, like rain;
      * - `wave: "noise"`; or `sound`, the name of one with `loop`.
+     * A loop of your own that holds so many turns, each a little different (`wave: { ..., turns: 23 }`), is not heard over and over in the same
+     * order: now and then it hops to another of its turns. `once: true` beside `wave: { samples, rate }` is a part that waits for `hit`.
+     *
      * Any part takes `vol` (its share, counted by power: 0.71 and 0.71 are 1; past 1 all are turned down), `cut` (Hz) with
      * `filter` ("low", "high" or "band") and `q`, and `pulse`: it beats, at the voice's `freq`
      * times `pulse.ratio` or at `pulse.rate` a second, `depth` deep (0..1), `shape` one beat of it.
      *
+     * `shell: { vol, filters: [{ filter, cut, q, gain }] }` beside `parts` is what it can be heard through: a cabin, a box, a wall. `filter` is
+     * "low", "high", "band", "peak" (`gain` dB more round `cut`) or "shelf" (`gain` dB more above it, less if it's under 0).
+     * `set({ shell: 1 })` puts it on and 0 takes it off, without a click; off it costs nothing.
+     *
      * `cut` (Hz) takes the top off all of it, and `drive` (0 up; only if the voice was made with one)
      * pushes it until it grates.
      *
-     * `set({ volume, freq, pitch, cut, drive, x, y, dull, pan, ease, parts: { name: { vol, freq, ratio, cut, q, rate, depth } } })`
-     * changes any of it while it sounds, every frame if you like, without a click. `stop()` ends it. What
-     * can't be heard costs nothing: it's put away, and comes back by itself.
+     * `set({ volume, freq, pitch, cut, drive, x, y, dull, pan, ease, shell, parts: { name: { vol, freq, ratio, cut, q, rate, depth } } })`
+     * changes any of it while it sounds, every frame if you like, without a click. `hit(name, { vol, pitch, wait })` plays a part
+     * that is `once`, through all the voice goes through; it answers false when the voice isn't heard. `stop()` ends it. What
+     * can't be heard costs nothing: it's put away, and comes back by itself. So does each loop or noise in it whose `vol` is 0:
+     * a loop of your own comes back in step with the others, as if it had never stopped. `ready: true` keeps them all running.
      * @param {any} what
      * @param {any} [first]
      */
@@ -584,78 +634,136 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
       const parts = new Map();
       for (const [name, p] of list) {
         if (p.sound !== undefined ? !recipe(p.sound).loop : p.wave !== "noise" && !TURNS[p.wave] && !Array.isArray(p.wave) && typeof p.wave !== "function" && !p.wave?.samples?.length) throw new Error(`fried-sound: the part "${name}" needs a wave (noise, ${Object.keys(TURNS).join(", ")}, a list, a function or { samples }) or a sound that has loop`);
+        if (p.once && !p.wave?.samples) throw new Error(`fried-sound: the part "${name}" is heard once: it needs { samples }`);
+        if (p.wave?.turns !== undefined) number(`the turns of "${name}"`, p.wave.turns, 1);
         if (p.wave?.samples) { number(`the rate of "${name}"`, p.wave.rate ?? 22050, 8000, 96000); if (p.wave.freq !== undefined) number(`the freq of "${name}"`, p.wave.freq, 0.001); }
         if (p.filter && !FILTERS[p.filter]) throw new Error(`fried-sound: a filter is ${Object.keys(FILTERS).join(", ")} (got ${p.filter})`);
         parts.set(name, { ...p, pulse: p.pulse ? { ...p.pulse } : null });
       }
-      const want = { volume: 0, freq: spec.freq ?? 220, pitch: 1, cut: spec.cut ?? Infinity, drive: spec.drive ?? 0, ease: spec.ease ?? EASE }, vol = named ? recipe(what).vol ?? 1 : spec.vol ?? 1;
+      const want = { volume: 0, freq: spec.freq ?? 220, pitch: 1, cut: spec.cut ?? Infinity, drive: spec.drive ?? 0, ease: spec.ease ?? EASE, shell: 0 }, vol = named ? recipe(what).vol ?? 1 : spec.vol ?? 1;
+      const shell = spec.shell ?? null;
+      if (shell) for (const f of shell.filters ?? []) { if (!SHELLS[f.filter]) throw new Error(`fried-sound: a shell's filter is ${Object.keys(SHELLS).join(", ")} (got ${f.filter})`); number("the cut of a shell's filter", f.cut, 10, 24000); }
       let done = false, run = null;
+      // Loops of your own are kept in step by counting, and that only holds for a change the device still has before it. For all else, as soon as it's asked to.
+      const loops = [...parts.values()].some((p) => p.wave?.samples), by = () => (loops ? sure : lead);
 
       // Each value that can change, with where it has to be: only what differs is sent on.
-      const to = (param, v, now, over) => { if (!run.fresh && Math.abs(v - param.is) <= Math.abs(param.is) * 1e-4) return; param.is = v; if (run.fresh) param.p.value = v; else ease(param.p, v, now, over); };
+      const to = (param, v, now, over) => { const first = Number.isNaN(param.is); if (!first && Math.abs(v - param.is) <= Math.abs(param.is) * 1e-4) return; param.is = v; if (first) param.p.value = v; else ease(param.p, v, now, over, by()); };
       const slot = (p) => ({ p, is: NaN });
+      const beat = () => (ctx.renderQuantumSize || 128) / ctx.sampleRate, ahead = (now) => Math.ceil((now + by()) / beat() - 1e-6);
       // (A filter works its curve out again for each new value: once in 128 samples is plenty, and a quarter of the work.)
       const coarse = (p) => { try { p.automationRate = "k-rate"; } catch { /* as fine as it likes */ } return slot(p); };
+      // Loops and noise are put away while they can't be heard. What has a beat or is a tone goes on: it would come back out of step.
+      const rests = (p) => !spec.ready && !p.pulse && (p.wave?.samples || p.sound !== undefined || p.wave === "noise");
       function build(now, sided) {
-        const out = ctx.createGain(), side = (sided && ctx.createStereoPanner?.()) || null, dim = ctx.createBiquadFilter(), all = [], srcs = [];
+        const out = ctx.createGain(), side = (sided && ctx.createStereoPanner?.()) || null, dim = ctx.createBiquadFilter();
         out.gain.value = 0; dim.type = "lowpass"; dim.Q.value = -6;
-        dim.connect(side ?? out); side?.connect(out); out.connect(bus);
+        dim.connect(side ?? out); side?.connect(out);
+        const dry = shell ? ctx.createGain() : null;
+        if (dry) { out.connect(dry); dry.connect(bus); } else out.connect(bus);
         let into = dim, drive = null;
         if (spec.drive !== undefined) { const bend = ctx.createWaveShaper(), push = ctx.createGain(); bend.curve = SOFT; push.connect(bend); bend.connect(dim); into = push; drive = slot(push.gain); }
-        const begin = (src, ...at) => { src.start(...at); srcs.push(src); return src; };
-        for (const p of parts.values()) {
-          const one = { p, gain: null, turn: null, cut: null, q: null, beat: null, deep: null, floor: null }, g = ctx.createGain();
-          let src, end;
-          if (p.wave?.samples) {
-            src = ctx.createBufferSource(); src.buffer = laid(p.wave).buffer; src.loop = true;
-            one.turn = slot(src.playbackRate);
-            begin(src, now);                               // (all from their first sample: what was made to go together does)
-          } else if (p.sound !== undefined || p.wave === "noise") {
-            src = ctx.createBufferSource(); src.buffer = p.sound !== undefined ? take(p.sound, 0).buffer : hiss(); src.loop = true;
-            if (p.sound !== undefined) one.turn = slot(src.playbackRate);
-            begin(src, now, rng() * src.buffer.duration);
-          } else {
-            src = ctx.createOscillator();
-            if (TURNS[p.wave]) src.type = TURNS[p.wave]; else src.setPeriodicWave(turnOf(p.wave).wave);
-            one.turn = slot(src.frequency);
-            begin(src, now);
-          }
-          end = src;
-          if (p.pulse) {
-            const beat = ctx.createOscillator(), deep = ctx.createGain(), amp = ctx.createGain();
-            beat.setPeriodicWave(turnOf(p.pulse.shape ?? BLOW).wave); beat.connect(deep); deep.connect(amp.gain); end.connect(amp); end = amp;
-            one.beat = slot(beat.frequency); one.deep = slot(deep.gain); one.floor = slot(amp.gain);
-            begin(beat, now);
-          }
-          if (p.filter || p.cut !== undefined) {
-            const fl = ctx.createBiquadFilter(); fl.type = FILTERS[p.filter ?? "low"];
-            one.cut = coarse(fl.frequency); one.q = coarse(fl.Q); end.connect(fl); end = fl;
-          }
-          one.gain = slot(g.gain); end.connect(g); g.connect(into); all.push(one);
-        }
-        return { fresh: true, sided, out: slot(out.gain), cut: coarse(dim.frequency), drive, pan: side && slot(side.pan), all, srcs, node: out };
+        const all = [...parts.values()].filter((p) => !p.once).map((p) => { if (p.wave?.samples) laid(p.wave); return { p, on: null, clock: null, quiet: 0, skip: 0, hop: 0, old: null }; });
+        return { fresh: true, clock: null, sided, out: slot(out.gain), cut: coarse(dim.frequency), drive, pan: side && slot(side.pan), all, into, node: out, dry: dry && slot(dry.gain), wet: null };
       }
+      /** Starts one part, silent: a loop of samples where it would be by beat `k` had it never stopped. */
+      function begin(it, now, k) {
+        const { p, clock } = it;
+        const on = { src: null, gain: null, turn: null, cut: null, q: null, beat: null, deep: null, floor: null, pulse: null, node: ctx.createGain() };
+        /** @type {any} */ let src;
+        if (p.wave?.samples) {
+          src = ctx.createBufferSource(); src.buffer = laid(p.wave).buffer; src.loop = true;
+          const t = k * beat(), own = p.wave.freq ?? 1, v = clock.at(t) / own;
+          src.playbackRate.value = v;
+          // (The same points as the others have, where they can still change: then it changes as they do, and a change that follows at once sets out from the same place.)
+          const past = clock.line.filter((q) => q[0] <= t), last = past[past.length - 1];
+          if (last?.[0] >= now + by()) src.playbackRate.setValueAtTime(last[1] / own, last[0]); else if (past.length < clock.line.length) src.playbackRate.setValueAtTime(v, t);
+          tell(src.playbackRate, clock.line.slice(past.length), own);
+          // (On another of its turns than last time, and for a while of no fixed length.)
+          const turns = Math.floor(p.wave.turns ?? 1), long = src.buffer.duration;
+          if (turns > 1) { it.skip = (it.skip + 1 + Math.floor(rng() * (turns - 1))) % turns; it.hop = now + (0.35 + 0.5 * rng()) * long / Math.max(0.1, v); }
+          src.start(t, (clock.far(k) / own + it.skip / turns * long) % long);
+        } else if (p.sound !== undefined || p.wave === "noise") {
+          src = ctx.createBufferSource(); src.buffer = p.sound !== undefined ? take(p.sound, 0).buffer : hiss(); src.loop = true;
+          if (p.sound !== undefined) on.turn = slot(src.playbackRate);
+          src.start(now, rng() * src.buffer.duration);
+        } else {
+          src = ctx.createOscillator();
+          if (TURNS[p.wave]) src.type = TURNS[p.wave]; else src.setPeriodicWave(turnOf(p.wave).wave);
+          on.turn = slot(src.frequency);
+          src.start(now);
+        }
+        let end = src;
+        if (p.pulse) {
+          const beats = ctx.createOscillator(), deep = ctx.createGain(), amp = ctx.createGain();
+          beats.setPeriodicWave(turnOf(p.pulse.shape ?? BLOW).wave); beats.connect(deep); deep.connect(amp.gain); end.connect(amp); end = amp;
+          on.beat = slot(beats.frequency); on.deep = slot(deep.gain); on.floor = slot(amp.gain); on.pulse = beats;
+          beats.start(now);
+        }
+        if (p.filter || p.cut !== undefined) {
+          const fl = ctx.createBiquadFilter(); fl.type = FILTERS[p.filter ?? "low"];
+          on.cut = coarse(fl.frequency); on.q = coarse(fl.Q); end.connect(fl); end = fl;
+        }
+        on.src = src; on.gain = slot(on.node.gain); end.connect(on.node); on.node.connect(run.into);
+        return on;
+      }
+      // The shell round all of it, there only while it's heard: the filters one after another, beside the straight way.
+      function cover() {
+        const wet = ctx.createGain(); let end = run.node, first = null;
+        for (const { filter, cut, q, gain } of shell.filters ?? []) { const f = ctx.createBiquadFilter(); f.type = SHELLS[filter]; f.frequency.value = Math.min(cut, ctx.sampleRate / 2); f.Q.value = q ?? 1; if (gain !== undefined) f.gain.value = gain; end.connect(f); end = f; first ??= f; }
+        end.connect(wet); wet.connect(bus); wet.gain.value = 0;
+        return { gain: { p: wet.gain, is: 0 }, first: first ?? wet, last: wet, quiet: 0 };
+      }
+      function wrap(now, over) {
+        const much = clamp(want.shell, 0, 1), slow = Math.max(over, 0.03);
+        if (much > 0) run.wet ??= cover();
+        else if (run.wet && !run.wet.gain.is && now > run.wet.quiet) { run.node.disconnect(run.wet.first); run.wet.last.disconnect(); run.wet = null; }
+        to(run.dry, 1 - much, now, slow);
+        if (run.wet) { if (much || run.wet.gain.is) run.wet.quiet = now + 10 * slow; to(run.wet.gain, much * (shell.vol ?? 1), now, slow); }
+      }
+      const tell = (param, points, own) => { for (const [t, v] of points) param.linearRampToValueAtTime(v / own, t); };
       function put(now) {                                    // everything where it is wanted
-        const over = want.ease, most = ctx.sampleRate / 2, hz = (v) => clamp(v, 0, most), s = heard(want);
+        const over = want.ease, most = ctx.sampleRate / 2, hz = (v) => clamp(v, 0, most), s = heard(want), k = ahead(now);
         let sum = 0;
-        for (const p of parts.values()) sum += (p.vol ?? 1) ** 2;
-        for (const { p, gain, turn, cut, q, beat, deep, floor } of run.all) {
-          const own = p.wave?.samples, top = own ? laid(p.wave).peak : Array.isArray(p.wave) || typeof p.wave === "function" ? turnOf(p.wave).peak : 1;
-          to(gain, (p.vol ?? 1) / Math.max(1, Math.sqrt(sum)) / top, now, over);
-          if (turn) {
-            const f = (p.freq ?? want.freq * (p.ratio ?? 1)) * want.pitch;
+        for (const p of parts.values()) if (!p.once) sum += (p.vol ?? 1) ** 2;
+        // One count for all loops that follow the voice, and one for each that goes its own way.
+        const notes = new Map(), steer = (clock, hz) => { hz = Math.max(0, hz); if (Math.abs(hz - clock.goal) > clock.goal * 1e-4) notes.set(clock, clock.steer(hz, now + by(), over)); };
+        const shared = (run.clock ??= clockOf(beat(), k, [[k * beat(), Math.max(0, want.freq * want.pitch)]])), alone = (p) => !p.wave.freq || p.freq !== undefined || p.ratio !== undefined;
+        for (const it of run.all) if (it.clock === shared && alone(it.p)) it.clock = shared.copy();        // (from here on its own way)
+        steer(shared, want.freq * want.pitch);
+        for (const it of run.all) {
+          const { p } = it, loop = p.wave?.samples, top = loop ? laid(p.wave).peak : Array.isArray(p.wave) || typeof p.wave === "function" ? turnOf(p.wave).peak : 1;
+          const share = (p.vol ?? 1) / Math.max(1, Math.sqrt(sum)) / top, silent = share < FAINT, f = (p.freq ?? want.freq * (p.ratio ?? 1)) * want.pitch;
+          if (loop) {
             // (A loop with a pitch of its own is played as much faster as the voice is higher; one with none, as it is.)
-            to(turn, own ? clamp(p.wave.freq ? f / p.wave.freq : want.pitch, 0, 64) : p.sound !== undefined ? clamp(want.pitch, 0.01, 16) : hz(f), now, over);
+            const pitch = p.wave.freq ? f : want.pitch;
+            if (!alone(p)) it.clock = shared; else if (it.clock) steer(it.clock, pitch); else it.clock = clockOf(beat(), k, [[k * beat(), pitch]]);
+            // (Where it is goes on being counted while it's silent; only one that runs has to be told.)
+            const news = notes.get(it.clock), own = p.wave.freq ?? 1;
+            if (news) for (const param of [it.on?.src.playbackRate, it.old?.src.playbackRate]) if (param) { if (news.forget !== null) param.cancelScheduledValues(news.forget); if (news.held) param.setValueAtTime(news.more[0][1] / own, news.more[0][0]); tell(param, news.held ? news.more.slice(1) : news.more, own); }
           }
+          if (it.old && now > it.old.quiet) { it.old.src.stop(now); it.old.node.disconnect(); it.old = null; }
+          if (silent && rests(p)) {
+            if (!it.on) continue;
+            if (it.on.gain.is) it.quiet = now + Math.max(GONE, 10 * over);
+            else if (now > it.quiet) { it.on.src.stop(now); it.on.node.disconnect(); it.on = null; continue; }
+          }
+          // Time to hop: another of the same comes in as this one goes, both in step
+          if (it.on && it.hop && now > it.hop && !it.old && !silent) { it.old = it.on; it.old.quiet = now + by() + 7 * EASE; ease(it.old.gain.p, 0, now, EASE, by()); it.on = null; }
+          const fresh = !it.on, on = (it.on ??= begin(it, now, k)), { gain, turn, cut, q, beat: pulse, deep, floor } = on;
+          if (fresh && !run.fresh) gain.p.value = gain.is = 0;          // (it rises as the others fall)
+          to(gain, silent && rests(p) ? 0 : share, now, it.old ? EASE : over);
+          if (turn) to(turn, p.sound !== undefined ? clamp(want.pitch, 0.01, 16) : hz(f), now, over);
           if (cut) { to(cut, hz(p.cut ?? most), now, over); to(q, p.q ?? (p.filter === "band" ? 1 : -3), now, over); }
-          if (beat) {
+          if (pulse) {
             const { mean, peak } = turnOf(p.pulse.shape ?? BLOW), d = clamp(p.pulse.depth ?? 1, 0, 1), high = mean + peak / 1.1;
-            to(beat, hz((p.pulse.rate ?? want.freq * (p.pulse.ratio ?? 1)) * want.pitch), now, over); to(deep, d / high, now, over); to(floor, 1 - d + (d * mean) / high, now, over);
+            to(pulse, hz((p.pulse.rate ?? want.freq * (p.pulse.ratio ?? 1)) * want.pitch), now, over); to(deep, d / high, now, over); to(floor, 1 - d + (d * mean) / high, now, over);
           }
         }
         to(run.cut, Math.min(tone(s.dull), Math.max(10, want.cut)), now, over);
         if (run.drive) to(run.drive, (1 + Math.max(0, want.drive)) / 8, now, over);
         if (run.pan) to(run.pan, s.pan ?? 0, now, over);
+        if (run.dry) wrap(now, over);
       }
       const b = {
         gain: 0,
@@ -677,16 +785,16 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
           run.fresh = false;
           const was = b.gain;
           b.gain = g;
-          if (was !== g) { ease(run.out.p, g, now, g ? want.ease : EASE); share(now); }
+          if (was !== g) { ease(run.out.p, g, now, g ? want.ease : EASE, by()); share(now, by()); }
           if (!g) { putAway(now); linger(); }
         },
       };
-      function putAway(now) { const old = run; run = null; b.gain = 0; ease(old.out.p, 0, now); old.srcs[0].onended = () => old.node.disconnect(); for (const q of old.srcs) q.stop(now + GONE); }
+      function putAway(now) { const old = run; run = null; b.gain = 0; ease(old.out.p, 0, now, EASE, by()); const srcs = old.all.flatMap(({ on, old: gone }) => [on?.src, on?.pulse, gone?.src]).filter(Boolean); for (const q of srcs) q.stop(now + GONE); if (srcs[0]) srcs[0].onended = () => old.node.disconnect(); else old.node.disconnect(); }
       lasting.add(b);
       const handle = {
         set(next = {}) {
           if (done) return handle;
-          for (const k of ["volume", "freq", "pitch", "cut", "drive", "x", "y", "dull", "pan", "ease"]) if (next[k] !== undefined) { if (Number.isNaN(next[k]) || typeof next[k] !== "number") throw new Error(`fried-sound: ${k} is a number (got ${next[k]})`); want[k] = next[k]; }
+          for (const k of ["volume", "freq", "pitch", "cut", "drive", "x", "y", "dull", "pan", "ease", "shell"]) if (next[k] !== undefined) { if (Number.isNaN(next[k]) || typeof next[k] !== "number") throw new Error(`fried-sound: ${k} is a number (got ${next[k]})`); want[k] = next[k]; }
           for (const [name, change] of Object.entries(next.parts ?? {})) {
             const p = parts.get(name);
             if (!p) throw new Error(`fried-sound: this voice has no part "${name}": ${[...parts.keys()].join(", ")}`);
@@ -695,6 +803,16 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
           }
           b.apply();
           return handle;
+        },
+        /** Plays a part that is `once`: `vol` beside its own, `pitch` (1 is as made), `wait` seconds. False when the voice isn't heard now. */
+        hit(name, { vol: much = 1, pitch = 1, wait = 0 } = {}) {
+          const p = parts.get(name);
+          if (!p?.once) throw new Error(`fried-sound: this voice has no part "${name}" that is heard once: ${[...parts].filter(([, q]) => q.once).map(([n]) => n).join(", ")}`);
+          if (!run || !ctx) return false;
+          const { buffer, peak } = laid(p.wave), src = ctx.createBufferSource(), g = ctx.createGain();
+          src.buffer = buffer; src.playbackRate.value = clamp(pitch, 0.1, 8); g.gain.value = (p.vol ?? 1) * much / peak;
+          src.connect(g); g.connect(run.into); src.onended = () => g.disconnect(); src.start(ctx.currentTime + by() + Math.max(0, wait));
+          return true;
         },
         /** Whether it sounds now. */
         get sounding() { return !!run; },

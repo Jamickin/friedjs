@@ -35,6 +35,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-elements.js` | fire, water and light that act on each other: a candle, a spill, a burning floor, walls |
 | `fried-foley.js` | the sounds of things that hit, by weight and speed: swing, hush, thud, slap, splash, roll, and combo steps |
 | `fried-sound.js` | sounds: short ones, ones that last and bend, heard near or far and behind walls; no files |
+| `fried-engine.js` | the sound of an engine from its numbers, and how its revs rise and fall: a minibus, a small car, a diesel, a V8, a single, or your own |
 | `fried-terrain.js` | ground with height, known only in places: a map to uncover, hills to tilt and turn |
 | `fried-ornate.js` | worked metal: an old game's frame, scrolls, studs and rings, lit from one side |
 | `fried-gilt.js` | fried's own look for a UI: frames, bars, marks, names and a wall of knotwork, in characters |
@@ -2044,15 +2045,21 @@ a `sound` that has `loop`:
   recorded. `freq` is the pitch it has as it is, and it follows the voice from there; without one it is only
   looped, as rain would be. One turn drawn once repeats to the letter and buzzes: several turns that differ
   a little sound alive. Loops of one voice begin together and stay in step, at `vol: 0` too, so you
-  can go over from one to the next.
+  can go over from one to the next. One at `vol: 0` isn't played but counted: it costs nothing, and comes back where it would have been.
+  (`ready: true` beside `parts` keeps all of them running.) Noise at `vol: 0` rests too; a tone or a part with a beat goes on.
 - Its pitch: `ratio` (times the voice's `freq`) or a `freq` of its own. Two parts of the same wave and ratio
   start together and stay together.
 - Its share: `vol`, counted by power: 0.71 and 0.71 are 1, so one part can go over into another at equal
   power (`Math.cos` and `Math.sin` of a quarter turn) and stay as loud. Past 1 they're all turned down.
 - What it's let through: `filter` (`"low"`, `"high"`, `"band"`), `cut` (Hz) and `q`. A narrow band is something that rings.
+- A loop that holds several turns, each a little different, says so: `wave: { …, turns: 23 }`. Then it hops to another of them now and then, in step, and
+  isn't heard over and over in the same order.
+- `once: true` beside `wave: { samples, rate }` is a part that waits: `voice.hit(name, { vol, pitch, wait })` plays it, through all the voice goes through. False if the voice isn't heard.
+- All of it can be heard through something, a cabin or a box: `shell: { vol, filters: [{ filter, cut, q, gain }] }` beside `parts`, with `filter`
+  `"low"`, `"high"`, `"band"`, `"peak"` or `"shelf"` and `gain` in dB for the last two. `set({ shell: 1 })` puts it on and 0 takes it off, in about a tenth of a second.
 - Its beat: `pulse: { ratio, rate, depth, shape }`, in time with the voice (`ratio`) or at `rate` a second.
 
-`set({ volume, freq, pitch, cut, drive, x, y, dull, pan, ease, parts: { name: { vol, freq, ratio, cut, q, rate, depth } } })`
+`set({ volume, freq, pitch, cut, drive, x, y, dull, pan, ease, shell, parts: { name: { vol, freq, ratio, cut, q, rate, depth } } })`
 changes any of it while it sounds, without a click: each value goes over within about three times `ease`
 (0.012 seconds). Only what differs is sent on. `drive` pushes a voice until it grates, if it was made
 with one, and is the way to have it louder. Say `pan`, `x` or `y` from the start if it will ever have a side. At `volume: 0` it's put away, and comes back by itself; `stop()` ends it. Voices
@@ -2091,6 +2098,12 @@ world.paint("fuel", 4, 20, 55, 20, { radius: 1 }); world.ignite(5, 20);
 function frame(time) { const steps = world.update(time); if (steps) heard.update(steps / 10); }
 frame(0); frame(0.1);
 ```
+
+**When it breaks up.** A device works a little ahead of what is heard: on a phone about 5 to 20 thousandths of a second. If the page and
+the game keep the processor busy for longer than that, there's a gap. `createSound({ latency: 0.04 })` asks for 40: a good start for a game
+with an engine on a phone, and all sounds are heard some 30 later, which a hum hides and a tap on a button just shows. It's
+asked when the device is made, and can't be changed after. The browser gives what it can; `voice` sets its changes as far ahead as
+it says.
 
 ### The wind past something fast
 
@@ -2161,6 +2174,98 @@ room that the others left, so a blow is louder after a hush than over a full win
 Under water: `sound.set({ dull: 0.8 })` when the ear goes under and `dull: 0` when it comes up. That's `fried-sound`'s, and takes in all there is, music and wind too.
 
 `examples/foley/` has a light, a heavy and a perfect hit, each layer alone, what comes after a hit, wind behind it all, and slow motion.
+
+## fried-engine.js — optional engine sounds, worked out from an engine's numbers
+
+```js
+import { createEngine, soundEngine, createRevs, renderEngine, enginePull, ENGINE, BODY, HANG, ENGINES, LIVELIER, ENGINE_SOUNDS, ENGINE_RULES } from "./addons/fried-engine.js";
+```
+
+An engine is a list of numbers: how many cylinders, how big, in which order they fire, how long its pipes
+are, how worn it is. Its sound follows from them, with no recordings: one cylinder is followed through its two turns, the
+gas goes down the pipes and echoes, and the intake, the block, the valves and the fan come on top. The
+answer is some two dozen loops of a second, for one lasting voice of `fried-sound`. `docs/engine-sounds.md`
+says why engines sound as they do and how to describe one of your own.
+
+```js
+import { createSound } from "./addons/fried-sound.js";
+import { createEngine, soundEngine, ENGINES, ENGINE_SOUNDS } from "./addons/fried-engine.js";
+
+const sound = createSound({ sounds: { ...ENGINE_SOUNDS } });
+if (typeof window !== "undefined") sound.attach(window);                  // it wakes at the first tap
+const heard = soundEngine(sound, createEngine({ ...ENGINES.minibus, limit: 5700 }));
+// every frame, with what the game's car knows:
+function frame(car, seconds) { heard.update({ revs: car.revs, load: car.load, burning: car.burning, starter: car.starter }, seconds); }
+frame({ revs: 750, load: 0, burning: true, starter: false }, 1 / 60);
+```
+
+The model of the car stays with the game. `load` is how hard the engine pulls, 0..1, and not how fast it
+goes: foot down in a high gear is 1 at any speed, rolling with the foot off is 0.
+
+- `ENGINES` -> five to start from: `minibus` (2.7 petrol four), `hatch` (1.4 petrol four, light), `pickup` (3.0 turbo diesel four), `muscle` (5.7 V8), `thumper`
+  (one cylinder of 400 cc). Spread one and change numbers.
+- `LIVELIER` -> what to lay over each of them for a sound closer to a real one: `{ ...ENGINES.muscle, ...LIVELIER.muscle }`. The guide says what it changes.
+- `ENGINE` -> every number there is, and what it is if you leave it out. A name that isn't there is refused.
+  - The cylinders: `cylinders`, `order`, `gaps` (degrees between firings), `bore` and `stroke` (mm), `squeeze` (compression), `valves`,
+    `opens`, `shuts`, `fuel` (`"petrol"` or `"diesel"`), `boost` (bar).
+  - How it runs: `idle`, `limit`, `cut` (off the petrol nothing burns above these revs; `Infinity` for never).
+  - The pipes, in metres `long` and millimetres `wide`: `runners` (one length for each cylinder) and `runner` (their width), `exhaust` and `intake`
+    (pieces one after another; a silencer is a wide one, `wool` 0..1 in it), `banks` (which cylinders share an exhaust), `second`
+    (how loud the other bank's is), `turbo`.
+  - How alive it is, each 0..1 and 0 unless you say: `lively` (bangs that differ, loops that don't come round the same), `weight` (more of each bang, less hiss), `air`
+    (what stands round it), `crackle` (how much petrol gets past it unburnt once the foot is off, for `pops()` below), and `afterfire` (when
+    that petrol burns in the pipe: any of `AFTERFIRE`'s numbers, or `null`).
+  - How its revs go, for `createRevs`: `inertia` (kg m², `null` by its size) and `hang` (`{ much, hold, close }`, any of `HANG`'s, or `null`).
+  - Wear and noise: `wear`, `pops` (as `crackle`, but inside the loops, so they repeat), `fan`, `whine`, `teeth`; and what is heard: `exhaustLoud`, `intakeLoud`, `blockLoud`, and
+    `rollLoud` (off the petrol, how loud beside pulling at the same revs: `[at rest, at the limit]`, so a change down is heard; `null`: as worked out).
+  - What it sits in: `body`, any of `BODY`'s numbers, or `null`. `long` and `wide` (metres inside), `boom` (dB where its air swings along), `muffle` (dB
+    off the top) round `from` (Hz), `rattle` (0..1), `rings` (`[{ hz, loud, q }]`, booms by hand); and where you
+    sit in it: `exhaust` (how loud that still is), `behind` (metres it comes from further off) and `engine` (how loud that is close by). Heard only with `body: 1`, below.
+- `createEngine(numbers?, { seed, steps })` -> an engine. It costs nothing until worked on.
+  - Making it: `work(ms)` works for about that long and answers how far it is, 0..1 (`work(Infinity)`: all of it). `ready`, `progress`, `speeds`, `numbers`.
+  - `voice()` -> what `sound.voice()` takes. Its `freq` is revs / 120.
+  - `mix({ revs, load, burning, starter, body }, into?)` -> how loud each part is now, by name. `loudness(state, even?)` -> the whole, 0..1, by `rollLoud` off the petrol.
+  - `pops(state, seconds)` -> the bangs in the pipe that begin in this frame, most often none: `{ name, vol, pitch, wait }` for `voice.hit(name, …)`. They come of what the engine does: it needs a pull before it to heat the pipe, then the foot off, revs, and petrol that isn't cut.
+  - `pipe` -> what `pops` goes by: `heat` (°C), `fuel` in the pipe unburnt (0..1) and `why`, one of `"pop"` (it just did), `"soon"`, `"pulls"`, `"cold"`, `"dry"`, `"cut"`, `"clean"`, `"rest"`, `"off"`, `"diesel"`. The same object each time.
+- `AFTERFIRE` -> when petrol burns in the exhaust: `lights` and `sure` (°C from which the pipe can light it, and does), `cool` and `hot` (°C it comes to at an easy pace, and flat out), `warms` and `cools` (seconds), `wet` and `dries` (seconds the intake's walls take to get wet with petrol and to lose it).
+- `soundEngine(sound, engine, opts?)` -> does all of that: `update(state, seconds)` every frame, `set(rules)`, `ready`, `progress`,
+  `stop()`. Silent until the loops are ready. The state also takes `body` (0 to 1: heard through what it sits in; change it any time, it doesn't click), `volume`, `pitch`, `pan`, `dull`, `x` and `y`.
+- `ENGINE_RULES` -> its settings: `volume`, `even` (how near together quiet and loud are, 0.3; 1 is as real, too much for a game), `work` (ms a
+  frame, 4), `foot` (seconds until the sound follows it), `body` (0: what `update` takes if it isn't told), `hunt` (how it wanders at rest), `kick` (dB louder for a moment as the foot goes down; `null` is 3 for an engine with all its `weight`), `pops` (how loud petrol that burns in the pipe is, 1; 0 for never), `stutter` (times a second the limiter cuts; 0 if
+  your car's own limiter does).
+- `createRevs(numbers?)` -> how the revs rise and fall by themselves. `update({ foot, revs, burning, starter, drag }, seconds)` answers `{ revs, load, burning, starter, torque, hanging }`, the same object each
+  time, ready for `soundEngine`. Leave `revs` out in neutral or with the clutch in; give what the wheels make of it while it's out. `torque` is Nm at the crank now, `drag` Nm a slipping clutch asks.
+  `pull(revs, foot?)` is what it gives once it runs evenly. `revs` and `hang` can be set at any time, `inertia` read.
+- `ENGINE_SOUNDS` -> `engineClick`, `engineCatch`, `engineCough` and `engineShudder`, heard once each where they belong, if the player knows them.
+- `enginePull(numbers, revs, load?)` -> `{ torque, power, hot }` (Nm, kW, kelvin in the exhaust), to check numbers against the maker's.
+- `renderEngine(numbers, { revs, load, burning, seed })` -> one loop at once, `{ samples, rate, freq, loud, power }`, for a test or a worker.
+
+```js
+import { createRevs, ENGINES } from "./addons/fried-engine.js";
+
+const turning = createRevs(ENGINES.minibus);
+const alone = turning.update({ foot: 0.4, starter: true }, 1 / 60);            // in neutral: it decides itself
+const driven = turning.update({ foot: 0.4, revs: 2400 }, 1 / 60);              // in gear: the wheels do, and torque says what they get
+turning.hang = null;                                                           // its revs drop as soon as the foot is off
+```
+
+To mix it yourself, with a voice of your own:
+
+```js
+import { createEngine, ENGINES } from "./addons/fried-engine.js";
+
+const engine = createEngine(ENGINES.thumper), vols = {};
+while (engine.work(4) < 1);                       // (in a page: once a frame)
+const voice = engine.voice(), parts = Object.fromEntries(Object.keys(voice.parts).map((name) => [name, { vol: 0 }]));
+engine.mix({ revs: 3200, load: 0.6 }, vols);
+for (const name in vols) parts[name].vol = vols[name];           // then: mine.set({ freq: 3200 / 120, volume: 0.6, parts }), and shell: 1 for its body
+                                                                 // each frame: for (const p of engine.pops(state, seconds)) mine.hit(p.name, p)
+```
+
+What it costs, on one core of a cloud machine: 0.4 to 1.7 seconds of work to make an engine, in pieces of a few
+milliseconds, 2.2 to 2.9 MB for its loops (up to 5.8 with a seat in its body), then under 0.001 ms a frame for the mix, and what `fried-sound` needs for some
+22 loops, of which the 2 to 4 that are heard run. `examples/engines/` is a page to hear them all, with a petrol pedal, a drive
+through three gears, pops on or off with a line that says why, and the old sound beside the new; `node examples/engines/build.mjs` makes it one HTML file. Types are in `addons/fried-engine.d.ts`.
 
 ## fried-terrain.js — optional ground with height, in character cells
 
