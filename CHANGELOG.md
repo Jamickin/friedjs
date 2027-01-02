@@ -7,6 +7,17 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [Unreleased]
+
+### Added
+- `fried-pressure`: the air after a blast of `fried-blast`. It jumps, falls below normal and comes back, so what was pushed away is pulled back. `slow` is one setting from life (340 m/s) to slow and heavy (20 m/s, four times the pull).
+  `at` (kPa), `wind`, `sway` (for the camera) and `ears` (for `sound.set({ dull })`) tell what it does at any place.
+- `fried-burst`: `drawAir` bends the picture as the wave goes by and hangs a mist in the pull; `breath` and `slow` of a burst have its fire and smoke swell, be drawn in and rise again. `calm` leaves out the bending and the mist.
+- `fried-foley`: `rush`, the air as it comes back, with its sounds in `GUSTS`.
+- `examples/blast/`: the air, on or off, `slow` as a slider in place of `front` (it sets the speed of the front with the air off too), dry leaves, grass that lies down, and a line that shows what the air does in the middle.
+
+A blast without it is as it was, to the last bit, and no game loads any of it.
+
 ## [0.99.0] - 2027-01-02
 
 ### Added

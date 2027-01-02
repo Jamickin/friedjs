@@ -88,6 +88,7 @@ and timers are plain JavaScript. Everything else is optional, in `addons/`:
 - **Rules of a game, no pictures**: `fried-body.js` (weight, bounce, grip, air),
   `fried-solid.js` (crates, planks, hulls with corners),
   `fried-blast.js` (what goes off),
+  `fried-pressure.js` (the air after that, which pulls back),
   `fried-current.js` (streams, swirls, tides),
   `fried-break.js` (what comes apart where it is hit),
   `fried-float.js` (what floats, fills and sinks),

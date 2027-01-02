@@ -20,6 +20,10 @@
  * It jumps from picture to picture, 12 a second, as 8-bit has it; `smooth`
  * goes from there (0) to as fine as the screen shows (1).
  *
+ * With the air of `fried-pressure` beside it, `bursts.drawAir` bends the picture
+ * as the wave goes by, and a mist hangs in the pull behind it. `breath` and
+ * `slow` of a burst have its fire and smoke swell, be drawn in and rise again.
+ *
  * Flashes: never more than two in a second, however many go off, and none
  * with `calm`, for who asks for less motion.
  * -------------------------------------------------------------------------- */
@@ -30,7 +34,7 @@ export const BURST_COLORS = Object.freeze([0x4a1408, 0x8a260c, 0xcc4a12, 0xf0802
 /** Smoke, its shaded side and its light side. */
 export const BURST_SMOKE = Object.freeze([0x2c2826, 0x7c746c]);
 const GLYPHS = [".", ":", "*", "%", "#", "@"].map((c) => c.charCodeAt(0)), PUFFS = [".", ":", "o", "O"].map((c) => c.charCodeAt(0)), SPARKS = ["*", "+", "'", "."].map((c) => c.charCodeAt(0));
-const WHITE = 0xfffbe8, BLACK = 0x120c08, GLOW = 0xff9a3c, FULL = { x: 0, y: 0, unit: 1, aspect: 2, floor: null };
+const WHITE = 0xfffbe8, BLACK = 0x120c08, GLOW = 0xff9a3c, MIST = 0xd8e2ea, FULL = { x: 0, y: 0, unit: 1, aspect: 2, floor: null };
 
 const hash = (x, y, seed) => { let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(seed, 1274126177)) | 0; h = Math.imul(h ^ (h >>> 13), 1103515245); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
 // Lumps: between the corners of a square it goes over softly.
@@ -39,6 +43,8 @@ function lumps(x, y, seed) {
   const top = hash(a, b, seed) * (1 - u) + hash(a + 1, b, seed) * u, low = hash(a, b + 1, seed) * (1 - u) + hash(a + 1, b + 1, seed) * u; return top * (1 - v) + low * v;
 }
 const rough = (x, y, seed) => lumps(x, y, seed) * 0.65 + lumps(x * 2.3 + 7, y * 2.3, seed + 1) * 0.35;
+// A bump from `a` to `b`, 1 at its highest.
+const bump = (t, a, b) => { const u = (t - a) / (b - a); return u > 0 && u < 1 ? 16 * u * u * (1 - u) * (1 - u) : 0; };
 const num = (v, of, least, most) => (typeof v !== "number" || v !== v ? of : v < least ? least : v > most ? most : v);
 
 /**
@@ -48,7 +54,7 @@ const num = (v, of, least, most) => (typeof v !== "number" || v !== v ? of : v <
 export function createBursts({ max = 32, burnt = 24, burns = 3, smooth = 0, calm = false, seed = 1, colors = BURST_COLORS, smoke = BURST_SMOKE } = {}) {
   if (!Array.isArray(colors) || colors.length < 2) throw new TypeError("createBursts: colors is a list of two or more, 0xRRGGBB, from the coolest to the hottest");
   if (!Array.isArray(smoke) || smoke.length !== 2) throw new TypeError("createBursts: smoke is two colours, its shaded side and its light side");
-  /** @type {any[]} */ const live = [], /** @type {any[]} */ patches = [], /** @type {number[]} */ flashes = []; let count = 0;
+  /** @type {any[]} */ const live = [], /** @type {any[]} */ patches = [], /** @type {number[]} */ flashes = [], /** @type {number[]} */ mists = [], misty = new WeakMap(); let /** @type {any} */ was = null, count = 0;
   const beat = (t) => { const s = num(bursts.smooth, 0, 0, 1), rate = 12 + 48 * s; return s >= 1 ? t : Math.floor(t * rate + 1e-6) / rate; };
   const ramp = (h) => { const s = num(bursts.smooth, 0, 0, 1), n = colors.length - 1, at = Math.max(0, Math.min(1, h)) * n, i = Math.min(n - 1, Math.floor(at)); return s > 0 ? mixColor(colors[i], colors[i + 1], (at - i) * s) : colors[Math.round(at)]; };
   const see = (v) => { const o = { ...FULL, ...v }; if (!(o.unit > 0)) o.unit = 1; if (!(o.aspect > 0)) o.aspect = 2; return o; };
@@ -63,7 +69,10 @@ export function createBursts({ max = 32, burnt = 24, burns = 3, smooth = 0, calm
   function stage(b, time, out) {
     const t = Math.max(0, beat(time - b.time)) / b.long, grow = Math.min(1, t / 0.2); out.t = t;
     out.ball = b.size * (0.45 + 0.55 * (1 - (1 - grow) * (1 - grow))); out.hot = t < 0.15 ? 1.25 : 1.25 - ((t - 0.15) / 0.5) * 1.6; out.rise = b.size * 1.1 * Math.max(0, t - 0.1);
-    out.puff = b.size * (0.85 + 0.4 * Math.min(2.6, t)); out.thick = t < 0.1 ? -1 : t < 0.7 ? 0.8 : 0.8 - ((t - 0.7) / 1.9) * 1.25; return out;
+    out.puff = b.size * (0.85 + 0.4 * Math.min(2.6, t)); out.thick = t < 0.1 ? -1 : t < 0.7 ? 0.8 : 0.8 - ((t - 0.7) / 1.9) * 1.25; out.blown = 1;
+    // (the air goes out with it, draws it in again and lets go: first the fire, and the smoke after it)
+    if (b.breath > 0) { const k = b.breath, goes = bump(t, 0.02, 0.45), comes = bump(t, 0.2, 0.95), after = bump(t, 0.3, 1.3); out.ball *= 1 + k * (0.3 * goes - 0.55 * comes); out.puff *= 1 + k * (0.25 * goes - 0.45 * after); out.rise *= 1 - 0.6 * k * after; out.blown = 1 - 0.5 * k * comes; }
+    return out;
   }
   const at = {};
 
@@ -71,9 +80,9 @@ export function createBursts({ max = 32, burnt = 24, burns = 3, smooth = 0, calm
     smooth, calm,
     /** Those that can still be seen. */
     list: live,
-    /** One more, from `time` on. size: how far its ball of fire goes from its middle. -> the burst */
-    add({ x = 0, y = 0, size = 1 } = {}, time = 0) {
-      const s = num(size, 1, 1e-3, 1e6), b = { x: num(x, 0, -1e12, 1e12), y: num(y, 0, -1e12, 1e12), size: s, time: num(time, 0, -1e12, 1e12), long: 0.9, seed: (seed * 7919 + count++ * 104729) | 0, flash: false };
+    /** One more, from `time` on. size: how far its ball of fire goes from its middle; breath: 0 to 1, how much the air draws it in again after it swelled; slow: how many times as long all of it takes. -> the burst */
+    add({ x = 0, y = 0, size = 1, breath = 0, slow = 1 } = {}, time = 0) {
+      const s = num(size, 1, 1e-3, 1e6), b = { x: num(x, 0, -1e12, 1e12), y: num(y, 0, -1e12, 1e12), size: s, time: num(time, 0, -1e12, 1e12), long: 0.9 * num(slow, 1, 0.1, 100), breath: num(breath, 0, 0, 1), seed: (seed * 7919 + count++ * 104729) | 0, flash: false };
       while (flashes.length && !(flashes[0] > b.time - 1 && flashes[0] <= b.time)) flashes.shift();
       if (!bursts.calm && flashes.length < 2) { b.flash = true; flashes.push(b.time); }
       live.push(b); if (live.length > max) live.shift(); patches.push(b); if (patches.length > burnt) patches.shift(); return b;
@@ -111,7 +120,7 @@ export function createBursts({ max = 32, burnt = 24, burns = 3, smooth = 0, calm
         });
         // (sparks: thrown at once, slowed by the air, and they fall)
         const n = Math.min(40, 12 + Math.round(Math.sqrt(b.size) * 6)), s = beat(time - b.time); for (let j = 0; j < n; j++) {
-          const life = (0.5 + hash(j, 1, b.seed)) * b.long; if (s > life || s <= 0) continue; const turn = lift ? hash(j, 2, b.seed) * 6.2832 : 0.25 + hash(j, 2, b.seed) * 2.64, speed = b.size * (4 + 7 * hash(j, 3, b.seed)), way = (1 - Math.exp(-2.2 * s)) / 2.2;
+          const life = (0.5 + hash(j, 1, b.seed)) * b.long; if (s > life || s <= 0) continue; const turn = lift ? hash(j, 2, b.seed) * 6.2832 : 0.25 + hash(j, 2, b.seed) * 2.64, speed = b.size * (4 + 7 * hash(j, 3, b.seed)), way = ((1 - Math.exp(-2.2 * s)) / 2.2) * at.blown;
           const x = b.x + Math.cos(turn) * speed * way, y = b.y + Math.sin(turn) * speed * way - (lift ? 0 : 4 * b.size * s * s), c = Math.floor((x - v.x) / v.unit), r = Math.floor(grid.rows - (y - v.y) / (v.unit * v.aspect)); if (c < 0 || r < 0 || c >= grid.cols || r >= grid.rows || (v.floor && y < v.floor(x))) continue;
           const old = s / life, i = r * grid.cols + c; grid.ch[i] = SPARKS[Math.min(3, Math.floor(old * 4))]; grid.fg[i] = ramp(1 - old * 0.75);
         }
@@ -123,6 +132,28 @@ export function createBursts({ max = 32, burnt = 24, burns = 3, smooth = 0, calm
       const v = see(view), thick = v.unit * v.aspect * 0.75; if (!(r > 0 && much > 0)) return;
       box(grid, v, x, y, r + thick, r + thick, (i, dx, dy, above) => { if (above < 0 && v.floor) return; const d = Math.abs(Math.sqrt(dx * dx + dy * dy) - r); if (d < thick) { grid.bg[i] = mixColor(grid.bg[i], WHITE, much); grid.fg[i] = mixColor(grid.fg[i], WHITE, much); } });
     },
+    /**
+     * The waves of `createPressure`, over all that is drawn: the picture is bent outwards where the air is pressed together and inwards where it is drawn back, and
+     * a mist hangs in the pull, as it does in damp air. bend: how many characters at most; mist: 0 to 1. The four youngest. With `calm` nothing of it. -> how many were drawn
+     */
+    drawAir(grid, air, time, view, { bend = 3, mist = 0.5 } = {}) {
+      if (bursts.calm || !air.list.length) return 0; const v = see(view), { cols, rows, ch, fg, bg } = grid, n = cols * rows, tall = v.unit * v.aspect, most = num(bend, 3, 0, 20), fog = num(mist, 0.5, 0, 1); let drawn = 0;
+      for (let k = air.list.length - 1; k >= 0 && drawn < 4; k--) {
+        const w = air.list[k], R = w.front, r0 = Math.max(0, w.age * w.speed - w.behind); if (!(R > r0)) continue;
+        // (a mist is a pale cloud that comes and goes: no more than two of them in a second either)
+        let pale = misty.get(w); if (pale === undefined) { while (mists.length && !(mists[0] > time - 1 && mists[0] <= time)) mists.shift(); misty.set(w, pale = mists.length < 2); if (pale) mists.push(time); }
+        // How far it is bent and how misty it is, for each half of a character from the middle.
+        const step = v.unit / 2, m = Math.min(4096, Math.ceil(R / step) + 2), off = [], thin = []; let any = false;
+        for (let i = 0; i < m; i++) { const p = i * step <= R ? air.press(w, i * step) : 0, o = most * (p > 0 ? p / (p + 25) : p / (8 - p)), f = p < 0 && pale ? fog * Math.min(0.6, -p / 30) : 0; off.push(o); thin.push(f); if (Math.abs(o) >= 0.5 || f > 0.02) any = true; } if (!any) continue; drawn++;
+        if (!was || was.n !== n) was = { n, ch: new Uint32Array(n), fg: new Uint32Array(n), bg: new Uint32Array(n) }; was.ch.set(ch); was.fg.set(fg); was.bg.set(bg);
+        box(grid, v, w.x, w.y, R, R, (i, dx, dy, above) => {
+          const d = Math.sqrt(dx * dx + dy * dy), q = Math.floor(d / step); if (q >= m || d < r0) return; const o = off[q], f = thin[q];
+          if (Math.abs(o) >= 0.5 && d > 0) { const c = i % cols, r = (i - c) / cols, c1 = c - Math.round((o * dx) / d), r1 = r + Math.round((o * dy) / d / v.aspect); if (c1 >= 0 && c1 < cols && r1 >= 0 && r1 < rows) { const j = r1 * cols + c1; ch[i] = was.ch[j]; fg[i] = was.fg[j]; bg[i] = was.bg[j]; } }
+          if (f > 0.02 && !(above < 0 && v.floor)) { const l = (bursts.smooth > 0 ? f : Math.ceil(f * 10) / 10) * (0.6 + 0.8 * lumps(dx / tall / 2, dy / tall / 2, 3)); bg[i] = mixColor(bg[i], MIST, l); fg[i] = mixColor(fg[i], MIST, l); }
+        });
+      }
+      return drawn;
+    },
     /** What still burns on the ground, as fuel for `fire.setBed`: 0 to 1 for each of cols x rows cells, which it writes over. -> whether any does */
     bed(cells, cols, rows, time, view) {
       const v = see(view), h = v.unit * v.aspect; let any = false; cells.fill(0);
@@ -131,7 +162,7 @@ export function createBursts({ max = 32, burnt = 24, burns = 3, smooth = 0, calm
       return any;
     },
     /** All of them gone, and the patches with them. */
-    clear() { live.length = patches.length = flashes.length = 0; },
+    clear() { live.length = patches.length = flashes.length = mists.length = 0; },
   };
   return bursts;
 }

@@ -1785,3 +1785,22 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-front.test.js`: every control pressed at twelve sizes; one more in `tests/fried-custom.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 159. The air after a blast (unreleased)
+- id: 159
+- date: 2027-01-02
+- friction evidence: James: "Make sure there's air pressure changes on explosions for that extra oomph, customizable to be more slow so it's more arcady". `fried-blast`'s own docs said "nothing is sucked back after it".
+- change: `addons/fried-pressure.js`; `drawAir`, `breath` and `slow` in `fried-burst`; `rush` in `fried-foley`; `examples/blast/`.
+- why a module of its own: it reads `blasts.list` and uses `shove`, and `fried-blast` didn't change by a letter. So a game that has blasts today can't get another path from it. It stands beside the door `fried.fall`, as few want it.
+- why `slow` is one number: a wave has a length. Slow its front and everything in it takes longer by itself, so speed is enough to say how slow. Only the pull and how long it lasts are helped along besides, as a pull as weak as in life is hardly seen.
+- why kPa stay as in life at any `slow`: a game sets once at what pressure a window goes, and then plays with the slider.
+- the pull is asked anew at every step from where a thing is then, and nothing is kept for each thing: no rubbish, and pieces that come about meanwhile are pulled as well. How much of it is through is known exactly at any moment, so the length of a step doesn't matter.
+- real: the cubic in time and the ratio of pull to push, `z / (z + 1.6)`, from four measured distances (Rigby and others, 2014, table 1).
+- tried and given up: no limit on how fast it pulls. A ball of 0.6 kg went in at 20 m/s and out at the other side.
+- found on the way: a sound that begins right under a full bang isn't played at all, since the bang has taken all the room. So `rush` is called once it is a third of the way in.
+- flashes: counted by luma in blocks of 10 x 5 characters over a chain of three, with the air and without: blocks over three flashes in a second 0 to 3.4 % against 1.7 to 6 %.
+- left out: water (a blast on or under it), things with corners turning in the pull, walls that throw it back, a front for it (`fried.fall.front`).
+- not checked: a real browser, a real phone, how it sounds, any game with it.
+- tests: `tests/fried-pressure.test.js`, and more in `tests/fried-burst.test.js`, `tests/fried-foley.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.

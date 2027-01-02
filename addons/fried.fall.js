@@ -4,7 +4,8 @@
 //   import { createBodies } from "./fried.fall.js";                // with the game
 //   const fall = await import("./fried.fall.js");          // when it's needed: fall.createBodies(...)
 //
-// Beside it, by its own file: fried-materials-facts.js (where the numbers of fried-materials come from: to read, not to play with).
+// Beside it, by its own file: fried-materials-facts.js (where the numbers of fried-materials come from: to read, not to play with),
+// and fried-pressure.js (the air after a blast, which pulls back).
 
 export * from "./fried-body.js";
 export * from "./fried-solid.js";
