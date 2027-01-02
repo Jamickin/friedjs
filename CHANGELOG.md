@@ -7,13 +7,100 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
-## [Unreleased]
+## [0.97.0] - 2027-01-02
 
 ### Added
 - Names for fried's engines, one import for each: `fried.band` (sound), `fried.fall` (physics), `fried.flow` (water), `fried.burn` (fire), `fried.drive` (cars), `fried.land` (maps and ground),
   `fried.glow` (light) and `fried.clay` (3D models). Each is a file, `addons/fried.band.js` and so on, that hands on what its parts export. "The names" in `docs/framework-api.md` says what is behind which.
 
 Nothing was moved or renamed: every part goes on working by its own file, and a game that doesn't ask for a name has nothing of it.
+
+## [0.96.0] - 2027-01-02
+
+### Added
+- `fried-mesh`: types, `addons/fried-mesh.d.ts`, for models, scenes, cameras, options and what `pick` is handed.
+
+### Fixed
+- `fried-maps`: an app written in TypeScript with a strict check stopped at `fried-maps.d.ts`, because it leans on `fried-mesh`, which had no types.
+
+## [0.95.0] - 2027-01-02
+
+### Added
+- `fried-world`: maps as plain data. `createWorld(map)` gives a world from one format, seen from the side, from above or in 3D: ground, things placed by hand, streets, rules that fill in the rest
+  (the same map and seed are the same world from whichever side one comes), real map data that stays as it is, kinds by name, and endless ground as a setting, off at the start.
+- `fried-zones`: places where something can happen, at the start or when somebody arrives, with odds, limits, a rest and an edge. It says that it happens; the game does it.
+- `fried-world-edit`: place, move, take away, undo, a map as text and back, what differs between two, and what one would trip over where two are joined.
+- `fried-world-mesh`: a world's pieces as models for `fried-mesh`, `fried-far` and `fried-card`, with anybody's STL in the place of a kind.
+- `fried-shape`: shapes as plain data, and dice that fall the same way on any machine.
+- `examples/map-maker/`: a village to change with a finger, from above, from the side and in 3D.
+
+Nothing that was there changes.
+
+## [0.94.0] - 2027-01-02
+
+### Added
+- `fried-blast`: something goes off among the bodies of `fried-body`. A push that falls off as one over the distance, near things first, as strong as in life or stronger; armed things
+  that go off when something reaches them, in chains that always end; `onReach`, where a game says what breaks; things with corners (`fried-solid`) pushed part by part; `felt`, for the hit stop.
+- `fried-burst`: what that looks like: a ball of fire, sparks, smoke, a glow, a burnt patch, and fuel for `fried-fire` where the grass goes on burning. 8-bit, or smooth if asked. Never more than two flashes in a second.
+- `examples/blast/`: crates, barrels and balls to blow about, each bang heard from near by, from far off or as under water.
+
+Nothing that was there changed.
+
+## [0.93.0] - 2027-01-02
+
+### Added
+- `fried-foley`: `boom({ size, far, wet })`, something blows up: a crack, a low thump, a tail and bits that fall after it. Further off it's later, quieter and duller, under water there's no
+  crack but a bubble that falls shut. Its sounds are a list of their own, `BOOMS`: a game without it has nothing more to work out. Rules `blast`, `near` and `travels`.
+- `examples/foley/`: a button for it, further off at each press.
+
+Without it every sound is what it was, to the last sample.
+
+## [0.92.0] - 2027-01-02
+
+### Added
+- `examples/ship/`: a small ship sawn open, to shoot holes in, load, blow up and pump dry, in a swell or a storm, with all four of them.
+
+Nothing that was there changes.
+
+## [0.91.0] - 2027-01-02
+
+### Added
+- `fried-current`: streams, swirls and tides that add up. `createCurrent({ parts })`, `at(x, y)`, `drift(points, dt)` for foam that shows how it goes, `arrow` for a chart.
+
+Nothing that was there changes.
+
+## [0.90.0] - 2027-01-02
+
+### Added
+- `fried-break`: things that come apart where they are hit. `createBreaks(solids, { seed })`, `hit(body, { x, y, kick })` -> null or the pieces; `solids.meet = breaks.meet` for what flies into them. `TOUGH` has what a square metre of crack costs in glass,
+  stone, wood and iron. A hull's rooms go with their walls and are open where those are gone.
+
+Nothing that was there changes.
+
+## [0.89.0] - 2027-01-02
+
+### Added
+- `fried-float`: what the water does to things. `createFloat({ level, flow }).push(list, dt)` before every step: each part is held up by what it pushes aside, so a plank lies flat and a hull tilts with its load. `rooms` with `gaps` fill, run into each
+  other, and take a hull down.
+
+Nothing that was there changes.
+
+## [0.88.0] - 2027-01-02
+
+### Added
+- `fried-solid`: things with corners. `createSolids({ ground })`, `add({ w, h })`, `{ points }`, `{ radius }` or `{ shapes }`, a thing of many parts: they fall, stack, slide, tip over and sleep once they lie still. `step(each)` tells who hit
+  whom and how hard, `meet` is asked before, `part` takes a thing apart. A cannonball doesn't jump a plank, however fast, and a crate doesn't catch on the seams of a deck.
+
+Nothing that was there changes.
+
+## [0.87.0] - 2027-01-02
+
+### Added
+- `fried-fluid`: whirlpools. With `whirlLife`, what `stir` takes round and round goes on turning by itself: one round whirl with a dip, two arms of foam and a pull on what
+  floats, that drifts on the current, breaks on a rock and dies down by itself. `water.whirls` says where they are.
+- `fried-fluid`: `splash({ over, mouth })`: the water wells up out of a small mouth over so many seconds and runs out from there, instead of standing there wide at once.
+
+Without them water is drawn and moves as it did.
 
 ## [0.86.0] - 2027-01-02
 

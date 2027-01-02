@@ -9,7 +9,9 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), ".."), ADDONS = path.join(ROOT, "addons");
 const read = (f) => readFileSync(path.join(ADDONS, f), "utf8"), files = readdirSync(ADDONS);
-const doors = files.filter((f) => /^fried\.[a-z]+\.js$/.test(f)), code = (src) => src.split("\n").filter((l) => l.trim() && !l.startsWith("//"));
+const doors = files.filter((f) => /^fried\.[a-z]+\.js$/.test(f)), 
+  // (A type that two parts call the same is named apart in the door: a typedef in the .js, an export type line in the .d.ts.)
+  code = (src) => src.split("\n").filter((l) => l.trim() && !l.startsWith("//") && !/^\/\*\* @typedef \{import\("\.\/fried-[\w-]+\.js"\)\.\w+\} \w+.*\*\/$/.test(l) && !/^export type \{ \w+( as \w+)? \} from "\.\/fried-[\w-]+\.js";$/.test(l));
 const partsOf = (f) => code(read(f)).map((l) => l.match(/^export \* from "\.\/(fried-[\w-]+\.js)";$/)?.[1] ?? assert.fail(`${f}: a door holds only export * lines, not: ${l}`));
 
 test("names: every name gives the very same things as its parts, and loses none", async () => {

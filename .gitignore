@@ -19,7 +19,9 @@ examples/maps/dist/
 examples/relief/dist/
 examples/shadows/dist/
 examples/reflections/dist/
+examples/map-maker/dist/
 examples/wind/dist/
 examples/foley/dist/
 examples/riff/dist/
 examples/atlas/dist/
+examples/ship/dist/
