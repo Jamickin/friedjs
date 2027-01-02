@@ -80,3 +80,12 @@ test("fried-painter: a rest between two pictures is no slow picture, and nothing
   const m = machine({ processor: [9, 17], card: [1, 17] }); for (let i = 0; i < 100; i++) { m.step(); m.rest(2000); } assert.equal(m.made, 0, "a game that draws now and then is never timed");
   const p = createPainter({ canvas: sheet(), makeCanvas: sheet, fonts: null }); assert.equal(p.render(scene, { look }), ""); p.resize(10, 5, 100, 100, 1); assert.equal(p.render(scene, { look }), "processor"); assert.ok([...p.grid.ch].some((c) => c !== 32)); assert.ok(p.mesh.depth.some((d) => d < 10)); p.destroy();
 });
+
+test("fried-painter: a phone whose pace goes up and down all the time isn't asked at every dip", () => {
+  // (What Floats, on one phone, 28 to 60 ms a picture: 16 to 29 changes in 9,000 pictures up to 0.105.0, and the same answer each time.)
+  for (const [processor, card, best] of [[46, 32, "card"], [40, 38, "card"], [32, 46, "processor"]]) for (let seed = 1; seed < 5; seed++) {
+    let s = seed * 7919, pace = 1, aim = 1, turns = 0, was = "processor"; const r = () => (s = (s * 16807) % 2147483647) / 2147483647, m = machine({ processor: [20, processor], card: [3, card] });
+    for (let i = 0; i < 9000; i++) { if (i % 250 === 0) aim = 0.85 + r() * 0.75; pace += (aim - pace) * 0.02; const k = pace * (r() < 0.06 ? 1.8 : 0.85 + r() * 0.3); m.at.processor = [20, processor * k]; m.at.card = [3, card * k]; const by = m.step(); if (by !== was) { turns++; was = by; } }
+    assert.equal(m.p.now, best, `${processor} against ${card}`); assert.ok(turns <= 18, `${turns} changes, ${processor} against ${card}`);
+  }
+});
