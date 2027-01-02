@@ -171,19 +171,28 @@ export function createMapView({ box = null, cols, rows, x, y, unit, least, most,
   return V;
 
   function face(t) { facing = ((t % 360) + 360) % 360; const a = facing * RAD; rx = Math.cos(a); ry = -Math.sin(a); fx = Math.sin(a); fy = Math.cos(a); for (const q of [rx, ry, fx, fy]) if (!Number.isFinite(q)) throw new RangeError("view.turn is a number of degrees"); if (!(facing % 90)) { rx = Math.round(rx); ry = Math.round(ry) || 0; fx = Math.round(fx) || 0; fy = Math.round(fy); } }
-  /** The unit at which a box is wholly in view. */
-  function whole(b) { const w = b[2] - b[0], h = b[3] - b[1], W = Math.abs(w * rx) + Math.abs(h * ry), H = Math.abs(w * fx) + Math.abs(h * fy); return Math.max(W / V.cols, H / (V.rows * V.aspect), 1e-9); }
+  /** The unit at which a box is wholly in view. By whole characters a picture begins up to half a one beside its middle: where that would cut an edge off, one character is kept free for it. */
+  function whole(b) {
+    const w = b[2] - b[0], h = b[3] - b[1], mx = (b[0] + b[2]) / 2, my = (b[1] + b[3]) / 2, W = Math.abs(w * rx) + Math.abs(h * ry), H = (Math.abs(w * fx) + Math.abs(h * fy)) / V.aspect, u = Math.max(W / V.cols, H / V.rows, 1e-9);
+    const cut = (mid, long, n) => { const p = mid / u - n / 2; return Math.abs(p - Math.round(p)) > (n - long / u) / 2 + 1e-6; };
+    return V.smooth > 0 || !(cut(mx * rx + my * ry, W, V.cols) || cut(-(mx * fx + my * fy) / V.aspect, H, V.rows)) ? u : Math.max(W / Math.max(1, V.cols - 1), H / Math.max(1, V.rows - 1));
+  }
   /** So many characters there are to draw in now (a phone was turned). Keeps the middle, and a map that was fitted stays so. */
   function size(c, r) {
     if (!(c > 0 && r > 0)) return V; V.cols = c; V.rows = r; const said = c + ":" + r; if (said === sizedFor) return V; sizedFor = said;
     const far = ground ? whole(ground) : Infinity; V.most = most ?? far; V.least = Math.min(least ?? (ground ? far / 64 : 1e-6), V.most); if (fitted) fit(); else zoomTo(real); return V;
   }
   /** All of a box in view: the map's own, or another (a street, where two people are). */
-  function fit(b = ground) { if (!b) return V; V.x = (b[0] + b[2]) / 2; V.y = (b[1] + b[3]) / 2; const u = whole(b); zoomTo(V.smooth > 0 || u >= V.most ? u : up(u)); fitted = b === ground; return V; }
+  function fit(b = ground) {
+    if (!b) return V; const middle = () => { V.x = (b[0] + b[2]) / 2; V.y = (b[1] + b[3]) / 2; }, u = whole(b); middle(); zoomTo(V.smooth > 0 || u >= V.most ? u : up(u));
+    for (let n = 0; n < 60 && !(V.smooth > 0) && V.unit < V.most && !seen(b); n++) { middle(); zoomTo(up(V.unit * (1 + 1e-6))); }
+    fitted = b === ground; return V;
+  }
+  function seen(b) { for (let k = 0; k < 4; k++) { const [cx, cy] = to(b[k & 1 ? 2 : 0], b[k & 2 ? 3 : 1]); if (cx < -1e-6 || cy < -1e-6 || cx > V.cols + 1e-6 || cy > V.rows + 1e-6) return false; } return true; }
   function zoomTo(u) {
     if (!(u > 0)) return V; real = clamp(u, V.least, V.most); fitted = false;
-    // Smooth, the picture is the next coarser step shown larger, so that it always fills its place; else the nearest step.
-    V.unit = V.smooth > 0 ? up(real) : clamp(near(real), V.least, V.most); V.stretch = V.smooth > 0 ? V.unit / real : 1; keep(); return V;
+    // Smooth, the picture is the next coarser step shown larger, so that it always fills its place; else the nearest step. `most` is the last of them, in place of one that lies close to it.
+    const step_ = near(real); V.unit = V.smooth > 0 ? up(real) : step_ * Math.sqrt(step) > V.most ? V.most : Math.max(step_, V.least); V.stretch = V.smooth > 0 ? V.unit / real : 1; keep(); return V;
   }
   /** `by` times closer (2: twice as large; below 1 further off), with one spot of the picture staying where it is: two fingers, a wheel, a button. */
   function zoom(by, cx = V.cols / 2, cy = V.rows / 2) { if (!(by > 0)) return V; const [wx, wy] = at(cx, cy), was = V.unit, old = V.stretch; zoomTo(real / by); if (was === V.unit && old === V.stretch) return V; const [nx, ny] = at(cx, cy); V.x += wx - nx; V.y += wy - ny; keep(); return V; }

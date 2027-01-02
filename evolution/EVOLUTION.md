@@ -1754,3 +1754,17 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-materials.test.js`, `tests/materials-page.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 156. A map to its edges (0.98.1)
+- id: 156
+- date: 2027-01-02
+- friction evidence: the village, when it took up 0.97.0: a map of 720 by 720 in 56 x 22 characters, fitted, left the top 16 out, and a button that greys out at `unit >= most` never did.
+- two faults in one. The distance at which all of a map is in view is hardly ever one of the steps, and the nearest step may be closer. And a picture begins at a whole character, so even at the right distance it may lie half a row off: with the village's map that didn't show, with one that begins at -360 and 23 rows it did.
+- change, `createMapView`: `most` is the last step itself and takes the place of one that lies close to it, so no press of a button does next to nothing. `whole` keeps one character free only where the picture would be off. `fit` of a part of a map goes a step further out until all of it is in view.
+- tried at random: 40,000 maps, sizes and turns, each fitted, zoomed out and fitted to a part. Before, nearly all lost some of an edge somewhere (a sliver counted); now none.
+- not changed: a map pulled to its edge may still have up to half a character of it outside, as the picture moves by whole ones.
+- `fried-minimap` had the second half of it (its `most` was never reached) and has the mend by itself.
+- `fried-smooth`'s example called `slider` with a lowest and a highest, which it doesn't take; no other call in the docs or examples does.
+- tests: one in `tests/fried-atlas.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.

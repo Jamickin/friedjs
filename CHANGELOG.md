@@ -7,6 +7,12 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.98.1] - 2027-01-02
+
+### Fixed
+- `fried-atlas`: `fit()` and the furthest zoom show a map to its edges. Up to half a row could be cut off at the top or a side, and `view.unit` never quite reached `view.most`. The furthest step is now `most` itself.
+- `fried-smooth`: the slider in its example was called with two numbers that `slider` doesn't take.
+
 ## [0.98.0] - 2027-01-02
 
 ### Added
