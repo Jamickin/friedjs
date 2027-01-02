@@ -15,7 +15,7 @@ const doors = files.filter((f) => /^fried\.[a-z]+\.js$/.test(f)),
 const partsOf = (f) => code(read(f)).map((l) => l.match(/^export \* from "\.\/(fried-[\w-]+\.js)";$/)?.[1] ?? assert.fail(`${f}: a door holds only export * lines, not: ${l}`));
 
 test("names: every name gives the very same things as its parts, and loses none", async () => {
-  assert.deepEqual(doors.map((f) => f.split(".")[1]), ["band", "burn", "clay", "drive", "fall", "flow", "glow", "land"]);
+  assert.deepEqual(doors.map((f) => f.split(".")[1]), ["band", "burn", "camera", "clay", "drive", "fall", "flow", "glow", "land"]);
   for (const f of doors) {
     const door = await import(`../addons/${f}`), from = new Map();
     for (const p of partsOf(f)) for (const [word, thing] of Object.entries(await import(`../addons/${p}`))) {
