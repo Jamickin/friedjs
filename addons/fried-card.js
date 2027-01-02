@@ -445,6 +445,12 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     for (let k = 0; k < n; k++) { const a = gl.getActiveUniform(p, k); if (a) u[a.name.replace(/\[0\]$/, "")] = { at: gl.getUniformLocation(p, a.name), type: a.type, size: a.size }; }
     return (its.done = { p, u });
   }
+  // Many runs of corners: in one order where the browser has one for it (WEBGL_multi_draw), which spares it a check and a hand-over for each.
+  let many = new Int32Array(0);
+  function runs(firsts, counts) {
+    const n = firsts.length, all = n > 1 ? gl.getExtension("WEBGL_multi_draw") : null; if (!all) { for (let k = 0; k < n; k++) gl.drawArrays(gl.TRIANGLES, firsts[k], counts[k]); return; }
+    if (many.length < n * 2) many = new Int32Array(n * 3); many.set(firsts); many.set(counts, n); all.multiDrawArraysWEBGL(gl.TRIANGLES, many, 0, many, n, n);
+  }
   const laid_ = () => (on.laid ||= program(LAID, "what lies over the picture")), smear_ = () => (on.smear ||= program(SMEAR, "the speed blur"));
   // Several steps at once, so that none waits for another: all are begun, and only then is it told that one isn't there yet.
   function together(list) { let wait = false; const all = list.map((f) => { if (f) try { return f(); } catch (e) { if (e !== WAITING) throw e; wait = true; } return null; }); if (wait) throw WAITING; return all; }
@@ -713,7 +719,7 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     gl.clearBufferuiv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferuiv(gl.COLOR, 1, [0, 0, 0, 0]); gl.clearBufferfv(gl.DEPTH, 0, [0]);
     gl.useProgram(p); sets(u, { eye: cam.pos, ahead: cam.fw, right: cam.rt, up: cam.up, lens: [2 * focal / cols, 2 * focal / (rows * aspect), near] }); if (also) sets(u, also);
     for (const them of Array.isArray(all) ? all : [all]) { const { firsts, counts, total } = them; stats.calls += firsts.length + (total ? 1 : 0);
-    if (firsts.length) { gl.bindVertexArray(on.still.vao); for (let k = 0; k < firsts.length; k++) gl.drawArrays(gl.TRIANGLES, firsts[k], counts[k]); }
+    if (firsts.length) { gl.bindVertexArray(on.still.vao); runs(firsts, counts); }
     if (total) { gl.bindVertexArray(on.moving.vao); gl.drawArrays(gl.TRIANGLES, them.start, total); } }
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
   }

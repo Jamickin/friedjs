@@ -276,6 +276,16 @@ test("fried-card: with beside the steps are made while the page goes on, all tho
   const plain = on({ aside: true }, { beside: false }); plain.says.making = true; assert.equal(plain.card.render(scene, { look }), true); assert.ok(!plain.asked.includes(0x91b1)); plain.card.destroy();
 });
 
+test("fried-card: many still models go over in one order where the browser has one for it, the same runs as one by one", () => {
+  const camera = { pos: [0, 0, 0], look: [0, 0, -1], fov: 50 }, all = Array.from({ length: 5 }, wall), look = createLook("scratch"), runs = [[], []];
+  for (const multi of [0, 1]) {
+    const it = noCard(), own = it.gl.getExtension, gl = new Proxy(it.gl, { get: (t, k) => (k === "getExtension" ? (n) => (multi && n === "WEBGL_multi_draw" ? { multiDrawArraysWEBGL: (_, f, a, c, b, n) => { for (let k = 0; k < n; k++) runs[1].push([f[a + k], c[b + k]]); } } : own(n)) : k === "drawArrays" ? (_, f, n) => { if (!multi) runs[0].push([f, n]); } : t[k]) });
+    const card = createCardRenderer({ canvas: { ...it.canvas, getContext: () => gl }, makeCanvas, fonts: null }); card.resize(20, 10, 160, 160, 1);
+    card.render({ camera, meshes: all }, { look }); card.render({ camera, meshes: all }, { look }); runs[multi].length = 0; card.render({ camera, meshes: [all[0], all[2], all[4]] }, { look }); card.destroy();
+  }
+  const still = runs[0].slice(0, 3); assert.deepEqual(still.map((r) => r[1]), [6, 6, 6]); assert.deepEqual(runs[1], still);
+});
+
 test("fried-card draws what fried-mesh and fried-grid draw (on Mesa's software card, where there is one)", { timeout: 180000 }, (t) => {
   const run = spawnSync(process.execPath, [fileURLToPath(new URL("./helpers/card-compare.mjs", import.meta.url)), "--json"], { encoding: "utf8" });
   if (run.status === 77) return t.skip(run.stdout.trim());
