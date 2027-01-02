@@ -82,10 +82,13 @@ export function memoryShelf(list = []) {
 /** Versions kept in this browser, on this device. Where the browser keeps nothing they last as long as the page. */
 export function browserShelf(key, storage = undefined) {
   const box = () => { try { return storage ?? globalThis.localStorage; } catch { return null; } }, name = `fried-front:${key}`, held = memoryShelf();
-  const read = () => { try { const list = JSON.parse(box()?.getItem(name) ?? "[]"); return Array.isArray(list) ? list : []; } catch { return []; } };
-  const write = (list) => { try { const b = box(); if (!b) return false; b.setItem(name, JSON.stringify(list)); return true; } catch { return false; } };
-  for (const v of read()) if (v && v.id) held.put(v);
-  return { where: "this browser", all: held.all, put: (v) => { held.put(v); return write(held.all()); }, drop: (id) => { held.drop(id); return write(held.all()); } };
+  /** @type {Set<string>} */ let stored = new Set();                // (the ids that the browser is known to have)
+  const read = () => { try { const list = JSON.parse(box()?.getItem(name) ?? "[]"); return Array.isArray(list) ? list.filter((v) => v && v.id) : null; } catch { return null; } };
+  const write = (list) => { try { const b = box(); if (!b) return false; b.setItem(name, JSON.stringify(list)); stored = new Set(list.map((v) => v.id)); return true; } catch { return false; } };
+  // Another tab may have saved or removed something since: that is taken in first, or this one would write over it.
+  const fresh = () => { const list = read(); if (!list) return; const there = new Set(list.map((v) => v.id)); for (const id of stored) if (!there.has(id)) held.drop(id); for (const v of list) held.put(v); stored = there; };
+  fresh();
+  return { where: "this browser", all: held.all, put: (v) => { fresh(); held.put(v); return write(held.all()); }, drop: (id) => { fresh(); held.drop(id); return write(held.all()); } };
 }
 
 /**
@@ -214,7 +217,7 @@ export function createFrontScreen({ front, picture, metal, words, size, look = F
   const view = { beside: true, smooth: false, sound: true, slow: false };
   const VIEWS = [["beside", "fried's too", "Show fried's own beside yours"], ["slow", "slow", "A quarter of the speed"], ["smooth", "smooth", "As many pictures as the screen can, in place of fifteen a second"], ["sound", "sound", "Sound"]];
   const scene = def.scene({ front, sound, view }), groups = [...def.groups, { id: "view", label: "view", settings: [] }];
-  let hud = null, base = null, plate = null, grid = null, fine = 4, uw = 8, box = {}, tab = groups[0].id, every = false, dirty = true, laid = "", drawn = -1e9, says = "", saysUntil = 0, over = "", naming = "", sure = "", leaf = 0, holding = -1, typed = false;
+  let hud = null, base = null, plate = null, grid = null, fine = 4, uw = 8, box = {}, tab = groups[0].id, every = false, dirty = true, worded = false, under = "", laid = "", drawn = -1e9, says = "", saysUntil = 0, over = "", naming = "", sure = "", leaf = 0, holding = -1, typed = false;
   const metals = new Map();
 
   // ---- where everything goes, in characters of the words: 8 by 16 CSS pixels
@@ -308,8 +311,8 @@ export function createFrontScreen({ front, picture, metal, words, size, look = F
   function widgets() {
     let pressed = false; const act = (v) => { if (v) pressed = true; }; hud.clear(" ", 0, TRANSPARENT); popped = [];
     gui.begin(hud, ptr.inside ? { x: Math.floor(ptr.at.x), y: Math.floor(ptr.at.y), down: false } : { x: -1, y: -1, down: false }); gui.mute(!!over);
-    const head = box.head, open = front.open, name = (open ? open.name : "fried's own") + (front.edited ? " *" : ""), r = gui.region("versions", head.x, head.y, head.w, head.h, { label: `${def.of}, ${name}${front.edited ? " changed" : ""}. Your versions` }), deep = Math.min(30, Math.floor(head.w * 0.5));
-    text(3, 1, 12, def.of, look.dim); text(head.w - 5 - deep, 1, deep, name, r.hot ? look.ink : look.accent, { right: true }); gui.text(head.w - 4, 1, "▾", look.accent); if (r.clicked) { over = "versions"; sure = ""; leaf = 0; pressed = true; }
+    const head = box.head, open = front.open, name = open ? open.name : "fried's own", star = front.edited ? " *" : "", r = gui.region("versions", head.x, head.y, head.w, head.h, { label: `${def.of}, ${name}${star && ", changed"}. Your versions` }), deep = Math.min(30, Math.floor(head.w * 0.5), head.w - 9 - def.of.length);
+    text(3, 1, 12, def.of, look.dim); text(head.w - 5 - deep, 1, deep, clip(name, deep - star.length) + star, r.hot ? look.ink : look.accent, { right: true }); gui.text(head.w - 4, 1, "▾", look.accent); if (r.clicked) { over = "versions"; sure = ""; leaf = 0; pressed = true; }
     const line = clock() < saysUntil ? says : scene.says(); text(box.says.x, box.says.y, box.says.w, line, clock() < saysUntil ? look.accent : look.ink, { middle: true });
     for (const t of box.tabs) act(button(`tab-${t.id}`, t, t.label, `Settings: ${t.label}`, () => { tab = t.id; lay(); }, { lit: t.id === tab }));
     for (const c of box.list) {
@@ -340,7 +343,9 @@ export function createFrontScreen({ front, picture, metal, words, size, look = F
       const list = front.versions(), leaves = Math.max(1, Math.ceil(list.length / p.per)); leaf = Math.min(leaf, leaves - 1); text(x, p.y + 1, w, "your versions", look.accent, { middle: true });
       const row = (v, y) => {
         const id = v ? v.id : "own", on = (front.open?.id ?? null) === (v ? v.id : null), cut = v ? 6 : 0, b = { x, y, w: w - cut, h: ROW }, o = gui.region(`open-${id}`, b.x, b.y, b.w, b.h, { label: v ? `Open ${v.name}: ${front.says(v.set)}` : "Open fried's own" }); popped.push({ ...b, lit: on });
-        const title = v ? v.name : "fried's own", about = sure === id && v ? "tap x again to remove it" : v ? front.says(v.set) || "nothing changed" : "never changes"; text(x + 2, y + 1, MOST_NAME, title, on ? look.accent : o.hot ? look.ink : look.dim); text(x + 3 + title.length, y + 1, b.w - 5 - title.length, about, sure === id ? look.accent : look.dim, { right: true });
+        const title = v ? v.name : "fried's own", about = sure === id && v ? "tap x again to remove it" : v ? front.says(v.set) || "nothing changed" : "never changes", asks = sure === id && v && b.w - 5 - title.length < 12;
+        // (beside a long name there is no room to ask: then the question stands in its place)
+        if (asks) text(x + 2, y + 1, b.w - 4, "tap x again to remove", look.accent); else text(x + 2, y + 1, MOST_NAME, title, on ? look.accent : o.hot ? look.ink : look.dim); if (!asks) text(x + 3 + title.length, y + 1, b.w - 5 - title.length, about, sure === id ? look.accent : look.dim, { right: true });
         if (o.clicked) { front.load(v ? v.id : null); scene.changed(); scene.again(); shut(); pressed = true; }
         if (v) put(`drop-${id}`, { x: x + w - cut, y, w: cut, h: ROW }, "x", sure === id ? `Remove ${v.name} for good` : `Remove ${v.name}`, () => { if (sure === id) { front.remove(id); sure = ""; tell(`removed: ${v.name}`); } else sure = id; }, { lit: sure === id });
       };
@@ -364,18 +369,21 @@ export function createFrontScreen({ front, picture, metal, words, size, look = F
       if (k >= 0) { press.data = { k }; holding = k; slide(k, p.x); } else { const at = inScene(p); if (at && scene.down(at.x, at.y)) press.data = { scene: true }; }
     },
     onDrag(p, press) { if (press.data?.k >= 0) slide(press.data.k, p.x); else if (press.data?.scene) { const at = spot(p); scene.drag(at.x, at.y); } },
+    // (what the mouse is over is drawn in another ink: only the words, and only when it comes to another character)
+    onMove(p, e) { if (e?.pointerType !== "mouse") return; const at = `${Math.floor(p.x)} ${Math.floor(p.y)}`; if (at !== under) { under = at; worded = true; } }, onLeave() { under = ""; worded = true; },
     onUp(p, press) { if (press.data?.k >= 0) { holding = -1; dirty = true; if (front.settle()) scene.again(); } else if (press.data?.scene) scene.up(); },
     onTap(p, press) { if (press.data) return; const at = !over && inScene(p); if (at) { scene.tap(at.x, at.y); dirty = true; return; } const q = gui.nearest(Math.floor(p.x), Math.floor(p.y), { rows: 1, cols: 1 }); gui.tap(q.x, q.y); dirty = true; },
   });
 
-  let counted = "";
+  let counted = "", spoken = "";
   const loop = createLoop({
     step: 1 / 120, maxSteps: 12, update: (dt) => scene.step(dt), ...loopOptions,
     render(alpha) {
       if (!hud) return; const t = clock();
       if (view.smooth || t - drawn >= 1000 / 15 - 1) { scene.draw(grid, view.smooth ? alpha : 1); scenic.draw(grid); drawn = t; }
-      const now = (t < saysUntil ? "!" + says : scene.says()) + front.edited + front.canUndo; if (now !== counted) { counted = now; dirty = true; }
-      if (dirty) { dirty = false; if (widgets()) { lay(); widgets(); } lettered.draw(hud); plates(); }
+      const line = t < saysUntil ? "!" + says : scene.says(), now = `${front.edited} ${front.canUndo}`; if (now !== counted) { counted = now; dirty = true; } if (line !== spoken) { spoken = line; worded = true; }
+      // (where only the line under the picture is another, or what the mouse is over, the metal stays as it is)
+      if (dirty || worded) { let metal = dirty; dirty = worded = false; if (widgets()) { metal = true; lay(); widgets(); } lettered.draw(hud); if (metal) plates(); }
     },
   });
   const stop = front.listen(() => { dirty = true; }), detach = words.ownerDocument ? gui.attach(words, () => { dirty = true; }) : () => {};

@@ -2003,3 +2003,16 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-card.test.js` (the order of the draws, and sand and sea in one plane, where either stands first).
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 177. The panels' own faults (unreleased)
+- id: 177
+- date: 2027-01-02
+- friction evidence: James: "optimization, performance, clarity, usability, modularity, a esthetic, ui, all modules pass please", and of settings in December: "there's a lot of overflow. You really need to check everything, please." The settings screen and the tester's panel were read line by line and drawn at 280, 360, 390 and 1280 wide.
+- change: `fried-front`, `fried-panel`, `fried-comic`, `fried-pops`, `fried-board`, `fried-rings`. Faults, and the same pictures for less. What a button looks like when it is chosen, off or under the mouse comes in a step of its own, for all panels and pages at once.
+- why a long value goes under its name and isn't cut: a tester's figure is there to be read, and a cut one says nothing.
+- why a tab reads the store before it writes, and doesn't listen for the others: a front that changed its list while somebody looks at it would move what they are about to press.
+- measured: in Node on a cloud machine, canvases pretended.
+- not checked: a phone, a browser, a screen reader.
+- tests: `tests/fried-panels-mends.test.js`, `tests/fried-panel.test.js` (+2). All six new ones fail without the mends.
+- gates run: see the pull request.
+- consumers migrated: none.

@@ -35,10 +35,14 @@ export function createRings({ height = null, lift = 0.3, kinds = {}, smooth = nu
   const kindOf = (name) => { const k = { ...(RINGS[name] || RINGS.select), ...kinds[name] }; if (!RINGS[name] && !kinds[name]) throw new Error(`fried-rings: there is no "${name}". There is ${Object.keys({ ...RINGS, ...kinds }).join(", ")}`); return k; }, known = new Map();
   const modelOf = (color) => { let m = models.get(color); if (!m) { const P = new Float32Array(9 * 128), N = new Float32Array(3 * 128); for (let i = 1; i < N.length; i += 3) N[i] = 1; models.set(color, m = { P, N, n: 0, used: false, entry: { mesh: { name: "ring", triangles: 0, positions: P, normals: N, stamp: 0 }, color, ramp, emit: { ch: ramp[0] }, shadow: false, reflect: false, ...(id ? { id } : {}) } }); } return m; };
   function grow(m) { const P = new Float32Array(m.P.length * 2), N = new Float32Array(m.N.length * 2); P.set(m.P); for (let i = 1; i < N.length; i += 3) N[i] = 1; m.P = P; m.N = N; m.entry.mesh.positions = P; m.entry.mesh.normals = N; }
-  // Four corners on the ground, as (angle, radius): two triangles.
-  const C = new Float64Array(12); let cx = 0, cy = 0, cz = 0, up = 0;
-  const corner = (k, a, r) => { const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r; C[k * 3] = x; C[k * 3 + 1] = (height ? height(x, z) + cy : cy) + up; C[k * 3 + 2] = z; }, ORDER = [0, 1, 2, 0, 2, 3];
-  const quad = (m) => { if ((m.n + 2) * 9 > m.P.length) grow(m); let o = m.n * 9; for (const c of ORDER) { m.P[o++] = C[c * 3]; m.P[o++] = C[c * 3 + 1]; m.P[o++] = C[c * 3 + 2]; } m.n += 2; };
+  // The ring is laid in pieces from one edge to the next. An edge is up to four places on the ground, at one angle and four radii; two pieces that meet share it, so it is worked out
+  // once: `height` may be a sea's, and that is what a ring costs.
+  let cx = 0, cy = 0, cz = 0, up = 0, was = new Float64Array(12), is = new Float64Array(12);
+  const edge = (E, k, a, r) => { const x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r; E[k * 3] = x; E[k * 3 + 1] = (height ? height(x, z) + cy : cy) + up; E[k * 3 + 2] = z; };
+  const put = (P, o, E, k) => { P[o] = E[k * 3]; P[o + 1] = E[k * 3 + 1]; P[o + 2] = E[k * 3 + 2]; };
+  /** From place i to place j of the last edge, and the same of this one: two triangles. */
+  const quad = (m, i, j) => { if ((m.n + 2) * 9 > m.P.length) grow(m); const o = m.n * 9, P = m.P; put(P, o, was, i); put(P, o + 3, was, j); put(P, o + 6, is, j); put(P, o + 9, was, i); put(P, o + 12, is, j); put(P, o + 15, is, i); m.n += 2; m.used = true; };
+  const swap = () => { const t = was; was = is; is = t; };
   return {
     on: true, smooth, calm,
     get count() { return live.size; },
@@ -55,10 +59,11 @@ export function createRings({ height = null, lift = 0.3, kinds = {}, smooth = nu
         const ax = (gx * -hz + gz * hx) / cell; if (Math.abs(ax) > cols / 2 + r / cell) continue; cx = q.x; cy = q.y; cz = q.z; up = lift * cell; const bright = modelOf(q.color ?? K.color), dark = K.dark ? modelOf(0x14100c) : null, slots = K.dashes, each = TAU / slots, phase = still || !K.turns ? 0 : (steps(time, Math.abs(K.turns)) * Math.sign(K.turns) * each) / 4, parts = Math.max(1, Math.round(PARTS / slots));
         // How thick it has to be at an angle to be `thin` characters thick on the screen: lying away from the eye it is seen from the side, and a character is higher than wide.
         const thick = (a, thin) => { const u = Math.cos(a) * -hz + Math.sin(a) * hx, v = ((Math.cos(a) * hx + Math.sin(a) * hz) * tilt) / aspect; return Math.min(r * 0.5, (thin * cell) / Math.sqrt(u * u + v * v + 1e-6)); };
-        const band = (m, a, b, i0, o0, i1, o1) => { corner(0, a, i0); corner(1, a, o0); corner(2, b, o1); corner(3, b, i1); quad(m); m.used = true; };
+        const lay = (a) => { const t = thick(a, K.thin), d = t * 0.6; if (dark) edge(is, 0, a, r - d); edge(is, 1, a, r); edge(is, 2, a, r + t); if (dark) edge(is, 3, a, r + t + d); };
+        const across = (a) => { const t = thick(a, K.thin); edge(is, 0, a, r - t * 0.6); edge(is, 1, a, r + t * 1.6); };
         for (let d = 0; d < slots; d++) { const from = d * each + phase, on = from + each * K.share, to = from + each;
-          for (let k = 0; k < parts; k++) { const a = from + ((on - from) * k) / parts, b = from + ((on - from) * (k + 1)) / parts, ta = thick(a, K.thin), tb = thick(b, K.thin); band(bright, a, b, r, r + ta, r, r + tb); if (dark) { const da = ta * 0.6, db = tb * 0.6; band(dark, a, b, r - da, r, r - db, r); band(dark, a, b, r + ta, r + ta + da, r + tb, r + tb + db); } }
-          if (dark) { const g = Math.max(1, Math.round(parts * 0.5)); for (let k = 0; k < g; k++) { const a = on + ((to - on) * k) / g, b = on + ((to - on) * (k + 1)) / g, ta = thick(a, K.thin), tb = thick(b, K.thin); band(dark, a, b, r - ta * 0.6, r + ta * 1.6, r - tb * 0.6, r + tb * 1.6); } } }
+          lay(from); for (let k = 1; k <= parts; k++) { swap(); lay(from + ((on - from) * k) / parts); quad(bright, 1, 2); if (dark) { quad(dark, 0, 1); quad(dark, 2, 3); } }
+          if (dark) { const g = Math.max(1, Math.round(parts * 0.5)); across(on); for (let k = 1; k <= g; k++) { swap(); across(on + ((to - on) * k) / g); quad(dark, 0, 1); } } }
       }
       turn++; for (const m of models.values()) if (m.n) { m.entry.mesh.triangles = m.n; m.entry.mesh.stamp++; out.push(m.entry); } return out;
     },

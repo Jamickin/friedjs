@@ -257,3 +257,14 @@ test("fried-panel: the example's picture is the same without a panel, with one t
   for (const a of apps.slice(1)) for (const k of ["ch", "fg", "bg"]) assert.deepEqual(a.grid[k], apps[0].grid[k]);
   const before = apps[1].state(); apps[1].panel.load(apps[1].panel.report()); assert.deepEqual(apps[1].state(), before); apps[1].press(); for (let i = 0; i < 80; i++) { ms += 50; apps[1].loop.tick(ms); } assert.ok(apps[1].stoppedIn > 5 && apps[1].stoppedIn < 40, String(apps[1].stoppedIn));
 });
+
+test("fried-panel: one control that is broken doesn't stop the others of a game that saves", () => {
+  const p = lab({ groups: { Village: [{ switch: "Broken", get() { throw new Error("no such ship"); }, set: none }, { button: "Wake up", press: () => p.log.push("woke") }, { switch: "Shadows", get: () => p.g.shadows, set: (v) => { p.g.shadows = v; } }] } }); p.panel.open(); p.run(2);
+  const at = p.where("Shadows"); p.tap(p.panel.grid.cols - 6, at[1]); assert.equal(p.g.shadows, false); assert.ok(p.log.includes("hold true")); p.panel.remove();
+});
+
+test("fried-panel: at 280 wide a long value stands whole under its name, and a slider's is cut with a sign", () => {
+  const p = lab({ groups: { Village: [{ figure: "Where it is", get: () => "in the yard behind the smithy, beside the well, at 1204, 88" }, { figure: "Awake", get: () => 5 }, { slider: "Wind", min: 0, max: 10, get: () => 3, set: none, say: () => "a stiff breeze from the north east and some" }] } }, { w: 280, h: 900 }); p.panel.open(); p.run(2);
+  let all = ""; for (let k = 0; k < 60; k += 10) { p.panel.gui.scrollTo("list", k); p.panel.draw(); all += p.text() + "\n"; }
+  assert.match(all, /Where it is *\n *in the yard/); assert.match(all.replace(/\s+/g, " "), /beside the well, at 1204, 88/); assert.match(all, /Awake +5/); assert.match(all, /Wind +a stiff.*…/); p.panel.remove();
+});

@@ -83,7 +83,7 @@ export function createPops(board, { words = {}, most = 24, near = 64, within = 0
       if (started && time < now - 1) pops.clear(); started = true; now = time; const W = board.width * board.ratio, calm = board.calm, fine = !!board.smooth && board.smooth.value > 0; let over = -room(); for (const p of list) if (p.live) over++;
       for (const p of list) {
         if (!p.live) continue; if (over > 0) { let small = true; for (const q of list) if (q.live && q.css < p.css) { small = false; break; } if (small) { p.live = false; over--; continue; } }
-        const t = Math.max(0, board.beat(time - p.time)), old = t / p.long; if (old >= 1) { p.live = false; continue; } const at = board.project(p.x, p.y, p.z); if (!at) { p.live = false; continue; }
+        const t = Math.max(0, board.beat(time - p.time)), old = t / p.long; if (!(old < 1)) { p.live = false; continue; } const at = board.project(p.x, p.y, p.z); if (!at) { p.live = false; continue; }
         const css = cssOf(board, p.size, p.tall, at.unit); let k = dotsOf(board, css); p.css = css; if (!k) { p.live = false; continue; } const wide = wideOf_(p); while (k > 1 && (wide + 2) * k > W) k--;
         // (it comes in bigger than it is, and lands)
         if (!calm && p.way !== "still" && t < 2 / BEATS - 1e-6) { const grown = t < 1 / BEATS - 1e-6 ? k + Math.ceil(k * 0.4) : k + Math.ceil(k * 0.15); if ((wide + 2) * grown <= W) k = grown; }
