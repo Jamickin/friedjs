@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Hit stop and slow motion</title>
+  <meta name="claude:search" content="A bat hits a round thing with a face, drawn in text characters, with a light, a heavy or a perfect blow. Time stands still for a moment where they meet, goes on slowly and comes back; a strip shows how fast the game goes. A switch turns the hit stop off to feel the difference, another one goes from 8-bit to smooth.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+  <style>
+    html, body { margin: 0; height: 100%; background: #070605; overflow: hidden; }
+    #stage { position: fixed; inset: 0; overflow: hidden; }
+    #stage canvas { position: absolute; }
+    #words { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  </style>
+</head>
+<body>
+  <div id="stage"><canvas id="picture" role="img" aria-label="A round thing with a face over a strip of ground, drawn in characters."></canvas><canvas id="words" role="img" aria-label="What time did, with buttons for a light, a heavy and a perfect blow."></canvas></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
