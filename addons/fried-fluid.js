@@ -520,6 +520,20 @@ export function createFluid(cols, rows, opts = {}) {
     if (Math.abs(e.spin) > 0.7) eyes.push(e);
   }
 
+  // How thick ink shows there, for a whirl: it lies along the arms, with open water between them and
+  // none in the eye. Without this, ink stirred round and round is one bright disc and the whirl under it unseen.
+  function wound(x0, x1, y0, y1) {
+    const x = (x0 + x1) / 4, y = (y0 + y1) / 2;
+    for (const e of eyes) {
+      const dx = x - e.x, dy = y - e.y, d = Math.sqrt(dx * dx + dy * dy) / e.r;
+      if (d > 2.6) continue;
+      const way = e.spin < 0 ? -1 : 1, arm = Math.cos(ARMS * (Math.atan2(dy, dx) - e.turn * 0.55 + way * d * 1.5));
+      const strong = Math.min(1, Math.abs(e.spin) * 0.7) * Math.min(1, (2.6 - d) / 0.8);
+      return 1 - strong * (1 - clamp(0.5 + arm * 0.9, 0, 1) * clamp((d - 0.15) * 4, 0, 1));
+    }
+    return 1;
+  }
+
   // The surface: water piles up where more flows in than out, and a slope pushes the water
   // down it (the shallow water equations). That is all a wave is, and it is how a push
   // reaches the rest of the water: a swell runs out ahead of it and takes the water it
@@ -1435,6 +1449,7 @@ export function createFluid(cols, rows, opts = {}) {
         const turn = s > 2 ? Math.round((Math.atan2(cv[c], cu[c]) / Math.PI) * 4) & 7 : 0;
         // A glint: every fifth step along the current, moving down it a step at a time.
         const bright = glint && s > spark && mod(Math.floor((x0 >> 1) / tall) * HEAD_X[turn] + Math.floor(y0 / tall) * HEAD_Y[turn] - ticks, 5) === 0;
+        if (sum >= min && turning > 0) sum *= wound(x0, x1, y0, y1);
         const inky = sum >= min;
         // Lit from the top left, like the rocks: a slope that faces that way catches the light.
         let face = 0;

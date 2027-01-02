@@ -1621,7 +1621,7 @@ pool.whirls;   // [{ x, y, r, spin }]: where its eye is, how wide it is (rows), 
 ```
 
 Each `stir` must begin where the last one ended, as a finger's do. The whirl dips in the middle,
-winds its foam into two arms, draws in floats, drifts on the current and breaks up on a rock. A stroke
+winds its foam and its ink into two arms, draws in floats, drifts on the current and breaks up on a rock. A stroke
 that doesn't go round leaves the water exactly as it did. While one turns a step costs about a fifth more.
 
 For an 8-bit look, step it 5 to 10 times a second and hold each picture.

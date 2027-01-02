@@ -596,6 +596,21 @@ test("a whirl draws in a float and takes it round, where without one it drifts o
   assert.ok(turned[1] > 1, `once round and more: ${turned}`);
 });
 
+test("draw: a whirl shows through the ink that was stirred into it, as arms with open water between", () => {
+  const shown = (whirlLife) => {
+    const f = swirl(createFluid(98, 60, { whirlLife }), 49, 30, 5, 16), g = createGrid(98, 60);
+    run(f, 8, 1 / 8);
+    const ink = total(f);
+    f.draw(g, { inks: RAMPS });
+    let n = 0, held = 0;
+    for (let y = 0; y < 60; y++) for (let x = 0; x < 98; x++) { if (f.ink(x, y) >= 0.05) { held++; if (g.ch[y * 98 + x] !== 32) n++; } }
+    assert.equal(total(f), ink, "drawing takes none of it");
+    return n / held;
+  };
+  assert.equal(shown(0), 1);
+  assert.ok(shown(4) > 0.25 && shown(4) < 0.85, `${shown(4)} of it shows`);
+});
+
 test("whirls: set to none they stop, clear and resize forget them, and below 0 is none", () => {
   const f = swirl(createFluid(98, 60, { whirlLife: 4 }), 49, 30, 5, 16);
   assert.equal(f.set({ whirlLife: 0 }).step(1 / 8).whirls.length, 0);
