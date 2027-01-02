@@ -34,6 +34,7 @@ export function cut(points, x, y, dx, dy) {
   return [a, b].filter((p) => p.length >= 6 && areaOf(p) > 1e-9);
 }
 function areaOf(p) { let a = 0; for (let i = 0, n = p.length; i < n; i += 2) { const j = (i + 2) % n; a += p[i] * p[j + 1] - p[j] * p[i + 1]; } return a / 2; }
+function boxOf(p) { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; for (let i = 0; i < p.length; i += 2) { const x = p[i], y = p[i + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } return [x0, y0, x1, y1]; }
 function middleOf(p) { let x = 0, y = 0; for (let i = 0; i < p.length; i += 2) { x += p[i]; y += p[i + 1]; } return [(x * 2) / p.length, (y * 2) / p.length]; }
 function within(p, x, y, by = 0) { for (let i = 0, n = p.length; i < n; i += 2) { const ex = p[(i + 2) % n] - p[i], ey = p[(i + 3) % n] - p[i + 1]; if (((x - p[i]) * ey - (y - p[i + 1]) * ex) / Math.sqrt(ex * ex + ey * ey) > by) return false; } return true; }
 const cornersOf = (s) => { if (s.points) return s.points; const r = s.radius, x = s.x || 0, y = s.y || 0, k = 0.7071067811865476; return [[1, 0], [k, k], [0, 1], [-k, k], [-1, 0], [-k, -k], [0, -1], [k, -k]].flatMap(([a, b]) => [x + a * r, y + b * r]); };
@@ -64,9 +65,9 @@ export function createBreaks(world, { seed = 1, hole = 0.3, shards = 4, crumb = 
 
   /** The seams of a thing, worked out once; `breaks` does it by itself at the first blow. Call it beforehand for a hull with open sides, so that its gaps are known. */
   function frame(b) {
-    const S = b.shapes, joints = [], P = S.map(cornersOf);
+    const S = b.shapes, joints = [], P = S.map(cornersOf), B = P.map(boxOf);          // (most pairs are nowhere near each other: the box round each says so at once)
     for (let i = 0; i < S.length; i++) for (let j = i + 1; j < S.length; j++) {
-      const p = P[i], n = p.length;
+      const p = P[i], n = p.length; if (B[i][0] > B[j][2] + 0.02 || B[j][0] > B[i][2] + 0.02 || B[i][1] > B[j][3] + 0.02 || B[j][1] > B[i][3] + 0.02) continue;
       for (let e = 0; e < n; e += 2) {
         const ax = p[e], ay = p[e + 1]; let ex = p[(e + 2) % n] - ax, ey = p[(e + 3) % n] - ay; const L = Math.sqrt(ex * ex + ey * ey); ex /= L; ey /= L;
         // (no two seams are quite as good: a third more or less, by the seed)

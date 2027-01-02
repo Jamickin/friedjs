@@ -1936,3 +1936,19 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-card.test.js`, `tests/fried-mesh.test.js`, `tests/fried-painter.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none. The taxi's own twin of the old sum still matches the card but for patches near those lines, until it takes `groundGrain`.
+
+## 174. The same physics for less (0.108.0)
+- id: 174
+- date: 2027-01-02
+- friction evidence: James: "Then I'd like you to do a optimization, performance, clarity, usability, modularity, a esthetic, ui, all modules pass please". What Floats named rubbish made in busy loops as the likeliest cause of its hitches.
+- change: `fried-solid`, `fried-hulls`, `fried-hulls-mesh`, `fried-break`, `fried-shipyard`. No sum changes.
+- why a body cost so much to read: `fried-float` and `fried-break` hang notes of their own on bodies, in whatever order things happen, so a scene had up to fourteen makes of body. Reading a number with a fraction off such a mixture makes a small object each time, and the solver reads a dozen of them for each of some thousand contacts, eight times a step. Now every body has one make from the start, and while the slices run what moves is a row in one `Float64Array`. Nobody outside looks at a body in that time.
+- the same in `fried-hulls`: numbers that the functions of one closure share are boxed when they are written. They are fields of one object now.
+- found on the way, by trying each setting at 0, NaN and twice: see the changelog's "Fixed".
+- looked at and left: `turnTo` stands letter for letter in `fried-solid`, `fried-float` and `fried-current`. A file for it would break every game that copies one of them by hand.
+- not done: two hundred ships still cost 9 to 13 ms a step and picture on this machine, more than a phone has. That needs far ships that are stepped and drawn less often, as an option.
+- measured: in Node on a cloud machine.
+- not checked: a phone, What Floats' battle.
+- tests: `tests/fried-same-sums.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
