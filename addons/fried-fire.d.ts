@@ -1,4 +1,6 @@
 // Types for fried-fire.js, for consumers written in TypeScript.
+import type { Smooth } from "./fried-smooth.js";
+
 export interface FireGrid {
   cols: number;
   rows: number;
@@ -14,6 +16,8 @@ export interface FireOptions {
   flicker?: number;
   seed?: number;
   warm?: number;
+  /** Drawn between its steps, which stay the same. Left out: 8-bit. */
+  smooth?: Smooth | null;
 }
 export interface FireDrawOptions {
   colors: readonly number[];
@@ -24,6 +28,8 @@ export interface FireDrawOptions {
   x?: number;
   y?: number;
   bg?: number;
+  /** What lies behind the characters, deep to bright by heat, like `colors`; null leaves the paper as it is (or `bg`). */
+  backs?: readonly (number | null)[] | null;
 }
 export interface Fire {
   readonly cols: number;
@@ -35,11 +41,17 @@ export interface Fire {
   setBed(cells: Float32Array | readonly number[] | null): Fire;
   /** A wind of its own for each cell, columns a row, added to `wind`; read again at every step; null for none. */
   setWind(cells: Float32Array | readonly number[] | null): Fire;
-  set(opts: { height?: number; rate?: number; turbulence?: number; wind?: number; flicker?: number }): Fire;
+  set(opts: { height?: number; rate?: number; turbulence?: number; wind?: number; flicker?: number; smooth?: Smooth | null }): Fire;
   tick(n?: number): Fire;
   update(time: number): number;
+  /** Whether the last `update` made another picture. */
+  readonly moved: boolean;
+  /** With `tick` and `smooth`: how far on from before the last `tick` (0) to now (1) it is drawn. */
+  between(part: number): Fire;
   heat(x: number, y: number): number;
   top(x0?: number, x1?: number, min?: number): number;
+  /** How hard the hot air lifts at (x, y): 0 not at all, about 1 over a flame at full power, gone three flames up. `y` left out: right over the flames. */
+  lift(x: number, y?: number): number;
   draw(grid: FireGrid, opts: FireDrawOptions): number;
   resize(cols: number, rows: number): Fire;
   clear(): Fire;
@@ -65,6 +77,8 @@ export interface FlameDrawOptions {
   min?: number;
   max?: number;
   bg?: number;
+  /** What lies behind the characters, deep to bright by heat, like `colors`; null leaves the paper as it is (or `bg`). */
+  backs?: readonly (number | null)[] | null;
   /** Keeps the flame to some of the cells (the glass of an orb). */
   inside?: (x: number, y: number) => boolean;
 }
@@ -73,16 +87,18 @@ export interface Flame {
   readonly rows: number;
   readonly ticks: number;
   readonly up: number;
-  set(opts: FlameSettings): Flame;
+  set(opts: FlameSettings & { smooth?: Smooth | null }): Flame;
   tick(n?: number): Flame;
   update(time: number): number;
+  readonly moved: boolean;
+  between(part: number): Flame;
   heat(x: number, y: number): number;
   tip(min?: number): { x: number; y: number; reach: number } | null;
   draw(grid: FireGrid, opts: FlameDrawOptions): number;
   clear(): Flame;
 }
 /** A flame off a round core whose way up can be any angle, and change while it burns. */
-export function createFlame(cols: number, rows: number, opts?: FlameSettings & { aspect?: number; seed?: number; warm?: number }): Flame;
+export function createFlame(cols: number, rows: number, opts?: FlameSettings & { aspect?: number; seed?: number; warm?: number; smooth?: Smooth | null }): Flame;
 export const FIRE_GLYPHS: readonly (readonly string[])[];
 export const FIRE_GLYPHS_THIN: readonly (readonly string[])[];
 export function seeded(seed?: number): () => number;
@@ -115,7 +131,7 @@ export interface ParticleSprite { x: number; y: number; ch: string; color: numbe
 export interface Sparks {
   readonly count: number;
   /** Which way they rise from now on: `up` in radians, clockwise from the grid's top. */
-  set(opts: { up?: number; aspect?: number }): Sparks;
+  set(opts: { up?: number; aspect?: number; smooth?: Smooth | null }): Sparks;
   emit(n: number, opts: EmitOptions): number;
   update(time: number): Sparks;
   /** out: a list of yours, whose place they take, the same objects each time. from: the picture's corner in the world; with w and h only what is near it. */
@@ -123,14 +139,15 @@ export interface Sparks {
   draw(grid: FireGrid, ground?: number): number;
   clear(): Sparks;
 }
-export function createSparks(opts?: { max?: number; seed?: number }): Sparks;
+export function createSparks(opts?: { max?: number; seed?: number; smooth?: Smooth | null }): Sparks;
 
 export interface UpVector { x: number; y: number; z: number }
 export function upFrom(beta: number, gamma: number): UpVector;
 export function uprightAngle(up: UpVector, screenDeg?: number, flat?: number): number | null;
 export function stepAngle(target: number, current: number, step?: number, hold?: number): number;
 export interface UprightOptions {
-  step?: number;
+  /** Radians; or a function that gives them, asked at each reading. */
+  step?: number | (() => number);
   smooth?: number;
   flat?: number;
   target?: { addEventListener(type: string, fn: (e: any) => void, opts?: unknown): void; removeEventListener(type: string, fn: (e: any) => void): void; orientation?: number };

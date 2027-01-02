@@ -7,8 +7,8 @@
 // in it takes the colour of the entry before it, the last wrapping round to
 // the first, so a waterfall painted with entries rising down the fall runs
 // down. Steps are whole: a range at 8 steps a second changes 8 times a
-// second, all at once, and nothing is blended in between. That is the 8-bit
-// feel, and it is cheap: fried-grid's renderer only redraws the cells whose
+// second, all at once, and nothing is blended in between (unless you ask:
+// `smooth`, fried-smooth's setting). That is the 8-bit feel, and it is cheap: fried-grid's renderer only redraws the cells whose
 // colour (or glyph) actually changed.
 //
 // A palette entry can carry a glyph as well, so in a character grid the
@@ -50,14 +50,17 @@ const mod = (a, n) => ((a % n) + n) % n;
  * { from, to, rate, reverse? }: palette entries from..to (inclusive) cycle
  * `rate` steps a second, forward (each entry takes the colour of the one
  * before it) or with `reverse` the other way. Ranges may not overlap.
+ * `smooth` is fried-smooth's setting: with it a cell's colour is on its way to
+ * the next one between two steps. The steps come when they always came.
  */
-export function createCycle(cols, rows, { palette = [], glyphs = null, ranges = [] } = {}) {
+export function createCycle(cols, rows, { palette = [], glyphs = null, ranges = [], smooth = null } = {}) {
+  if (smooth && typeof smooth.steps !== "function") throw new TypeError(`fried-cycle: smooth is createSmooth({ value: 0.5 }), from fried-smooth.js, and got ${JSON.stringify(smooth)}`);
   const n = cols * rows;
   const at = new Int16Array(n).fill(-1);   // the palette entry each cell takes, -1 for none
   const own = new Int32Array(n).fill(-1);  // the glyph a cell keeps when its entry has none (-1: the grid's)
   const listed = new Uint8Array(n);        // whether a cell is in the list (an unset one stays in it until it is tidied)
   let list = [], stale = 0;                // the cells that are set (and how many in it were unset since)
-  let pal = Uint32Array.from([]), see = new Uint8Array(0), gly = Int32Array.from([]), rs = [], map = new Int16Array(0);
+  let pal = Uint32Array.from([]), see = new Uint8Array(0), gly = Int32Array.from([]), rs = [], map = new Int16Array(0), then = new Int16Array(0), on = new Float32Array(0);
 
   function check(p, g, r) {
     if (p.length > 256) throw new Error(`fried-cycle: a palette has at most 256 colours (got ${p.length})`);
@@ -80,7 +83,7 @@ export function createCycle(cols, rows, { palette = [], glyphs = null, ranges = 
     pal = Uint32Array.from(p, (c) => (c === null ? 0 : c & 0xffffff));
     see = Uint8Array.from(p, (c) => (c === null ? 1 : 0));
     gly = g ? Int32Array.from(g, code) : new Int32Array(p.length).fill(-1);
-    map = new Int16Array(p.length);
+    map = new Int16Array(p.length); then = new Int16Array(p.length); on = new Float32Array(p.length);
     return cyc;
   }
   function setRanges(r) {
@@ -102,6 +105,30 @@ export function createCycle(cols, rows, { palette = [], glyphs = null, ranges = 
       return q.from + mod(index - q.from + (q.reverse ? s : -s), len);
     }
     return index;
+  }
+
+  // The same between two steps: each entry some way (in eighths) from the colour it shows to its next one. A see-through one
+  // is on its way from, or to, the colour the grid has there; a glyph changes half way.
+  function ease(grid, time) {
+    on.fill(0);
+    for (let k = 0; k < rs.length; k++) {
+      const q = rs[k], len = q.to - q.from + 1, x = smooth.steps(time, q.rate), whole = Math.floor(x + 1e-9), part = Math.round((x - whole) * 8) / 8, way = q.reverse ? 1 : -1;
+      if (len < 2) continue;
+      for (let j = q.from; j <= q.to; j++) { map[j] = q.from + mod(j - q.from + whole * way, len); then[j] = q.from + mod(j - q.from + (whole + 1) * way, len); on[j] = part > 0 ? part : 0; }
+    }
+    const { ch, fg } = grid;
+    let changed = 0;
+    for (let k = 0; k < list.length; k++) {
+      const i = list[k], e = at[i];
+      if (e < 0) continue;
+      const m = map[e], t = on[e], w = t > 0 ? then[e] : m;
+      if (see[m] && see[w]) continue;
+      const a = see[m] ? fg[i] : pal[m], b = see[w] ? fg[i] : pal[w], c = t > 0 && a !== b ? mixColor(a, b, t) : a, late = t >= 0.5 ? w : m;
+      const gc = see[late] ? -1 : gly[late] >= 0 ? gly[late] : own[i];
+      if (see[m] && t === 0) continue;
+      if (fg[i] !== c || (gc >= 0 && ch[i] !== gc)) { fg[i] = c; if (gc >= 0) ch[i] = gc; changed++; }
+    }
+    return changed;
   }
 
   const cyc = {
@@ -172,6 +199,7 @@ export function createCycle(cols, rows, { palette = [], glyphs = null, ranges = 
         const q = rs[k], len = q.to - q.from + 1, s = stepOf(k, time) * (q.reverse ? 1 : -1);
         for (let j = q.from; j <= q.to; j++) map[j] = q.from + mod(j - q.from + s, len);
       }
+      if (smooth && smooth.value > 0 && Number.isFinite(time)) return ease(grid, time);
       const { ch, fg } = grid;
       let changed = 0;
       for (let k = 0; k < list.length; k++) {
