@@ -1155,6 +1155,66 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: 2 more in `tests/fried-backing.test.js`.
 - gates run: see the pull request.
 
+## 99. A wind that gets fuller, not higher (0.67.0)
+- id: 99
+- date: 2026-12-29
+- friction evidence: James, of the wind in Bat That Slime, passed on by its session: "The wind is too high pitched, check fried for other sounds." fried had none, so the game took a looped noise at 900 Hz and turned its pitch from 0.7 to 2.2 with the speed.
+- measured: rebuilt from those numbers, half of that wind lies over 1,300 Hz at a tenth of the speed and over 3,100 at full speed. One narrow band that slides up is heard as a tone.
+- change: `soundWind` in `addons/fried-sound.js`, on top of `sound.voice`. No other line of it is touched, since the engines' draft (pull request 39) has changed the voices.
+- why three noises let through from below and nothing that lets a band through: such a filter has no peak, so there's nothing that can whistle, whatever the speed. Their places stay, only their shares move.
+- from sources: at a microphone in wind the noise is level to about 300 Hz, falls 26 dB an octave above, and gains 12 dB for each doubling of the speed; under motorcycle helmets 15.5 dB were measured. Here a doubling gives 8 to 10: with all of it a game has no wind at half its speed. Choice, not measurement (`rise`).
+- why the noise is its own and not the device's: `sound.voice`'s noise is three seconds long, and low noise lets an ear hear that it comes round. These are 5, 6 and 7 seconds and share no measure.
+- why a lull is a lower speed and not a lower volume: then loudness and fullness go together, as they do when the speed itself changes.
+- how deep it starts, changed on 29 Dec: James, asked whether this wind, the hit stop and the hits may go in: "Deeper is better", read as being about the wind. `tone` was 1 and is 0.8. At full speed half of it now lies under 339 Hz
+  (398 before; the slime's own has 328). Over 450 Hz, which is what a small phone's loudspeaker has of it, it's 2 dB quieter at full speed, as loud as the slime's own there. 0.7 would lose 4 dB and 0.6 6, at low speeds more: that's why it stops at 0.8.
+- cost: 12 ms of a cloud core for each second of sound in the test's device, 5 for the old wind; 0.6 MB for the noise, made once when the first wind is.
+- heard: by the owner, on its page, first the lighter one, then this; asked whether it sounds right and may go in, he said yes. Not checked: what a real phone makes of it, in figures; the game with it.
+- change 2, `drift`: the slime's session found that a loop's `flutter` rattles in a wind: it takes a new level in hard steps (every sixth `frame`: 10 a second as it comes, 20 in the slime, which asks for 120 of them). For a fire that's what crackling is, so the roar stays, and who wants gusts says how slowly.
+- not changed: all of `SOUNDS` and the page's old wind, three seeds each, compared with 0.65.0: the same to the last sample.
+- tests: 12 more in `tests/fried-sound.test.js`, most by rendering it (`tests/helpers/offline-audio.js`, which the engines' draft has as well, the same file).
+- gates run: see the pull request.
+- consumers migrated: none. The slime's session made a wind of its own meanwhile: a loop at 320 Hz with a quarter more pitch at full speed. It's on the preview page beside this one.
+
+## 100. Blows by plain numbers (0.68.0)
+- id: 100
+- date: 2026-12-29
+- friction evidence: James, of the bats in Bat That Slime, passed on by its session: "also also, hitstop and slowmo built and from fried to give the bats more oompf". Its sounds are one recipe for each thing, as loud and as deep whatever hits.
+- change 1: `addons/fried-foley.js`. A module of its own, as it only picks among recipes: nothing in `fried-sound` has to know what a thud is.
+- why by weight and speed: those a game has. A name for each strength is a list the game would have to keep.
+- why five thuds made beforehand and not one worked out at each blow: a second of samples takes some milliseconds, on the very picture of the blow. Between two weights the nearer one is bent, by a sixth at most.
+- why square waves in a deep thud: a telephone's loudspeaker has nothing under some 300 Hz, and an ear makes up the low note from what lies above it. The heavy thud has 5 dB more over 450 Hz than the slime's own.
+- change 2: `sound.hush` and `over`. Measured first: over a full wind a heavy blow stood only 2 dB over the moment before it, since each sound gets a part of what is free and the wind had taken most. With the hush the wind drops 12 dB for 0.07 seconds, and the blow then stands 5 dB over it and 14 over the moment before (18 while the swing was hushed like the rest). Measured again over the deeper wind it starts with since entry 99's change: still 14, and 2 without the hush.
+- why said beforehand (`wait`): a hush before a blow that nobody told of could only make the blow late. A game that swings knows when it will hit. Without `wait` the blow comes at once.
+- change 3: what comes after a hit. `splash` by size, `roll` by speed and ground, `combo` by step, and `sound.set({ dull })` for all at once.
+- why a ground is two numbers: a list of grounds is never long enough. The names are examples of the two.
+- why knocks in a loop that is played faster: ground that goes by faster is just that, and one loop costs less than a sound for each bump, forty a second.
+- why five notes to an octave: no two of them rub, so a step may still ring under the next. x1 to x32 is then exactly an octave, ending on the D that a perfect blow rings with.
+- why one filter behind everything for under water, and not a `dull` for each sound: what already sounds goes under too. It isn't there until it's asked for, so nothing changes for a game that has no water.
+- found by the slime's trial, of all three drafts in one copy: its swing lasts 0.092 seconds, a heavy bat's sound takes 0.148 to get to its loudest, so it passed after its blow. Now what is said
+  too late begins in its middle (`from`). And the hush took the loudest part of every swing with it, 7 dB of it, the long ones too. So it is never more than a third of `wait`, and half of a swing goes past it (`through`).
+- fits the hit stop of draft 61: `still` keeps the quiet while the game stands, `foley.time` takes `loop.pace`. The page calls `loop.impact` where the loop has it.
+- not changed: without a hush every sound that was there is the same to the last sample.
+- not checked: how any of it sounds; a real browser or phone. (The slime ran with it in a copy, without a fault.) Whether its ranks double (x1, x2, x4 ... x32) is taken from the words "x1 to x32". All strengths, lengths and shares are choices.
+- tests: `tests/fried-foley.test.js`, and one in `tests/fried-sound.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 101. A blow that is felt (0.69.0)
+- id: 101 (99 and 100 are left to the wind and the hit sounds)
+- date: 2026-12-29
+- friction evidence: James, in the slime game: "also also, hitstop and slowmo built and from fried to give the bats more oompf". `examples/body` had a hold of its own that counted updates down; nothing slowed, and its dust went on by itself.
+- checked first: `loop.speed` can stand still, but a game that sets it to 0 and back by hand does so at the next picture, up to 33 ms late and by another amount at each number of pictures a second, and takes away what a pause or the panel has set there.
+- change: `addons/fried-loop.js`: `impact`, `now`, `pace`, `IMPACTS`. In the loop and not beside it, since only the loop knows how much of a picture's time was left when the blow fell.
+- how it stays the same at any number of pictures a second: how much of the game's time has passed so many seconds after the blow is one formula and not a sum over pictures, and the blow is dated back to where in the frame its update fell due. The same to 0.000001 s at 30, 60, 72, 90, 120, 144 and 240, also with five blows on top of each other.
+- the picture that stands: with the next update a whole step away `alpha` is 0, which draws the moment before the blow: the bat half a metre from the ball, for 0.15 s. So the next update is made all but due: `alpha` is 1, and it comes as soon as time goes on.
+- which of two wins: no strength to give. What each still has to hold back is compared, so nothing is ever cut short and a stronger one always gets through.
+- `speed` plays the blow as well: a pause in the middle of one keeps the rest of it, and slowed on the panel all of it can be looked at.
+- less motion: nothing stands still. It could be argued that a stop is less motion; but shake and flash hang on it, and one answer for all of them is easier to keep to.
+- not changed: a loop without a blow compared with 0.65.0 over 300 loops with stalls, clocks that go back, updates that throw or stop it and changes of speed (1.1 million values): none differ.
+- checked: `examples/impact` in a real browser (Chromium 158, headless) by touch at 280, 360 and 390 and by mouse at 1280, and looked at; a press while it stood still; asked for less motion.
+- not checked: a real phone, Safari, Firefox, how it feels to a hand, and the slime with it.
+- tests: 7 more in `tests/fried-loop.test.js`, one in `tests/fried-panel.test.js`, and a consumer in `tests/types/probe.ts`.
+
 ## 102. A scene drawn by the graphics card (0.66.0)
 - id: 102
 - date: 2026-12-28
@@ -1176,9 +1236,11 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - measured again on James's desktop after the fixes, the example in his browser at 1095 x 784, ms a picture, today and card: 6 x 12 15 and 0.9; 4 x 8 14 and 0.7; 3 x 6 21 and 0.8. It runs on the taxi's page too.
 - not checked: what a layer, words, blur and asking back cost on a real card, each by itself; another desktop than his; Safari, Firefox.
 - tests: `tests/fried-card.test.js` (16), one more in `tests/fried-far.test.js`, three more in `tests/fried-mesh.test.js`, one line in `tests/fried-look.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
 
-## 103. Maps on models (unreleased)
-- id: 103 (99 to 102 are the drafts before it)
+## 112. Maps on models (unreleased)
+- id: 112 (103 to 120 are drafts beside it)
 - date: 2026-12-29
 - friction evidence: James, in the taxi's channel: "fried addition: able to stick normal maps, light maps and rough maps etc on top of the fried models very easily, fried allows this and thus one can find maps and make the game look like they want it to look like fairly easily. still fried, still ai first, jsut additionally."
 - checked first: `fried-mesh` gives every triangle one colour and one brightness, and hands `pick` nothing that says where on it a character lies. A game that wants bricks has to work that out for itself, for each character.
