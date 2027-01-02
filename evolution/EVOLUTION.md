@@ -1617,3 +1617,15 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-break.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 148. Water that goes somewhere (0.91.0)
+- id: 148
+- date: 2027-01-02
+- friction evidence: the same words of James (entry 145). `fried-fluid` has a current for the water it draws; a thing off that picture had none to ask.
+- change: `addons/fried-current.js`. Plain pieces that add up and no grid, so it reaches as far as the world does and costs nothing where nobody asks.
+- why a swirl that turns like a wheel inside and ever more slowly outside: that is how real ones go (Kaufmann, 1962), and nothing in its middle is infinitely fast.
+- why the tide stands still at its highest: in a bay it does, and it gives a game its turn of the tide.
+- not checked: a real phone, Safari, Firefox, any game with it.
+- tests: `tests/fried-current.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
