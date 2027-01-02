@@ -13,6 +13,7 @@ examples/far-road/dist/
 examples/graphics-card/dist/
 examples/depth/dist/
 examples/maps/dist/
+examples/relief/dist/
 examples/shadows/dist/
 examples/reflections/dist/
 examples/wind/dist/

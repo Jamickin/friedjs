@@ -26,6 +26,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-grid-ui.js` | words, buttons, menus and fields in the grid |
 | `fried-raster.js` | shapes: lines, ellipses, polygons, at any size |
 | `fried-light.js` | lamps, lit sides and shadows; a sun over a whole map, so that a flat picture seen from above gets depth |
+| `fried-relief.js` | a figure seen from the side: a flat sprite made round, with a sun and lamps on it |
 | `fried-cycle.js` | water, rain, a glow: colours that flow through a still drawing |
 | `fried-fire.js` | fire, sparks, embers, smoke |
 | `fried-fluid.js` | water you can stir: currents, waves, ink, a sea |
@@ -1042,8 +1043,9 @@ L.paint(flat, { hour: 22, lamps: [{ id: "lamp", x: 27, y: 14, h: 4, radius: 12, 
 - `dayAt(hour)` -> `{ sky, sun, from, high }`: the light of an hour. `from` points to the sun on the picture (up is negative; it is
   always in the upper half, since a hill lit from under reads as a hole), `high` is how many rows the way there climbs for a row
   along. By night it is the moon.
-- `sceneLight(hour, { turn })` -> `{ sun, ambient }`: the same light for a scene of models, to spread into `fried-mesh`'s scene:
-  `{ camera, meshes, ...sceneLight(9) }`. The map's right is the scene's x, its bottom z; `turn` turns the sun's way by so many degrees. A light of your own
+- `sceneLight(hour, { turn, front })` -> `{ sun, ambient }`: the same light for a scene of models, to spread into `fried-mesh`'s scene:
+  `{ camera, meshes, ...sceneLight(9) }`. The map's right is the scene's x, its bottom z; `turn` turns the sun's way by so many degrees, `front: true` brings the sun to
+  our side, as far to the left or right and as high, for a scene seen from the side (`fried-relief`). A light of your own
   like `dayAt` gives works in place of the hour.
 - The daylight alone, `daylight({ sky, sun, from, high, strength, contact, longest, movers, view? })`, is worked out into `day`, a field `{ r, g,
   b }` with 1 for open ground at noon, for a game that chooses its characters by the light: `L.relight({ lights }); L.restore()
@@ -1055,6 +1057,52 @@ L.paint(flat, { hour: 22, lamps: [{ id: "lamp", x: 27, y: 14, h: 4, radius: 12, 
 - It costs, at 100 x 90 characters, 0.5 ms a picture with people walking, 1 at night with four lamps, 3 to 4 when the sun moves too
   (Node 22, Xeon; a phone takes longer). `examples/depth/` has a village with a switch between flat and deep, the hour and the
   strength on sliders (`node examples/depth/build.mjs` makes it one HTML file). Types are in `addons/fried-light.d.ts`.
+
+## fried-relief.js — optional light for a figure seen from the side
+
+`fried-light` looks down on a sheet of heights. A figure seen from the side has none, only an outline. `fried-relief` blows that up, as
+soap does in a hoop: a circle becomes a ball, an ear a small one beside it. Then a sun falls on it, and lamps. It imports nothing.
+
+```js
+import { createRelief } from "./addons/fried-relief.js";
+import { sceneLight } from "./addons/fried-light.js";
+import { createGrid, TRANSPARENT } from "./addons/fried-grid.js";
+
+const bird = createGrid(24, 12).clear(" ", 0, TRANSPARENT);          // painted flat, each thing in its own colours, air see-through
+for (let y = 0; y < 12; y++) for (let x = 0; x < 24; x++) if ((x - 11.5) ** 2 + ((y - 5.5) * 2) ** 2 < 100) bird.set(x, y, "v", 0x5a2810, 0xe87838);
+const round = createRelief(bird);                                    // once for each picture: of one that tumbles, for each turn
+const lit = round.light({ ...sceneLight(9, { front: true }) });      // { cols, rows, ch, fg, bg }: draw where round.own[i] is 1
+```
+
+- Roundness, `createRelief(picture, { filled?, flat?, rim?, aspect?, sweeps? })`, from a grid or `{ cols, rows, ch, fg, bg }`. The thing is wherever there is ink
+  or a colour behind it (all but blanks on `flat`, a grid's one ground colour), or where `filled` (given, or the picture's own) isn't 0. `rim` is how many
+  columns in from its outline it bends: 0 all the way, a ball; 3 or 4 for a wall, a van, a hill, whose middle is flat. A thing that goes on past the picture's edge
+  bends there too, so give the picture more room than is shown.
+- Light on it, `light({ sun?, ambient?, lamps?, steps?, wrap?, strength?, hue?, tones?, keep?, pick?, stamp?, to? })`, gives the picture's colours lit, ink and ground together, and
+  leaves the picture as it was. What it returns is written over by the next call. The same light again is the same object and no work.
+  `sun` and `ambient` are `fried-mesh`'s: `{ dir, col, power }`, `dir` the way the light goes, `[x, y, z]`, y up and z towards us. `sceneLight(hour, { front: true })` gives both,
+  the very sun a map has at that hour, brought to our side; `sun: null` is none.
+  When the sun is low most of what one sees of a figure lies in the shade: `sceneLight(hour, { front: true, glow: 1 })` brings half of a low sun's light round to the
+  far side (0, as it comes: none), the lit side stays as it is. At noon and by night it does nothing.
+  `steps` (3) is how many steps a light takes from none to all, so 3 makes four flat tones; 0 is smooth. From one setting `v` between 8-bit (0) and smooth (1):
+  `steps: v < 1 ? Math.round(3 / (1 - v)) : 0`.
+  `wrap` (0.35) is how far round a light reaches; 0 is the hard edge of a place without air. The far side gets `ambient` and nothing else.
+  `strength`: 0 flat (that hour's light all over), 1 the usual, 1.5 a lot.
+  `hue` (1) is how far a thing keeps its own colour in the shade. The sky is blue, and half of a figure gets only the sky: multiplied by it cream goes slate, a
+  yellow goes olive, and with a red sun both go lilac. With `hue` what is warm stays warm, what is pale stays paler, a green thing by night is dark and not blue, and
+  no colour gets more purple than it was painted. Snow, painted bluish, stays bluish. A blue lamp is still blue. 0 multiplies and no more.
+- Lamps are `relight`'s, `{ x, y, h, radius, color, power }`, in characters of this picture: take off where it stands. Or `{ dir, color, power }`, a light with no place:
+  lava below is `{ dir: [0, 1, 0], color: 0xff7020 }`. They throw no shadows here.
+- A game's own tones, `tones: [[0.5, 0.64, 0.65], [0.76, 0.87, 0.86], 1, 1.2]`, the dark side first, in place of sun and ambient: what each leaves of a colour. A tone can mix toward
+  a colour too: `{ to: 0xffffff, much: 0.35 }`, over what `of` leaves of it (`of: 1.1`, all of it if left out); eyes that should stay black go in `keep`. And
+  `pick(color, light, tone, lit, i, ink)` has the last word, asked for the ink and the ground of each character, `i` its place in the picture's arrays. Eyes that shine by
+  night: `(c, light, tone, lit, i) => (night && c === EYE && round.normals[i * 3 + 2] > 84 ? 0xf8f0a0 : lit)`. A `pick` made once and kept costs least.
+  `keep` leaves characters alone (eyes, a lit window). `stamp`: another number when colours, or `keep`, have changed in the arrays they are in.
+- A figure that changes its outline: `update()`, or `update(next)` with another picture of its size. Nothing new is made.
+- With other lamps of the scene, shadows aside: `into(L, x, y)` puts heights and normals into a sheet of `createLighting`; then `L.ambient().point(lamp)`, and not
+  `L.normals()`, which takes the empty air beside an outline for a cliff.
+- It costs (Node 22, a cloud machine) 0.04 ms for the outline of 206 characters, 0.01 for a sun on it, 0.03 with a fire; for 2,700 characters 0.7, 0.07 and 0.3. 16 bytes a
+  character of the picture. `examples/relief/` has a robin twice, flat and round (`node examples/relief/build.mjs` makes it one HTML file).
 
 ## fried-look.js — optional: the look fried games are drawn in
 

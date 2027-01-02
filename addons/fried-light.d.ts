@@ -96,7 +96,7 @@ export interface Lighting {
 export function createLighting(cols: number, rows: number, options?: { aspect?: number }): Lighting;
 /** The light of an hour, 0 to 24, any part of one. */
 export function dayAt(hour: number): Required<Daylight>;
-/** The same light for a scene of models: spread it into fried-mesh's scene. turn: the sun's way turned, in degrees. */
-export function sceneLight(day?: number | Daylight, options?: { turn?: number }): { sun: { dir: number[]; col: LightColor; power: number }; ambient: number[] };
+/** The same light for a scene of models: spread it into fried-mesh's scene. turn: the sun's way turned, in degrees. front: the sun on our side, for a scene seen from the side (fried-relief). */
+export function sceneLight(day?: number | Daylight, options?: { turn?: number; front?: boolean; glow?: number }): { sun: { dir: number[]; col: LightColor; power: number }; ambient: number[] };
 export function shareLight<T extends Lamp>(lights: readonly T[], options?: { most?: number; aspect?: number }): T[];
 export function toneGlyph<C>(chars: ArrayLike<C>, t: number, jitter?: number, bands?: number): C;

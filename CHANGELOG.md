@@ -7,6 +7,16 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.77.0] - 2027-01-02
+
+### Added
+- `fried-relief`: light for a picture seen from the side. `createRelief(picture)` makes it round from its outline alone, `light({ sun, ambient, lamps, steps })` gives it a
+  lit side and a dark side, in steps or smooth. Cream stays cream in the shade of a blue sky (`hue`), a tone may mix toward a colour. Kept: the same light again costs nothing. Imports nothing.
+- `fried-light`: `sceneLight(hour, { front: true })`, the same sun for a scene seen from the side: as far to the left or right and as high, but on our side. `glow` brings a low sun's light round to the far side.
+- `examples/relief`: a robin, flat and round, under a sun to be dragged.
+
+Without them everything is drawn as it was.
+
 ## [0.76.0] - 2027-01-02
 
 ### Changed
