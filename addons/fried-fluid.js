@@ -1201,10 +1201,14 @@ export function createFluid(cols, rows, opts = {}) {
       for (const f of inks) sum += f[at];
       return sum;
     },
-    /** The velocity at a character at the last step, in rows a second: { x, y } (x in squares of water, as wide as a row is tall). */
-    flow(x, y) {
+    /**
+     * The velocity at a character at the last step, in rows a second: { x, y } (x in squares of water, as wide as a row is tall).
+     * Give it an object of yours as `out` and it fills that: nothing new is made, for one asked many times a picture.
+     */
+    flow(x, y, out = { x: 0, y: 0 }) {
       const c = clamp(Math.floor(y), 0, ny - 1) * nx + clamp(Math.floor(x / 2), 0, nx - 1);
-      return { x: cu[c], y: cv[c] };
+      out.x = cu[c]; out.y = cv[c];
+      return out;
     },
     /** How far the surface stands above its level (0) at a character, as a share of the depth. */
     height(x, y) { return high[clamp(Math.floor(y), 0, ny - 1) * nx + clamp(Math.floor(x / 2), 0, nx - 1)]; },

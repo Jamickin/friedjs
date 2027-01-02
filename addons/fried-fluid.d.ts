@@ -82,6 +82,8 @@ export interface Fluid {
   ink(x: number, y: number, k?: number): number;
   /** All the ink at a character in the picture as it is drawn now. */
   seen(x: number, y: number): number;
+  /** How fast the water runs, in rows a second. Fills `out` and returns it; without one, a new object at every call. */
+  flow<T extends { x: number; y: number }>(x: number, y: number, out: T): T;
   flow(x: number, y: number): { x: number; y: number };
   height(x: number, y: number): number;
   draw(grid: FluidGrid, opts: FluidDrawOptions): number;
