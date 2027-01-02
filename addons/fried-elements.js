@@ -24,7 +24,8 @@
 //   // a finger went from (x0, y0) to (x1, y1) over dt seconds:
 //   world.pour(x0, y0, x1, y1, { dt });
 //   // each frame:
-//   if (world.update(loop.time)) {
+//   world.update(loop.time);
+//   if (world.moved) {
 //     const L = world.relight({ ambient: 0.05 });          // a fried-light lighting: r, g, b, lum
 //     drawTheGround(grid, world, L);                       // yours
 //     world.draw(grid, { water: BLUES, fire: { colors: REDS } });
@@ -85,20 +86,29 @@ function hash(x, y, s) {
  * - `water`: settings for its `createFluid`, or false for a ground with none.
  * - `fire`: settings for its `createFire`.
  * - `lighting`: false for no light (and none of its cost).
+ * - `smooth`: fried-smooth's setting: flames, water, light and ground drawn between the steps, which
+ *   stay the same: what burns, how fast and how far, is no different. Left out: 8-bit.
  */
 export function createElements(cols, rows, opts = {}) {
   if (!(Number.isInteger(cols) && cols > 3 && Number.isInteger(rows) && rows > 3)) throw new Error(`fried-elements: a ground needs whole cols and rows above 3 (got ${cols} x ${rows})`);
   const n = cols * rows, seed = opts.seed ?? 1, rate = opts.rate > 0 ? opts.rate : 10;
   const rules = { ...ELEMENT_RULES };
+  const soft = opts.smooth ?? null;
+  if (soft && (typeof soft.part !== "function" || typeof soft.frame !== "function")) throw new TypeError(`fried-elements: smooth is createSmooth({ value: 0.5 }), from fried-smooth.js, and got ${JSON.stringify(soft)}`);
+  const easy = () => soft !== null && soft.value > 0;
+  // What the last step began with, to draw between it and what it came to: kept only for `smooth`.
+  /** @type {{ wet: Float32Array, burn: Float32Array, ash: Float32Array, lamps: any[], fired: boolean, flowed: boolean, calm: boolean } | null} */ let past = null;
+  /** @type {{ wet: Float32Array, burn: Float32Array, ash: Float32Array } | null} */ let mid = null;
+  let part = 1, shown = null, moved = false;
   const wet = new Float32Array(n), fuel = new Float32Array(n), burn = new Float32Array(n), ash = new Float32Array(n), wall = new Float32Array(n);
   const hot = new Float32Array(n);                       // how near to catching what isn't burning yet is
   const firebreak = new Float32Array(n), dam = new Float32Array(n);   // what stops the flames alone, and the water alone
   const fields = { wet, fuel, burn, ash, wall, hot, firebreak, dam };
   const bed = new Float32Array(n), shine = new Uint32Array(n), stood = new Float32Array(n), held = new Uint8Array(n);
-  const water = opts.water === false ? null : createFluid(cols, rows, { inks: 1, viscosity: 0.35, halfLife: 14, stirLife: 1.2, swirl: 0.15, ...opts.water });
-  const fire = createFire(cols, rows, { flicker: 0.2, turbulence: 0.5, warm: 0, seed, ...opts.fire });
+  const water = opts.water === false ? null : createFluid(cols, rows, { inks: 1, viscosity: 0.35, halfLife: 14, stirLife: 1.2, swirl: 0.15, smooth: soft, ...opts.water });
+  const fire = createFire(cols, rows, { flicker: 0.2, turbulence: 0.5, warm: 0, seed, smooth: soft, ...opts.fire });
   fire.setBed(bed);
-  const L = opts.lighting === false ? null : createLighting(cols, rows, { aspect: 2 });
+  const L = opts.lighting === false ? null : createLighting(cols, rows, { aspect: 2, smooth: soft });
   /** @type {{ id: number, x: number, y: number, tall: number, power: number, reach: number, color: number, lit: boolean, hot: number }[]} */
   const wicks = [];
   let named = 0, ticks = 0, last = null, burning = 0, damp = 0, flames = 0;
@@ -153,14 +163,37 @@ export function createElements(cols, rows, opts = {}) {
     return false;
   }
 
+  function keep() {
+    const calm = resting();
+    if (!past) past = { wet: new Float32Array(n), burn: new Float32Array(n), ash: new Float32Array(n), lamps: [], fired: false, flowed: false, calm };
+    past.wet.set(wet); past.burn.set(burn); past.ash.set(ash);
+    past.lamps = L ? lampsNow(true) : [];
+    past.fired = past.flowed = false; past.calm = calm;
+  }
+  // The picture is `p` of the way from there to here; what took no step has nothing to show between.
+  function between(p) {
+    part = past && p >= 0 && p < 1 ? p : 1;
+    fire.between(past && past.fired ? part : 1);
+    if (water) water.between(past && past.flowed ? part : 1);
+  }
+  // Nothing burns, runs, dries or cools.
+  function resting() {
+    if (burning || flames || damp || catching.length || (water && !water.calm) || fire.top(0, cols - 1, 0.01) >= 0) return false;
+    // (What is still cooling, and what the page has written into the fields since the last step.)
+    for (let i = 0; i < n; i++) if (burn[i] > 0 || wet[i] > 0 || hot[i] > 0) return false;
+    return true;
+  }
+
   function step(dt) {
+    if (easy()) keep(); else past = null;
+    between(1);
     ticks++;
     sayWalls();
     // (Written hot enough by the page: it catches, like what a flame has warmed.)
     for (let i = 0; i < n; i++) if (hot[i] >= 1 && fuel[i] > 0 && !(burn[i] > 0) && !(wall[i] > 0) && !(firebreak[i] > 0) && wet[i] < rules.damp) catching.push(i);
     // Where the water is now, the ground is wet.
     if (water) {
-      if (!water.calm) water.step(dt);
+      if (!water.calm) { water.step(dt); if (past) past.flowed = true; }
       if (!water.calm) for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) {
         const w = water.ink(x, y, 0) / rules.soak;
         if (w > wet[i] && w > 0.1) wet[i] = w > 1 ? 1 : w;
@@ -206,6 +239,7 @@ export function createElements(cols, rows, opts = {}) {
       }
       fire.set({ height: rules.flame });
       fire.tick(Math.max(1, Math.round(dt * 20)));
+      if (past) past.fired = true;
     }
   }
 
@@ -242,7 +276,21 @@ export function createElements(cols, rows, opts = {}) {
     if (names > most * 2) for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) square[i] = -2 - (Math.floor(y / high) * across + Math.floor(x / wide));
   }
 
+  // (Each by where it stands, for `smooth`: one that moves on goes out here and comes up there.)
+  function lampsNow(placed = false) {
+    const list = lightsNow();
+    if (placed) for (const q of list) q.id += ` ${q.x},${q.y}`;
+    return list;
+  }
   function lights() {
+    const now = lampsNow(easy());
+    if (!(part < 1)) return shareLight(now, { most: rules.bright });
+    const was = new Map(past.lamps.map((q) => [q.id, q])), out = [];
+    for (const q of now) { const a = was.get(q.id); was.delete(q.id); out.push({ ...q, power: (a ? a.power : 0) * (1 - part) + q.power * part }); }
+    for (const q of was.values()) out.push({ ...q, power: q.power * (1 - part) });
+    return shareLight(out, { most: rules.bright });
+  }
+  function lightsNow() {
     const out = [], found = new Map();
     sayWalls();
     if (burning && rules.lamps > 0) {
@@ -290,7 +338,7 @@ export function createElements(cols, rows, opts = {}) {
       const x = Math.floor(w.x), y = Math.floor(w.y), under = inside(x, y) ? wall[y * cols + x] : 0;
       out.push({ id: "wick " + w.id, x: x + 0.5, y: y + 0.5, h: under + w.tall + 1.5, radius: w.reach, color: w.color, power: 0.9 * jump(w.id + 1000, 0.6), shadows: true });
     }
-    return shareLight(out, { most: rules.bright });
+    return out;
   }
   const wickOf = (id) => {
     const w = wicks.find((q) => q.id === id);
@@ -315,11 +363,21 @@ export function createElements(cols, rows, opts = {}) {
     /** How many characters burn now, lit wicks not counted. */
     get burning() { return burning; },
     /** Nothing burns, runs, dries or cools: a step would change nothing, so a page can rest. */
-    get calm() {
-      if (burning || flames || damp || catching.length || (water && !water.calm) || fire.top(0, cols - 1, 0.01) >= 0) return false;
-      // (What is still cooling, and what the page has written into the fields since the last step.)
-      for (let i = 0; i < n; i++) if (burn[i] > 0 || wet[i] > 0 || hot[i] > 0) return false;
-      return true;
+    // (With `smooth` a step later, when the picture has caught up.)
+    get calm() { return resting() && (!(part < 1) || past.calm); },
+    /** Whether the last `update` made another picture: draw when it did. At 8-bit that is every step; with `smooth`, as many as it asks for. */
+    get moved() { return moved; },
+    /** For a clock of your own (`step`), and a `smooth` that isn't at 8-bit: draws everything `part` (0..1) of the way from before the last step to now, until the next one. */
+    between(part) { between(part); return world; },
+    /**
+     * What to draw the ground by: { wet, burn, ash } as they are in this picture, between two steps with `smooth`. At 8-bit
+     * they are the fields themselves. To read, not to write into; ask for it once a picture.
+     */
+    get seen() {
+      if (!(part < 1)) return { wet, burn, ash };
+      if (!mid) mid = { wet: new Float32Array(n), burn: new Float32Array(n), ash: new Float32Array(n) };
+      for (const [a, b, to] of [[past.wet, wet, mid.wet], [past.burn, burn, mid.burn], [past.ash, ash, mid.ash]]) for (let i = 0; i < n; i++) to[i] = a[i] + (b[i] - a[i]) * part;
+      return mid;
     },
     /**
      * What happened since the last `update` (or `step`) began: characters that `caught` fire, were
@@ -343,14 +401,19 @@ export function createElements(cols, rows, opts = {}) {
     },
     /** Steps on to `time` seconds (a loop's clock), `rate` times a second, at most 4 at once. Returns how many it took. */
     update(time) {
+      moved = false;
       if (!Number.isFinite(time)) return 0;
-      if (last === null || time < last) { last = time; return 0; }
-      const due = Math.floor((time - last) * rate + 1e-6);
-      if (due <= 0) return 0;
-      for (const list of Object.values(happened)) list.length = 0;
-      const k = Math.min(4, due);
-      for (let q = 0; q < k; q++) step(1 / rate);
-      last = due > 4 ? time : last + due / rate;
+      if (last === null || time < last) { last = time; moved = true; return 0; }
+      const due = Math.max(0, Math.floor((time - last) * rate + 1e-6)), k = Math.min(4, due);
+      if (k) {
+        for (const list of Object.values(happened)) list.length = 0;
+        for (let q = 0; q < k; q++) step(1 / rate);
+        last = due > 4 ? time : last + due / rate;
+      }
+      const f = easy() ? soft.frame(time, rate) : null, before = part;
+      between(f === null ? 1 : soft.part(time, last, rate));
+      moved = f === null ? k > 0 || part !== before : f !== shown;
+      shown = f;
       return k;
     },
     /**
@@ -468,7 +531,11 @@ export function createElements(cols, rows, opts = {}) {
       if (!L) throw new Error("fried-elements: this ground was made with lighting: false; use lights() with a lighting of your own");
       L.relight({ ambient, fields: steady, lights: own.concat(lights()) });
       L.restore();
-      if (burning && rules.glow > 0) {
+      if (part < 1 && rules.glow > 0) {
+        let any = false;
+        for (let i = 0; i < n; i++) { const k = (past.burn[i] > 0 ? 1 - part : 0) + (burn[i] > 0 ? part : 0); shine[i] = k > 0 ? litColor(rules.color, k, k, k) : 0; if (k > 0) any = true; }
+        if (any) L.spill(shine, rules.glow, 2);
+      } else if (burning && rules.glow > 0) {
         for (let i = 0; i < n; i++) shine[i] = burn[i] > 0 ? rules.color : 0;
         L.spill(shine, rules.glow, 2);
       }
@@ -482,12 +549,12 @@ export function createElements(cols, rows, opts = {}) {
     draw(grid, { water: wash, fire: glare, least = 0.3 }) {
       if (grid.cols !== cols || grid.rows !== rows) throw new Error(`fried-elements: the grid is ${grid.cols} x ${grid.rows} and the ground ${cols} x ${rows}`);
       if (!glare || !wash) throw new Error("fried-elements: draw needs water and fire, a ramp of colours for each");
-      if (water && !water.calm) {
+      if (water && (!water.calm || (part < 1 && past.flowed))) {
         /** @type {any} */
         const o = Array.isArray(wash) ? { inks: [wash] } : wash, min = o.min ?? 0.05;
         water.draw(grid, { ...o, min });
         if (L && L.kept) for (let y = 0, i = 0; y < rows; y++) for (let x = 0; x < cols; x++, i++) {
-          if (wall[i] > 0 || water.ink(x, y) < min) continue;
+          if (wall[i] > 0 || water.seen(x, y) < min) continue;
           // (Water throws light back in its own colour: it takes on a little of the lamp's, or it would go green by a fire.)
           const k = L.lum[i] * 0.8 + least;
           grid.fg[i] = litColor(grid.fg[i], Math.min(1.3, k + L.r[i] * 0.2), Math.min(1.3, k + L.g[i] * 0.2), Math.min(1.3, k + L.b[i] * 0.2));
@@ -499,6 +566,7 @@ export function createElements(cols, rows, opts = {}) {
     /** A bare, dry, dark ground again: no fuel, no walls, no water, no wicks. */
     clear() {
       for (const f of [wet, fuel, burn, ash, wall, hot, firebreak, dam, bed]) f.fill(0);
+      past = null; between(1);
       wicks.length = catching.length = 0; lamps.clear(); burning = flames = damp = 0;
       sayWalls();
       if (water) water.clear();
