@@ -1575,3 +1575,17 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - not changed: water without `whirlLife` and `over`, 720 pictures compared with the version before, every character: none differ. A plain stroke with `whirlLife` on is the same too.
 - hardened: 140,000 steps of swirls and splashes with any settings, sizes, edges, rocks, walls and gravity: no number that isn't one, no character outside ASCII, nothing faster than the limits allow. Left alone it comes to rest as often as it did (30 of 280 waters still moved a little after 200 s, and 30 before).
 - tests: 7 more in `tests/fried-fluid.test.js`.
+
+## 145. Things with corners (0.88.0)
+- id: 145
+- date: 2027-01-02
+- friction evidence: James, 2 Jan: "I'd also like fried to have collision, destruction, buoyancy, currents. This will come in, handy in "what floats" a pirate game". `fried-body` is round in every meeting, and its docs say so: "Not in it: boxes that tumble on their corners, towers that bear weight".
+- change: `addons/fried-solid.js`, a module of its own and not a flag in `fried-body`: round things that touch in one point can be worked out exactly, one after the other; corners in a stack push on each other all at once and need to be solved together.
+- how: soft contacts in four slices of a step, warm started, as Box2D's third version does it. Tried on a tower of 12 and a pyramid of 105: both asleep within a second.
+- found on the way: a crate that slid over a deck of planks turned a somersault at every seam. Leaving out the covered edges of the deck wasn't enough: the crate's own front edge met them. Now an edge isn't touched either way where it would meet a covered one.
+- found on the way: what rouses a sleeping heap in the middle of a step had its contacts left out for that step, so it dropped by 3 mm each time.
+- what is fast goes to where it is first stopped, and not further in that step: it loses a sixtieth of a second and never a wall.
+- not checked: a real phone, Safari, Firefox, any game with it.
+- tests: `tests/fried-solid.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
