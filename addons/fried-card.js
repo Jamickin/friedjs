@@ -10,7 +10,7 @@
 //   import { createCardRenderer } from "./fried-card.js";
 //   const card = createCardRenderer({ canvas });                    // null where there is no WebGL2: use fried-mesh and fried-grid
 //   card.resize(cols, rows, cssWidth, cssHeight, devicePixelRatio); // as fried-grid's renderer
-//   // each picture; false where it couldn't be drawn (card.lost): draw it the other way then
+//   // each picture; false where this one couldn't be drawn: draw it the other way, and ask again at the next one
 //   card.render({ camera, meshes, sun, ambient }, { look, backing, rules, small: { per: 3, from: 100 }, behind: sky, layer: { meshes: car }, over: words });
 //
 // It is for desktops. Phones and machines without WebGL2 keep fried-mesh and
@@ -42,6 +42,11 @@
 // true` it comes by itself, a picture or two later: `card.last` holds depth and
 // ids of a picture that was, with the eye it was seen by, and `card.hides([x, y,
 // z])` says from it whether something stands before a spot.
+//
+// A browser may take a card away for a moment, and a card may refuse something.
+// Then `render` gives false for that picture and goes on at the next one it can.
+// It throws only where asking again is no use. `card.trouble` says what it was:
+// `say`, a sentence for the page, and `more`, all there is to know, to copy.
 //
 // `card.draw(grid)` puts characters worked out elsewhere on the same canvas:
 // only the painting is the card's then, and a game keeps its `pick`.
@@ -327,10 +332,11 @@ void main() {
  * canvas: the canvas itself, not one that was ever 2D. font, weight, fill: as fried-grid's renderer. pick, sky: a game's own lines
  * for the card, `void pick(inout Cell c) { ... }` and `void sky(inout Sky s) { ... }`, with the uniforms they read. makeCanvas: for
  * glyphs (Node). changed(): called when the card's memory was lost or is back, so that the page can draw some other way meanwhile,
- * and when a font has arrived. fonts: the FontFaceSet to listen to (the document's own; null for none).
- * @param {{ canvas: any, font?: string, weight?: any, fill?: number, pick?: string, sky?: string, makeCanvas?: (() => any) | null, changed?: (() => void) | null, fonts?: any }} options
+ * and when a font has arrived. fonts: the FontFaceSet to listen to (the document's own; null for none). spare: whether an extra that the
+ * card doesn't do (shadows, maps) is left out and the rest drawn; false: it is thrown like anything else.
+ * @param {{ canvas: any, font?: string, weight?: any, fill?: number, pick?: string, sky?: string, makeCanvas?: (() => any) | null, changed?: (() => void) | null, fonts?: any, spare?: boolean }} options
  */
-export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", fill = 1, pick = "", sky = "", makeCanvas = null, changed = null, fonts = undefined }) {
+export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", fill = 1, pick = "", sky = "", makeCanvas = null, changed = null, fonts = undefined, spare = true }) {
   if (!canvas || typeof canvas.getContext !== "function") throw new TypeError(`createCardRenderer({ canvas }): canvas must be the <canvas> element itself, and got ${canvas === null ? "null" : typeof canvas}.`);
   /** @type {WebGL2RenderingContext | null} */
   const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false, stencil: false, powerPreference: "high-performance" });
@@ -342,17 +348,56 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
   const slots = new Map([[32, 0], [0x2800, 0]]), listed = [], ramps = new Map(), rampData = new Uint32Array(LONGEST * LISTS), rampOnes = new WeakMap(), mats = new Map(), matData = new Uint32Array(WIDE * 128 * 4);
   let matCount = 0, matDirty = true, rampDirty = true;
 
+  // -- what goes wrong
+  // proved: whether the card was asked if it took all it was told. made: its steps, and how long each took to make. tries: pictures in a row that it refused.
+  let proved = false, making = "", made = [], tries = 0, called = "", trouble = null;
+  const clock = () => (typeof performance === "undefined" ? 0 : performance.now());
+  function note(say, why) {
+    const more = [say, "Why: " + why, "Card: " + called, ...(typeof navigator === "undefined" ? [] : ["Browser: " + navigator.userAgent]), `Picture ${pictures}: ${cols} x ${rows} characters of ${cw} x ${ch} points`, "Steps made: " + (made.join(", ") || "none")].join("\n");
+    trouble = { say, more, times: trouble && trouble.say === say ? trouble.times + 1 : 1 };
+  }
+  // The card's memory is gone, whoever says so first: the browser's own word for it comes a little later, and what is asked of a card that is gone comes back empty.
+  function away(why = "") {
+    if (!lost) {
+      // (So soon after an extra came that it is most likely the reason: a browser that loses a card again and again gives the page none any more.)
+      const some = spare ? inUse.filter((k) => pictures - came.get(k) < SOON) : []; for (const k of some) leftOut.add(k); came.clear(); inUse = [];
+      lost = true; on = shown = last = null; proved = false; note(`The browser took the graphics card away${some.length ? ` as the ${listed_(some)} came on, so they are left out` : making ? " while it was getting ready" : ""}.`, (why || "the browser gave no reason") + (making ? `; it was making ${making}` : "")); making = ""; made = [];
+    }
+    return false;
+  }
+  // One picture. false: not this one, ask again at the next. What is no use to ask again is thrown, with the words for it.
+  function one(f) {
+    if (lost || !cw) return false;
+    if (gl.isContextLost()) return away();
+    try { const ok = f(); if (gl.isContextLost()) return away(); tries = 0; return ok; } catch (e) {
+      if (gl.isContextLost()) return away();
+      if (!(e instanceof Refused)) throw e;
+      note(e.say, e.message); making = ""; e.more = trouble.more; if (on) settle();
+      if (e.again && ++tries < TRIES) return false;
+      tries = 0; throw e;
+    }
+  }
+
+  // -- extras: what a picture can do without, each with what `render` is told to do without it. inUse: those in the picture in hand, the last one first; came: since which picture.
+  const leftOut = new Set(), came = new Map(); let inUse = [];
+  const uses = (k) => { inUse.unshift(k); if (!came.has(k)) came.set(k, pictures); };
+  const without = (options, some) => { const o = { ...options }; for (const k of some) o[k] = EXTRAS[k].none; return o; };
+  const listed_ = (some) => [...some].map((k) => EXTRAS[k].name).join(" and the ");
+
   // -- the card's things
-  /** @param {string[]} two */
-  function program(two) {
-    const [v, f] = two;
+  /** @param {string[]} two @param {string} name what it does, for whoever reads that it failed */
+  function program(two, name) {
+    const [v, f] = two, began = clock(); making = name; proved = false;
+    // (Without a word of why it is the card that is going: the browser says so a moment later, and then it is made anew.)
+    const no = (log) => { const own = f.includes(pick || sky || "\n\n\n\n"); return new Refused(`fried-card: the card doesn't take its instructions${own ? " (with your `pick` or `sky` among them)" : ""}, ${name}: ${log || "no reason given"}`, "The graphics card doesn't take one of the steps it was given.", !log); };
     const p = gl.createProgram();
     for (const [kind, text] of /** @type {[number, string][]} */ ([[gl.VERTEX_SHADER, v], [gl.FRAGMENT_SHADER, f]])) {
       const s = gl.createShader(kind); gl.shaderSource(s, text); gl.compileShader(s); gl.attachShader(p, s);
-      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) { const log = gl.getShaderInfoLog(s), own = f.includes(pick || sky || "\n\n\n\n"); throw new Error(`fried-card: the card doesn't take its instructions${own ? " (with your `pick` or `sky` among them)" : ""}: ${log}`); }
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw no(gl.getShaderInfoLog(s));
     }
     gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error("fried-card: " + gl.getProgramInfoLog(p));
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw no(gl.getProgramInfoLog(p));
+    made.push(`${name} ${Math.round(clock() - began)} ms`); making = "";
     const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS) || 0;
     for (let k = 0; k < n; k++) { const a = gl.getActiveUniform(p, k); if (a) u[a.name.replace(/\[0\]$/, "")] = { at: gl.getUniformLocation(p, a.name), type: a.type, size: a.size }; }
     return { p, u };
@@ -378,7 +423,7 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
   // A picture to draw into, under the name `k`: two of whole numbers side by side (or `one`), and with `deep` one that keeps the nearest. As large as asked, made anew only when that changes.
   function sheet(k, w, h, format, { deep = false, one = false, smooth = false } = {}) {
     const old = on.sheets[k]; if (old && old.w === w && old.h === h) return old;
-    drop(k);
+    drop(k); proved = false;
     const a = texture(smooth); gl.texStorage2D(gl.TEXTURE_2D, 1, format, w, h); let b = null; if (!one) { b = texture(); gl.texStorage2D(gl.TEXTURE_2D, 1, format, w, h); }
     const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, a, 0); if (b) gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, b, 0);
     gl.drawBuffers(b ? [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1] : [gl.COLOR_ATTACHMENT0]);
@@ -390,11 +435,12 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
 
   // Everything that lives in the card's memory: made at the start, and again after that memory was lost.
   function begin() {
+    const x = gl.getExtension("WEBGL_debug_renderer_info"); called = String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); gl.getError();
     const C = {
-      faces: program(FACES), steps: {}, paint: program(PAINT), throws: null, cuts: {}, wedges: {},
+      faces: program(FACES, "which face each character shows"), steps: {}, paint: program(PAINT, "the painting"), throws: null, cuts: {}, wedges: {},
       // (list: every createMaps in use, and at: its place there. sets: which sheet of `tex` a set of pictures begins at. frames: kept ones first, then this picture's.)
       maps: { list: [], asked: [], seen: 0, at: new WeakMap(), numbers: new Float32Array(0), listTex: null, rows: 0, tex: null, side: 0, room: 0, used: 0, sets: new WeakMap(), frames: new Float32Array(0), frameTex: null, frameRows: 0, kept: 0, end: 0, from: 0 }, laid: null, smear: null, tell: null,
-      none: gl.createVertexArray(), rampTex: texture(), matTex: texture(), empty: texture(), sheets: {}, atlases: {}, asked: [], proved: false,
+      none: gl.createVertexArray(), rampTex: texture(), matTex: texture(), empty: texture(), sheets: {}, atlases: {}, asked: [],
       still: { vao: null, buf: null, room: 0, used: 0, serial: 0 }, moving: { vao: null, buf: null, room: 0, data: new Float32Array(0), ints: new Uint32Array(0) }, held: new WeakMap(), met: new WeakSet(), pictures: new WeakMap(),
     };
     matDirty = rampDirty = true;
@@ -403,8 +449,14 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     gl.bindTexture(gl.TEXTURE_2D, C.empty); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8UI, 1, 1);
     // (All three corners say the same, so any may speak for a triangle: on Windows the first one costs far less than the last.)
     const first = gl.getExtension("WEBGL_provoking_vertex"); if (first) first.provokingVertexWEBGL(first.FIRST_VERTEX_CONVENTION_WEBGL);
-    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.disable(gl.DITHER); gl.depthFunc(gl.GREATER); gl.cullFace(gl.FRONT); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+    settle();
     return C;
+  }
+  // How the card stands between two pictures, also after one that broke off in the middle.
+  function settle() {
+    for (const n of [gl.BLEND, gl.CULL_FACE, gl.DITHER, gl.DEPTH_TEST, gl.SCISSOR_TEST]) gl.disable(n);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); for (const n of [gl.UNPACK_ROW_LENGTH, gl.UNPACK_SKIP_PIXELS, gl.UNPACK_SKIP_ROWS]) gl.pixelStorei(n, 0);
+    gl.depthFunc(gl.GREATER); gl.cullFace(gl.FRONT); gl.blendEquation(gl.FUNC_ADD); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
   }
   function buffer(room) {
     const vao = gl.createVertexArray(), buf = gl.createBuffer();
@@ -565,7 +617,7 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     gl.bindBuffer(gl.ARRAY_BUFFER, M.buf); gl.bufferData(gl.ARRAY_BUFFER, 2 ** Math.ceil(Math.log2(total * FLOATS * 4)), gl.STREAM_DRAW); gl.bufferSubData(gl.ARRAY_BUFFER, 0, M.data, 0, total * FLOATS);
   }
   // The step that lights characters, in as many kinds as were asked for: for the layer or not, with maps, with shadows. Each is made when it is first needed.
-  const lighting = (apart, maps, gets) => (on.steps[(apart ? 4 : 0) + (maps ? 2 : 0) + (gets ? 1 : 0)] ||= program(characters(pick, apart ? "" : sky, apart, maps, gets)));
+  const lighting = (apart, maps, gets) => (on.steps[(apart ? 4 : 0) + (maps ? 2 : 0) + (gets ? 1 : 0)] ||= program(characters(pick, apart ? "" : sky, apart, maps, gets), `the light on the ${apart ? "layer" : "scene"}${[maps && "maps", gets && "shadows"].filter(Boolean).map((v, k) => (k ? " and " : ", with ") + v).join("")}`));
   let cutting = false;
   // Shadows, onto a sheet as large as S: of each character which lines to which lights something stands in. One sheet to four lines, one on the other in one texture.
   function throwOnto(k, S, all, sets_, shadows, cam) {
@@ -576,7 +628,7 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
       for (const [q, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(A, q, v); gl.texStorage3D(A, 1, gl.RGBA8, D.w, D.h, n);
       gl.bindFramebuffer(gl.FRAMEBUFFER, D.f); for (let q = 0; q < n; q++) gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + q, D.tex, 0, q);
     }
-    const { p, u } = (on.throws ||= program(shadows.card.throws.map((text) => HEAD + text))), size = FLOATS * 4;
+    const { p, u } = (on.throws ||= program(shadows.card.throws.map((text) => HEAD + text), "where shadows fall")), size = FLOATS * 4;
     gl.bindFramebuffer(gl.FRAMEBUFFER, D.f); gl.drawBuffers(Array.from({ length: D.n }, (_, q) => gl.COLOR_ATTACHMENT0 + q)); gl.viewport(0, 0, D.w, D.h); for (let q = 0; q < D.n; q++) gl.clearBufferfv(gl.COLOR, q, [0, 0, 0, 0]);
     gl.useProgram(p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, S.a); const m = S.w / cols, aspect = ch / cw;
     sets(u, { eye: cam.pos, ahead: cam.fw, right: cam.rt, up: cam.up, lens: [2 * cam.focal / cols, 2 * cam.focal / (rows * aspect), 0], view: [cam.focal * m, S.w / 2, S.h / 2, aspect] }); if (u.faces) gl.uniform1i(u.faces.at, 0);
@@ -655,15 +707,15 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
       bind(u, { inks: S.big.a, papers: S.big.b, smallInks: small.a, smallPapers: small.b, glyphs: big.tex, smallGlyphs: tiny.tex });
       sets(u, { cell: [cw, ch, big.row, 0], little: [tiny.w - off, tiny.h - off, tiny.row, 0], per, kinds: tiny.many, down: H }); fire();
     }
-    if (smear) { on.smear ||= program(SMEAR); go(on.smear, null, W, H); bind(on.smear.u, { picture: S.picture.a }); sets(on.smear.u, smear); fire(); }
+    if (smear) { on.smear ||= program(SMEAR, "the speed blur"); go(on.smear, null, W, H); bind(on.smear.u, { picture: S.picture.a }); sets(on.smear.u, smear); fire(); }
     if (layered || laid) {
-      on.laid ||= program(LAID); const { u } = on.laid; go(on.laid, null, W, H); gl.enable(gl.BLEND);
+      on.laid ||= program(LAID, "what lies over the picture"); const { u } = on.laid; go(on.laid, null, W, H); gl.enable(gl.BLEND);
       const lay = (sheet, from, to, at) => { bind(u, { sheetInks: sheet.a, sheetPapers: sheet.b, inks: S.big.a, coarse: at && wide.a, coarseIds: at && wide.b, layerFaces: at && layered && S.layer.a, layerIds: at && layered && S.layer.b, at: at || big.tex, glyphs: big.tex }); sets(u, { cell: [cw, ch, big.row, 0], laid: [from, to], down: H, wide_: wide ? wide.w / cols : 1, hiding: !!at, layered: !!(at && layered) }); fire(); };
       // (A layer smeared by itself: first onto a picture of its own, clear where nothing of it is, and that laid over.)
       const own = layered && along && smearOf({ ...along, ground: null });
       if (own) {
         const T = sheet("alone", W, H, gl.RGBA8, { one: true, smooth: true }); go(on.laid, T, W, H); gl.disable(gl.BLEND); gl.clearBufferfv(gl.COLOR, 0, [0, 0, 0, 0]); lay(S.layerCells, 0, rows, null);
-        on.smear ||= program(SMEAR); go(on.smear, null, W, H); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); bind(on.smear.u, { picture: T.a }); sets(on.smear.u, own); fire(); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); if (laid) go(on.laid, null, W, H);
+        on.smear ||= program(SMEAR, "the speed blur"); go(on.smear, null, W, H); gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); bind(on.smear.u, { picture: T.a }); sets(on.smear.u, own); fire(); gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE); if (laid) go(on.laid, null, W, H);
       } else if (layered) lay(S.layerCells, 0, rows, null);
       if (laid) lay(S.over, laid[0], laid[1], hiding ? S.at.a : null);
       gl.disable(gl.BLEND);
@@ -717,13 +769,26 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
    * @param {any} scene
    * @param {any} options
    */
-  function render(scene, { look, backing = null, ground = look && look.ground, cull = false, fade = 1, small = null, behind = null, layer = null, over = null, blur = null, ask = false, rules = {}, maps = true, steps, shadows = null } = {}) {
+  // (An extra that the card doesn't do is found by leaving one out after the other, then two, then all: the picture that comes of it is the one that is seen.)
+  const render = (scene, options) => one(() => {
+    const o = without(options, leftOut);
+    try { return picture(scene, o); } catch (e) {
+      const had = Object.keys(EXTRAS).filter((k) => inUse.includes(k)), ways = []; if (!spare || !had.length || !(e instanceof Refused) || (e.again && tries + 1 < TRIES) || gl.isContextLost()) throw e;
+      for (let bits = 1; bits < 1 << had.length; bits++) ways.push(had.filter((_, k) => bits >> k & 1)); ways.sort((a, b) => a.length - b.length);
+      for (const some of ways) {
+        settle(); let ok; try { ok = picture(scene, without(o, some)); } catch (q) { if (!(q instanceof Refused) || gl.isContextLost()) throw q; continue; }
+        for (const k of some) leftOut.add(k); note(`The graphics card doesn't do the ${listed_(some)}, so they are left out.`, e.message); return ok;
+      }
+      throw e;
+    }
+  });
+  /** @param {any} scene @param {any} options */
+  function picture(scene, { look, backing = null, ground = look && look.ground, cull = false, fade = 1, small = null, behind = null, layer = null, over = null, blur = null, ask = false, rules = {}, maps = true, steps, shadows = null } = {}) {
     if (!look) throw new TypeError("fried-card: render(scene, { look }): it takes its characters and inks from a look, createLook(\"scratch\") say.");
-    if (lost || !cw) return false;
     if (!on) on = begin();
     // (A game that shows ever new places or colours: once most of what is kept is no longer drawn, it is let go of, and what is still there goes over anew.)
     if (matCount > 12000) { mats.clear(); matCount = 0; letGo(); } else if (on.maps.list.length > 4000) { mats.clear(); matCount = 0; letGo(); on.maps.list = []; on.maps.asked = []; on.maps.at = new WeakMap(); } else if (on.still.used > 3e6 && on.still.used > stats.triangles * 24) letGo();
-    laying = maps !== false;
+    laying = maps !== false; inUse = [];
     collect(); pictures++; stats.triangles = stats.moving = stats.calls = 0;
     const per = small && small.per > 1 ? Math.max(1, Math.min(Math.floor(small.per), Math.floor(cw / 2))) : 1, W = cols * per, H = rows * per, aspect = ch / cw;
     const cam = createCamera(scene.camera, { cols, rows, aspect }), near = Math.max(1e-6, Math.hypot(...scene.camera.look.map((v, i) => v - cam.pos[i])) * 1e-3), odd = per % 2 === 1;
@@ -732,14 +797,14 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     if (lamps.length > MOST) { warnOnce(`${lamps.length} lights, and a picture takes ${MOST}: the nearest are used.`); const far = (l) => Math.hypot(...l.p.map((v, k) => v - cam.pos[k])); lamps.sort((a, b) => far(a) - far(b)); lamps.length = MOST; }
     // (Shadows: which lines there are to which lights, and whether any at all.)
     if (shadows && (typeof shadows.lines !== "function" || !shadows.card)) throw new TypeError("fried-card: shadows come from fried-shadows: card.render(scene, { look, shadows: createShadows() })");
-    const cut = shadows ? shadows.lines(scene.sun ? sun : null, lamps) : []; cutting = cut.length > 0;
+    const cut = shadows ? shadows.lines(scene.sun ? sun : null, lamps) : []; cutting = cut.length > 0; if (cutting) uses("shadows");
     // 1. Faces. (What a whole character shows is what its middle one of 3 x 3 shows. With 2 x 2 none lies in the middle: once more, for those.)
     const F = sheet("faces", W, H, gl.RGBA32UI, { deep: true }), C = odd ? F : sheet("coarse", cols, rows, gl.RGBA32UI, { deep: true }), them = gather(scene.meshes || []), top = layer && layer.meshes && layer.meshes.length ? gather(layer.meshes) : null, also = cutting && shadows.also && shadows.also.length ? gather(shadows.also) : null; on.maps.end = on.maps.kept; send_([them, ...(top ? [top] : []), ...(also ? [also] : [])]);
     faces(F, them, cam, near, cam.focal, aspect, cull); if (!odd) faces(C, them, cam, near, cam.focal, aspect, cull);
     if (top) { faces(sheet("layer", cols, rows, gl.RGBA32UI, { deep: true }), top, cam, near, cam.focal, aspect, cull); } else layer = null;
     if (cutting) { const list = [them, ...(top ? [top] : []), ...(also ? [also] : [])]; throwOnto("faces", F, cut, list, shadows, cam); if (!odd) throwOnto("coarse", C, cut, list, shadows, cam); if (top) throwOnto("layer", on.sheets.layer, cut, list, shadows, cam); }
     // (With maps on some model the characters are lit by a longer step, made when the first one comes.)
-    const laid = on.maps.seen === pictures; if (laid) { layMaps(); }
+    const laid = on.maps.seen === pictures; if (laid) { uses("maps"); layMaps(); }
     const chars = lighting(false, laid ? lines : "", cutting ? shadows.card.gets : "");
     // 2. Characters.
     const lampList = new Float32Array(MOST * 8); lamps.forEach((l, k) => lampList.set([...l.p, l.power, ...l.col, l.r], k * 8));
@@ -779,10 +844,15 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     if (ask) tell(C, !!layer, ask === "colours", cam);
     shown = { per, blur, along: layer && layer.blur, layered: !!layer, wide: C, ...cover(over) };
     paint(shown); prove();
+    for (const k of came.keys()) if (!inUse.includes(k)) came.delete(k);
     return true;
   }
-  // (Asked once: a card that refuses a step says so nowhere else, and the page would stay dark.)
-  function prove() { if (on.proved) return; const e = gl.getError(); if (e && !gl.isContextLost()) throw new Error("fried-card: the card refused a step (0x" + e.toString(16) + ")"); on.proved = true; }
+  // (Asked once, and again after a new step or another size: a card that refuses something says so nowhere else, and the page would stay dark. Asking holds the page up, so not at every picture.)
+  function prove() {
+    if (proved) return; const e = gl.getError(); if (!e) { proved = true; return; }
+    for (let k = 0; k < 8 && gl.getError(); k++);
+    if (!gl.isContextLost()) throw new Refused(`fried-card: the card refused a step (0x${e.toString(16)})`, e === gl.OUT_OF_MEMORY ? "The graphics card has no memory left for this." : "The graphics card refused to draw.", true);
+  }
 
   // -- characters worked out elsewhere
   let bytes = [new Uint8Array(0), new Uint8Array(0)];
@@ -812,8 +882,10 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     return { laid: [a, b], hiding: !!at };
   }
   /** Paints a fried-grid (as large as `resize` said), and with it fried-fine's small characters, as fried-grid's own renderer does. blur, over: as render's (what was drawn elsewhere hides nothing by itself: only the game knows how far off it is). */
-  function draw(grid, { small: fine = null, blur = null, over = null } = {}) {
-    if (lost || !cw || grid.cols !== cols || grid.rows !== rows) return false;
+  const draw = (grid, options = undefined) => one(() => laidOut(grid, options));
+  /** @param {any} grid @param {any} options */
+  function laidOut(grid, { small: fine = null, blur = null, over = null } = {}) {
+    if (grid.cols !== cols || grid.rows !== rows) return false;
     if (!on) on = begin();
     collect();
     const per = fine && fine.per > 1 && fine.grid ? fine.per : 1;
@@ -824,19 +896,20 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     return true;
   }
   /** The last picture once more, just as it was: a browser forgets a card's picture once it is on the screen, so call this right before copying the canvas at any other moment than after drawing. */
-  function again() { if (lost || !on || !shown) return false; paint(shown); return true; }
+  function again() { return !!on && !!shown && one(() => { paint(shown); return true; }); }
 
   // -- asking what lies where
   // The card writes it out, into memory of its own, and says when that is done. Nobody waits: it is fetched at the next picture that finds it done.
   let last = null;
   function tell(C, layered, colours, cam) {
     if (on.asked.length > 2) return;                               // (three on the way already: this picture isn't asked about)
-    on.tell ||= program(TELL);
+    on.tell ||= program(TELL, "what lies where");
     const lists = colours ? 4 : 2, n = cols * rows, points = Math.ceil(n / 4), h = Math.ceil(points * lists / ROW), S = sheet("told", ROW, h, gl.RGBA32UI, { one: true }), { u } = on.tell, buf = gl.createBuffer(), big = on.sheets.big, L = on.sheets.layer;
     go(on.tell, S, ROW, h); bind(u, { coarse: C.a, coarseIds: C.b, layerFaces: layered && L.a, layerIds: layered && L.b, materials: on.matTex, inks: big.a, papers: big.b });
     sets(u, { lay: [cols, n, points, 0], wide_: C.w / cols, layered }); fire();
     gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buf); gl.bufferData(gl.PIXEL_PACK_BUFFER, ROW * h * 16, gl.STREAM_READ); gl.readPixels(0, 0, ROW, h, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
-    on.asked.push({ buf, done: gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), cols, rows, n, points, colours, eye: cam, picture: pictures }); gl.flush();
+    const done = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0); if (!done) { gl.deleteBuffer(buf); return; }       // (the card is going)
+    on.asked.push({ buf, done, cols, rows, n, points, colours, eye: cam, picture: pictures }); gl.flush();
   }
   function collect() {
     let got = null;
@@ -858,7 +931,7 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
   }
 
   const dot = new Uint8Array(4);
-  const gone = (e) => { e.preventDefault(); lost = true; on = shown = last = null; if (changed) changed(); }, back = () => { lost = false; if (changed) changed(); };
+  const gone = (e) => { e.preventDefault(); away(e.statusMessage); if (changed) changed(); }, back = () => { lost = false; if (changed) changed(); };
   if (canvas.addEventListener) { canvas.addEventListener("webglcontextlost", gone); canvas.addEventListener("webglcontextrestored", back); }
 
   // (A web font arrives after the first glyphs were drawn in whatever stood in for it: all of them once more.)
@@ -876,6 +949,12 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     glyph: (c) => slotOf(cp(c)), ramp: (list) => rampOf(list),
     /** The card's memory is gone for now (a driver that restarted, a phone short of memory). It mends itself. */
     get lost() { return lost; },
+    /** What went wrong last, or null: { say, more, times }. say: a sentence for the page; more: what there is to know, in lines to copy; times: how often in a row it was this. */
+    get trouble() { return trouble; },
+    /** Which extras (`render`'s options) the card did not do and are left out of every picture since: `["maps"]`. */
+    get without() { return [...leftOut]; },
+    /** Tries those that were left out once more, from the next picture on. */
+    retry() { leftOut.clear(); came.clear(); tries = 0; },
     get cell() { return { w: cw / dpr, h: ch / dpr }; },
     /** Waits until the card has done all it was told, by asking for one point of the picture: for timing only, it holds the page up. */
     finish() { if (!lost) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, dot); } return dot; },
@@ -885,5 +964,10 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     get name() { const x = lost ? null : gl.getExtension("WEBGL_debug_renderer_info"); return lost ? "" : String(gl.getParameter(x ? x.UNMASKED_RENDERER_WEBGL : gl.RENDERER)); },
   };
 }
+const TRIES = 3, SOON = 20;
+// What a scene can do without: what `render` is told then, and how a page calls it.
+const EXTRAS = { shadows: { none: null, name: "shadows" }, maps: { none: false, name: "pictures on models" } };
+/** The card doesn't do it. say: that in words for a page. again: whether the next picture may go better. */
+class Refused extends Error { constructor(text, say, again) { super(text); this.say = say; this.again = again; this.more = ""; } }
 const foldAt = (c) => (c === 0 ? 1 : Math.cos((c === undefined ? 40 : c) * Math.PI / 180));
 function norm(v) { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; }

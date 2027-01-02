@@ -25,7 +25,7 @@ export function createApp({ canvas, cardCanvas, over, size, still = false, loopO
   let trouble = "", card = null, name = "", way = "today", grid = null, hud = null, head = 3, foot = 12, fine = 0, far = 2, asleep = still, dirty = true, left = 1, said = 0, was = 0, apart = [], job = null, table = null, speed = true, aspect = 2, wait = null, high = 0, wide = 0, ratio = 1;
   try { card = makeCard({ canvas: cardCanvas, sky: CARD_SKY, fill: 1.12, changed: () => { dirty = true; }, ...rendererOptions }); if (!card) trouble = "This browser has no WebGL2, so the graphics card can't draw here. What you see is today's way."; } catch (e) { refuse(e); }
   if (card) { way = "card"; name = nameOf(card.name); }
-  function refuse(e) { card = null; way = "today"; trouble = "This graphics card refused fried's drawing, so what you see is today's way. " + String(e && e.message || e).slice(0, 160); }
+  function refuse(e) { card = null; way = "today"; trouble = (e && e.say || "The graphics card can't draw this.") + " What you see is today's way. " + String(e && e.message || e).slice(0, 160); }
 
   const cell = () => SIZES[fine], splits = (w) => w >= 6;      // (a small character is 3 pixels wide at least)
   function fit() {

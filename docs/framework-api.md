@@ -30,6 +30,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-fire.js` | fire, sparks, embers, smoke |
 | `fried-fluid.js` | water you can stir: currents, waves, ink, a sea |
 | `fried-elements.js` | fire, water and light that act on each other: a candle, a spill, a burning floor, walls |
+| `fried-foley.js` | the sounds of things that hit, by weight and speed: swing, hush, thud, slap, splash, roll, and combo steps |
 | `fried-sound.js` | sounds: short ones, ones that last and bend, heard near or far and behind walls; no files |
 | `fried-terrain.js` | ground with height, known only in places: a map to uncover, hills to tilt and turn |
 | `fried-ornate.js` | worked metal: an old game's frame, scrolls, studs and rings, lit from one side |
@@ -696,11 +697,11 @@ integers.
 ## fried-loop.js — optional frame loop with a fixed simulation step
 
 ```js
-import { createLoop } from "./addons/fried-loop.js";
+import { createLoop, IMPACTS } from "./addons/fried-loop.js";
 ```
 
-- `createLoop({ update, render, step = 1/60, maxSteps = 5 })` -> `{ start,
-  stop, tick, once, speed, time, frame, stats, running }`. `update(dt, time)` is the
+- `createLoop({ update, render, step = 1/60, maxSteps = 5, reducedMotion })` -> `{ start,
+  stop, tick, once, impact, speed, pace, time, now, frame, stats, running, reducedMotion }`. `update(dt, time)` is the
   simulation: it is always called with the same `dt`, zero or more times
   per animation frame, so it behaves the same at 30, 60 or 144 Hz.
   `render(alpha, frameDt)` runs once per animation frame. The loop pauses
@@ -717,6 +718,40 @@ more of them a second, so the rules do what they did, sooner or later.
 `loop.once(n = 1)` is that many updates at the next frame, also while it stands
 still. What goes by another clock (a sound, `setTimeout`, `performance.now()`)
 isn't slowed.
+
+**Hit stop and slow motion**, for a blow that is felt:
+
+```js
+const { createLoop, IMPACTS } = await addon("fried-loop.js");
+let hits = 0;
+const loop = createLoop({ reducedMotion: false, update() { if (++hits === 1) loop.impact(IMPACTS.heavy); } });   // where the bat meets the ball
+loop.tick(17);
+loop.pace;                                  // 0: time stands still
+loop.impact({ still: 0.12, slow: 0.25, hold: 0.2, back: 0.4, steps: 4 });
+```
+
+- `loop.impact({ still, slow, hold, back, steps })` -> whether it took hold. The game's time
+  stands still for `still` seconds of the wall clock, goes on at the speed `slow` (0 to 1) for `hold`
+  seconds and is back at full speed after `back` more, in `steps` jumps (8-bit) or, with 0, smoothly.
+  `impact(null)` ends it. Call it for a blow, not for every touch: each one holds the game back.
+- `IMPACTS`: `light` (0.05 s still), `heavy` and `perfect`, to use or to copy and change.
+- The updates are the same ones, only later: a ball lands where it would have. When each comes is worked out from the
+  clock, so it is the same at 30, 60 and 144 Hz. The picture that stands is the one of the blow (`alpha` is 1).
+- While one runs, a new one takes over only if it holds back more than the running one still has to: a stronger
+  one always does, a weaker one cuts nothing short.
+- `loop.now`: the game's time in this picture, between two updates as well. Whatever is stepped to a time goes by it and
+  stands still with the rest: `sparks.update(loop.now)`, `fire.update(loop.now)`, `cycle.apply(grid, loop.now)`.
+- `loop.pace`: how fast time goes just now, `speed` and the blow together, for what has a clock of its own:
+  `engine.set({ pitch: 0.4 + 0.6 * loop.pace })`, or a shutter's `amount`.
+- `loop.speed` plays all of it: at 0.25 the blow is four times as long as well, and a pause in the middle of one keeps the rest of it. `once()` steps
+  while it stands still.
+- What is pressed meanwhile arrives as ever. A handler that sets something for `update` has it read at the next one, so keep
+  the press itself (`want = "swing"`) and not only whether the key is down.
+- Where the device asks for less motion nothing stands still and `impact` returns false: hang the shake and the flash on
+  its answer. `reducedMotion: true` or `false`, or `loop.reducedMotion` later (a game's own setting), decides it instead.
+
+`examples/impact/` has a light, a heavy and a perfect blow, and a switch to feel them without. Types are in
+`addons/fried-loop.d.ts`.
 
 Everything `update` and `render` do happens inside one animation-frame
 callback, and FriedJS flushes its render in the microtask right after it,
@@ -1699,7 +1734,7 @@ floor to play on: drag the candle, pour, light, lay straw, build. Types are in
 ## fried-sound.js — optional sounds made in code, heard from a place
 
 ```js
-import { createSound, createHearing, soundElements, renderSound, SOUNDS, HEARING_RULES, ELEMENT_SOUNDS } from "./addons/fried-sound.js";
+import { createSound, createHearing, soundElements, soundWind, renderSound, SOUNDS, HEARING_RULES, ELEMENT_SOUNDS, WIND } from "./addons/fried-sound.js";
 ```
 
 No sound files. A sound is a short list of parts (a wave or noise, its pitch, how long), worked
@@ -1739,13 +1774,17 @@ back. While the page is hidden it is silent. An iPhone's mute switch silences it
   from), `takes` (how many different ones are made), `gap` (least seconds between two), `loop`.
 - `renderSound(sound, { rate, hold, bits, frame, seed })` -> its samples, a `Float32Array` whose loudest
   is 1. A part: `wave` (`"sine"`, `"triangle"`, `"saw"`, `"square"`, `"noise"`), `freq`, `to`, `dur`,
-  `at`, `vol`, `attack`, `low`, `flutter`. `hold` and `bits` are the grain: 1 and 16 for none.
+  `at`, `vol`, `attack`, `low`, `flutter` (0..1, how unevenly a loop holds: a new level every six `frame`s, a tenth of a second unless you say, at once), `drift` (seconds
+  from one such level to the next, eased, for what swells and doesn't crackle). `hold` and `bits` are the grain: 1 and 16 for none.
 
 A player has:
 
 - To wake it and to stop: `attach(target)`, `wake()` (what `attach` calls at a tap), `set({ on, volume })`, `close()`; `on`, `volume`, `awake` (would a sound be
   heard now), `sounding` (how many), `level` (how much of the whole is taken, 0..1), `names`.
-- Once: `play(name, { volume, pitch, wait, x, y, dull, pan })`. True if it was started.
+- Once: `play(name, { volume, pitch, wait, x, y, dull, pan, over })`. True if it was started.
+- All of it dull at once: `set({ dull })`, 0..1, as under water or behind a door. `sound.dull` says how much.
+- A moment of quiet: `hush({ wait, long, deep, back })`. All goes down by `deep` (0..1, 1) for `long` seconds (0.08), and comes back over `back` (0.25), but for what is played with `over: true` (or a share of it: 0.5).
+- One that is said too late: `play(name, { from })` leaves so many seconds of its beginning out, and comes up without a click.
 - Beforehand: `ready(names?)`. A sound is worked out when it's first played, and a long one takes 3 to 15 ms on a cloud
   machine and more on a phone: a picture lost, on the very blow it goes with. `ready` does it one take at a time in the
   page's idle moments, all of them or those you name, also before the first tap. It answers a promise that is kept when they're
@@ -1821,10 +1860,75 @@ function frame(time) { const steps = world.update(time); if (steps) heard.update
 frame(0); frame(0.1);
 ```
 
-`examples/elements/` is heard from where its candle stands: drag it to the fire, or build a wall
+### The wind past something fast
+
+```js
+import { createSound, soundWind } from "./addons/fried-sound.js";
+
+const sound = createSound(), wind = soundWind(sound, { full: 460 });          // 460 of the game's own units a second is as fast as it gets
+wind.update({ speed: 210 }, 1 / 60);                                          // every frame; speed 0 once it lies still
+```
+
+- `soundWind(sound, opts?)` -> low soft noise that gets louder and fuller with the speed, and hardly higher. `update({ speed, volume, pan, dull, x, y }, seconds)`
+  every frame, with `speed: 0` when it has landed: it dies away by itself, and then costs nothing. `stop()` ends it for good, `set(rules)` changes
+  it while it sounds. `speed` 0..1 is what is heard now, `sounding`, `rules`.
+- `WIND` -> its settings: `volume`, `full` (the speed at which it's as loud as it gets, in the game's measure, 1), `rise` (how steeply it gets there,
+  1.2; 2 is as in the open air, which leaves half the speed 12 dB quieter), `tone` (how high all of it lies, 0.8, which is deep; 1 is lighter, 1.3 for something small; under 0.7 a phone's loudspeaker loses a good part of it), `gusts` (0..1, how far it
+  drops now and then, 0.25), `flutter` (0..1, how it beats against the ears, 0.3), `swell` and `fade` (seconds to come up, 0.15, and to die away, 0.25).
+
+Why it doesn't whine: a wind made of one noise whose pitch climbs with the speed is a narrow band that slides up, and an ear hears a tone in it. At an ear in moving air
+the noise is about level up to 300 Hz and falls steeply above (26 dB an octave, measured at hearing aids), gets 12 dB louder each time the speed doubles, and reaches further up
+as it does. So this is three noises, each let through from the bottom up to a place that stays where it is (240, 600 and 1,300 Hz, times `tone`); the speed only says how much there is of each. They're of
+different lengths, so they don't come round together.
+
+`examples/wind/` has a slider for the speed, a whole flight, and a wind of the other kind beside it. `examples/elements/` is heard from where its candle stands: drag it to the fire, or build a wall
 between. What it costs, on a desktop's kind of processor: half a millisecond a step with a whole phone's
 screen on fire, far less for one fire; a lasting voice of five parts, changed every frame, 0.03 ms a frame and
 about 1.5% of one core's audio. Types are in `addons/fried-sound.d.ts`.
+
+## fried-foley.js — optional sounds of things that hit, by plain numbers
+
+```js
+import { createFoley, FOLEY, FOLEY_RULES, GROUNDS } from "./addons/fried-foley.js";
+import { createSound } from "./addons/fried-sound.js";
+
+const sound = createSound({ sounds: { ...FOLEY } });                             // recipes like any other: your own go beside them
+sound.ready();
+const foley = createFoley(sound, { heavy: 12, fast: 40 });                       // what is heavy and what is fast here, in the game's own measure
+foley.swing({ weight: 4, speed: 30, wait: 0.12 });                               // the bat passes in 0.12 seconds
+foley.hit({ weight: 4, speed: 30, wet: 1, wait: 0.12 });                         // and there it hits
+```
+
+A game knows what a thing weighs and how fast it comes, and says that. All calls take `weight`, `speed` (as above; left out, half of `heavy` and all of `fast`), `wait`
+(seconds of the game's time until it happens), `volume`, and `x`, `y`, `pan`, `dull` as for `sound.play`. True if it's heard.
+
+- `createFoley(sound, rules?)` -> what makes them, on a player of `fried-sound` that knows the `FOLEY`:
+  - `hit({ …, wet, perfect, still })` -> a whole blow. First a hush: all that sounds drops for some hundredths of a second, longer and deeper before a hard blow. Then the thud, with a wet slap on it
+    by `wet` (0..1). `perfect`: a longer hush, a deeper thud, and a ring. `still`: the real seconds that the game holds still for it, which stay quiet but for the blow.
+    A blow that is said beforehand (`wait`) has its hush before it. One that isn't sounds at once, and the rest is quiet under it: it's never late for the hush.
+  - `thud`, `slap`, `ring` -> each layer alone. A thud is deeper and longer by weight (from about 180 Hz to 65, from 0.1 seconds to 0.3), louder by speed.
+  - `swing({ weight, speed, wait })` -> loudest at the moment it passes. Faster is louder, shorter and a little higher, heavier is lower and longer. It has a start before that: `lead({ weight, speed })`
+    says how many seconds. Said later than that it begins in its middle, and still is loudest as it passes. Without `wait` all of it is heard, from now on. A hush leaves half of it (`through`).
+  - `hush({ wait, long, deep, still })` -> the quiet alone.
+  - `splash({ size, speed, wait })` -> into water: a smack, spray, the hole as it closes, and drops that fall back after it. Bigger is lower and longer with more drops (4 to 20, up to
+    1.7 seconds in all). `size` is measured by the rule `big`.
+  - `roll()` -> something that rolls or slides, for as long as it does. Every frame `roll.update({ speed, weight, ground, slide }, dt)`, with `speed: 0` in the air or at rest: it dies away in a
+    tenth of a second and then costs nothing. `ground` is a name of `GROUNDS` or `{ hard, rough }`, `slide` 0..1 how much of it slides and doesn't turn. `roll.stop()` ends it for good.
+  - `combo({ step })` -> a row of good things: each step (0, 1, 2 ...) is one note up. For a multiplier that doubles that's `step: Math.log2(times)`: x1 is a D and x32 the D above it (past the 15th step it stays there). With
+    `lost: true` it falls from that step to the first. It comes 0.09 seconds after the call (`wait`), so that a blow at that moment isn't in its way. Slow motion leaves it in tune.
+  - `time` -> how fast the game's time goes. Set it every frame if the game has slow motion: `foley.time = loop.speed`. What begins then is deeper and longer, half as far as a tape would be
+    (`slow`). At 0, while a game holds still for a blow, the blow sounds as it is.
+- `FOLEY_RULES` -> its settings: `volume`, `heavy`, `fast`, `hush` (0.07 seconds; 0 for none; never more than the last third of `wait`), `deep` (0.85), `through` (0.5, how much of a swing is heard through it), `back` (seconds until all else is as loud as before, 0.25), `slow` (0.5), `big` (1, for `splash`), `key` (293.66 Hz, the first step of a combo). `set(rules)` changes them.
+- `FOLEY` -> the recipes: five thuds, three slaps, three swings, a ring, four splashes, six kinds of drops, two notes. What lies between two weights is the nearer one, bent. Render them beforehand with `sound.ready()`.
+
+The hush is `fried-sound`'s own, for any sound of yours: `sound.hush({ wait, long, deep, back })`, and `sound.play(name, { over: true })` for what it isn't to touch. What is `over` gets the
+room that the others left, so a blow is louder after a hush than over a full wind: that's what the hush is for.
+
+- `GROUNDS` -> grass, sand, snow, earth, wood, tiles, stone, gravel, metal, ice: `hard` (0..1, how bright a knock on it is) and `rough` (0..1, how big its bumps are). Soft ones rustle, hard ones knock.
+
+Under water: `sound.set({ dull: 0.8 })` when the ear goes under and `dull: 0` when it comes up. That's `fried-sound`'s, and takes in all there is, music and wind too.
+
+`examples/foley/` has a light, a heavy and a perfect hit, each layer alone, what comes after a hit, wind behind it all, and slow motion.
 
 ## fried-terrain.js — optional ground with height, in character cells
 
@@ -3065,8 +3169,8 @@ function createView(cardCanvas, canvas) {
   driver that restarted) and when a font has arrived: draw again then.
 - `card.resize(cols, rows, cssWidth, cssHeight, devicePixelRatio)`, as `fried-grid`'s.
 - `card.render(scene, options)`: `scene` is `fried-mesh`'s (`camera`, `meshes`,
-  `sun`, `lights`, up to 32, `ambient`, `outline`, `creases`). false when nothing was
-  drawn: draw the other way then. A model object that is handed in again stays
+  `sun`, `lights`, up to 32, `ambient`, `outline`, `creases`). false when this picture wasn't
+  drawn: draw it the other way, and ask again at the next one. What is no use to ask again is thrown. A model object that is handed in again stays
   in the card's memory; one made anew each picture is sent each picture, and so is
   one whose `positions` are written over where they stand. That is seen by a look at
   24 of its corners each picture. A mesh with a `stamp` (`mesh.stamp = 1`) is not looked at, which saves most of the processor's time in a scene of
@@ -3148,6 +3252,22 @@ later. `card.last` is null, or `{ cols, rows, depth, ids, fg, bg, eye, picture }
 `fried-mesh`'s, `eye` the camera that picture was seen by (`eye.project(p)`), `fg` and `bg` only
 with `ask: "colours"`. `card.hides([x, y, z], slack)` says from it whether something stands before a spot; false
 while nothing is known. `card.picture` counts pictures. Ids have to be numbers.
+
+**When something goes wrong** a page has three answers. false: this picture not, the next one can go well; a browser takes a card away for a
+moment, or the card refuses something once. Thrown: it won't be done, whoever asks (a step that the card doesn't take, or three pictures in a row
+refused). And `card.trouble`, null or `{ say, more, times }`: `say` is a sentence for the page, `more` has what there is to know in lines to copy
+(why, which card and browser, the size, what each step took to make), `times` how often in a row it was this. What is thrown has `say` and `more` too.
+
+An extra (`shadows`, `maps`) that the card doesn't do is left out, in the same picture, and the rest is drawn: `card.without` is then `["maps"]`, and `card.trouble.say`
+has the sentence for it. So is one that had just come when the browser took the card away. `card.retry()` tries them once more; `createCardRenderer({ spare: false })` throws instead.
+
+```js
+function drawRoad(page, scene, options) {
+  let done = false;
+  try { done = !!page.card && page.card.render(scene, options); } catch (e) { page.card = null; page.say(e.say || "The graphics card can't draw this.", e.more || e.message); }
+  if (!done) page.drawTheOtherWay(scene, options);          // this picture only, unless it was thrown
+}
+```
 
 - `card.lost`: the card's memory is gone for now; it mends itself. `card.name`: what
   the browser calls the card. `card.stats`: `{ triangles, calls, moving, held }`. `card.finish()` waits

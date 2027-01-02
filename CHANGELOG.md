@@ -20,8 +20,59 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - `fried-mesh`: an entry takes `maps` and `rest`, `createMesh` takes `uv`, `render` takes `maps: false` and `steps`, how many shades light has.
 - `fried-light`: `sceneLight(hour)`, the light of an hour for a scene of models.
 - `examples/maps`: a yard with each map on a switch, the sun on a slider, room for pictures of one's own, and on a wide screen both ways of drawing it, timed.
+- `fried-card`: `card.trouble`, null or `{ say, more, times }`: what went wrong last, as a sentence for the page and as lines to copy (why, which card
+  and browser, the size, how long each step took to make). What `render` throws has `say` and `more` too.
+- `fried-card`: an extra that the card doesn't do is left out and the rest is drawn: `card.without`, `card.retry()`, `spare: false` to have it thrown.
+
+### Changed
+- `fried-card`: a picture that the card refuses gives false, and the next one is tried; the third in a row throws. Until now the first one threw.
+- `fried-card`: whether the card took all it was told is asked again after a new step or another size, and not at the first picture alone.
+
+### Fixed
+- `fried-card`: a card that the browser takes away in the middle of a picture, most of all while it gets ready, threw at the next one, and a page gave it up for good. It
+  costs that picture now, and the drawing goes on once the card is back.
 
 Without them everything is drawn as it was.
+
+## [0.69.0] - 2027-01-02
+
+### Added
+- `fried-loop`: hit stop and slow motion. `loop.impact(IMPACTS.heavy)` where the bat meets the ball: the game's time stands still for a
+  moment, goes on slowly and comes back, in steps or smoothly. The updates are the same ones, only later, and the same at any number of
+  pictures a second. A stronger blow takes over a running one, a weaker one cuts nothing short, and where less motion is asked for nothing stands still.
+- `fried-loop`: `loop.now`, the game's time for sparks, flames and colours, and `loop.pace`, how fast it goes just now, for a sound to bend by.
+- `fried-loop`: types, `addons/fried-loop.d.ts`.
+- `examples/impact/`: a light, a heavy and a perfect blow to feel, with and without.
+
+### Changed
+- `fried-panel`: "what it costs" leaves blows out while it times, or pictures that stand still would look cheap.
+
+A loop that nobody calls `impact` on does what it did, to the last digit.
+
+## [0.68.0] - 2027-01-02
+
+### Added
+- `fried-foley`: sounds by plain numbers, for things that hit. `foley.hit({ weight, speed, wet, perfect, wait })`: a short hush, a thud that is deeper and longer by weight,
+  a wet slap on it, and a ring for a blow that is just right. `swing({ weight, speed, wait })` is loudest at the moment it passes. Each layer alone too, and `foley.time` for slow motion.
+  `splash({ size, speed })`, with drops after it; `roll()`, which lasts as long as a thing rolls or slides, by speed, weight and ground (`GROUNDS`); `combo({ step })`, one note up a scale for each
+  step, in tune, and down again with `lost`.
+- `fried-sound`: `set({ dull })` takes the top off everything at once, as under water.
+- `fried-sound`: `play(name, { from })` leaves so many seconds of its beginning out, softly, and `over` takes a share too (0..1).
+- `fried-sound`: `hush({ wait, long, deep, back })`, all goes quiet for a moment but what is played with `over: true`, which gets the room the others left.
+- `examples/foley/`: a light, a heavy and a perfect hit at one press each, each layer alone, and what comes after: splash, roll, combo, under water.
+
+Without them every sound is what it was, to the last sample.
+
+## [0.67.0] - 2027-01-02
+
+### Added
+- `fried-sound`: `soundWind(sound, rules)`, the wind past something that flies or falls. `update({ speed }, seconds)` every frame: faster is louder and
+  fuller, and hardly higher. It swells, beats a little, starts and ends softly, and doesn't come round again. `WIND` has its settings: how loud, at what speed, how deep. It starts deep; `tone: 1` is lighter.
+- `fried-sound`: `drift` for a part with `flutter`: seconds from one level to the next, eased. A loop can swell like a gust; without it the
+  levels change in steps, every six frames, as they did.
+- `examples/wind/`: a page to hear it, with a slider for the speed, a whole flight, and a wind whose pitch climbs beside it.
+
+Without them every sound is what it was, to the last sample.
 
 ## [0.66.0] - 2026-12-29
 
