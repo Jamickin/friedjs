@@ -11,7 +11,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 
 ### Added
 - `fried-world`: what real map data leaves out, each a setting. Driveways from houses to their street, with gates (`path`), and everything keeps clear of them, so garden walls have their holes. Lines: `verge` (left and right), `oneWay`, `circle`, `level` and `up` (a deck over another street), `solid`.
-  Things: a size of their own (`w`, `d`, `h`, `floors`), an outline (`poly`), or so far along a street (`along`, `s`, `side`, `off`). Areas: `open`. Ground: `at`, a game's own heights. Rules: `beside` from the verge (`of`), as a wall (`row`), and not between two halves (`halves`). Endless streets that keep their name (`carry`).
+  Things: a size of their own (`w`, `d`, `h`, `floors`), an outline (`poly`), or so far along a street (`along`, `s`, `side`, `off`). Areas: `open`. Ground: `at`, a game's own heights. Rules: `beside` from the verge (`of`), as a wall (`row`: one length that goes round corners and is cut only as wide as what comes through it), and not between two halves (`halves`). Endless streets that keep their name (`carry`).
 - `fried-world`: `stand`, `parts`, `placed`, `widest`, more in what `road` says (`left`, `past`, a level), and a walker that works in slices of time: `move(x, y, ms)`.
 - `fried-streets`: how streets hang together: joins, the next cross street, ends that lead nowhere, a spot beside the kerb.
 - `fried-blocked`: what is in the way at a spot, how deep, and the shortest way out.
@@ -23,6 +23,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 
 ### Fixed
 - `fried-world`: a thing that a rule puts beside a street stood there twice in some bends. Each stands once now, so a map with lamps or houses `beside` a crooked street has a few fewer.
+- `fried-world`: a rule's `every` that was too small for the world's pieces was raised without a word. `problems` says so now, and along a street it may be 16 times smaller than before.
 - `fried-atlas`: real data handed to `createWorld` beside the map vanished when it was seen from high up.
 
 A map that uses none of the new words is the map it was, but for those doubles, and for a thing that had a `w`, `d` or `h` written on it: that is its size now.

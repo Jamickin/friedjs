@@ -163,3 +163,41 @@ test("fill: what is wrong is said in sentences", () => {
   has({ rules: [{ id: "w", kind: "wall", every: 4, beside: { line: "street", of: "pavement" } }] }, /"kerb" or "verge"/); has({ zones: [{ id: "z", at: [0, 0], r: 5, wake: 40, unseen: 50 }] }, /nothing would ever come/); has({ zones: [{ id: "z", at: [0, 0], r: 5, unseen: -1 }] }, /more than 0/);
   for (const junk of [null, 3, [], { lines: [null, { circle: 3 }], props: [null, { poly: 3 }, { along: 4 }], rules: [null, { path: 3 }, { path: {}, beside: {} }], areas: [{ open: 1 }] }]) checkMap(junk); createWorld({ lines: [null, { id: "q", circle: 3 }], props: [null, { poly: 3, kind: "x" }, { along: 4 }], rules: [null, { path: 3 }, { path: {}, beside: {} }] }).at(0, 0);
 });
+
+/* ---- a wall is one length: what the taxi's own map showed ---- */
+const WALLED = (every = 5, more = {}) => ({ id: "walls", kind: "wall", every, beside: { line: "street", of: "verge", from: 0.2, row: true }, ...more });
+const walled = (lines, more = {}) => createWorld({ fried: "map 1", size: [-100, -100, 100, 100], kinds: { wall: { w: 5, d: 0.4, h: 2, solid: true }, gate: { w: 3, d: 0.2, h: 1.5 }, house: { w: 10, d: 8, h: 3 } }, rules: [WALLED()], lines, ...more });
+const way7 = (id, points, more = {}) => ({ id, kind: "street", wide: 7, verge: 3.5, points, ...more }), wallsOf = (w) => all(w).filter((t) => t.kind === "wall");
+/** From where to where along x the walls stand that lie level at a height y. */
+const along = (w, y) => { const out = []; for (const [a, b] of wallsOf(w).filter((t) => Math.abs(t.y - y) < 0.01).map((t) => [t.x - t.w / 2, t.x + t.w / 2]).sort((p, q) => p[0] - q[0])) { const l = out.at(-1); if (l && Math.abs(l[1] - a) < 0.01) l[1] = b; else out.push([a, b]); } return out.map((q) => q.map((v) => Math.round(v * 100) / 100)); };
+/** How far the nearest wall is from a spot. */
+const nearWall = (w, x, y) => Math.min(...wallsOf(w).map((t) => box(t).out(x, y)));
+
+test("fill: round a corner the wall meets itself, inside and outside, and never stands on its own street", () => {
+  for (const turn of [[0, 60], [0, -60], [-50, 30], [40, 45], [60, 1]]) {
+    const w = walled([way7("a", [[-60, 0], [0, 0], turn])]); assert.ok(wallsOf(w).length > 18);
+    for (const t of wallsOf(w)) for (const k of [-0.5, 0, 0.5]) { const q = w.road(t.x + Math.cos(t.turn * Math.PI / 180) * t.w * k, t.y + Math.sin(t.turn * Math.PI / 180) * t.w * k, 20); assert.ok(q.past > 0.05, `${t.id} at ${turn}: ${q.past}`); }
+    // All the way along, either side: beside the street is a wall, unless that spot lies in the street itself.
+    for (let s = 1; s < w.line("a").long - 1; s += 0.5) for (const side of ["left", "right"]) { const q = kerb(w.line("a"), s, { side, of: "verge", off: 0.2 }); if (w.road(q.x, q.y, 20).past > 0.1) assert.ok(nearWall(w, q.x, q.y) < 0.1, `${side} at ${s}, ${turn}`); }
+  }
+  const w = walled([way7("a", [[-60, 0], [0, 0], [0, 60]])]); assert.ok(nearWall(w, 7.2, -7.2) < 0.01, "the outer corner is closed"); assert.ok(nearWall(w, -7.2, 7.2) < 0.15, "and the inner one");
+});
+test("fill: the hole for a driveway is as wide as its gate, and a house or an open yard cuts a wall where it stands", () => {
+  const drive = { id: "drives", path: { kind: "drive", wide: 3, gate: "gate" }, beside: { kind: "house", to: 30 } }, w = walled([way7("a", [[-60, 0], [60, 0]])], { rules: [drive, WALLED()], props: [{ id: "h", kind: "house", x: 1, y: 20 }] });
+  assert.deepEqual(along(w, 7.2), [[-60, -0.5], [2.5, 60]]); assert.deepEqual(along(w, -7.2), [[-60, 60]]); const d = w.lines().find((l) => l.path); assert.deepEqual([d.to, d.side, Math.round(d.s * 10) / 10], ["a", "left", 61]);
+  const v = walled([way7("a", [[-60, 0], [60, 0]])], { props: [{ id: "shop", kind: "house", x: 20, y: 9 }], areas: [{ id: "yard", box: [-30, 5, -20, 30], open: true }] }), got = along(v, 7.2); assert.equal(got.length, 3); [-60, -30.2, -19.8, 15, 25, 60].forEach((x, i) => assert.ok(Math.abs(got.flat()[i] - x) < 0.05, `${got}`));
+});
+test("fill: where a street goes on as another line, or as a wider one, the wall goes on too", () => {
+  assert.deepEqual(along(walled([way7("a", [[-60, 0], [-1, 0]]), way7("b", [[-1, 0], [60, 0]])]), 7.2), [[-60, 60]]); assert.deepEqual(along(walled([way7("a", [[-60, 0], [-1, 0]]), way7("b", [[60, 0], [-1, 0]])]), 7.2), [[-60, 60]], "drawn towards each other");
+  const t = walled([way7("a", [[-60, 0], [0, 0]]), way7("b", [[0, 0], [60, 0]]), way7("c", [[0, 0], [0, 60]])]); assert.deepEqual(along(t, -7.2), [[-60, 60]], "across from a side street it is whole"); const top = along(t, 7.2); assert.equal(top.length, 2); assert.ok(Math.abs(top[0][1] + 7.2) < 0.15 && Math.abs(top[1][0] - 7.2) < 0.15);
+  const bend = walled([way7("a", [[-60, 0], [0, 0]]), way7("b", [[0, 0], [50, 30]])]), wide = walled([way7("a", [[-60, 0], [0, 0]]), way7("b", [[0, 0], [60, 0]], { wide: 9 })]); for (const [w, x, y] of [[bend, 1, -7.05], [wide, 0, 7.7], [wide, 0, -7.7]]) assert.ok(nearWall(w, x, y) < 0.15, `${x}, ${y}`);
+});
+test("fill: pieces fill a wall's length, whatever `every` is, and a rule that can't be kept to says so", () => {
+  const w = walled([way7("a", [[-60, 0], [60, 0]])], { piece: 100, rules: [WALLED(1.25)], kinds: { wall: { w: 1.25, d: 0.4, h: 2 } } }); assert.deepEqual(w.problems, []); assert.deepEqual(along(w, 7.2), [[-60, 60]]); assert.equal(wallsOf(w).length, 192);
+  const fine = walled([way7("a", [[-60, 0], [60, 0]])], { piece: 100, rules: [WALLED(0.05)] }); assert.match(fine.problems.join(" "), /rule walls: every is 0\.05, and here it can't be less than 0\.098/); const trees = walled([], { rules: [{ id: "grass", kind: "gate", every: 0.5 }] }); assert.match(trees.problems.join(" "), /rule grass: every is 0\.5, and here it can't be less than 1/);
+  const posts = walled([way7("a", [[-60, 0], [60, 0]])], { rules: [WALLED(2)], kinds: { wall: { w: 0.2, d: 0.2, h: 1 } } }); assert.ok(wallsOf(posts).every((t) => Math.abs(t.w - 0.2) < 1e-9), "a post stays a post"); assert.equal(wallsOf(posts).length, 120);
+});
+test("fill: a wall is the same from whichever side one comes, and one piece of it can be taken away or moved", () => {
+  const lines = [way7("a", [[-95, -40], [-20, -10], [10, 30], [95, 45]]), way7("b", [[10, 30], [0, 95]]), way7("r", undefined, { circle: { at: [50, -50], r: 18, way: "right" } })], say = (w) => wallsOf(w).map((t) => `${t.id} ${t.x} ${t.y} ${t.w}`).sort().join("\n"), a = walled(lines), b = walled(lines);
+  for (const [x, y] of [[1, 1], [0, 0], [-1, -2], [1, -2], [-2, 1]]) b.at(x, y); assert.equal(say(a), say(b)); const gone = wallsOf(a)[20].id, c = walled(lines, { without: [gone] }); assert.deepEqual(wallsOf(a).map((t) => t.id).filter((id) => id !== gone).sort(), wallsOf(c).map((t) => t.id).sort()); assert.equal(new Set(wallsOf(a).map((t) => t.id)).size, wallsOf(a).length);
+});

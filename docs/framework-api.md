@@ -3942,7 +3942,7 @@ Locked data, then what was placed by hand, then the rules in the order they stan
 | `stray` | how far from its even spot it may stand, 0 (a row) to 1. 0.9, beside a street 0 |
 | `layer`, `data` | the layer it belongs to; whatever the game wants to find on each |
 | `apart` | at least that far from its own kind |
-| `beside` | `{ line: "street", from, to }`: along streets of that kind, so far from the kerb, one each `every`, on both sides (`side: "left"`), turned to the street. Lamps, houses, walls. Or `{ kind: "roof", from }`: one by each such thing that real data or a hand put there, on the side where the street is: gates. `of: "verge"`: from where the verge ends and not from the kerb. `row: true`: pieces of a wall, which may touch each other. `halves: 12`: none between the two halves of a street that lie no more than 12 apart |
+| `beside` | `{ line: "street", from, to }`: along streets of that kind, so far from the kerb, one each `every`, on both sides (`side: "left"`), turned to the street. Lamps, houses, walls. Or `{ kind: "roof", from }`: one by each such thing that real data or a hand put there, on the side where the street is: gates. `of: "verge"`: from where the verge ends and not from the kerb. `row: true`: a wall. See "Walls". `halves: 12`: none between the two halves of a street that lie no more than 12 apart |
 | `path` | in place of `kind`, with `beside: { kind: "house", to: 30 }`: a driveway from each house to the nearest street. See "Driveways" |
 | `y`, `up`, `turn`, `size` | a number, or `[from, to]`. `turn: "any"` |
 | `zone` | in place of `kind`: lays zones and not things, so that endless ground has them too |
@@ -4050,7 +4050,8 @@ world.line("main").name;  world.road(20, 6, 4).past;              // how far bey
 ```
 
 - **Each sort of data by itself.** `locked` holds as many as you like, each with a `covers` of its own: no rule's streets grow where `streets` covers, and trees still fill in there. `in` and `not` of a rule may name one of them: its `covers` is the place.
-- **Driveways**: a rule with `path: { kind, wide, stuff, line, along, gate }`. Each thing of `beside.kind` gets one to the nearest street no farther than `beside.to`, where nothing real stands in the way. `along`: where on the house it begins, -0.5 to 0.5. `gate`: a kind, put where the verge ends. `line`: only to streets of this kind. They are laid once, when the world is made, as lines with `path: true`, `of` (the house) and `to` (the street), and everything after them keeps clear: so a wall has its hole.
+- **Driveways**: a rule with `path: { kind, wide, stuff, line, along, gate }`. Each thing of `beside.kind` gets one to the nearest street no farther than `beside.to`, where nothing real stands in the way. `along`: where on the house it begins, -0.5 to 0.5. `gate`: a kind, put where the verge ends. `line`: only to streets of this kind. They are laid once, when the world is made, as lines with `path: true`, `of` (the house), `to` (the street), `s` and `side` (where along it), and everything after them keeps clear: so a wall has its hole.
+- **Walls**: a rule with `beside: { line: "street", of: "verge", from: 0.3, row: true }`. A wall is one length beside the street. It meets itself round a corner, goes on where the street goes on as another line, and is cut exactly where a driveway, another street, a house or an area with `open` comes in. What is left is divided into pieces of about `every`, from two thirds to one and a half of it, each with its own `w` so that they fill it. (A kind shorter than `every`, a post, keeps its gaps.) At a street that ends, it stays open.
 - **A thing so far along a street**: `along`, `s`, `side` (`"left"`, `"right"`, `"middle"`), `off` from the kerb. It faces the street, and moves with it.
 
 #### Streets that say more
@@ -4071,9 +4072,11 @@ world.line("main").name;  world.road(20, 6, 4).past;              // how far bey
 | what it costs, ms (Node 22, a cloud machine; a made-up town of 1,025 houses, 165 outlines, 48 streets, pieces of 100 x 100 m) | |
 |---|---|
 | the world made, with 544 driveways / `createNet` | 67 / 15, once |
-| a piece filled in, the middle one / one in ten takes more than / the worst | 0.28 / 0.73 / 8.4 |
-| slices of 0.5 ms at 66 m/s: one in a hundred takes more than / the worst | 0.63 / 3.3 |
+| a piece filled in, the middle one / one in ten takes more than / the worst | 0.16 / 0.45 / 7.7 |
+| slices of 0.5 ms at 66 m/s: one in a hundred takes more than / the worst | 0.56 / 3.5 |
 | `blocked.at` along a street | 0.0001 to 0.0002 |
+
+`every` has a floor, so that a slip of the pen can't hang the page: a 64th of a piece, along a street a 1,024th. A rule below it is taken as that, and `world.problems` says so.
 
 What it doesn't do: a street that grows from two halves goes on as one of two ways. Lanes, turns at a crossing and who goes first are the game's. Real data that lies a little farther out is better than anything filled in: load a wider band first.
 

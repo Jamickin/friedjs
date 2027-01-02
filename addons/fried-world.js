@@ -218,7 +218,7 @@ const toPart = (p, x, y) => { const t = clamp((x - p.ax) * p.ux + (y - p.ay) * p
 export function createWorld(map, { kinds = {}, locked = {}, facts = [], height = null, piece = 0 } = {}) {
   if (!real(map)) throw new TypeError("createWorld: a map has to be an object");
   const registry = Object.assign(Object.create(null), kinds), true_ = facts instanceof Set ? facts : new Set(facts), extra = { ...locked };
-  let side, seed, S, box, ground, areas, lines, real_, fixed, bins, rules, zones, layers, endless, grow, without, kindOf, links, shapes, problems = [], stamp = 0, was = false;
+  let side, seed, S, box, ground, areas, lines, real_, fixed, bins, rules, zones, layers, endless, grow, without, kindOf, links, shapes, problems = [], small = [], stamp = 0, was = false;
   const pieces = new Map(), spots = new Map(), nodes = new Map(), grownAt = new Map(), books = new Map(); let written = 0;
 
   const met = (needs) => needs === undefined || needs === null || [].concat(needs).every((n) => true_.has(n));
@@ -257,10 +257,11 @@ export function createWorld(map, { kinds = {}, locked = {}, facts = [], height =
     zones = list(map.zones).filter((z) => real(z) && !shapeFault(z, side)); shapes = new Map(); for (const z of [...list(map.areas), ...zones, ...Object.values(data).flatMap((d) => list(d.areas))]) if (z?.id && !shapeFault(z, side)) shapes.set(z.id, shape(z));
     for (const r of real_) if (r.covers && !shapes.has(r.id)) shapes.set(r.id, r.covers);
     const any = (v) => (v === undefined ? null : [].concat(v).map((q) => (typeof q === "string" ? shapes.get(q) : real(q) && !shapeFault(q, side) ? shape(q) : null) ?? createShape({ along: "?" })));
-    rules = list(map.rules).filter((r) => real(r) && (r.kind !== undefined || real(r.zone) || real(r.path)) && (r.every > 0 || r.beside?.kind)).map((r, n) => {
-      const kinds_ = r.zone || r.path ? [] : (typeof r.kind === "string" ? [[r.kind, 1]] : list(r.kind).map((q) => (Array.isArray(q) ? q : [q, 1]))).filter((q) => typeof q[0] === "string" && q[1] > 0), most = r.size === undefined ? 1 : Math.max(...[].concat(r.size)), least = Math.sqrt(S * S / MOST);
+    small = []; rules = list(map.rules).filter((r) => real(r) && (r.kind !== undefined || real(r.zone) || real(r.path)) && (r.every > 0 || r.beside?.kind)).map((r, n) => {
+      const kinds_ = r.zone || r.path ? [] : (typeof r.kind === "string" ? [[r.kind, 1]] : list(r.kind).map((q) => (Array.isArray(q) ? q : [q, 1]))).filter((q) => typeof q[0] === "string" && q[1] > 0), most = r.size === undefined ? 1 : Math.max(...[].concat(r.size)), line = !side && !!r.beside?.line, least = side ? S / MOST : line ? S * 4 / MOST : Math.sqrt(S * S / MOST);
+      if (r.every > 0 && r.every < least && !r.path) small.push(`rule ${r.id ?? `number ${n + 1}`}: every is ${r.every}, and here it can't be less than ${+least.toFixed(3)}, since a piece of this world is ${S} wide. It is taken as that.`);
       const wide = Math.max(0, ...kinds_.map(([k]) => { const d = size(k); return Math.max(d.w, side ? 0 : d.d) / 2 * most + Math.max(d.keep, 0); })) + (r.keep > 0 ? r.keep : 0);
-      return { ...r, n, code: code(seed, String(r.id ?? n)), choice: kinds_, sum: kinds_.reduce((a, q) => a + q[1], 0), every: Math.max(r.every || S, side ? S / MOST : least), radius: wide, in: any(r.in), not: any(r.not), odds: num(r.odds) ? r.odds : 1, keep: r.keep > 0 ? r.keep : 0, apart: r.apart > 0 ? r.apart : 0, stray: num(r.stray) ? clamp(r.stray, 0, 1) : r.beside ? 0 : 0.9, layer: r.zone ? null : r.layer ?? null, past: !!endless && (Array.isArray(endless.rules) ? endless.rules.includes(r.id) : r.in === undefined) };
+      return { ...r, n, code: code(seed, String(r.id ?? n)), choice: kinds_, sum: kinds_.reduce((a, q) => a + q[1], 0), every: Math.max(r.every || S, least), radius: line && r.beside.row === true ? Math.max(wide, Math.max(r.every || S, least) * 0.75 + wide / 2) : wide, in: any(r.in), not: any(r.not), odds: num(r.odds) ? r.odds : 1, keep: r.keep > 0 ? r.keep : 0, apart: r.apart > 0 ? r.apart : 0, stray: num(r.stray) ? clamp(r.stray, 0, 1) : r.beside ? 0 : 0.9, layer: r.zone ? null : r.layer ?? null, past: !!endless && (Array.isArray(endless.rules) ? endless.rules.includes(r.id) : r.in === undefined) };
     }).filter((r) => r.zone || r.path || r.choice.length).slice(0, 1024);
     if (!side) for (const R of rules) if (R.path?.wide > 0 && R.beside?.kind) lay(R, put);
     rules = rules.filter((r) => !r.path); rules.forEach((r, n) => { r.n = n; });
@@ -335,7 +336,6 @@ export function createWorld(map, { kinds = {}, locked = {}, facts = [], height =
     if (R.in && !R.in.some((s) => s.has(x, y, up))) return false; if (R.not && R.not.some((s) => s.has(x, y, up))) return false;
     return !R.on || !!R.layer || [].concat(R.on).includes(world.stuff(x, y));
   };
-  // Whether a round thing at a spot is clear of what was there before it: real data and the hand's, streets, and the rules that stand before its own.
   const ends = (q, hit) => { const c = cos(q.turn) * q.w / 2, s = sin(q.turn) * q.w / 2; return hit(q.x, q.y) || hit(q.x - c, q.y - s) || hit(q.x + c, q.y + s); };
   // Every thing that was placed, in each small square that it or what it keeps free comes into.
   function reached(t) { const G = S / 4, R = side ? t.w / 2 + t.keep : long(t.w, t.d) / 2 + t.keep; for (let i = Math.floor((t.x - R) / G); i <= Math.floor((t.x + R) / G); i++) for (let j = side ? 0 : Math.floor((t.y - R) / G); j <= (side ? 0 : Math.floor((t.y + R) / G)); j++) { const k = (t.layer ? t.layer + "|" : "") + i + ":" + j, b = reaches.get(k); if (b) b.push(t); else reaches.set(k, [t]); } }
@@ -371,20 +371,97 @@ export function createWorld(map, { kinds = {}, locked = {}, facts = [], height =
         lines.touch(px, py, px, py, (p) => { if (p.line !== part.line && !p.line.path && !p.line.level && toPart(p, px, py) < p.line.half * p.line.half) ok = false; });
       }
       if (!ok) continue;
-      lines.add({ id, kind: P.kind, ...(P.stuff ? { stuff: P.stuff } : {}), points: [[x, y], [x + ux * l, y + uy * l]], wide: P.wide, half, keep: 0, path: true, of: t.id, to: part.line.id, by: "rule", from: R.id });
+      lines.add({ id, kind: P.kind, ...(P.stuff ? { stuff: P.stuff } : {}), points: [[x, y], [x + ux * l, y + uy * l]], wide: P.wide, half, keep: 0, path: true, of: t.id, to: part.line.id, s: part.s + (gx - part.ax) * part.ux + (gy - part.ay) * part.uy, side: isLeft(part, x, y) ? "left" : "right", by: "rule", from: R.id });
       // (Its gate stands where the verge ends, across it.)
       if (typeof P.gate === "string") { const g = size(P.gate), o = Math.max(0, l - vergeOf(part.line, isLeft(part, x, y))), gx = x + ux * o, gy = y + uy * o; put({ id: `${id}:gate`, kind: P.gate, x: gx, y: gy, up: 0, turn: (way(ux, uy) + 270) % 360, size: 1, w: P.wide, d: g.d, h: g.h, keep: 0, by: "rule", from: R.id, layer: null, ground: world.height(gx, gy) }); }
     }
   }
+  // Whether a round thing at a spot is clear of what was there before it: real data and the hand's, streets, and the rules that stand before its own.
   function clear(R, q, r, street) {
-    // (A piece of wall is long and thin: not a round thing, but its whole length counts.)
-    if (q.row !== undefined) r = q.w / 2; const reach = r + R.keep, G = S / 4;
+    const reach = r + R.keep, G = S / 4;
     for (let i = Math.floor((q.x - reach) / G); i <= Math.floor((q.x + reach) / G); i++) for (let j = side ? 0 : Math.floor((q.y - reach) / G); j <= (side ? 0 : Math.floor((q.y + reach) / G)); j++) {
-      const b = reaches.get((R.layer ? R.layer + "|" : "") + i + ":" + j); if (b) for (const t of b) { if (!overUp(t, q) && !t.keep) continue; const free = Math.max(t.keep, R.keep); if (q.row !== undefined) { if (ends(q, (x, y) => boxed(t, x, y) < free)) return false; } else if (side ? Math.abs(t.x - q.x) < t.w / 2 + r + free && Math.abs(t.y - q.y) < (t.d + q.d) / 2 : boxed(t, q.x, q.y) < r + free) return false; }
+      const b = reaches.get((R.layer ? R.layer + "|" : "") + i + ":" + j); if (b) for (const t of b) { if (!overUp(t, q) && !t.keep) continue; const free = Math.max(t.keep, R.keep); if (side ? Math.abs(t.x - q.x) < t.w / 2 + r + free && Math.abs(t.y - q.y) < (t.d + q.d) / 2 : boxed(t, q.x, q.y) < r + free) return false; }
     }
-    if (!side && !R.layer && q.up <= 0) { let ok = true; streets(q.x - r, q.y - r, q.x + r, q.y + r, (p) => { if (!ok || p.line.path || (p.line.level && !(p.line.level > 0 && Math.min(p.u0 ?? 0, p.u1 ?? 0) < q.up + q.h))) return; if (q.row !== undefined) { const m = p.line.half + Math.max(freeBy(p, q.x, q.y), R.keep); if (p.line !== street && ends(q, (x, y) => toPart(p, x, y) < m * m)) ok = false; return; } const m = p.line.half + r + (street && p.line === street ? 0 : Math.max(freeBy(p, q.x, q.y), R.keep)) - (street && p.line === street ? 1e-6 : 0); if (toPart(p, q.x, q.y) < m * m) ok = false; }); if (!ok || !keepsOpen(q)) return false; }
+    if (!side && !R.layer && q.up <= 0) { let ok = true; streets(q.x - r, q.y - r, q.x + r, q.y + r, (p) => { if (!ok || p.line.path || (p.line.level && !(p.line.level > 0 && Math.min(p.u0 ?? 0, p.u1 ?? 0) < q.up + q.h))) return; const m = p.line.half + r + (street && p.line === street ? 0 : Math.max(freeBy(p, q.x, q.y), R.keep)) - (street && p.line === street ? 1e-6 : 0); if (toPart(p, q.x, q.y) < m * m) ok = false; }); if (!ok || !keepsOpen(q)) return false; }
+    return first(R, q, r);
+  }
+  function first(R, q, r) {
     for (let n = 0; n < R.n; n++) { const Q = rules[n]; if (!Q || Q.zone || Q.layer !== R.layer) continue; let ok = true; near(Q, q.x - r - Q.radius - R.keep, q.y - r - Q.radius - R.keep, q.x + r + Q.radius + R.keep, q.y + r + Q.radius + R.keep, (t) => { if (!ok || !overUp(t, q)) return; if (t.row !== undefined || q.row !== undefined) { const free = Math.max(t.keep, R.keep); if (q.row === undefined ? boxed(t, q.x, q.y) < r + free : t.row === undefined ? boxed(q, t.x, t.y) < t.r + free : ends(q, (x, y) => boxed(t, x, y) < free)) ok = false; return; } const m = t.r + r + Math.max(t.keep, R.keep); if (side ? Math.abs(t.x - q.x) < m && Math.abs(t.y - q.y) < (t.d + q.d) / 2 : (t.x - q.x) * (t.x - q.x) + (t.y - q.y) * (t.y - q.y) < m * m) ok = false; }); if (!ok) return false; }
     return true;
+  }
+  /* ---- a wall: one length beside a street, cut where something comes in, and only then divided into pieces ---- */
+  const wallAt = (R, l, left) => { const B = R.beside; return l.half + (B.of === "verge" ? vergeOf(l, left) : 0) + between(B.to === undefined ? B.from : [B.from ?? 0, B.to], B.to === undefined ? 0 : roll(R.code, code(l.id), left ? 1 : 2, 8)); };
+  const goes = (R, left) => (R.beside.side === "left" ? left : R.beside.side === "right" ? !left : true), atEnd = (l, dx, dy) => long(dx, dy) < l.half * 0.02 + 1e-6;
+  const alike = (a, b) => a.kind === b.kind && (a.level || 0) === (b.level || 0) && !b.path;
+  // Each way a street of this kind leaves from a spot: also those that go on there as another line, as map data has it.
+  function armsAt(l, x, y) { const out = []; streets(x, y, x, y, (p) => { if (!alike(l, p.line)) return; if (atEnd(l, p.ax - x, p.ay - y)) out.push({ line: p.line, ux: p.ux, uy: p.uy, l: p.l, on: true }); if (atEnd(l, p.bx - x, p.by - y)) out.push({ line: p.line, ux: -p.ux, uy: -p.uy, l: p.l, on: false }); }); return out; }
+  /**
+   * Where the wall on one side of a street meets the wall of the street that is next to it round a corner: how much of it falls
+   * away there (below 0: how much is added), and, on a corner too sharp for that, where a piece across it goes.
+   */
+  function corner(R, l, a, x, y, left) {
+    const ccw = a.on ? left : !left, g = ccw ? 1 : -1; let b = null, least = Infinity;
+    for (const o of a.all) { const c = (a.ux * o.uy - a.uy * o.ux) * g, d = a.ux * o.ux + a.uy * o.uy, k = c >= 0 ? 1 - d : 3 + d; if (k > 1e-5 && k < least) { least = k; b = o; } }
+    const side_ = b && (b.on ? !ccw : ccw); if (!b || !goes(R, side_)) return { t: 0, to: null };
+    const o1 = wallAt(R, l, left), o2 = wallAt(R, b.line, side_), ex = (-a.uy * o1 - b.uy * o2) * g, ey = (a.ux * o1 + b.ux * o2) * g, X = a.ux * b.uy - a.uy * b.ux; // (ex, ey: from the other's end to this one's.)
+    let t = 0, u = 0, met = false;
+    if (Math.abs(X) > 1e-4 && !(Math.abs(X) < 0.2 && least > 1 && Math.abs(o1 - o2) > 0.01)) { t = (ey * b.ux - ex * b.uy) / X; u = (ey * a.ux - ex * a.uy) / X; met = true; if (least < 2) { if (t > a.l) t = 0; t = Math.max(t, -o1); return { t, to: null }; } if (t < -o1 || u < -o2 || t > a.l || u > b.l) { t = clamp(t, -o1, 0); u = clamp(u, -o2, 0); met = false; } }
+    if (met || !ccw) return { t, to: null }; const tx = x + b.uy * o2 * g + b.ux * u, ty = y - b.ux * o2 * g + b.uy * u; return { t, to: [tx, ty] };
+  }
+  /** The line a wall follows on one side of a street, as straight stretches; each is cut and divided when somebody comes near it. */
+  function wallOf(R, l, left) {
+    const b = book(R, l), key = left ? "l" : "r"; if (b[key]) return b[key]; const k = R.choice[0] ? size(R.choice[0][0]) : { d: 0 }, o = wallAt(R, l, left), g = left ? 1 : -1, slack = Math.min(k.d / 4, o * 0.02), runs = []; let run = null;
+    const to = (x, y, nx, ny) => { if (long(nx - x, ny - y) < 1e-3) return; const q = run?.[run.length - 1]; if (q && long(q[0] - x, q[1] - y) < 1e-3) run.push([nx, ny]); else runs.push((run = [[x, y], [nx, ny]])); };
+    const joins = l.parts.map((p, i) => (i ? null : armsAt(l, p.ax, p.ay))); for (const p of l.parts) joins.push(armsAt(l, p.bx, p.by));
+    l.parts.forEach((p, i) => {
+      const A = corner(R, l, { on: true, ux: p.ux, uy: p.uy, l: p.l, all: i ? joins[l.parts.length + i - 1] : joins[0] }, p.ax, p.ay, left), Z = corner(R, l, { on: false, ux: -p.ux, uy: -p.uy, l: p.l, all: joins[l.parts.length + i] }, p.bx, p.by, left); if (A.t > p.l - Z.t) return;
+      const nx = -p.uy * o * g, ny = p.ux * o * g, x = p.ax + nx + p.ux * A.t, y = p.ay + ny + p.uy * A.t, X = p.bx + nx - p.ux * Z.t, Y = p.by + ny - p.uy * Z.t;
+      if (A.to) to(A.to[0], A.to[1], x, y); to(x, y, X, Y); if (Z.to) to(X, Y, Z.to[0], Z.to[1]);
+    });
+    // (A bend that is drawn in many short stretches is one length, as long as no corner of it lies farther off than a quarter of the wall is thick.)
+    const out = []; let s = 0; for (const r of runs) for (let i = 0; i < r.length - 1;) {
+      let j = i + 1; const line_ = (m) => { const dx = r[m][0] - r[i][0], dy = r[m][1] - r[i][1], n = long(dx, dy); if (!(n > 0)) return false; for (let q = i + 1; q < m; q++) { const a = ((r[q][0] - r[i][0]) * dx + (r[q][1] - r[i][1]) * dy) / n; if (a < 0 || a > n || Math.abs((r[q][0] - r[i][0]) * dy - (r[q][1] - r[i][1]) * dx) / n > slack) return false; } return true; };
+      while (j + 1 < r.length && line_(j + 1)) j++; const n = long(r[j][0] - r[i][0], r[j][1] - r[i][1]); out.push({ x: r[i][0], y: r[i][1], ux: (r[j][0] - r[i][0]) / n, uy: (r[j][1] - r[i][1]) / n, l: n, s, all: null }); s += n; i = j;
+    }
+    return (b[key] = out);
+  }
+  /** The pieces of one straight stretch. */
+  function divide(R, l, left, w) {
+    const k0 = size(R.choice[0][0]), d2 = k0.d / 2, E = R.every, off = [], slack = Math.min(k0.d / 4, wallAt(R, l, left) * 0.02), cut = (a, b) => { if (b > 0 && a < w.l && b > a) off.push([a, b]); };
+    // Where the line w.x + w.ux * t comes into a band: from `a` to `b` along another line, from `c` to `d` beside it.
+    const band = (p, a, b, c, d) => { const dx = w.x - p.ax, dy = w.y - p.ay, k = dx * p.ux + dy * p.uy, h = dy * p.ux - dx * p.uy, ku = w.ux * p.ux + w.uy * p.uy, hu = w.uy * p.ux - w.ux * p.uy; let lo_ = 0, hi_ = w.l; for (const [v, u, m, n] of [[k, ku, a, b], [h, hu, c, d]]) { if (Math.abs(u) < 1e-9) { if (v <= m || v >= n) return; continue; } const t = (m - v) / u, e = (n - v) / u; lo_ = Math.max(lo_, Math.min(t, e)); hi_ = Math.min(hi_, Math.max(t, e)); } cut(lo_, hi_); };
+    const disc = (x, y, r) => { const dx = x - w.x, dy = y - w.y, t = dx * w.ux + dy * w.uy, h = dy * w.ux - dx * w.uy, q = r * r - h * h; if (q > 0) { const e = Math.sqrt(q); cut(t - e, t + e); } };
+    // Where something with an edge of its own is nearer than `free`: step by step, never farther than it is away.
+    const march = (far, free, mid, r) => { let t = Math.max(0, mid - r), from = -1; const end = Math.min(w.l, mid + r), step = E / 40, at = (v) => far(w.x + w.ux * v, w.y + w.uy * v) - free, edge = (a, b) => { for (let n = 0; n < 12; n++) { const m = (a + b) / 2; if (at(m) < 0 === at(a) < 0) a = m; else b = m; } return (a + b) / 2; }; while (t <= end) { const g = at(t); if (g < 0) { if (from < 0) from = t > 0 && at(Math.max(0, t - step)) >= 0 ? edge(Math.max(0, t - step), t) : t; t += step; } else { if (from >= 0) { cut(from, edge(t - step, t)); from = -1; } t += Math.max(g, step); } } if (from >= 0) cut(from, end >= w.l ? w.l + 1 : end); };
+    const seen = new Set();
+    for (let a = 0; a < w.l; a += S / 2) { const b = Math.min(w.l, a + S / 2), x = w.x + w.ux * a, y = w.y + w.uy * a, X = w.x + w.ux * b, Y = w.y + w.uy * b; streets(Math.min(x, X), Math.min(y, Y), Math.max(x, X), Math.max(y, Y), (p) => {
+      if (seen.has(p)) return; seen.add(p); const o = p.line; if (o.path) return band(p, 0, p.l, -o.half - d2 * Math.abs(w.ux * p.ux + w.uy * p.uy), o.half + d2 * Math.abs(w.ux * p.ux + w.uy * p.uy));
+      if (o.level && !(o.level > 0 && Math.min(p.u0 ?? 0, p.u1 ?? 0) < k0.h)) return; const same = alike(l, o) && goes(R, true) && goes(R, false), free = (s) => (o === l ? wallAt(R, l, s) - slack : Math.max(o.half + Math.max(o.keep, vergeOf(o, s), R.keep), same ? wallAt(R, o, s) : 0) - (same ? slack : 0));
+      band(p, 0, p.l, -free(false), free(true)); disc(p.ax, p.ay, o.half); disc(p.bx, p.by, o.half);
+    }); }
+    const cells = new Set(), G = S / 4; for (let a = 0; a <= w.l + G / 4; a += G / 4) { const t = Math.min(a, w.l), x = w.x + w.ux * t, y = w.y + w.uy * t; for (let i = Math.floor((x - R.keep) / G); i <= Math.floor((x + R.keep) / G); i++) for (let j = Math.floor((y - R.keep) / G); j <= Math.floor((y + R.keep) / G); j++) for (const q of reaches.get(i + ":" + j) ?? []) if (!cells.has(q)) { cells.add(q); if (q.by === "rule" || q.up >= k0.h || q.up + q.h <= 0) continue; const free = Math.max(q.keep, R.keep); march((x, y) => boxed(q, x, y), free + E / 1000, (q.x - w.x) * w.ux + (q.y - w.y) * w.uy, long(q.w, q.d) / 2 + free + E / 20); } }
+    for (const o of opened) march((x, y) => o.shape.out(x, y, 0), d2, w.l / 2, w.l / 2);
+    const out = [], lc = code(l.id), put = (a, b) => {
+      const len = b - a; if (!(len > Math.max(E / 40, 1e-6))) return; const n = Math.max(1, Math.round(len / E));
+      for (let i = 0; i < n; i++) {
+        const t = a + len * (i + 0.5) / n, x = w.x + w.ux * t, y = w.y + w.uy * t, c = Math.round((w.s + t) * 100), m = left ? 100 : 200, id = `${R.id ?? R.n}:${l.id}:${c}${left ? "l" : "r"}`; if (!(roll(R.code, lc, c, m + 10) < R.odds) || without.has(id)) continue;
+        const up = between(R.up, roll(R.code, lc, c, m + 50)), name = pick(R, roll(R.code, lc, c, m + 20)), k = size(name), s = between(R.size, roll(R.code, lc, c, m + 30), 1);
+        if (!allowed(R, x, y, up)) continue; if (R.beside.halves > 0 && l.oneWay === true) { let best = Infinity, p = null; for (const q of l.parts) { const e = toPart(q, x, y); if (e < best) { best = e; p = q; } } if (p && otherHalf(p, clamp((x - p.ax) * p.ux + (y - p.ay) * p.uy, 0, p.l), left ? 1 : -1, R.beside.halves)) continue; }
+        // (Its length is its share of the wall; a kind that is shorter than `every`, a post, keeps its gaps.)
+        const q = { id, kind: name, x, y, up, turn: way(w.ux, w.uy) + (left ? 180 : 0) + between(R.turn, roll(R.code, lc, c, m + 40)), size: s, w: len / n * Math.min(1, k.w * s / E), d: k.d * s, h: k.h * s, keep: Math.max(k.keep, 0), by: "rule", from: R.id, layer: null, ground: 0, r: Math.max(len / n, k.d * s) / 2, luck: 1, keeps: true, row: 1, ...(R.data !== undefined ? { data: R.data } : {}) };
+        if (first(R, q, q.w / 2)) out.push(q);
+      }
+    };
+    off.sort((a, b) => a[0] - b[0]); let at = 0; for (const [a, b] of off) { if (a > at) put(at, a); if (b > at) at = b; } if (at < w.l) put(at, w.l);
+    written += out.length; return out;
+  }
+  function walls(R, x0, y0, x1, y1, each) {
+    const B = R.beside, r = 2 * (Math.max(Math.abs(B.from ?? 0), Math.abs(B.to ?? 0)) + verges) + R.every, lines_ = new Set(); streets(x0 - r, y0 - r, x1 + r, y1 + r, (p) => { if (p.line.kind === B.line && !p.line.path) lines_.add(p.line); });
+    for (const l of lines_) for (const left of [true, false]) if (goes(R, left)) for (const w of wallOf(R, l, left)) {
+      const X = w.x + w.ux * w.l, Y = w.y + w.uy * w.l; if (Math.max(w.x, X) < x0 || Math.min(w.x, X) >= x1 || Math.max(w.y, Y) < y0 || Math.min(w.y, Y) >= y1) continue;
+      for (const q of (w.all ??= divide(R, l, left, w))) if (q.x >= x0 && q.x < x1 && q.y >= y0 && q.y < y1) each(q);
+    }
+    if (written > 200000) forget();
   }
   // What a rule would put at one of its spots, before its own kind has a say: kept, since its neighbours ask for it too.
   // (Beside a line they are kept by the line and how far along, in a book of the rule's own: no name has to be written to look one up.)
@@ -396,7 +473,7 @@ export function createWorld(map, { kinds = {}, locked = {}, facts = [], height =
       const at = place();
       if (at) {
         const up = between(R.up, roll(R.code, a, b, c + 50)), name = R.zone ? null : pick(R, roll(R.code, a, b, c + 20)), k = R.zone ? { w: 0, d: 0, h: 0, keep: 0 } : size(name), s = between(R.size, roll(R.code, a, b, c + 30), 1);
-        const t = { id: name_(), kind: name, x: at.x, y: at.y, up, turn: R.turn === "any" ? Math.floor(roll(R.code, a, b, c + 40) * 360) : at.turn !== undefined ? at.turn + between(R.turn, roll(R.code, a, b, c + 40)) : between(R.turn, roll(R.code, a, b, c + 40)), size: s, w: k.w * s, d: k.d * s, h: k.h * s, keep: Math.max(k.keep, 0), by: "rule", from: R.id, layer: R.layer, ground: 0, r: Math.max(k.w, side ? 0 : k.d) * s / 2, luck: roll(R.code, a, b, c + 60), ...(at.base === undefined ? {} : { base: at.base }), ...(at.row === undefined ? {} : { row: at.row }), ...(R.data !== undefined ? { data: R.data } : {}) };
+        const t = { id: name_(), kind: name, x: at.x, y: at.y, up, turn: R.turn === "any" ? Math.floor(roll(R.code, a, b, c + 40) * 360) : at.turn !== undefined ? at.turn + between(R.turn, roll(R.code, a, b, c + 40)) : between(R.turn, roll(R.code, a, b, c + 40)), size: s, w: k.w * s, d: k.d * s, h: k.h * s, keep: Math.max(k.keep, 0), by: "rule", from: R.id, layer: R.layer, ground: 0, r: Math.max(k.w, side ? 0 : k.d) * s / 2, luck: roll(R.code, a, b, c + 60), ...(at.base === undefined ? {} : { base: at.base }), ...(R.data !== undefined ? { data: R.data } : {}) };
         if (allowed(R, t.x, t.y, up) && (R.zone || clear(R, t, at.thin ?? t.r, at.street))) q = t;
       }
     }
@@ -423,7 +500,7 @@ export function createWorld(map, { kinds = {}, locked = {}, facts = [], height =
         for (let k = Math.max(0, Math.floor(from / e - 0.5 - R.stray / 2)); (k + 0.5 - R.stray / 2) * e <= till && (k + 0.5) * e <= l.long + e; k++) for (const s of sides) {
           const q = spot(R, () => `${l.id}:${k}${s > 0 ? "l" : "r"}`, lc, k, s > 0 ? 100 : 200, () => {
             const at = (k + 0.5 + (roll(R.code, lc, k, s + 5) - 0.5) * R.stray) * e; if (at > l.long) return null; const w = l.parts.find((w) => at <= w.s + w.l) ?? l.parts[l.parts.length - 1], t = at - w.s; if (B.halves > 0 && l.oneWay === true && otherHalf(w, t, s, B.halves)) return null;
-            const o = s * (l.half + (B.of === "verge" ? vergeOf(l, s > 0) : 0) + between(B.to === undefined ? B.from : [B.from ?? 0, B.to], roll(R.code, lc, k, s + 8))); return { x: w.ax + w.ux * t - w.uy * o, y: w.ay + w.uy * t + w.ux * o, turn: way(w.ux, w.uy) + (s > 0 ? 180 : 0), street: l, thin: 0, base: w.s, ...(B.row === true ? { row: lc * 2 + (s > 0 ? 1 : 0) } : {}) };
+            const o = s * (l.half + (B.of === "verge" ? vergeOf(l, s > 0) : 0) + between(B.to === undefined ? B.from : [B.from ?? 0, B.to], roll(R.code, lc, k, s + 8))); return { x: w.ax + w.ux * t - w.uy * o, y: w.ay + w.uy * t + w.ux * o, turn: way(w.ux, w.uy) + (s > 0 ? 180 : 0), street: l, thin: 0, base: w.s };
           }, b.at, k * 2 + (s > 0 ? 1 : 0));
           if (q && q.base === p.s && q.x >= x0 && q.x < x1 && q.y >= y0 && q.y < y1) each(q);
         }
@@ -446,8 +523,9 @@ export function createWorld(map, { kinds = {}, locked = {}, facts = [], height =
   }
   /** What a rule puts down in a box: of two of its own that are too close the luckier one stays, if it stands at all. */
   function near(R, x0, y0, x1, y1, each) {
+    if (R.beside?.row === true && R.beside.line && !side) return walls(R, x0, y0, x1, y1, each);
     tried(R, x0, y0, x1, y1, (q) => {
-      if (q.keeps === undefined) { q.keeps = true; const m = R.zone ? R.apart : Math.max(R.apart, R.radius * 2); if (m > 0) tried(R, q.x - m, q.y - m, q.x + m + 1e-9, q.y + m + 1e-9, (o) => { if (o === q || !q.keeps || (q.row !== undefined && o.row === q.row) || (o.luck === q.luck ? o.id > q.id : o.luck < q.luck)) return; const dx = o.x - q.x, dy = side ? 0 : o.y - q.y, d = Math.max(R.apart, R.zone ? 0 : o.r + q.r + R.keep); if (dx * dx + dy * dy < d * d && (R.apart || overUp(o, q))) q.keeps = false; }); }
+      if (q.keeps === undefined) { q.keeps = true; const m = R.zone ? R.apart : Math.max(R.apart, R.radius * 2); if (m > 0) tried(R, q.x - m, q.y - m, q.x + m + 1e-9, q.y + m + 1e-9, (o) => { if (o === q || !q.keeps || (o.luck === q.luck ? o.id > q.id : o.luck < q.luck)) return; const dx = o.x - q.x, dy = side ? 0 : o.y - q.y, d = Math.max(R.apart, R.zone ? 0 : o.r + q.r + R.keep); if (dx * dx + dy * dy < d * d && (R.apart || overUp(o, q))) q.keeps = false; }); }
       if (q.keeps) each(q);
     });
   }
@@ -484,7 +562,7 @@ export function createWorld(map, { kinds = {}, locked = {}, facts = [], height =
     get widest() { return rules.reduce((m, R) => Math.max(m, R.radius * 1.5), widest); },
     get stamp() { fresh(); return stamp; }, facts: true_, met, shape,
     /** What is wrong with the map, in plain sentences. */
-    get problems() { return (problems ??= checkMap(map, { kinds: registry, locked: extra })); },
+    get problems() { return (problems ??= [...checkMap(map, { kinds: registry, locked: extra }), ...small]); },
     get growing() { return growing(); },
     /** How high the ground is. One answer for the rules, the picture and the shadows. */
     height(x, y = 0) {

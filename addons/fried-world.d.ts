@@ -41,7 +41,7 @@ export interface MapData {
 /** A thing as it stands in the world. */
 export interface Thing { id: string; kind: string; x: number; y: number; up: number; turn: number; size: number; w: number; d: number; h: number; keep: number; /** How high the ground is under it. */ ground: number; by: "real" | "hand" | "rule"; from?: string; layer: string | null; /** its outline, where it has one */ poly?: number[][]; [yours: string]: any }
 /** path: a rule laid it, from the thing `of` to the street `to`. */
-export interface WorldLine extends LineData { points: readonly (readonly number[])[]; wide: number; keep: number; by: "real" | "hand" | "rule"; long: number; parts: LinePart[]; closed?: boolean; path?: boolean; of?: string; to?: string }
+export interface WorldLine extends LineData { points: readonly (readonly number[])[]; wide: number; keep: number; by: "real" | "hand" | "rule"; long: number; parts: LinePart[]; closed?: boolean; path?: boolean; of?: string; to?: string; s?: number; side?: "left" | "right" }
 export interface LinePart { line: WorldLine; ax: number; ay: number; bx: number; by: number; l: number; s: number; ux: number; uy: number; u0?: number; u1?: number }
 export interface Piece { key: string; i: number; j: number; x0: number; y0: number; x1: number; y1: number; props: Thing[]; parts: LinePart[]; zones: ZoneData[]; /** Which layer it is a piece of; null: the road. */ layer: string | null; /** It lies past the map: endless ground. */ grown: boolean; stamp: number }
 export interface Walker { pieces: Map<string, Piece>; /** ms: no longer than about that; what isn't done goes on next time. */ move(x: number, y?: number, ms?: number): { came: Piece[]; went: Piece[]; left: number } }
