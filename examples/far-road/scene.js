@@ -34,6 +34,8 @@ export function createScene({ length, far: options, fine: size, backing = null }
     s: 60, speed: 0, reach: 1000,
     /** The colour behind everything, where nothing of the road shows. */
     sky: look.ground,
+    /** The sun and what comes from everywhere: another hour of the day is another one of these. */
+    light: { sun: { dir: [0.5, -0.75, 0.42], col: [1, 0.96, 0.88], power: 1.15 }, ambient: [0.2, 0.21, 0.25] },
     /** The other cars: how far ahead of this one, how fast (minus: coming towards it), and what they look like. */
     others: Array.from({ length: 14 }, (_, k) => ({ ahead: 40 + k * 137, speed: k % 2 ? -22 : 19, model: far.piece(car(paints[k % 4])) })),
     drive(dt) {
@@ -66,7 +68,7 @@ export function createScene({ length, far: options, fine: size, backing = null }
           c.ramp = FULL; c.tone *= 0.62 + 0.5 * ((g * 7) % 1); c.grain = 0.5; look.cell(c, OUT); OUT.ch = ramp[Math.min(ramp.length - 1, (g * ramp.length) | 0)];
           return OUT;
         };
-        const seen = mesh.render(out, { camera, meshes, sun: { dir: [0.5, -0.75, 0.42], col: [1, 0.96, 0.88], power: 1.15 }, ambient: [0.2, 0.21, 0.25] }, { look, pick, grain, aspect, part, only, backing, ground: scene.sky });
+        const seen = mesh.render(out, { camera, meshes, sun: scene.light.sun, ambient: scene.light.ambient }, { look, pick, grain, aspect, part, only, backing, ground: scene.sky });
         veil(out, mesh.depth, { from: scene.reach * 0.75, to: scene.reach, backing, color: backing && backing.on ? scene.sky : null });
         return seen;
       };
