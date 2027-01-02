@@ -7,6 +7,17 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.67.0] - 2027-01-02
+
+### Added
+- `fried-sound`: `soundWind(sound, rules)`, the wind past something that flies or falls. `update({ speed }, seconds)` every frame: faster is louder and
+  fuller, and hardly higher. It swells, beats a little, starts and ends softly, and doesn't come round again. `WIND` has its settings: how loud, at what speed, how deep. It starts deep; `tone: 1` is lighter.
+- `fried-sound`: `drift` for a part with `flutter`: seconds from one level to the next, eased. A loop can swell like a gust; without it the
+  levels change in steps of a tenth of a second, as they did.
+- `examples/wind/`: a page to hear it, with a slider for the speed, a whole flight, and a wind whose pitch climbs beside it.
+
+Without them every sound is what it was, to the last sample.
+
 ## [0.66.0] - 2026-12-29
 
 ### Added
