@@ -1629,3 +1629,15 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-current.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 149. A ship to break (0.92.0)
+- id: 149
+- date: 2027-01-02
+- friction evidence: four modules that were never used together. Each had its own tests and all of them passed.
+- change: `examples/ship/`, a ship of 35 parts with three rooms, and `tests/helpers/hull-cost.mjs`, which times all four.
+- found by it in the modules: things that touched each other afloat on a calm sea fell asleep there and stayed behind when the sea rose. What swims doesn't sleep now; what lies on the bottom does.
+- found by it: cargo dropped from 4 m goes through the deck. That is right, 1 t from there brings 40 kJ and a plank holds 7; so the page lets it down from just over what lies there.
+- not checked: a real phone, Safari, Firefox, how it sounds.
+- tests: `tests/ship-page.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.

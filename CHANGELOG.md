@@ -7,6 +7,13 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.92.0] - 2027-01-02
+
+### Added
+- `examples/ship/`: a small ship sawn open, to shoot holes in, load, blow up and pump dry, in a swell or a storm, with all four of them.
+
+Nothing that was there changes.
+
 ## [0.91.0] - 2027-01-02
 
 ### Added
