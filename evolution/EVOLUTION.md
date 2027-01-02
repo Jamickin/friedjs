@@ -1903,3 +1903,24 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-comic.test.js`, `tests/comic-page.test.js`, `tests/types/comic.ts`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 170. A ship's band (unreleased)
+- id: 170
+- date: 2027-01-02
+- friction evidence: the owner, about his pirate game: "Could do with friends band for music, themed of course. Might need other instruments like hurdy gurdy". `fried-riff` had no drone, no slide, one pitch for each sound and no way to grow with a battle.
+- change: new addon `fried-instruments` and `examples/instruments/`; `fried-riff` takes `lasts`, `slide`, `from`, `hard`, `swell`, `heat` and several pitches of a sound; `fried-sound` takes `sustain`, `soft` and `slide`.
+- why made in code: seven instruments in 10 KB, each pitch at home, no licence to ask about, and a tune's writer can change them. What bows and wheels do, a saw's shape through a body, is well known.
+- why samples and not voices: a note has to begin on the sample and be taken back when the riff changes; `play({ at })` does both. A drone does neither, and has to go on without a gap, so that is a voice.
+- why the body is asked at the very pitch of each moment: a vibrato that only moves the pitch sounds like a siren. In a fiddle each multiple also gets louder and softer as it moves over the body's peaks.
+- why pieces that go round hold a whole number of turns: then there's no seam, and nothing to fade over. Two strings a turn apart in a round beat slowly and still meet.
+- why one dial: a game knows one thing, how hard it is. Who plays when is the music's, so it's said once, with the layers. Steps of a fiftieth, so that saying it every picture costs nothing.
+- found while making it: tied notes were counted twice while one went over into the other, so that in a full band 106 of 220 notes found no room. What goes as the other comes is counted once now.
+- found by reading: `cut` went by where a sound would have begun, not by where it did, and so missed one played with `from`.
+- measured, in Node on a cloud machine: in tune within 4 cents; 3.4 MB and 0.4 seconds for all; `band.update()` 11 microseconds on average. From calm to battle no note of the page's tune is lost.
+- from general knowledge, not looked up: that a crew could have had these by 1720, where the peaks of a fiddle's body lie, what a trumpet without valves can play.
+- tuned without an ear: how bright, how loud beside each other, how deep the wheel swells. Nobody has heard it yet.
+- left out: fills and a player's own variations, pure intervals, a choir, a squeezebox (too young).
+- not checked: how any of it sounds to a person, a real browser, a real phone, Safari, Firefox, What Floats with it.
+- tests: `tests/fried-instruments.test.js`, `tests/types/instruments.ts`.
+- gates run: see the pull request.
+- consumers migrated: none.

@@ -45,6 +45,8 @@ function dice(seed) {
  * The sounds it comes with. Each is plain data: `vol` how loud (0..1), `parts` what it is made of,
  * `pitch` the range each playing of it is picked from, `takes` how many different ones are made,
  * `gap` the least seconds between two of it, `loop` for one that goes on.
+ * One with `samples` of its own can be a note that is held: `sustain: [from, to]`, the seconds of it that go round for as long as `play` says it's to
+ * last (`long`), and `soft`, how softly it's let go and taken up, in seconds.
  */
 export const SOUNDS = Object.freeze({
   crackle: { vol: 0.8, takes: 4, pitch: [0.6, 1.5], parts: [{ wave: "noise", freq: 3300, dur: 0.035 }] },
@@ -370,7 +372,11 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
       const own = table[name].samples !== undefined, rate = own ? number(`the rate of "${name}"`, table[name].rate ?? 22050, 8000, 96000) : grain.rate ?? 22050;
       const data = own ? recorded(name, k) : [renderSound(table[name], { ...grain, seed: k + 1 })], n = data[0].length, after = new Float32Array(17);
       for (let i = n - 1, m = 0; i >= 0; i--) { for (const d of data) m = Math.max(m, Math.abs(d[i])); after[Math.floor((i / n) * 16)] = m; }
-      kept.set(key, (t = { data, buffer: null, rate, after, long: n / rate }));
+      const { sustain = null, soft } = table[name];
+      if (soft !== undefined) number(`how soft "${name}" is`, soft, 0.001, 2);
+      if (sustain && !(own && sustain.length === 2 && sustain[0] >= 0 && sustain[1] > sustain[0] && sustain[1] <= n / rate + 1e-6)) throw new Error(`fried-sound: the sustain of "${name}" is [from, to], in seconds of its own samples, which last ${(n / rate).toFixed(3)}`);
+      // (`steady`: held, it's taken to be as loud as it ever gets, all the while.)
+      kept.set(key, (t = { data, buffer: null, rate, after, long: n / rate, sustain, steady: sustain && new Float32Array(17).fill(after[0]), soft }));
     }
     return t;
   }
@@ -469,14 +475,14 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
     return gain;
   }
 
-  function start(name, s, wait, pitch, over, from, /** @type {any} */ { at, long: most = Infinity, group } = {}) {
+  function start(name, s, wait, pitch, over, from, /** @type {any} */ { at, long: most = Infinity, group, slide } = {}) {
     const now = ctx.currentTime, planned = at !== undefined;
     if (planned) { if (at < now) return false; wait = at - now; }
     // (Begun in its middle it comes up from nothing within some milliseconds, and never so soon that the device is past the beginning of that.)
     if (from > 0 && wait < lead) { from += lead - wait; wait = lead; }
     const free = 1 - taken(now, now + wait), mixed = planned || playing.some((v) => v.planned), begin = now + wait - from;
     const t = mixed ? take(name, Math.floor(rng() * (table[name].takes ?? 1))) : null;
-    const gain = mixed ? room(s.gain, begin, t.long / pitch, t.after) : Math.min(s.gain, free * 0.7);            // (each gets less than what is free: together they never pass 1)
+    const held = t?.sustain && most < Infinity, gain = mixed ? (held ? room(s.gain, begin + from, most, t.steady) : room(s.gain, begin, t.long / pitch, t.after)) : Math.min(s.gain, free * 0.7);            // (each gets less than what is free: together they never pass 1)
     if (gain < least) return false;
     const here = mixed ? playing.filter((v) => v.at <= now + wait && now + wait < v.end) : playing;
     if (here.length >= voices) {
@@ -487,17 +493,22 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
       faint.src.stop(now + lead + 0.03);
       playing.splice(playing.indexOf(faint), 1);
     }
-    return begun(name, t ?? take(name, Math.floor(rng() * (table[name].takes ?? 1))), gain, s, now, wait, pitch, over, from, planned, at, most, group);
+    return begun(name, t ?? take(name, Math.floor(rng() * (table[name].takes ?? 1))), gain, s, now, wait, pitch, over, from, planned, at, most, group, slide);
   }
-  function begun(name, t, gain, s, now, wait, pitch, over, from, planned, at, most, group) {
+  function begun(name, t, gain, s, now, wait, pitch, over, from, planned, at, most, group, slide) {
     const src = ctx.createBufferSource(), when = planned && !(from > 0) ? at : now + wait;                // (the very number it was given: to the sample)
     src.buffer = t.buffer; src.playbackRate.value = pitch;
-    const nodes = wire(src, gain, s.dull > 0 ? s.dull : null, s.pan, over >= 1 ? master : still), v = { src, over, g: nodes.g, gain, at: when - from, long: t.long / pitch, end: when - from + t.long / pitch, after: t.after, planned, group };
+    const held = t.sustain && most < Infinity, long = held ? most : t.long / pitch;
+    if (held) { src.loop = true; [src.loopStart, src.loopEnd] = t.sustain; }
+    if (slide) { src.playbackRate.setValueAtTime(slide.pitch, when); src.playbackRate.linearRampToValueAtTime(pitch, when + slide.over); }
+    const nodes = wire(src, gain, s.dull > 0 ? s.dull : null, s.pan, over >= 1 ? master : still), v = { src, over, g: nodes.g, gain, when, at: held ? when : when - from, long, end: held ? Infinity : when - from + long, after: held ? t.steady : t.after, planned, group };
     src.onended = () => { nodes.g.disconnect(); };
     if (over > 0 && over < 1) { const past = ctx.createGain(), rest = ctx.createGain(); past.gain.value = over; rest.gain.value = 1 - over; nodes.g.disconnect(); nodes.g.connect(past); nodes.g.connect(rest); past.connect(master); rest.connect(still); src.onended = () => { nodes.g.disconnect(); past.disconnect(); rest.disconnect(); }; }
-    if (from > 0) { nodes.g.gain.value = 0; nodes.g.gain.setTargetAtTime(gain, when, 0.004); src.start(when, from * pitch); }
+    if (from > 0) { nodes.g.gain.value = 0; nodes.g.gain.setTargetAtTime(gain, when, t.soft ?? 0.004); src.start(when, from * pitch); }
     else src.start(when);
-    if (when + most < v.end) hold(v, when + most, 0.006);
+    if (when + most < v.end) hold(v, when + most, t.soft ?? 0.006);
+    // (Tied to the next, one comes up as softly as the other goes, so together they're never more than one. Counted twice, a tune would need double the room at every note.)
+    if (held) v.end = when + most - 1e-4;
     playing.push(v);
     linger();
     return true;
@@ -618,6 +629,7 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
      * (0..1) only the rest of it. `from`: seconds of its beginning to leave out, softly, for one that is said too late.
      * Or `at`: the very moment on `sound.time`, to the sample, for what has to be on a beat (one or the other, not both; a moment that is past isn't played). What was given a
      * moment takes room only while it sounds. `long`: seconds until it's let go. `group`: a name for `cut`.
+     * `slide: { pitch, over }`: it begins at that `pitch` and slides to its own within `over` seconds.
      * True if it was started; false when off, asleep, too faint, too soon after the last, or not loud enough to push in.
      */
     play(name, o = {}) {
@@ -625,6 +637,7 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
       if (!ctx || !sound.on) return false;
       const s = heard(o), now = ctx.currentTime, wait = later(o, now);
       if (o.long !== undefined) number("long", o.long, 0);
+      if (o.slide) { number("the pitch of a slide", o.slide.pitch, 0.1, 8); number("the seconds of a slide", o.slide.over, 0.001); }
       if (wait < 0) return false;
       s.gain *= r.vol ?? 1;
       if (!(s.gain >= least)) return false;
@@ -657,7 +670,7 @@ export function createSound({ sounds = {}, hearing = null, on = true, volume = 0
       const now = ctx.currentTime, from = Math.max(at === undefined ? now : number("at", at, 0), now), gone = new Set(); number("soft", soft, 0.001);
       for (const v of playing) {
         if (group !== undefined && v.group !== group) continue;
-        if (v.at > now && v.at >= from - 1e-6) { v.src.stop(now); v.g.disconnect(); gone.add(v); }
+        if (v.when > now && v.when >= from - 1e-6) { v.src.stop(now); v.g.disconnect(); gone.add(v); }
         else if (ringing && v.end > from) hold(v, Math.max(from, now + lead), soft);
       }
       if (gone.size) playing = playing.filter((v) => !gone.has(v));
