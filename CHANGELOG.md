@@ -7,6 +7,18 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [Unreleased]
+
+### Added
+- `fried-camera`: where a game is seen from, in 3D or on a flat map. Every move glides and is the same at any number of pictures a second, and what is asked for on the way is taken up at the speed it has. A zoom goes to what lies under it and stays where it was left, with soft ends near and far.
+  A game calls `go`, `follow`, `frame`, `room` (for a panel), `shake`, `back`, `steer`. It stays over its map and above the land, says how much detail is due (`stage`), and works nothing out while it rests. 8-bit steps and less motion are settings.
+- `fried-camera-hands`: fingers, mouse and keys for it. Two fingers zoom, turn and pull at once; two that slide up or down together tilt; two quick taps go closer, and a second that stays slides the zoom with one thumb.
+- `fried.camera`: both by one name.
+- `fried-pointer`: `onPinch` is also handed where the two fingers are; `onPinchStart` and `onPinchEnd`; `pinchToDrag`, so that the finger that stays down goes on.
+- `examples/camera/`: a bay with seven ships, an island and a cat, to try it in.
+
+Nothing that was there works otherwise, and no game loads any of it unless it asks.
+
 ## [0.105.0] - 2027-01-02
 
 ### Added

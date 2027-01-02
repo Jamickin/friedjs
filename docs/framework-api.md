@@ -18,11 +18,13 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-router.js` | the app has more than one screen, or Back should work |
 | `fried-preload.js` | screens are loaded with `import()` and should all be in before the first tap |
 | **Engines by one name** | |
-| `fried.band.js`, `fried.fall.js`, `fried.flow.js`, `fried.burn.js`, `fried.drive.js`, `fried.land.js`, `fried.glow.js`, `fried.clay.js` (The names) | a game wants sound, physics, water, fire, cars, maps, light or 3D models, and one import for each |
+| `fried.band.js`, `fried.fall.js`, `fried.flow.js`, `fried.burn.js`, `fried.drive.js`, `fried.land.js`, `fried.glow.js`, `fried.clay.js`, `fried.camera.js` (The names) | a game wants sound, physics, water, fire, cars, maps, light, 3D models or a camera, and one import for each |
 | **Screens made of characters** | |
 | `fried-grid.js` | always, for these: the cells, and the canvas that shows them |
 | `fried-loop.js` | something moves by itself |
 | `fried-pointer.js` | taps, holds and drags on a canvas |
+| `fried-camera.js` | a game is seen from somewhere, in 3D or on a flat map: zoom, follow, frame, shake, come back |
+| `fried-camera-hands.js` | fingers, mouse and keys move that camera |
 | `fried-look.js` | always, unless the owner asks for another style: which glyph and ink a thing gets |
 | `fried-backing.js` | a switch for background colours: some of each thing's colour behind its characters, or none |
 | `fried-grid-ui.js` | words, buttons, menus and fields in the grid |
@@ -583,6 +585,7 @@ own file, in the same game too, so nothing has to be changed for the names.
 | `fried.land` | maps and ground | `fried-atlas`, `fried-atlas-looks`, `fried-minimap`, `fried-world`, `fried-zones`, `fried-shape`, `fried-world-edit` | `fried-terrain`, `fried-atlas-tilt`, `fried-world-mesh` |
 | `fried.glow` | light | `fried-light`, `fried-day`, `fried-shadows` | `fried-reflections`, `fried-relief` |
 | `fried.clay` | 3D models | `fried-march`, `fried-mesh` | `fried-far`, `fried-card`, `fried-painter`, `fried-maps` |
+| `fried.camera` | where a game is seen from | `fried-camera`, `fried-camera-hands` | |
 
 - **A door fetches all that is behind it.** So only what nearly everybody
   who wants the name will use is behind it; what is big or for few stands beside it. A game
@@ -858,11 +861,15 @@ import { createPointer } from "./addons/fried-pointer.js";
   lets the page still scroll up and down); the others keep an iPhone's long
   press for you. One pointer at a time: a second finger is ignored while the
   first is down, and so is a palm beside a pen. With `onPinch(p, by, event,
-  turn)` given, two fingers are a pinch: the first one's press ends with no tap, and
+  turn, fingers)` given, two fingers are a pinch: the first one's press ends with no tap, and
   each move calls it with `p` midway between them and `by`, how much further
   apart they are than at the last call (`zoom *= by`), and `turn`, how many
   degrees clockwise the line between them has turned since; a laptop's touchpad
-  sends a pinch as a wheel whose `event.ctrlKey` is true. With `many: true` every
+  sends a pinch as a wheel whose `event.ctrlKey` is true. `fingers` has where the two are
+  themselves (`fingers.x`, `fingers.y`, two client pixels each); `onPinchStart(fingers, event)` and
+  `onPinchEnd(event)` come as the second finger lands and as the first lifts. With
+  `pinchToDrag: true` the finger that stays down goes on as a press of its own (`press.after`),
+  which can drag and is never a tap. For a camera, `fried-camera-hands.js` does all of this. With `many: true` every
   finger is a press of its own, all at once, each with its own taps, holds and
   drags: one thumb steers while the other taps a button. `press.id` tells them
   apart (it is the event's `pointerId`), `presses` holds one for each finger that
@@ -878,7 +885,7 @@ import { createPointer } from "./addons/fried-pointer.js";
   `onMove(p)`, `onUp`, `onWheel(p, deltaY)` and `onLeave()` are also called. `toLocal(
   clientX, clientY, element)` converts positions once for every callback
   (to grid cells, say). The press callbacks get the position and the press
-  (`{ id, button, pointerType, start, at, moved, held, dragging, data }`; `data`
+  (`{ id, button, pointerType, start, at, moved, held, dragging, after, data }`; `data`
   is yours).
   The pointer is captured for the length of a press. A press that starts
   on a `button`, `a`, `input`, `textarea`, `select` or `[data-pointer-free]`
@@ -1185,6 +1192,84 @@ const lit = round.light({ ...sceneLight(9, { front: true }) });      // { cols, 
   `L.normals()`, which takes the empty air beside an outline for a cliff.
 - It costs (Node 22, a cloud machine) 0.04 ms for the outline of 206 characters, 0.01 for a sun on it, 0.03 with a fire; for 2,700 characters 0.7, 0.07 and 0.3. 16 bytes a
   character of the picture. `examples/relief/` has a robin twice, flat and round (`node examples/relief/build.mjs` makes it one HTML file).
+
+## fried-camera.js — optional: a camera for a game, in 3D or on a flat map
+
+Like somebody who holds the camera for you: say what should be in the picture, and they walk there without a jolt and stand still when told. It is for `fried-mesh`, `fried-card`, `fried-painter`, `fried-march`, `fried-board`, `fried-rings` and all else that takes `{ pos, look, fov }`, and for flat maps. Fingers, mouse and keys are `fried-camera-hands.js`; both come by one name, `fried.camera.js`.
+
+```js
+import { createGameCamera } from "./addons/fried-camera.js";
+
+const cam = createGameCamera({ near: 6, far: 400, away: 80, tilt: 50, x: 0, z: 0 });
+cam.size(360, 600);                                   // the picture's box in CSS pixels, and again when it changes
+const ship = { x: 10, y: 2, z: -40, r: 9 };
+cam.go(ship, { away: 20 });                           // glide there
+cam.follow(ship, { away: 15 });                       // and stay with what moves
+cam.frame([ship, { x: 0, z: 0, r: 5 }], { pad: 20 }); // all of them, as large as they go
+cam.room({ bottom: 180 });                            // a panel covers that much: the middle moves up
+cam.shake(0.6, { x: 5, z: -30 });                     // a blast, weaker from further off
+cam.back();                                           // to where it was before the last of these
+if (cam.step(1 / 60)) { /* the picture is another: renderer.render(grid, { camera: cam.camera, meshes }) */ }
+```
+
+It stands on a few numbers: the spot it looks at (`x`, `y`, `z`), how far off it is (`away`), which way round (`yaw`, degrees, 0 in front, as `orbitCamera` has it), how high over it (`tilt`: 90 straight down, 20 low over the ground) and `fov`. All can be read on it at any time; they are changed by asking for a move.
+
+**Each picture**: `cam.step(seconds)`, or `cam.tick(ms)` with the clock `requestAnimationFrame` gives (after a pause it goes on from where it was). True: the picture is another. False: nothing has moved, and nothing was worked out. Give it time on the wall, not a loop's that stands still for a blow, unless the camera should stand still with it. Every move is the same at 20 pictures a second as at 144. What is asked for on the way is taken up at the speed it has.
+
+**What a game asks for**, each `-> cam`:
+
+- `cam.go(place, view)`: glides there. `place`: `{ x, y, z }`, `y` left out for the ground there; `null` stays over this one. `view`: `away` (or `unit`, CSS pixels to 1 of the world; or `wide`, how much of the world fits across; or `zoom`, 0 to 1), `yaw`, `tilt`, `fov`, and what is left out stays as it is. `seconds`: 0 is at once; left out, as long as such a way takes. A long way is flown higher up (`rise: false`: not). `done(there)` at the end, with `false` if somebody took over. `cam.put(place, view)`: at once, for where a game begins.
+- `cam.follow(thing, view)`: goes there and stays with it, without lag. `thing`: anything with `x`, `y`, `z`, read anew in each picture, or a function that gives them (null once it is gone). `yaw` may be a function too, for a camera that turns with it. `ahead`: looks so many seconds ahead of where it goes. `up`: so much above it. `keep: true`: pulled, it turns round the thing; else a pull lets go. A pinch never does. `cam.letGo()`, `cam.following`.
+- `cam.frame(things, view)`: one or a list, each with a place and `r`, how big it is round that, in the part that `room` leaves free, with `pad` pixels to spare. As large as `near` lets it.
+- `cam.room({ top, right, bottom, left })`: how much panels cover. What it looks at glides to the middle of the rest. `{}` when they are gone.
+- `cam.shake(strong, at, seconds)`: 1 is a heavy blow. `at`: where; `at.reach`: from how far off it is half as strong.
+- `cam.back()`: to where it was before the last `go`, `frame` or `follow`, and with whom; again, to the one before that. False if there is none. `note: false` in a `view` keeps a move out of it. `cam.view()`: how it looks, as plain data, for a save file: `cam.put(v, v)`.
+- For buttons, sliders, keys and sticks: `cam.zoomBy(2)`, or `cam.zoomBy(2, px, py)` with what lies under that place staying there; `cam.zoomTo(0.5)`; `cam.turnBy(30, -10)`; `cam.steer(right, ahead, closer, turn, tilt)`, each -1 to 1, which goes on until it is told 0.
+
+**What is where**: `cam.project(x, y, z)` -> `{ x, y, depth, unit }` in CSS pixels, null behind the eye. `cam.under(px, py)`: the spot of the ground that was tapped, null for the sky. `cam.sees(x, y, z, r)`: whether a ball can be in the picture, so that the rest need not be drawn. The first two answer with the same object each time.
+
+**Detail by the zoom**: `s.stage = cam.stage([2.5, 9, 24], s.stage, cam.project(s.x, s.y, s.z)?.unit)`: how many of these sizes (CSS pixels to 1 of the world) a thing is past, so that it is a few triangles from far off, every plank near by, and has a cat on it nearer still. Handed what it said last, it takes an eighth more to change, and nothing flickers between two.
+
+**Settings**, as options and at any time on the camera: `near`, `far` (a finger can pull a little past them, and it comes back). `low`, `high`: how far it can be tilted. `lean`: how many degrees lower it stands at its nearest than at its farthest, so that close up is seen from the side. `within: [x0, z0, x1, z1]`: the land it stays over (or a function that gives it, for how much of the world the picture is wide), and `inside: 1` keeps the edge of it out of the picture. `ground`: a number or `(x, z) => height`, and `clear`: how far above it the eye stays. `pick: (px, py) =>` how far off what is there is (`mesh.depth`, from the last picture), or `{ x, y, z }` of the thing there, or null: then a zoom goes to a mast, and not to the water behind it. `hand` 0.035: seconds, how closely it follows a finger. `fling` 0.32: how long it runs on when it is let go, 0 for not at all. `calm: true` for who asks for less motion: nothing runs on or shakes, and `go` is there at once. `smooth`: a `fried-smooth` setting: at 8-bit the picture moves twelve times a second; null, with every one.
+
+**A flat map**: `createGameCamera({ flat: "up", x, y, unit: 4, near: 40, far: 1 })`. `"up"`: y grows up the screen, as on `fried-atlas`; `"down"`, as on a sheet of characters. Places are `{ x, y }`, `project(x, y)`, `sees(x, y, r)`; `near` and `far` are CSS pixels to 1 of the map. All of the above is the same, but for the tilt. `cam.toMap(view)` sets a `createMapView` (with `smooth` on) to what it sees; `cam.edge()` -> `{ x, y, unit }`, the left edge and the edge where y is least: `board.flat(e.x, e.y, e.unit)`, or a `fried-layer` in characters.
+
+**For hands of your own**: `cam.grab(px, py)` takes hold of what lies there, `cam.pull(px, py, by, turn, tilt)` says where it is now and how much larger, turned (clockwise) and tilted since, `cam.drop()` lets go. `cam.hold()` stops what runs on. `cam.before`: a function called at the start of each step.
+
+**What it costs** (Node 22, a cloud machine): 0.02 microseconds a picture at rest, 0.25 to 0.9 while it moves, nothing thrown away. 7.6 KB packed, 11.7 with the hands and `fried-pointer`. It imports nothing. Not checked: a real browser, a real phone, the graphics card. Types are in `addons/fried-camera.d.ts`. `examples/camera/` has it all to try.
+
+- Not in it: walls between the eye and what it looks at, and rolling the picture.
+- What `cam.camera` gives is the same object in every picture: copy it if you keep one.
+
+## fried-camera-hands.js — optional: fingers, mouse and keys for that camera
+
+```js
+import { createGameCamera } from "./addons/fried-camera.js";
+import { createCameraHands } from "./addons/fried-camera-hands.js";
+
+const cam = createGameCamera({ near: 6, far: 400, away: 80 });
+const hands = createCameraHands(cam, {
+  takes: (p, press) => p.y > 40,                       // false: this press is the game's own
+  onTap(p) { const spot = cam.under(p.x, p.y); },
+});
+// on a page: const off = hands.attach(canvas);  or ui("canvas", { key: "view", ...hands.props }) and hands.key(event)
+```
+
+| | |
+| --- | --- |
+| one finger | pulls the land along, and it runs on when let go |
+| two fingers | zoom, turn and pull at once, round the spot between them |
+| two that slide up or down together | tilt; if they then part, a zoom as well |
+| two quick taps | closer, there; a second tap that stays down and slides zooms with one thumb |
+| mouse | pull; the wheel zooms to where it points; the right button or Shift turns and tilts |
+| keys | arrows, + and -; Shift with the arrows turns and tilts |
+
+- `createCameraHands(cam, options)` -> `{ ptr, props, key, attach, release, set, busy }`. It sets `cam.before`, so nothing is to be called in each picture but the camera's own `step`.
+- Options, and live in `hands.set`: `turn`, `tilt` (false: fingers don't), `strength` 1 (how much zoom a pinch gives; 1.5 goes further with each), `twice` 2.2 (how much closer two quick taps go; 0: both are the game's), `wheel` 1, `keys`, `on`.
+- Everything `createPointer` takes goes on to it, and its callbacks are the game's: `onTap`, `onHold`, `onDown`, `onDrag` for a press that `takes` left to it. `p` is in CSS pixels of the element, as the camera has them; a `toLocal` of your own may add to that.
+- The first of two quick taps has been a tap already when the second comes. Where a game wants quick taps for itself, `twice: 0`.
+- What fingers mean is made out once a picture: a phone sends several events a picture, and those of two fingers come one after the other.
+- The element needs `touch-action: none`; `attach` sets it. Types are in `addons/fried-camera-hands.d.ts`.
 
 ## fried-look.js — optional: the look fried games are drawn in
 

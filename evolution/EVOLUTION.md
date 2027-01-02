@@ -1903,3 +1903,22 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-comic.test.js`, `tests/comic-page.test.js`, `tests/types/comic.ts`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 166. A camera of fried's own
+- id: 166
+- date: 2027-01-02
+- friction evidence: James: "I'd also love fried to have a stronger zoom capability by itself, the fried.camera,and have smooth non snap camera, close and not too far, but alot of functionality offered". Six examples and What Floats each had a camera of their own: a pinch that forgot where the fingers were, three fixed zooms that it snapped to, and a tilt by two fingers written by hand twice.
+- change: new addons `fried-camera` (where the eye is), `fried-camera-hands` (fingers, mouse, keys), the door `fried.camera`; `fried-pointer` says where the two fingers of a pinch are, when it begins and ends, and can let the finger that stays go on; `examples/camera/`.
+- why two files: a cut scene, a gun camera or a game with a pad wants the eye without the hands. All the geometry is in the eye (`grab`, `pull`, `drop`), so a game with a pointer of its own can have the same feel.
+- why what is held is a spot of the world and not a movement of the screen: added up movement drifts, and with a tilted camera a pixel at the top is further than one at the foot. So the spot under the fingers is remembered, and in every picture the eye is put where that spot lies under them.
+- why time and not pictures: each move is a sum of the time that has passed (nearer by a share of what is left, or a way of so many seconds), so 20 and 144 pictures a second agree to a millionth.
+- why smooth from the start, where the rest of fried starts at 8-bit: he asked for that in so many words. `smooth` takes a fried-smooth setting for who wants the steps.
+- a zoom doesn't run on when it is let go, a pull does: fingers that lift from a pinch never lift together, and what they did last says nothing.
+- a long way is flown higher up and down again, by the shortest way between two views (van Wijk and Nuij, 2003), eased at both ends.
+- found on the way: a zoom to a ship went to the water behind her, so `pick` says what the picture itself has there; and two fingers that are read one event at a time look like a pinch when they slide together, so they are read once a picture.
+- left out: walls between the eye and what it looks at, rolling the picture, two cameras in one, a path of many places.
+- measured: in Node on a cloud machine, see the docs.
+- not checked: a real browser, a real phone, the graphics card, a touchpad, Safari, Firefox, What Floats on it.
+- tests: `tests/fried-camera.test.js`, `tests/camera-page.test.js`, `tests/types/camera.ts`.
+- gates run: see the pull request.
+- consumers migrated: none.
