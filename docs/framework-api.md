@@ -4226,16 +4226,22 @@ the first time and whenever fried has a newer version:
 
 ```json
 { "dest": "src/vendor/fried",
-  "files": ["fried.js", "addons/fried-db.js"],
+  "needs": true,
+  "files": ["fried.js", "addons/fried-mesh.js"],
   "targets": [{ "dest": "server/lib", "flat": true, "files": ["addons/server/fried-serve.js"] }],
   "test": "npm test" }
 ```
 
-`targets` (more folders; `"flat": true` drops `addons/server/`) and `test`
-are optional. It runs the test afterwards and puts everything back when that
+**`"needs": true` copies what the listed files import as well**, and what those
+import: with `fried-mesh` come `fried-grid`, `fried-look`, `fried-raster` and `fried-march`, and
+whatever it comes to need later. So list only what the app itself imports.
+A file goes where the one that imports it looks for it, a `.d.ts` brings the
+`.d.ts` files it names, and a file of the app's own that stands in the way is
+not written over. `targets` (more folders; `"flat": true` drops `addons/server/`),
+`needs` and `test` are optional. It runs the test afterwards and puts everything back when that
 fails, and records the version, the commit and each file's hash in
-the consumer's lock file (fried.lock.json). It warns when a copied file imports one that isn't in the
-list (`fried-grid-ui`, `fried-look`, `fried-cycle`, `fried-fire`, `fried-fluid` and
+the consumer's lock file (fried.lock.json). Without `needs` it warns when a copied file imports one that isn't in the
+list, and the app opens as a blank page until it is there (`fried-grid-ui`, `fried-look`, `fried-cycle`, `fried-fire`, `fried-fluid` and
 `fried-march` need `fried-grid`; `fried-elements` needs grid, fire, fluid and light; `fried-mesh` needs grid, look, raster and
 march, `fried-far` needs `fried-mesh`, and `fried-fine` needs `fried-grid`; `fried-drivers` needs `fried-minds`, `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
 stops, names the file and the command that shows the change, and writes
