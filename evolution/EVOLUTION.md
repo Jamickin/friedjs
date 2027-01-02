@@ -1238,3 +1238,21 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-card.test.js` (16), one more in `tests/fried-far.test.js`, three more in `tests/fried-mesh.test.js`, one line in `tests/fried-look.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 130. One map, drawn many ways (unreleased)
+- id: 130
+- date: 2027-01-02
+- friction evidence: James: "Maps and minimaps to become fried modules too for rendering in different ways a map". The taxi draws its city map and its little map itself, each tied to its own list of streets, and the village draws its own again. Another look meant writing the map anew.
+- change: `addons/fried-atlas.js`, `addons/fried-atlas-looks.js`, `addons/fried-minimap.js` and `addons/fried-atlas-tilt.js`. Three things are kept apart: the map (the game's, only read), the look (what a street turns into) and the view (what is seen of it). A look never sees the map, only one character at a time with what lies there and beside it, so a new one is a page long and works for every map.
+- not one of `fried-terrain`'s drawings: that uncovers ground whose heights are known in places. The table uses it for its hills.
+- a word list in the middle: a map says "jacaranda-row", a look knows seventeen sorts. `as` joins them, and a word nobody explains is said once in the console.
+- the ground is painted in tiles of 32 x 16 characters. The first way painted the whole window at each step: 2 to 4 ms a picture while somebody walks, now 0.01 to 0.09 for a minimap. The smallest thing on the screen is always the same for one spot of the map, so nothing shimmers when it is pulled.
+- zoom goes in steps of the square root of two and by whole characters; `smooth` tells the canvas what lies between and draws nothing of its own. So 8-bit is the start and smooth a setting.
+- found on the way: houses of one size came out in three sizes by where they fell between characters (they are set on whole ones now); streets thinner than a character had gaps when one ran exactly between two rows, which a test at five turns and five distances found; where a thin street moved over by a row its line broke (`─` above `─`), so it takes the corner too now (`─┐`, `└─`); a contour that ran level looked like a street.
+- works with `fried-world` (a draft of its own, 76) but doesn't need it: asked only for what a game's own map can answer too.
+- measured (Node 22, a cloud machine, 72 x 63 characters): a screen anew 2.1 to 4.2 ms, pulled 0.04 to 0.13, still with names 0.05 to 0.16, tilted 2.2. Minified and packed: the atlas 11.4 KB, all six looks 3.7, the minimap 1.9, the table 2.4.
+- left out: finding the way from here to there (a game hands in the line), fog over what nobody has seen yet, several floors of one house.
+- not checked: a real browser or phone, Safari, Firefox, a screen reader, two fingers on glass, a whole game with it.
+- tests: `tests/fried-atlas.test.js` (19) and a consumer in `tests/types/atlas.ts`.
+- gates run: see the pull request.
+- consumers migrated: none.
