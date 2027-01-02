@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import { createGrid, TRANSPARENT } from "../addons/fried-grid.js";
 import { createLook, RAMPS } from "../addons/fried-look.js";
 import { createCamera } from "../addons/fried-march.js";
+import { pickLit } from "../addons/fried-march.js";
+import { createShadows } from "../addons/fried-shadows.js";
+import { createBacking } from "../addons/fried-backing.js";
 import { createMesh, readStl, writeStl, meshInfo, orbitCamera, stepAngle, createMeshRenderer, hideBehind } from "../addons/fried-mesh.js";
 
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
@@ -282,4 +285,29 @@ test("fried-mesh: hideBehind empties the characters that something stands before
   assert.equal(hideBehind(g, [5, 5, 5, 5], [4, 6, Infinity, 4.5], 0.6), 1);
   assert.deepEqual([...g.ch], [32, 98, 99, 100]); assert.equal(g.bg[0], TRANSPARENT);
   assert.equal(hideBehind(g, [5, 5, 5, 5], [4, 6, Infinity, 4.5]), 1, "an empty one isn't counted again");
+});
+
+// A face is worked out at once where nothing stands against it, and character by character where a game brings a `pick` of its own.
+// Both have to make the same picture, to the last character.
+test("fried-mesh: a face at once is the same picture as a character at a time", () => {
+  const ball = []; for (let i = 0; i < 9; i++) for (let j = 0; j < 14; j++) { const p = (a, b) => { const u = a / 9 * Math.PI, v = b / 14 * Math.PI * 2; return [Math.sin(u) * Math.cos(v), Math.cos(u) + 1, Math.sin(u) * Math.sin(v)]; }; ball.push(...p(i, j), ...p(i, j + 1), ...p(i + 1, j), ...p(i + 1, j), ...p(i, j + 1), ...p(i + 1, j + 1)); }
+  const meshes = [{ mesh: createMesh(boxTris(-6, -1, -6, 6, 0, 6)), color: 0x40a060 }, { mesh: createMesh(ball), color: 0xd08040, ramp: " .oO@", id: "ball" }, { mesh: createMesh(boxTris(2, 0, -2, 3, 2, 0)), color: 0xffffff, emit: { ch: "+" } }, { mesh: createMesh(boxTris(-4, 0, 1, -3, 1, 2)), emit: true }, { mesh: createMesh(boxTris(-3, 0, -3, -2, 3, -2)), color: 0x3050c0, ramp: RAMPS.stone }];
+  const camera = { pos: [4, 6, 9], look: [0, 0.5, 0], fov: 45 }, lamps = [{ p: [3, 3, 3], col: [1, 0.7, 0.4], power: 2, r: 5 }, { p: [-3, 1.5, 0], col: 0x80a0ff, r: 4, shadows: true }], sun = { dir: [-0.5, -0.8, -0.3], col: [1, 1, 0.9], power: 1.1 };
+  let pictures = 0;
+  for (const id of [null, "scratch", "phosphor", "woodcut", "colour"]) for (const lights of [[], lamps]) for (const steps of [undefined, 6, 2.5]) for (const more of [{}, { shadows: createShadows() }, { backing: createBacking({ on: true }), fade: 0.5 }, { backing: createBacking({ on: true }), grain: (x, y) => ((x * 7 + y * 3) % 10) / 10 }]) {
+    const look = id ? createLook(id) : null, scene = { camera, meshes, lights, sun }, a = createGrid(70, 34), b = createGrid(70, 34), r1 = createMeshRenderer(), r2 = createMeshRenderer();
+    const one = r1.render(a, scene, { look, steps, aspect: 2, ...more }), two = r2.render(b, scene, { look, steps, aspect: 2, ...more, pick: look ? (c) => look.cell(c) : (c) => pickLit(c) });
+    assert.deepEqual(one, two); assert.deepEqual(a.ch, b.ch, `${id} ${lights.length} ${steps} ${Object.keys(more)}`); assert.deepEqual(a.fg, b.fg); assert.deepEqual(a.bg, b.bg); assert.deepEqual(r1.depth, r2.depth); assert.deepEqual(r1.ids, r2.ids); pictures++;
+  }
+  assert.equal(pictures, 120);
+});
+
+test("fried-mesh: a look with a `cell` of its own, and a grid with a `set` of its own, are asked as before", () => {
+  const scene = { camera: { pos: [0, 2, 6], look: [0, 0, 0], fov: 40 }, meshes: [{ mesh: createMesh(boxTris(-1, -1, -1, 1, 1, 1)), color: 0x8090a0 }] }, look = createLook("scratch"); let asked = 0, set = 0;
+  const g = createGrid(30, 15); createMeshRenderer().render(g, scene, { look: { ...look, cell: (c) => { asked++; return look.cell(c); } } }); assert.ok(asked > 20);
+  const plain = g.set; g.set = (...a) => { set++; return plain(...a); }; createMeshRenderer().render(g, scene, { look }); assert.equal(set, 450);
+  const own = { cols: 30, rows: 15, got: 0, set() { this.got++; } }; createMeshRenderer().render(own, scene, { look }); assert.equal(own.got, 450);
+  // Into some rows of a larger grid, and only some characters of them.
+  const wide = createGrid(30, 20).clear("x", 1, 2), only = Uint8Array.from({ length: 450 }, (_, i) => i % 2); createMeshRenderer().render(wide, scene, { look, top: 3, rows: 15, only });
+  assert.equal(wide.ch[0], 120); assert.equal(wide.ch[3 * 30], 120); assert.notEqual(wide.bg[3 * 30 + 1], 2); assert.equal(wide.ch[18 * 30 + 1], 120);
 });
