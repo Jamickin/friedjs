@@ -1,6 +1,6 @@
 // A band to listen to: three riffs, seven players, and a tempo, all of it changed while it plays. A blow, and all of it under water, to hear how it lives with a game's sounds.
 // Everything on the screen is one fried-grid. Tap a player to have it hold still.
-import { createBand } from "../../addons/fried-band.js";
+import { createBand } from "../../addons/fried-riff.js";
 import { createFoley, FOLEY } from "../../addons/fried-foley.js";
 import { createGrid, createGridRenderer } from "../../addons/fried-grid.js";
 import { createGridUi, wrapText } from "../../addons/fried-grid-ui.js";

@@ -1,5 +1,5 @@
 // Builds the page as one HTML file, for a preview opened anywhere:
-//   node examples/band/build.mjs [out.html]
+//   node examples/riff/build.mjs [out.html]
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";

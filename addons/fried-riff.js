@@ -1,4 +1,4 @@
-// fried-band.js -- optional addon: music that is written down as text and goes along with a game.
+// fried-riff.js -- optional addon: music that is written down as text and goes along with a game.
 //
 //   const band = createBand(sound, {                       // a player of fried-sound, with your own sounds in it
 //     bpm: 150,
@@ -31,12 +31,12 @@ function read(text, where) {
   for (const c of String(text)) {
     if (c === " " || c === "|" || c === "\n") continue;
     if (c === ".") steps.push(null); else if (c === "-") steps.push("-"); else if (c === "x" || c === "X") steps.push({ up: 0, loud: c === "X" ? 1 : 0.7 });
-    else if (NOTES.includes(c)) steps.push({ up: NOTES.indexOf(c), loud: 1 }); else throw new Error(`fried-band: ${where} is written with x X . - 0 to 9 and a to w (got "${c}")`);
+    else if (NOTES.includes(c)) steps.push({ up: NOTES.indexOf(c), loud: 1 }); else throw new Error(`fried-riff: ${where} is written with x X . - 0 to 9 and a to w (got "${c}")`);
   }
-  if (!steps.length) throw new Error(`fried-band: ${where} has no steps`);
+  if (!steps.length) throw new Error(`fried-riff: ${where} has no steps`);
   return steps;
 }
-const number = (what, v, least, most = Infinity) => { if (!(Number.isFinite(v) && v >= least && v <= most)) throw new Error(`fried-band: ${what} is a number from ${least}${most < Infinity ? ` to ${most}` : " up"} (got ${v})`); return v; };
+const number = (what, v, least, most = Infinity) => { if (!(Number.isFinite(v) && v >= least && v <= most)) throw new Error(`fried-riff: ${what} is a number from ${least}${most < Infinity ? ` to ${most}` : " up"} (got ${v})`); return v; };
 
 /**
  * A band on a player of `fried-sound`.
@@ -47,13 +47,13 @@ const number = (what, v, least, most = Infinity) => { if (!(Number.isFinite(v) &
 export function createBand(sound, { layers, riffs, bpm = 120, beats = 4, div = 4, volume = 1, ahead = 0.5, group = "band" }) {
   number("beats", beats, 1, 64); number("div", div, 1, 64); number("ahead", ahead, 0.05, 10);
   const names = Object.keys(layers ?? {}), songs = new Map(), size = { step: 1, beat: div, bar: beats * div };
-  if (!names.length) throw new Error("fried-band: a band needs layers, at least one");
-  for (const n of names) if (!sound.names.includes(layers[n].sound)) throw new Error(`fried-band: the layer "${n}" needs the name of a sound (got ${layers[n].sound})`);
+  if (!names.length) throw new Error("fried-riff: a band needs layers, at least one");
+  for (const n of names) if (!sound.names.includes(layers[n].sound)) throw new Error(`fried-riff: the layer "${n}" needs the name of a sound (got ${layers[n].sound})`);
   for (const [name, lines] of Object.entries(riffs ?? {})) {
-    for (const n of Object.keys(lines)) if (!layers[n]) throw new Error(`fried-band: the riff "${name}" has a line for "${n}", which is no layer: ${names.join(", ")}`);
+    for (const n of Object.keys(lines)) if (!layers[n]) throw new Error(`fried-riff: the riff "${name}" has a line for "${n}", which is no layer: ${names.join(", ")}`);
     songs.set(name, Object.entries(lines).map(([n, text]) => ({ layer: n, steps: read(text, `"${n}" in "${name}"`) })));
   }
-  if (!songs.size) throw new Error("fried-band: a band needs riffs, at least one");
+  if (!songs.size) throw new Error("fried-riff: a band needs riffs, at least one");
 
   // What goes on from step 0, and what changes at which step. (So whatever was taken back is written again as it has to be there.)
   let base = { step: 0, time: 0, bpm, riff: songs.keys().next().value, from: 0, levels: /** @type {Record<string, number>} */ ({}), volume };
@@ -67,12 +67,12 @@ export function createBand(sound, { layers, riffs, bpm = 120, beats = 4, div = 4
   const timeOf = (n) => { const s = state(n); return s.time + (n - s.step) * each(s); };
   /** Which step it is at a moment, with its fraction. */
   function stepAt(t) { let s = base; for (const c of changes) { const next = moved(s, c); if (next.time > t) break; s = next; } return s.step + (t - s.time) / each(s); }
-  const following = (unit) => { if (!UNITS.includes(unit)) throw new Error(`fried-band: when is ${UNITS.join(", ")} or now (got ${unit})`); return Math.max(0, Math.ceil(stepAt(sound.time + SOON) / size[unit] - 1e-6) * size[unit]); };
+  const following = (unit) => { if (!UNITS.includes(unit)) throw new Error(`fried-riff: when is ${UNITS.join(", ")} or now (got ${unit})`); return Math.max(0, Math.ceil(stepAt(sound.time + SOON) / size[unit] - 1e-6) * size[unit]); };
 
   function check(/** @type {any} */ { riff, bpm: b, layers: l, volume: v }) {
-    if (riff !== undefined && !songs.has(riff)) throw new Error(`fried-band: there is no riff "${riff}": ${[...songs.keys()].join(", ")}`);
+    if (riff !== undefined && !songs.has(riff)) throw new Error(`fried-riff: there is no riff "${riff}": ${[...songs.keys()].join(", ")}`);
     if (b !== undefined) number("bpm", b, 1, 1000); if (v !== undefined) number("volume", v, 0);
-    for (const n of Object.keys(l ?? {})) { if (!layers[n]) throw new Error(`fried-band: there is no layer "${n}": ${names.join(", ")}`); number(n, l[n], 0); }
+    for (const n of Object.keys(l ?? {})) { if (!layers[n]) throw new Error(`fried-riff: there is no layer "${n}": ${names.join(", ")}`); number(n, l[n], 0); }
   }
   /** All that is written from a step on is taken back. What sounds goes on. */
   function back(n) { if (n < written) { sound.cut({ group, at: timeOf(n) - 1e-4, ringing: false }); written = n; } }

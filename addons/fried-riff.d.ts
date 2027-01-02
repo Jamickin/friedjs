@@ -1,4 +1,4 @@
-// Types for fried-band.js, for consumers written in TypeScript.
+// Types for fried-riff.js, for consumers written in TypeScript.
 import type { Sound } from "./fried-sound.js";
 
 /** `one`: it holds one note at a time, each until the next one or a `-`. */

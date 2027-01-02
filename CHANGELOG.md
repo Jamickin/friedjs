@@ -10,12 +10,12 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 ## [Unreleased]
 
 ### Added
-- `fried-band`: music written down as text that goes along with a game. `createBand(sound, { layers, riffs, bpm })`: riffs change on the bar, players come in and go on the beat, the tempo changes
+- `fried-riff`: music written down as text that goes along with a game. `createBand(sound, { layers, riffs, bpm })`: riffs change on the bar, players come in and go on the beat, the tempo changes
   and no note is higher for it, and `stop()` is now. Each note begins on its very sample, however late the pictures come.
 - `fried-sound`: `sound.time`, the device's clock, and `play(name, { at })`, a sound at a moment on it. What is planned takes room only while it sounds. `long` lets go of it, `group` and `cut({ group, at })` take it back.
 - `fried-sound`: `sound.out`, a way in for sound of your own making, before the volume, the hush, the dull and the ceiling. `set({ aside })` keeps a part of the whole for it, `keep()` keeps the device awake.
 - `fried-sound`: samples of your own as a sound that is played once, in stereo too: `sounds: { crash: { samples: [left, right], rate } }`, or a function that makes them.
-- `examples/band/`: three riffs, seven players, and a tempo, changed while they play.
+- `examples/riff/`: three riffs, seven players, and a tempo, changed while they play.
 
 ### Changed
 - `fried-sound`: a voice's part that is given another `wave` in `set` says that it can't be. It took it without a word and went on as before.

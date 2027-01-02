@@ -30,7 +30,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-fire.js` | fire, sparks, embers, smoke |
 | `fried-fluid.js` | water you can stir: currents, waves, ink, a sea |
 | `fried-elements.js` | fire, water and light that act on each other: a candle, a spill, a burning floor, walls |
-| `fried-band.js` | music as lines of text, on the beat: riffs, players that come and go, a tempo |
+| `fried-riff.js` | music as lines of text, on the beat: riffs, players that come and go, a tempo |
 | `fried-foley.js` | the sounds of things that hit, by weight and speed: swing, hush, thud, slap, splash, roll, and combo steps |
 | `fried-sound.js` | sounds: short ones, ones that last and bend, heard near or far and behind walls; no files |
 | `fried-terrain.js` | ground with height, known only in places: a map to uncover, hills to tilt and turn |
@@ -1890,10 +1890,10 @@ between. What it costs, on a desktop's kind of processor: half a millisecond a s
 screen on fire, far less for one fire; a lasting voice of five parts, changed every frame, 0.03 ms a frame and
 about 1.5% of one core's audio. Types are in `addons/fried-sound.d.ts`.
 
-## fried-band.js — optional music, written down as text
+## fried-riff.js — optional music, written down as text
 
 ```js
-import { createBand } from "./addons/fried-band.js";
+import { createBand } from "./addons/fried-riff.js";
 import { createSound } from "./addons/fried-sound.js";
 
 const sound = createSound({ sounds: {                                            // instruments: a bass is an E here, so a line's 0 is one
@@ -1942,7 +1942,7 @@ function update() {                                                             
 function change(step, at) { sound.cut({ group: "band", at, ringing: false }); n = step; next = at; }
 ```
 
-`examples/band/` has three riffs, seven players to tap in and out, a tempo, and a blow over all of it.
+`examples/riff/` has three riffs, seven players to tap in and out, a tempo, and a blow over all of it.
 
 ## fried-foley.js — optional sounds of things that hit, by plain numbers
 

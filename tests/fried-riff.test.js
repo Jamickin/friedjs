@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createBand } from "../addons/fried-band.js";
+import { createBand } from "../addons/fried-riff.js";
 import { FOLEY, createFoley } from "../addons/fried-foley.js";
 import { createSound } from "../addons/fried-sound.js";
 import { createMouse, findText, gridText } from "../addons/fried-probe.js";
-import { createApp, PLAYERS, RIFFS, SOUNDS } from "../examples/band/app.js";
+import { createApp, PLAYERS, RIFFS, SOUNDS } from "../examples/riff/app.js";
 import { offline } from "./helpers/offline-audio.js";
 
 const RATE = 48000, peak = (a) => a.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
