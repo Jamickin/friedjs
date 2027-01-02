@@ -7,7 +7,7 @@ export interface CardModel { mesh: { triangles: number; positions: Float32Array;
 export interface CardScene {
   camera: { pos: V3; look: V3; fov?: number };
   meshes: readonly CardModel[];
-  sun?: { dir: V3; col?: V3 | number; power?: number };
+  sun?: { dir: V3; col?: V3 | number; power?: number } | null;
   lights?: readonly { p: V3; col?: V3 | number; power?: number; r?: number; /** It throws shadows (`fried-shadows`); where none says so, the first ones do. */ shadows?: boolean }[];
   ambient?: V3;
   outline?: boolean;

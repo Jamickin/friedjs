@@ -7,6 +7,15 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.103.0] - 2027-01-02
+
+### Added
+- `fried-painter`: a `fried-mesh` scene drawn by the processor or by the graphics card, whichever is quicker where it is seen. It starts on the processor, tries the card once pictures take longer than 6 ms, has the two draw by turns on the real scene for a second or two and keeps the better one. While pictures don't come smoothly it looks again now and then, as a phone's pace changes. `way` lets a player choose, `found` and `start` keep the answer for the next visit.
+
+### Changed
+- `fried-mesh`: about a fifth less time for a picture in the 8-bit look and a twentieth in the smooth one. The picture is the same to the last character. What holds for a whole face (ink, ground, how dense) is worked out once for it, tones in steps are looked up, and a grid of `createGrid` is filled directly. A game changes nothing. One with a `pick` or a `cell` of its own, a grid with a `set` of its own, models with pictures on them and reflections run as before.
+- `fried-card`: the step that paints the screen does without divisions of whole numbers, for the cards of phones, and models that move go into a few rooms in turn instead of a new one in every picture. The same picture. It is no longer called a thing for desktops: on one phone it finished a picture of moving ships 8 to 12 ms sooner than before, and at 30,000 characters it was quicker than the processor each time it was measured, by a tenth on one occasion and by three times on another.
+
 ## [0.102.0] - 2027-01-02
 
 ### Added

@@ -207,14 +207,21 @@ export function pickLit(cell, out = { ch: 0, fg: 0 }) {
     return { ch: tone < 0.04 && !cell.own ? BLANK : cell.ch, fg };
   }
   const rp = cell.ramp, last = rp.length - 1;
-  // (Grain only where there is light to have it: the dark stays dark, not a field of dots.)
-  let k = Math.floor(tone * last + 0.5 + (tone > 0.14 ? (cell.grain - 0.5) * 0.8 : 0));
-  k = k < 0 ? 0 : k > last ? last : k;
-  if (tone < 0.06) k = 0;
-  const v = (0.2 + 1.55 * tone) / m;
-  out.ch = rp[k]; out.fg = litColor(cell.albedo, lr * v, lg * v, lb * v);
+  litFace(cell, LIT);
+  const k = Math.floor(LIT.at + (cell.grain - 0.5) * LIT.by);
+  out.ch = rp[k < 0 ? 0 : k > last ? last : k]; out.fg = LIT.fg;
   return out;
 }
+// What holds for a whole face: its ink, and how the grain chooses among the ramp's glyphs (fried-look's `cell.face` answers the same way).
+// (Grain only where there is light to have it: the dark stays dark, not a field of dots.)
+function litFace(cell, out) {
+  const light = cell.light, lr = light[0], lg = light[1], lb = light[2], tone = cell.tone, dark = tone < 0.06, v = (0.2 + 1.55 * tone) / Math.max(lr, lg, lb, 1e-3);
+  out.at = dark ? 0 : tone * (cell.ramp.length - 1) + 0.5; out.by = dark || !(tone > 0.14) ? 0 : 0.8; out.round = false; out.low = 0;
+  out.fg = litColor(cell.albedo, lr * v, lg * v, lb * v);
+  return out;
+}
+const LIT = { at: 0.5, by: 0.5, round: false, low: 0, fg: 0 };
+Object.defineProperty(pickLit, "face", { value: litFace });
 // The same in a look of fried's own (a createLook from fried-look), any of which may be on paper.
 const pickLook = (look, c) => (c.emit ? { ch: c.ch || 0x2a, fg: look.shine(c.emit) } : c.ch ? { ch: c.ch, fg: look.drawn(c.albedo, c.tone, c.light) } : look.bare(c.ramp, c.albedo, c.tone, c.grain - 0.5, c.light));
 const edgeLit = (fg, albedo, fade) => mixColor(fg, scaleColor(mixColor(albedo, 0xffffff, 0.25), Math.max(0.15, fade)), 0.55);
