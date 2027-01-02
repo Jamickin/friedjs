@@ -7,6 +7,22 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [Unreleased]
+
+### Changed
+- Less work and far less rubbish for the same physics, every number the same to the last bit.
+  - `fried-solid`: a step throws away a third to a twentieth of what it did and takes about half the time. A ship in 300 pieces: 5 to 8 ms a step before, 1.4 now.
+  - `fried-hulls`: about half the rubbish of a fleet.
+  - `fried-break`, `fried-solid`: a wall of 200 bricks is taken in and broken for the first time in a third of the time.
+  - `fried-shipyard`: `checkShip` takes a third of the time.
+- `fried-solid`: a body has all its fields from the start (`wet`, `inside`, `rooms`, `joints` and others that `fried-float` and `fried-break` write), so listing its keys gives more of them.
+
+### Fixed
+- `fried-hulls`: a ship whose hull was taken away with `drop` took over the body of the next one that was launched: `spot`, `pump` and the water in her went by the new ship. Her `hull` is -1 now, as the docs say.
+- `fried-solid` with `fried-float`: splinters of a plank that had lain in the water never counted as under it and so never came to rest. They do now, and lie still.
+- `fried-hulls-mesh`: `repaint` left a model behind for every colour there ever was.
+- `fried-hulls`: `rounds` or `batch` of 0 is refused with a message: things sank into the ground, and blasts never came. A stone without `strong` can't be broken, as meant, in place of having no strength that is a number.
+
 ## [0.105.0] - 2027-01-02
 
 ### Added
