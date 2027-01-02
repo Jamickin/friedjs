@@ -1155,7 +1155,7 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: 2 more in `tests/fried-backing.test.js`.
 - gates run: see the pull request.
 
-## 99. A wind that gets fuller, not higher (unreleased)
+## 99. A wind that gets fuller, not higher (0.67.0)
 - id: 99
 - date: 2026-12-29
 - friction evidence: James, of the wind in Bat That Slime, passed on by its session: "The wind is too high pitched, check fried for other sounds." fried had none, so the game took a looped noise at 900 Hz and turned its pitch from 0.7 to 2.2 with the speed.
@@ -1168,9 +1168,33 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - how deep it starts, changed on 29 Dec: James, asked whether this wind, the hit stop and the hits may go in: "Deeper is better", read as being about the wind. `tone` was 1 and is 0.8. At full speed half of it now lies under 339 Hz
   (398 before; the slime's own has 328). Over 450 Hz, which is what a small phone's loudspeaker has of it, it's 2 dB quieter at full speed, as loud as the slime's own there. 0.7 would lose 4 dB and 0.6 6, at low speeds more: that's why it stops at 0.8.
 - cost: 12 ms of a cloud core for each second of sound in the test's device, 5 for the old wind; 0.6 MB for the noise, made once when the first wind is.
-- not checked: how it sounds, by anyone; a real browser or phone.
+- heard: by the owner, on its page, first the lighter one, then this; asked whether it sounds right and may go in, he said yes. Not checked: what a real phone makes of it, in figures; the game with it.
 - change 2, `drift`: the slime's session found that a loop's `flutter` rattles in a wind: it takes a new level in hard steps (told as 20 a second; 10 it is, every sixth of 60). For a fire that's what crackling is, so the roar stays, and who wants gusts says how slowly.
 - not changed: all of `SOUNDS` and the page's old wind, three seeds each, compared with 0.65.0: the same to the last sample.
 - tests: 12 more in `tests/fried-sound.test.js`, most by rendering it (`tests/helpers/offline-audio.js`, which the engines' draft has as well, the same file).
 - gates run: see the pull request.
 - consumers migrated: none. The slime's session made a wind of its own meanwhile: a loop at 320 Hz with a quarter more pitch at full speed. It's on the preview page beside this one.
+
+## 102. A scene drawn by the graphics card (0.66.0)
+- id: 102
+- date: 2026-12-28
+- friction evidence: James, of the taxi with its background colours on: "AWESOME! now, im on desktop, can we cater for desktop little more and have the farther parts be settingsable where it can be finer as to where it feels 3d and not painted? i wanna push this engine as far as it can go." Finer characters cost by the character: at 2560 x 1440 in 4 x 8 pixels a picture took 41 ms on the server (26 the scene, 15 the painting), and 63 in 3 x 6.
+- change, `addons/fried-card.js`: the three steps of today's way on the card. Triangles onto a picture with a point for each character; each point lit, given its character, ink, ground and lines by `fried-mesh`'s, `fried-look`'s and `fried-backing`'s own sums; the characters painted with `fried-grid`'s own glyphs, bands and rounding.
+- not a flag in `fried-mesh`: `pick` is JavaScript and can't run there. What the taxi's says is in `rules`, as numbers, and what is left a game writes in the card's language. A canvas is 2D or the card's for good, so a game has one for each.
+- measured on James's desktop (GTX 1660 Ti, his browser, 1095 x 784, colours on), the first version, ms a picture, today and card: 6 x 12 9.1 and 0.5; 4 x 8 12 and 0.9; 3 x 6 17 and 0.5.
+- what the taxi reads back from a picture (the taxi's own session wrote the list): depth at a few points, for words, smoke, dashes, trails. Asking a card holds the page up until it is done, so the question goes to the card with the character (`over`, `at`), and what a game has to know by itself comes back later (`ask`, `last`, `hides`).
+- the taxi lifted its own characters out of the finished picture by id, which can't be done here: `layer` draws those models by themselves, hidden by the scene. `fried-mesh` got the same (`before`), so a game keeps one way of doing it.
+- the blur went onto the card too. Smeared by a 2D canvas on top, all that lies on the card's one canvas would smear, words and car included.
+- the character is chosen in two places now, which is what this costs. `tests/helpers/card-compare.mjs` draws 36 scenes both ways and compares every pixel, on Mesa's software card through an addon built on the spot (`tests/helpers/gl/`): 99.85% to 100% of the characters are the same, 98.2% for a woodcut in an ink of its own (the rest one step of colour off). The test skips itself where there is no gcc, Xvfb or Mesa.
+- found on the way: a keep of 0.55 handed on as 0.45 changed one character in twenty and looked right to the eye. The comparison found it at once.
+- 29 Dec, eight faults found by the taxi, which had it running on its page. All eight were real, each with a test that failed first. The worst: `ramp.flat` is true for every list, since lists have a method of that name, so all surfaces took their characters from their grain and not from the light. The comparison had missed it because its own "today" asked the same wrong way: one character in four was wrong in both. It asks for `true` now, as do the two road examples, whose walls and cars show their light again.
+- the other seven: one key for ramp, id, lamp and colour was more than a number holds exactly from id 255 on (nearly equal colours mixed); a model rewritten where it stood stayed as it was (a few of its corners are looked at now, `mesh.stamp` for a single one); a ramp was known by which list it was, not by what is in it; `more` brightened the ground of small characters too, a seam; a game's own pictures had no way in but the raw card (`rules.own` takes `{ width, height, data }` now, `put` sends a part: the same plain picture that maps on models are to use); no smear for a layer, no breath for what shines; small characters took the scene's lines.
+- the taxi tried it with those mended and all its workarounds came out. The look at corners cost it: from 1.9 to 2.9 ms a picture of the processor's time with 460 models. A mesh with a `stamp` goes by that alone now: 460 models 0.17 ms with the look, 0.04 stamped (Node, everything else of a picture left out), as it was before the look.
+- looking for a street lamp's dot in the taxi that was another one after a switch (it was the taxi's own), this turned up: a model that only got another colour was sent with the picture until it had stood still for up to 16 pictures, and was drawn after all that is kept; of two faces in one plane the first drawn shows, so another one did. Now it is written anew where it lies, in the same picture, and only one that changes in every picture goes over with it
+- what goes over with each picture was given as much room on the card as the most that ever went over at once, and that is a game's first picture, with everything in it: 6.4 MB twice a picture where 0.5 was needed, 1.2 ms a picture of the processor's time in a scene like the taxi's (Mesa's software card), 0.1 now
+- the taxi's 460 models were 2,400 with `fried-far`'s plainer copies, and those had no `stamp`, so 1,660 were looked at in every picture. A copy of a stamped mesh gets a stamp of its own now (`addons/fried-far.js`)
+- measured again on James's desktop after the fixes, the example in his browser at 1095 x 784, ms a picture, today and card: 6 x 12 15 and 0.9; 4 x 8 14 and 0.7; 3 x 6 21 and 0.8. It runs on the taxi's page too.
+- not checked: what a layer, words, blur and asking back cost on a real card, each by itself; another desktop than his; Safari, Firefox.
+- tests: `tests/fried-card.test.js` (16), one more in `tests/fried-far.test.js`, three more in `tests/fried-mesh.test.js`, one line in `tests/fried-look.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.

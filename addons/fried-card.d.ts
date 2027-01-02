@@ -1,0 +1,75 @@
+// Types for fried-card.js, for consumers written in TypeScript.
+type V3 = readonly number[];
+/** fried-grid's grid, as far as this needs it. */
+export interface CardGrid { cols: number; rows: number; n: number; ch: Uint32Array; fg: Uint32Array; bg: Uint32Array; [more: string]: any }
+/** fried-mesh's own. `id` has to be a number for `ids` to give it back. */
+export interface CardModel { mesh: { triangles: number; positions: Float32Array; normals: Float32Array; /** Once a mesh has one, it alone says whether its corners changed: another value whenever they do. */ stamp?: any; [more: string]: any }; color?: number; ramp?: string | readonly (string | number)[]; id?: any; emit?: any }
+export interface CardScene {
+  camera: { pos: V3; look: V3; fov?: number };
+  meshes: readonly CardModel[];
+  sun?: { dir: V3; col?: V3 | number; power?: number };
+  lights?: readonly { p: V3; col?: V3 | number; power?: number; r?: number }[];
+  ambient?: V3;
+  outline?: boolean;
+  creases?: number;
+}
+/** Ids from `from` up to, but not with, `to`. */
+export interface CardLift { from: number; to: number; least: number; times: number }
+export interface CardBreath { from: number; to?: number; within?: number }
+export interface CardRules {
+  from?: number;
+  evenly?: number;
+  high?: number;
+  air?: { from?: number; over: number; keep?: number };
+  veil?: { from: number; to: number };
+  beam?: { at: V3; way: V3; reach: number; wide: number; spread: number; under?: number; times: number };
+  height?: { at: number; over: number };
+  lift?: CardLift | readonly CardLift[];
+  band?: { ramp: readonly (string | number)[]; from?: number; over?: number; lit?: number; times?: number };
+  breath?: CardBreath | readonly CardBreath[];
+  /** The uniforms of the game's own `pick` and `sky`, by name. */
+  own?: { [name: string]: number | boolean | ArrayLike<number> | readonly V3[] | CardPicture };
+}
+/** A picture for a `sampler2D`: one to four numbers a point, its first row first. */
+export interface CardPicture { width: number; height: number; data: Uint8Array | Uint8ClampedArray | Float32Array; smooth?: boolean; repeat?: boolean; stamp?: any }
+/** CSS pixels. `grow`: out from `at`, by that part of the picture; `by`: along a way. */
+export interface CardBlur { at?: V3 | null; grow?: number; by?: V3; clear?: number; full?: number; much?: number; middle?: number; ground?: number | null; gain?: number | null; taps?: number }
+export interface CardOptions {
+  /** A look of fried-look's. */
+  look: any;
+  /** The game's fried-backing setting. */
+  backing?: any;
+  ground?: number;
+  cull?: boolean;
+  fade?: number;
+  small?: { per: number; from?: number; to?: number; more?: number; outline?: boolean; creases?: number } | null;
+  behind?: CardGrid | null;
+  layer?: { meshes: readonly CardModel[]; blur?: CardBlur | null } | null;
+  over?: CardGrid | { grid: CardGrid; at: Float32Array } | null;
+  blur?: CardBlur | null;
+  ask?: boolean | "colours";
+  rules?: CardRules;
+}
+export interface CardSeen { cols: number; rows: number; depth: Float32Array; ids: Int32Array; fg: Uint32Array | null; bg: Uint32Array | null; eye: { project(p: V3): number[] | null; [more: string]: any }; picture: number }
+export interface CardRenderer {
+  resize(cols: number, rows: number, cssWidth: number, cssHeight: number, ratio?: number): boolean;
+  /** false: nothing was drawn (no size yet, or the card's memory is lost). */
+  render(scene: CardScene, options: CardOptions): boolean;
+  draw(grid: CardGrid, options?: { small?: any; blur?: CardBlur | null; over?: CardGrid | { grid: CardGrid } | null }): boolean;
+  again(): boolean;
+  hides(p: V3, slack?: number): boolean;
+  /** Part of a picture in `rules.own` was written to. */
+  put(picture: CardPicture, x?: number, y?: number, width?: number, height?: number): void;
+  glyph(ch: string | number): number;
+  ramp(list: string | readonly (string | number)[]): number;
+  finish(): Uint8Array;
+  destroy(): void;
+  readonly last: CardSeen | null;
+  readonly picture: number;
+  readonly lost: boolean;
+  readonly cell: { w: number; h: number };
+  readonly name: string;
+  readonly stats: { triangles: number; calls: number; moving: number; held: number };
+}
+/** null where the browser gives no WebGL2. */
+export function createCardRenderer(options: { canvas: any; font?: string; weight?: string | number; fill?: number; pick?: string; sky?: string; makeCanvas?: (() => any) | null; changed?: (() => void) | null; fonts?: any }): CardRenderer | null;
