@@ -1,6 +1,6 @@
 // fried-swell.js: a sea seen from the side, as one row of water. Optional, and by itself: it imports nothing.
 //
-//   import { createSwell } from "./addons/fried-swell.js";
+//   // (createSwell is all it gives.)
 //   const swell = createSwell(192, { borders: "wrap" });
 //   swell.splash(60, { wide: 4, deep: 0.8 });      // something fell in at column 60
 //   swell.step(1 / 60);                            // a fixed number of times a second
