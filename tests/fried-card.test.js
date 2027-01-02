@@ -14,16 +14,16 @@ import { createScene } from "../examples/graphics-card/scene.js";
 
 // A card that takes every order and draws nothing: what fried-card asks of one can be counted, and nothing else is checked here.
 // (What it draws is checked by the last test, on a software card where there is one.)
-function noCard({ refuse = null, silent = false } = {}) {
-  const calls = {}, uniforms = [], says = { lost: false, errors: [] }; let id = 0;
+function noCard({ refuse = null, silent = false, aside = false } = {}) {
+  const calls = {}, uniforms = [], asked = [], says = { lost: false, errors: [], making: false }; let id = 0;
   const own = {
-    shaderSource: (x, text) => { x.text = text; }, getShaderParameter: (x) => !(refuse && refuse.test(x.text)), getShaderInfoLog: () => (silent ? "" : "0:7: no such thing"), getProgramParameter: (p, q) => (q === "ACTIVE_UNIFORMS" ? 0 : true), isContextLost: () => says.lost, getError: () => says.errors.shift() || 0, getExtension: () => null, getParameter: () => "none",
+    shaderSource: (x, text) => { x.text = text; }, getShaderParameter: (x) => !(refuse && refuse.test(x.text)), getShaderInfoLog: () => (silent ? "" : "0:7: no such thing"), attachShader: (p, x) => { (p.parts ||= []).push(x); }, getProgramParameter: (p, q) => { if (aside) asked.push(q); return q === "ACTIVE_UNIFORMS" ? 0 : q === 0x91b1 ? !says.making : !(refuse && p.parts.some((x) => refuse.test(x.text))); }, isContextLost: () => says.lost, getError: () => says.errors.shift() || 0, getExtension: (n) => (aside && n === "KHR_parallel_shader_compile" ? {} : null), getParameter: () => "none",
     // (As a browser: a card that is gone gives no mark to wait for, and asking about none is a mistake.)
     fenceSync: () => (says.lost ? null : { id: ++id }), clientWaitSync: (x) => { if (!x) throw new TypeError("parameter 1 is not of type 'WebGLSync'"); return "ALREADY_SIGNALED"; }, readPixels: (...a) => { if (ArrayBuffer.isView(a[6])) a[6].fill(0); }, getUniformLocation: () => ({}),
   };
   const gl = new Proxy(own, { get: (t, k) => { if (typeof k !== "string") return undefined; if (/^[A-Z][A-Z0-9_]*$/.test(k)) return /^TEXTURE0$/.test(k) ? 0 : k; return (...a) => { calls[k] = (calls[k] || 0) + 1; return t[k] ? t[k](...a) : /^create|^fence/.test(k) ? { id: ++id } : undefined; }; } });
   const heard = {}, canvas = { width: 0, height: 0, style: {}, getContext: (kind) => (kind === "webgl2" ? gl : null), addEventListener: (n, f) => { heard[n] = f; }, removeEventListener: (n) => { delete heard[n]; } };
-  return { canvas, calls, gl, uniforms, heard, says, fire: (n) => heard[n]({ preventDefault() {} }) };
+  return { canvas, calls, gl, uniforms, asked, heard, says, fire: (n) => heard[n]({ preventDefault() {} }) };
 }
 const pen = { clearRect() {}, save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, fillText() {}, fillRect() {}, measureText: () => ({ width: 1 }), getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }), putImageData() {}, createPattern: () => null };
 const makeCanvas = () => ({ width: 1, height: 1, style: {}, getContext: (kind) => (kind === "2d" ? pen : null) });
@@ -256,6 +256,24 @@ test("fried-card: a step that lights characters has each long part in it once, h
   }
   const all = new Map(); for (const t of taken) all.set(t, (all.get(t) || 0) + 1); assert.ok([...all].every(([t, n]) => n === 1 || /gl_Position/.test(t)));
   card.destroy();
+});
+
+test("fried-card: with beside the steps are made while the page goes on, all those of a picture at once, and nothing is asked that waits", () => {
+  const look = createLook("scratch"), scene = { camera: { pos: [0, 0, 0], look: [0, 0, -1], fov: 50 }, sun: { dir: [0, -1, 0] }, meshes: [wall()] }, on = (o, how = {}) => { const it = noCard(o), card = createCardRenderer({ canvas: it.canvas, makeCanvas, fonts: null, beside: true, ...how }); card.resize(20, 10, 160, 160, 1); return { ...it, card }; };
+  const { card, calls, says, asked } = on({ aside: true }); says.making = true;
+  for (let k = 0; k < 30; k++) assert.equal(card.render(scene, { look }), false); assert.equal(calls.linkProgram, 2, "the faces and the painting, begun once"); assert.ok(asked.every((q) => q === 0x91b1)); assert.equal(calls.getShaderParameter || 0, 0); assert.equal(card.trouble, null);
+  says.making = false; assert.equal(card.render(scene, { look }), true); assert.equal(calls.linkProgram, 3);
+  // An extra, with a layer: its four steps at once. And the picture without them is there all the while.
+  says.making = true; const shadows = createShadows(), more = { look, shadows, layer: { meshes: [wall()] } }, drawn = calls.drawArrays; assert.equal(card.render(scene, more), false); assert.equal(calls.linkProgram, 7); assert.equal(calls.drawArrays, drawn, "nothing is drawn of a picture that waits");
+  assert.equal(card.render(scene, { look }), true); for (let k = 0; k < 30; k++) card.render(scene, more); assert.equal(calls.linkProgram, 7); says.making = false; assert.equal(card.render(scene, more), true); assert.equal(calls.linkProgram, 7);
+  // (It came with this picture, however long it was waited for: a card that goes right after it goes for it.)
+  says.lost = true; assert.equal(card.render(scene, more), false); assert.deepEqual(card.without, ["shadows"]); card.destroy();
+  // A step that is refused is left out as ever, and made once.
+  const sore = on({ aside: true, refuse: /linesOf/ }); assert.equal(sore.card.render(scene, { look, shadows }), true); assert.deepEqual(sore.card.without, ["shadows"]); sore.card.destroy();
+  const bad = on({ aside: true, refuse: /Cell c = / }); assert.throws(() => bad.card.render(scene, { look }), /doesn't take its instructions/); const n = bad.calls.linkProgram; assert.throws(() => bad.card.render(scene, { look })); assert.equal(bad.calls.linkProgram, n); bad.card.destroy();
+  // A browser that can't: at once. And a page that didn't ask for it is never told to wait.
+  const old = on({}); old.says.making = true; assert.equal(old.card.render(scene, { look }), true); old.card.destroy();
+  const plain = on({ aside: true }, { beside: false }); plain.says.making = true; assert.equal(plain.card.render(scene, { look }), true); assert.ok(!plain.asked.includes(0x91b1)); plain.card.destroy();
 });
 
 test("fried-card draws what fried-mesh and fried-grid draw (on Mesa's software card, where there is one)", { timeout: 180000 }, (t) => {

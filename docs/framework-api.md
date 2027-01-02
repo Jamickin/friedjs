@@ -3333,6 +3333,10 @@ refused). And `card.trouble`, null or `{ say, more, times }`: `say` is a sentenc
 An extra (`reflections`, `shadows`, `maps`) that the card doesn't do is left out, in the same picture, and the rest is drawn: `card.without` is then `["maps"]`, and `card.trouble.say`
 has the sentence for it. So is one that had just come when the browser took the card away. `card.retry()` tries them once more; `createCardRenderer({ spare: false })` throws instead.
 
+Making the card's steps can take a browser seconds on Windows, at the first picture and when shadows, reflections or maps come on. With
+`createCardRenderer({ beside: true })` the browser makes them beside the page: `render` says false until they are there, so keep drawing by
+`fried-mesh` meanwhile, and the page never stands still. A browser that can't do that makes them at once, as without it.
+
 ```js
 function drawRoad(page, scene, options) {
   let done = false;

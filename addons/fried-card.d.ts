@@ -90,4 +90,4 @@ export interface CardRenderer {
   readonly stats: { triangles: number; calls: number; moving: number; held: number };
 }
 /** null where the browser gives no WebGL2. */
-export function createCardRenderer(options: { canvas: any; font?: string; weight?: string | number; fill?: number; pick?: string; sky?: string; makeCanvas?: (() => any) | null; changed?: (() => void) | null; fonts?: any; /** false: an extra that the card doesn't do is thrown, and not left out. */ spare?: boolean }): CardRenderer | null;
+export function createCardRenderer(options: { canvas: any; font?: string; weight?: string | number; fill?: number; pick?: string; sky?: string; makeCanvas?: (() => any) | null; changed?: (() => void) | null; fonts?: any; /** false: an extra that the card doesn't do is thrown, and not left out. */ spare?: boolean; /** true: the card's steps are made beside the page; until they are there `render` says false. */ beside?: boolean }): CardRenderer | null;

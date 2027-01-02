@@ -26,6 +26,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - `fried-card`: `card.trouble`, null or `{ say, more, times }`: what went wrong last, as a sentence for the page and as lines to copy (why, which card
   and browser, the size, how long each step took to make). What `render` throws has `say` and `more` too.
 - `fried-card`: an extra that the card doesn't do is left out and the rest is drawn: `card.without`, `card.retry()`, `spare: false` to have it thrown.
+- `fried-card`: `createCardRenderer({ beside: true })`: the browser makes the card's steps beside the page, and `render` says false until they are there.
 
 ### Changed
 - `fried-card`: the step that lights characters is a quarter to two fifths shorter, with the same picture to the pixel: each long part stands in it once, the look is written
