@@ -16,6 +16,33 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 
 Without it every sound is what it was, to the last sample.
 
+## [0.86.0] - 2027-01-02
+
+### Added
+- `fried-atlas`: any map drawn from above, in characters. It takes map data, a world made of it or a game's own functions, and only reads them. Pan, zoom round a finger, turn, names that keep out of
+  each other's way, marks, ways over it, and what was tapped. By whole characters at first, as 8-bit games move, and smooth as a setting.
+- `fried-atlas-looks`: six looks to swap at any time (plain, streets by day and night, ink, relief, radar, blocks), each by itself, and the parts to make another.
+- `fried-minimap`: the small map in the corner that goes along with somebody: square or round, north up or the way they look, with what lies further off pointed at from its rim.
+- `fried-atlas-tilt`: the same map on a table, tipped back, with its hills standing up.
+- `examples/atlas/`: one town to walk in, seven ways to draw it.
+
+Nothing that was there changes.
+
+## [0.85.0] - 2027-01-02
+
+### Added
+- `tooling/fried-custom.mjs`: changed copies of fried's files for one app, beside the main ones, with a list of what was changed and why (`fried.custom.json`). `make`, `why`, `list`,
+  and `update`, which joins a newer fried to the changes line by line, runs the app's test, and overwrites nothing where both changed the same lines. `make --cover` is for one function: the rest always comes from the main file.
+- `tooling/fried-sync.mjs`: after a sync it names the changed copies that wait for an update, and where it stops for a copy that was changed by hand it says how to keep that.
+
+## [0.84.0] - 2027-01-02
+
+### Added
+- `tooling/fried-sync.mjs`: `"needs": true` in a `fried.json` copies what the listed files import as well, and what those import, so the list holds only what the
+  app itself uses and can't fall behind when a file of fried's comes to need another one. Types bring the types they name. A file of the app's own that stands in the way is not written over.
+
+A `fried.json` without it does what it did.
+
 ## [0.83.0] - 2027-01-02
 
 ### Added

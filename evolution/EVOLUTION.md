@@ -1512,6 +1512,53 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: 18 more in `tests/fried-body.test.js` (66).
 - gates run: see the pull request.
 
+## 114. An app's list of files can't fall behind (0.84.0)
+- id: 114
+- date: 2027-01-02
+- friction evidence: James wants names for fried's engines, each imported as it's needed. A name will be a file that hands on its parts. Tried in a scratch copy: when such a file, or any other, comes to import one more, an app that lists its files by hand gets a warning from the sync and then a blank page (`ERR_MODULE_NOT_FOUND`). 23 of the 49 files in `addons/` need others today, `fried-far` five of them.
+- change, `tooling/fried-sync.mjs`: `"needs": true`. What a copied file imports by a path is copied too, and what that imports. It goes where the importing file looks for it, which in a flat target can be a folder up. A `.d.ts` brings the `.d.ts` files it names.
+- off unless asked for: an app that has its own stand-in for a file, or a bundler that finds it elsewhere, must go on getting its warning and no more.
+- not a list of what each module needs, kept by hand: the docs have such a sentence, and it is what fell behind.
+- two things it refuses: to write outside the app's folder, and over a file that nobody listed and no sync put there (`--overwrite` does it).
+- not followed: `import()` with a path. fried's files have none.
+- tests: 7 more in `tests/fried-sync.test.js`. One copies every file of `addons/` by its name alone and opens it.
+- gates run: see the pull request.
+- consumers migrated: none. A `fried.json` without `needs` gives the same files.
+
+## 115. Changed copies with a list (0.85.0)
+- id: 115
+- date: 2027-01-02
+- friction evidence: James asked for "fried.custom": components or modules that were changed, that deviate from the main one and can be used, without changing the system. Until now an app that changed a copy of fried's got stuck: the sync stops at it, and the only ways on were to change fried for everybody or to drop the change.
+- change, `tooling/fried-custom.mjs`: a file of the app's own in custom/, and a list beside it: what it is a copy of, the version and commit it began from, and why it was changed.
+- what was changed isn't written down by anybody. It is worked out from the main file of that commit, so it can't be wrong. Only the reason is a person's.
+- kept in the app and not in fried: one source of truth, and a change that turns out to be good for all is made in fried, by hand, as ever.
+- an update is a three-way join by lines (`git merge-file`), with the file it began from as the middle. Tried on the real `fried-body`: a changed constant and a new hitter on 0.60.0 were joined to 0.63.0 without help. To draft 73, where new lines stand right beside the constant, they weren't: the copy stayed on 0.63.0 and worked, and both stood side by side.
+- a join without a clash isn't yet a working file, so the app's own test runs on it, and the copy is put back when it fails.
+- `--cover` came out of trying: most of what an app wants different is one function or one list, and `export * from` with an export of the same name beside it is plain JavaScript. It has nothing to join.
+- not done: settings saved as a changed copy (for a front screen), a changed copy that the other modules use too, and types for one.
+- `tooling/fried-sync.mjs` exports `runCommand` for it, and names the copies that wait.
+- tests: `tests/fried-custom.test.js` (12), on a small fried with a history of its own.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 130. One map, drawn many ways (0.86.0)
+- id: 130
+- date: 2027-01-02
+- friction evidence: James: "Maps and minimaps to become fried modules too for rendering in different ways a map". The taxi draws its city map and its little map itself, each tied to its own list of streets, and the village draws its own again. Another look meant writing the map anew.
+- change: `addons/fried-atlas.js`, `addons/fried-atlas-looks.js`, `addons/fried-minimap.js` and `addons/fried-atlas-tilt.js`. Three things are kept apart: the map (the game's, only read), the look (what a street turns into) and the view (what is seen of it). A look never sees the map, only one character at a time with what lies there and beside it, so a new one is a page long and works for every map.
+- not one of `fried-terrain`'s drawings: that uncovers ground whose heights are known in places. The table uses it for its hills.
+- a word list in the middle: a map says "jacaranda-row", a look knows seventeen sorts. `as` joins them, and a word nobody explains is said once in the console.
+- the ground is painted in tiles of 32 x 16 characters. The first way painted the whole window at each step: 2 to 4 ms a picture while somebody walks, now 0.01 to 0.09 for a minimap. The smallest thing on the screen is always the same for one spot of the map, so nothing shimmers when it is pulled.
+- zoom goes in steps of the square root of two and by whole characters; `smooth` tells the canvas what lies between and draws nothing of its own. So 8-bit is the start and smooth a setting.
+- found on the way: houses of one size came out in three sizes by where they fell between characters (they are set on whole ones now); streets thinner than a character had gaps when one ran exactly between two rows, which a test at five turns and five distances found; where a thin street moved over by a row its line broke (`─` above `─`), so it takes the corner too now (`─┐`, `└─`); a contour that ran level looked like a street.
+- works with `fried-world` (a draft of its own, 76) but doesn't need it. What waits for 76: rules that fill a map in, mounds written as data, and endless ground.
+- measured (Node 22, a cloud machine, 72 x 63 characters): a screen anew 2.1 to 4.2 ms, pulled 0.04 to 0.13, still with names 0.05 to 0.16, tilted 2.2. Minified and packed: the atlas 11.4 KB, all six looks 3.7, the minimap 1.9, the table 2.4.
+- left out: finding the way from here to there (a game hands in the line), fog over what nobody has seen yet, several floors of one house.
+- not checked: a real browser or phone, Safari, Firefox, a screen reader, two fingers on glass, a whole game with it.
+- tests: `tests/fried-atlas.test.js` (19) and a consumer in `tests/types/atlas.ts`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
 ## 140. A blast, near and far (unreleased)
 - id: 140
 - date: 2027-01-02
