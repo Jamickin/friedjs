@@ -1,6 +1,6 @@
 // Types for fried-far.js, for consumers written in TypeScript. Lengths are in the scene's own units.
 /** What fried-mesh's createMesh and readStl give. */
-export interface Mesh { name: string; triangles: number; positions: Float32Array; normals: Float32Array; min: number[]; max: number[] }
+export interface Mesh { name: string; triangles: number; positions: Float32Array; normals: Float32Array; min: number[]; max: number[]; /** As fried-card reads it. A plainer copy of a mesh that has one gets one of its own. */ stamp?: any }
 export interface FarMesh {
   mesh: Mesh;
   color?: number;

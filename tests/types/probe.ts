@@ -42,3 +42,10 @@ const R = createRelief({ ...cells, filled: new Uint8Array(8) }, { rim: 3 }), sho
 const own: boolean = shone.mine;
 R.into(L, 1, 0).point({ x: 0, y: 0 });
 void [own, shone.bg[0], R.update().own[0]];
+// fried-loop: a blow
+import { createLoop, IMPACTS, type Impact, type Loop } from "../../addons/fried-loop.js";
+const blow: Impact = { ...IMPACTS.heavy, still: 0.14 };
+const looped: Loop = createLoop({ step: 1 / 60, reducedMotion: false, update(dt, time) { if (time > 1 && dt > 0) looped.impact(blow); }, render(alpha, frameDt) { alpha.toFixed(frameDt); } });
+const felt: boolean = looped.start().once(2).impact(null) || looped.impact(); looped.now.toFixed(looped.pace); void felt;
+// @ts-expect-error a name that isn't one
+looped.impact({ stil: 1 });

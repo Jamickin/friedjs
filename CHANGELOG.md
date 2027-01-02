@@ -16,12 +16,68 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - `fried-mesh`: an entry takes `maps` and `rest`, `createMesh` takes `uv`, `render` takes `maps: false` and `steps`, how many shades light has.
 - `fried-light`: `sceneLight(hour)`, the light of an hour for a scene of models.
 - `fried-relief`: light for a picture seen from the side. `createRelief(picture)` makes it round from its outline alone, `light({ sun, ambient, lamps, steps })` gives it a
-  lit side and a dark side, in steps or smooth. Kept: the same light again costs nothing. Imports nothing.
+  lit side and a dark side, in steps or smooth. Cream stays cream in the shade of a blue sky (`hue`). Kept: the same light again costs nothing. Imports nothing.
 - `fried-light`: `sceneLight(hour, { front: true })`, the same sun for a scene seen from the side: as far to the left or right and as high, but on our side.
 - `examples/relief`: a robin, flat and round, under a sun to be dragged.
 - `examples/maps`: a yard with each map on a switch, the sun on a slider, and room for pictures of one's own.
 
-A model without maps is drawn as it was.
+Without them everything is drawn as it was.
+
+## [0.69.0] - 2027-01-02
+
+### Added
+- `fried-loop`: hit stop and slow motion. `loop.impact(IMPACTS.heavy)` where the bat meets the ball: the game's time stands still for a
+  moment, goes on slowly and comes back, in steps or smoothly. The updates are the same ones, only later, and the same at any number of
+  pictures a second. A stronger blow takes over a running one, a weaker one cuts nothing short, and where less motion is asked for nothing stands still.
+- `fried-loop`: `loop.now`, the game's time for sparks, flames and colours, and `loop.pace`, how fast it goes just now, for a sound to bend by.
+- `fried-loop`: types, `addons/fried-loop.d.ts`.
+- `examples/impact/`: a light, a heavy and a perfect blow to feel, with and without.
+
+### Changed
+- `fried-panel`: "what it costs" leaves blows out while it times, or pictures that stand still would look cheap.
+
+A loop that nobody calls `impact` on does what it did, to the last digit.
+
+## [0.68.0] - 2027-01-02
+
+### Added
+- `fried-foley`: sounds by plain numbers, for things that hit. `foley.hit({ weight, speed, wet, perfect, wait })`: a short hush, a thud that is deeper and longer by weight,
+  a wet slap on it, and a ring for a blow that is just right. `swing({ weight, speed, wait })` is loudest at the moment it passes. Each layer alone too, and `foley.time` for slow motion.
+  `splash({ size, speed })`, with drops after it; `roll()`, which lasts as long as a thing rolls or slides, by speed, weight and ground (`GROUNDS`); `combo({ step })`, one note up a scale for each
+  step, in tune, and down again with `lost`.
+- `fried-sound`: `set({ dull })` takes the top off everything at once, as under water.
+- `fried-sound`: `play(name, { from })` leaves so many seconds of its beginning out, softly, and `over` takes a share too (0..1).
+- `fried-sound`: `hush({ wait, long, deep, back })`, all goes quiet for a moment but what is played with `over: true`, which gets the room the others left.
+- `examples/foley/`: a light, a heavy and a perfect hit at one press each, each layer alone, and what comes after: splash, roll, combo, under water.
+
+Without them every sound is what it was, to the last sample.
+
+## [0.67.0] - 2027-01-02
+
+### Added
+- `fried-sound`: `soundWind(sound, rules)`, the wind past something that flies or falls. `update({ speed }, seconds)` every frame: faster is louder and
+  fuller, and hardly higher. It swells, beats a little, starts and ends softly, and doesn't come round again. `WIND` has its settings: how loud, at what speed, how deep. It starts deep; `tone: 1` is lighter.
+- `fried-sound`: `drift` for a part with `flutter`: seconds from one level to the next, eased. A loop can swell like a gust; without it the
+  levels change in steps, every six frames, as they did.
+- `examples/wind/`: a page to hear it, with a slider for the speed, a whole flight, and a wind whose pitch climbs beside it.
+
+Without them every sound is what it was, to the last sample.
+
+## [0.66.0] - 2026-12-29
+
+### Added
+- `fried-far`: a plainer copy of a mesh that has a `stamp` gets one of its own, so `fried-card` doesn't look at its corners in every picture.
+- `fried-card`: a scene of `fried-mesh`'s drawn in characters by the graphics card (WebGL2), for desktops. `createCardRenderer({
+  canvas })` gives null where there is none; `render(scene, { look, backing, rules, small, behind, layer, over, blur, ask })` draws
+  what `fried-mesh` and `fried-grid` draw, in all four looks, with small characters far off, lamps, a sky, models on a layer of
+  their own, characters hidden by depth and speed blur on one canvas. `rules` says in numbers what a `pick` would, and a game's own
+  `pick` and `sky` may be written in the card's language, with pictures of its own as plain data. `last` and `hides` tell what lies where, a picture or two later.
+- `fried-mesh`: `before`, the `depth` of another picture: only what is nearer is drawn, the rest left empty, for models on a layer.
+  `hideBehind(grid, at, depth)` empties the characters that something stands before.
+- `fried-grid`: `drawGlyph` and `inkBand`, how it draws a glyph and which of its eight brightnesses an ink takes.
+- `fried-look`: a look says its `ink`.
+
+Without them everything is drawn as it was.
 
 ## [0.65.0] - 2026-12-29
 
