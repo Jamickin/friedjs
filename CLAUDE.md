@@ -77,15 +77,15 @@ and timers are plain JavaScript. Everything else is optional, in `addons/`:
   `fried-preload.js`.
 - **Screens made of characters** (a game, a visualisation, anything that
   moves every frame): `fried-grid.js`, `fried-loop.js`, `fried-pointer.js`,
-  `fried-grid-ui.js`, `fried-raster.js`, `fried-light.js`, `fried-look.js`, `fried-backing.js`,
-  `fried-cycle.js`, `fried-fire.js`, `fried-fluid.js`, `fried-elements.js`, `fried-sound.js`, `fried-foley.js`, `fried-terrain.js`, `fried-ornate.js`, `fried-gilt.js`, `fried-march.js`,
-  `fried-mesh.js`, `fried-far.js`, `fried-fine.js`, `fried-card.js`, `fried-layer.js`, `fried-shutter.js`, `fried-reel.js`, `fried-tape.js`, `fried-panel.js` (for testing any of these). Use `fried-look.js` for any new one
+  `fried-grid-ui.js`, `fried-raster.js`, `fried-light.js`, `fried-relief.js`, `fried-look.js`, `fried-backing.js`, `fried-smooth.js` (from 8-bit to smooth),
+  `fried-cycle.js`, `fried-fire.js`, `fried-fluid.js`, `fried-swell.js`, `fried-elements.js`, `fried-sound.js`, `fried-engine.js`, `fried-foley.js`, `fried-riff.js`, `fried-terrain.js`, `fried-atlas.js`, `fried-atlas-looks.js`, `fried-minimap.js`, `fried-atlas-tilt.js`, `fried-ornate.js`, `fried-gilt.js`, `fried-march.js`,
+  `fried-mesh.js`, `fried-maps.js`, `fried-shadows.js`, `fried-reflections.js`, `fried-far.js`, `fried-fine.js`, `fried-card.js`, `fried-layer.js`, `fried-shutter.js`, `fried-reel.js`, `fried-tape.js`, `fried-panel.js` (for testing any of these), `fried-peek.js`, `fried-day.js`. Use `fried-look.js` for any new one
   unless the owner asks for another style.
 - **Rules of a game, no pictures**: `fried-body.js` (weight, bounce, grip, air),
-  `fried-current.js` (streams, swirls, tides),
-  `fried-float.js` (what floats, fills and sinks),
-  `fried-break.js` (what comes apart where it is hit),
   `fried-solid.js` (crates, planks, hulls with corners),
+  `fried-current.js` (streams, swirls, tides),
+  `fried-break.js` (what comes apart where it is hit),
+  `fried-float.js` (what floats, fills and sinks),
   `fried-minds.js` and `fried-drivers.js` (those who decide for themselves).
 - **Text, sites, records**: `fried-epub.js`, `fried-lexicon.js`,
   `fried-forge.js`, `fried-brain.js`.
@@ -141,8 +141,10 @@ has to be an expression. When no op fits, edit by hand and say so.
 
 The app keeps its own copies of the files it uses, listed in its
 `fried.json`; `node tooling/fried-sync.mjs /path/to/the/app` copies them
-("Copying fried into an app" in `docs/framework-api.md`). Never edit a copy:
-the next sync writes over it. Fix it here.
+("Copying fried into an app" in `docs/framework-api.md`); with `"needs": true`
+in it, what those files import comes along. Never edit a copy:
+the next sync writes over it. Fix it here, or, for what only that app wants,
+make a changed copy ("Changed copies", same file).
 
 ## Changing fried itself
 
