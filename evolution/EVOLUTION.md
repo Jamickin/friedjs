@@ -1783,6 +1783,45 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - measured: a picture 0.2 ms, 0.8 with a slider in the hand, 13 to lay out the page anew (Node, 390 x 844 at three pixels to one; the canvas itself isn't in it). The page is 87 KB packed.
 - not checked: a real browser, a real phone, a screen reader, how it sounds, any game with such a file.
 - tests: `tests/fried-front.test.js`: every control pressed at twelve sizes; one more in `tests/fried-custom.test.js`.
+
+## 158. A sea that is drawn and ridden by the same sum (0.100.0)
+- id: 158
+- date: 2027-01-02
+- friction evidence: James, for What Floats: "We want to try and find a way to use Fried to always have it very performant and optimized. The 3D element, the camera that moves, the flotsam, debris, collision, destructibility, the waves, the currents [...] everything." Second on that game's list of needs, after the materials: one `level(x, z)` for the drawn sheet and for the force that floats a hull. Its own trial had two sines, as fast as the game liked.
+- change: `addons/fried-sea.js`, `addons/fried-sea-mesh.js`, `examples/sea/`; `fried.flow` hands on the first.
+- why a sum of waves and not a simulation: it can be asked anywhere, at any moment, by anybody, at the same cost, and two players get the same answer. A sheet that is worked out step by step (`fried-fluid`) has an edge, a size and a past.
+- why corners don't move sideways (Gerstner): then the height at (x, z) is no longer one sum but a search, and hull and picture would differ by what the search misses. Crests are sharpened by a second wave of half the length instead, as Stokes worked it out.
+- why two files: a game that only reckons, or a server, needs no camera. `fried-sea` imports nothing.
+- why its own sine, powers and logarithm: browsers differ in the last digit, and after an hour so would two seas.
+- why the waves of a wind sit at fixed paces: then a rising wind makes the same waves grow, and a slider of winds needs no more than two or three extra ones at a time.
+- found on the way: water worked out by depth under the surface as it stands now doesn't carry anything along. Measured from the longer waves that each one rides on, a leaf goes round and a little forward, as real ones do.
+- found on the way: with light as steep as the real slopes the sea looked like a floor. `relief` 2 tilts it for the light alone.
+- numbers: heights after JONSWAP (Hasselmann 1973), shape after Bretschneider, foam after Monahan and O'Muircheartaigh (1980); checked against the Met Office's Beaufort table.
+- found before it went in: James, of What Floats' own sea on his phone: "Faraway rendering of the ascii makes this shape. We need to avoid that." This one had it too, worst from above: squares and diamonds, up to a fifth of a phone's picture wide. Three causes. Its triangles were laid in rings round the eye without asking how large they come out on the screen; each triangle and each patch of foam had one colour, so its own outline showed; and waves of less than three corners were drawn as longer ones that aren't there.
+- mended by laying it in rows of the picture (each row of characters meets the water in a line, along which a character is as many metres wide throughout, so a row of spots is still one `line`), by cutting triangles where the colour or the foam changes, and by leaving out of a row each wave that turns more than a third between two spots or two rows. Rings that stay where they are in the world looked safer against shimmer; measured, a gliding eye sees less of it than before from four of five places and as little from the fifth, the spyglass.
+- measured against the same picture drawn five times finer and averaged, phone size: in a storm from above it was 39 off (of 255) and is 20, from low down 29 and 9, and what is left is mostly foam too small to show.
+- limits asked for, a picture: 0.8 ms on a phone, 0.2 on a PC. Measured in Node on a cloud machine: 0.2 for a phone's picture and 0.3 in a storm from low down, 0.5 to 0.7 for 320 x 90 characters. Taken times five for a phone that is 1 to 1.5.
+- not checked: a real browser, a real phone, the graphics card, Safari, Firefox, any game with it.
+- tests: `tests/fried-sea.test.js`, `tests/sea-page.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 159. The air after a blast (0.101.0)
+- id: 159
+- date: 2027-01-02
+- friction evidence: James: "Make sure there's air pressure changes on explosions for that extra oomph, customizable to be more slow so it's more arcady". `fried-blast`'s own docs said "nothing is sucked back after it".
+- change: `addons/fried-pressure.js`; `drawAir`, `breath` and `slow` in `fried-burst`; `rush` in `fried-foley`; `examples/blast/`.
+- why a module of its own: it reads `blasts.list` and uses `shove`, and `fried-blast` didn't change by a letter. So a game that has blasts today can't get another path from it. It stands beside the door `fried.fall`, as few want it.
+- why `slow` is one number: a wave has a length. Slow its front and everything in it takes longer by itself, so speed is enough to say how slow. Only the pull and how long it lasts are helped along besides, as a pull as weak as in life is hardly seen.
+- why kPa stay as in life at any `slow`: a game sets once at what pressure a window goes, and then plays with the slider.
+- the pull is asked anew at every step from where a thing is then, and nothing is kept for each thing: no rubbish, and pieces that come about meanwhile are pulled as well. How much of it is through is known exactly at any moment, so the length of a step doesn't matter.
+- real: the cubic in time and the ratio of pull to push, `z / (z + 1.6)`, from four measured distances (Rigby and others, 2014, table 1).
+- tried and given up: no limit on how fast it pulls. A ball of 0.6 kg went in at 20 m/s and out at the other side.
+- found on the way: a sound that begins right under a full bang isn't played at all, since the bang has taken all the room. So `rush` is called once it is a third of the way in.
+- flashes: counted by luma in blocks of 10 x 5 characters over a chain of three, with the air and without: blocks over three flashes in a second 0 to 3.4 % against 1.7 to 6 %.
+- left out: water (a blast on or under it), things with corners turning in the pull, walls that throw it back, a front for it (`fried.fall.front`).
+- not checked: a real browser, a real phone, how it sounds, any game with it.
+- tests: `tests/fried-pressure.test.js`, and more in `tests/fried-burst.test.js`, `tests/fried-foley.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
 

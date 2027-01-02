@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { BOOMS, createFoley, FOLEY, FOLEY_RULES, GROUNDS } from "../addons/fried-foley.js";
+import { BOOMS, createFoley, FOLEY, FOLEY_RULES, GROUNDS, GUSTS } from "../addons/fried-foley.js";
 import { createSound, renderSound, SOUNDS } from "../addons/fried-sound.js";
 import { createMouse, findText, gridText } from "../addons/fried-probe.js";
 import { createApp, FARS, HITS } from "../examples/foley/app.js";
@@ -11,7 +11,7 @@ const peak = (a) => a.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
 function listener() { const log = []; return { log, play(name, o) { log.push({ name, ...o }); return true; }, hush(o) { log.push({ name: "hush", ...o }); } }; }
 /** What it says, rendered: `events` are `[second, (foley, sound) => ...]`. */
 async function rendered(sec, events, { rules = {}, hum = 0, rate = 24000 } = {}) {
-  const ctx = offline({ rate }), sound = createSound({ context: () => ctx, rest: 0, volume: 1, sounds: { ...FOLEY, ...BOOMS } }).wake(), foley = createFoley(sound, rules), out = new Float32Array(Math.round(sec * rate)), left = [...events];
+  const ctx = offline({ rate }), sound = createSound({ context: () => ctx, rest: 0, volume: 1, sounds: { ...FOLEY, ...BOOMS, ...GUSTS } }).wake(), foley = createFoley(sound, rules), out = new Float32Array(Math.round(sec * rate)), left = [...events];
   await 0; await 0; const v = sound.voice({ freq: 2000, parts: { a: { wave: "sine" } } });
   for (let i = 0, f = 0; i < out.length; i = ctx.render(out, i)) for (; (f / 60) * rate <= i; f++) { v.set({ volume: hum }); while (left.length && left[0][0] <= f / 60 + 1e-9) left.shift()[1](foley, sound); }
   return { out, at: (t, long = 0.02) => { const a = out.subarray(Math.round(t * rate), Math.round((t + long) * rate)); let s = 0; for (const x of a) s += x * x; return 10 * Math.log10(s / a.length + 1e-12); } };
@@ -145,6 +145,13 @@ test("foley: a row of blasts: each is heard over the last, they share a tail, an
   const l = listener(), clock = Object.assign(l, { time: 1 }), f = createFoley(clock), tails = () => l.log.filter((p) => p.name.startsWith("tail")).length; f.boom({ size: 1 }); clock.time = 1.1; f.boom({ size: 1 }); assert.equal(tails(), 1); clock.time = 1.2; f.boom({ size: 0.1, far: 400 }); assert.equal(tails(), 2, "one that is heard a good deal later has its own"); clock.time = 4; f.boom({ size: 1 }); assert.equal(tails(), 3);
   clock.time = 9; f.boom({ size: 0, far: 60 }); f.boom({ size: 1 }); assert.equal(tails(), 5, "and so has one that is much louder");
   const slow = listener(), g = createFoley(slow); g.time = 0.25; g.boom({ size: 1, far: 34 }); assert.ok(Math.abs(slow.log.find((p) => p.name === "thump4").wait - 0.4) < 1e-9 && slow.log.find((p) => p.name === "thump4").pitch < 0.6, "slow motion: later and deeper");
+});
+
+test("foley: the air that comes back swells for as long as it is said to, falls shut, and is heard under the blast", async () => {
+  for (const [name, s] of Object.entries(GUSTS)) { assert.ok(!(name in SOUNDS) && !(name in FOLEY) && !(name in BOOMS), name); for (let seed = 1; seed <= s.takes; seed++) { const a = renderSound(s, { seed }); assert.ok(peak(a) <= 1 && Math.abs(a.at(-1)) < 0.1, name); } }
+  for (const long of [0.2, 0.35, 0.6, 1]) { const { out, at } = await rendered(2, [[0.1, (f) => f.rush({ size: 1, long })]]), s = shape(out); assert.ok(Math.abs(s.most - 0.1 - long) < 0.12 * long + 0.04, `${long}: loudest at ${s.most - 0.1}`); assert.ok(at(0.1 + long * 0.85, 0.03) > at(0.1 + long * 0.25, 0.03) + 6, "it swells"); assert.ok(at(0.1 + long + 0.5) < -50 && peak(out) < 0.9); }
+  const both = await rendered(2.5, [[0.1, (f) => f.boom({ size: 1 })], [0.3, (f) => f.rush({ size: 1, long: 0.6, past: 0.2 })]]), alone = await rendered(2.5, [[0.1, (f) => f.boom({ size: 1 })]]); assert.ok(peak(both.out) < 0.95); assert.ok(both.at(0.68, 0.06) > alone.at(0.68, 0.06) + 1.5, `${both.at(0.68, 0.06)} ${alone.at(0.68, 0.06)}`);
+  const l = listener(), f = createFoley(l); assert.equal(f.rush({ far: 400 }), false, "far off there is nothing of it"); assert.equal(l.log.length, 0); f.rush({ far: 10, wait: 0.1, pan: 0.5 }); assert.ok(Math.abs(l.log[0].wait - 0.1 - 10 / 340) < 1e-9 && l.log[0].from === 0 && l.log[0].pan === 0.5 && !("long" in l.log[0]) && !("size" in l.log[0])); const clock = Object.assign(listener(), { time: 1 }), g = createFoley(clock); for (let i = 0; i < 5; i++) g.rush({ long: 0.6 }); assert.equal(clock.log.length, 1, "of a row of them one is enough"); clock.time = 1.4; g.rush(); assert.equal(clock.log.length, 2); assert.throws(() => f.rush({ long: NaN }), /long is a number/); assert.throws(() => createFoley(createSound({ sounds: FOLEY })).rush(), /rush needs its sounds/);
 });
 
 for (const [w, h] of [[280, 600], [360, 740], [390, 844], [1280, 800], [800, 360]]) test(`foley page at ${w} x ${h}: each hit, each layer, wind and slow motion, and all of it fits`, () => {
