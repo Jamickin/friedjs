@@ -83,7 +83,7 @@ and timers are plain JavaScript. Everything else is optional, in `addons/`:
   moves every frame): `fried-grid.js`, `fried-loop.js`, `fried-pointer.js`,
   `fried-grid-ui.js`, `fried-raster.js`, `fried-light.js`, `fried-relief.js`, `fried-look.js`, `fried-backing.js`, `fried-smooth.js` (from 8-bit to smooth),
   `fried-cycle.js`, `fried-fire.js`, `fried-burst.js`, `fried-fluid.js`, `fried-swell.js`, `fried-elements.js`, `fried-sound.js`, `fried-engine.js`, `fried-foley.js`, `fried-comic.js` (physics' sounds as words, BOOM and SPLASH), `fried-pops.js`, `fried-board.js`, `fried-rings.js` (round what is chosen), `fried-riff.js`, `fried-terrain.js`, `fried-atlas.js`, `fried-atlas-looks.js`, `fried-minimap.js`, `fried-atlas-tilt.js`, `fried-ornate.js`, `fried-gilt.js`, `fried-march.js`,
-  `fried-mesh.js`, `fried-maps.js`, `fried-shadows.js`, `fried-reflections.js`, `fried-far.js`, `fried-fine.js`, `fried-card.js`, `fried-layer.js`, `fried-shutter.js`, `fried-reel.js`, `fried-tape.js`, `fried-front.js` (settings for a person, and versions of their own; `fried.fall.front.js` is the one for physics), `fried-panel.js` (for testing any of these), `fried-peek.js`, `fried-day.js`. Use `fried-look.js` for any new one
+  `fried-mesh.js`, `fried-maps.js`, `fried-shadows.js`, `fried-reflections.js`, `fried-far.js`, `fried-fine.js`, `fried-card.js`, `fried-painter.js`, `fried-layer.js`, `fried-shutter.js`, `fried-reel.js`, `fried-tape.js`, `fried-front.js` (settings for a person, and versions of their own; `fried.fall.front.js` is the one for physics), `fried-panel.js` (for testing any of these), `fried-peek.js`, `fried-day.js`. Use `fried-look.js` for any new one
   unless the owner asks for another style.
 - **Rules of a game, no pictures**: `fried-body.js` (weight, bounce, grip, air),
   `fried-solid.js` (crates, planks, hulls with corners),
@@ -91,6 +91,8 @@ and timers are plain JavaScript. Everything else is optional, in `addons/`:
   `fried-pressure.js` (the air after that, which pulls back),
   `fried-current.js` (streams, swirls, tides),
   `fried-sea.js` (a sea in 3D, open or off a coast; `fried-sea-mesh.js` draws it),
+  `fried-hulls.js` (ships, rafts and wharves in 3D, made of parts, that float, flood and break), with
+  `fried-shipyard.js` (one from a list), `fried-shot.js` (round shot) and `fried-hulls-mesh.js` (draws them),
   `fried-break.js` (what comes apart where it is hit),
   `fried-float.js` (what floats, fills and sinks),
   `fried-materials.js` (what oak, iron, glass and the like weigh, hold and cost to

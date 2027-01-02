@@ -125,28 +125,33 @@ export function createLook(id = DEFAULT_LOOK) {
   const INK = L.ink ?? INK0, sheet = lit ? Math.min(1, luma(L.ground) / luma(PAPER)) : 1;       // (on a darker paper things are inked darker, to be read as well)
   // (One thing handed on, not five numbers: a number with a fraction is put in a box of its own on the way.)
   const loose = { ramp: null, albedo: 0, tone: 0.5, grain: 0.5, light: null };
-  function surface(c, middle, out) {
-    const ramp = c.ramp, albedo = c.albedo, t = c.tone, grain = c.grain - middle, light = c.light;
+  // What holds for a whole face, whichever of its characters is asked for: the ink, and how the grain chooses among the ramp's glyphs.
+  function face(c, out) {
+    const ramp = c.ramp, albedo = c.albedo, t = c.tone, light = c.light;
     if (!ramp || !ramp.length) throw new TypeError("look.bare(ramp, colour, tone): ramp is " + (ramp ? "empty" : ramp) + ". Pass a list of glyphs from nothing to dense, or one of RAMPS: " + Object.keys(RAMPS).join(", ") + ".");
+    const last = ramp.length - 1;
+    out.by = 0.95;
     if (lit) {
       // Colour on paper: never left bare (the colour is what shows), denser the darker it is.
-      const last = ramp.length - 1;
-      let k = Math.round((0.1 + (1 - t) * 1.45) * last + grain * 0.95);
-      k = k < 1 ? 1 : k > last ? last : k;
-      out.ch = cp(ramp[k]); out.fg = inkOnPaper(tinted(albedo, light), t, sheet);
+      out.at = (0.1 + (1 - t) * 1.45) * last; out.round = true; out.low = 1; out.fg = inkOnPaper(tinted(albedo, light), t, sheet);
       return out;
     }
-    const last = ramp.length - 1, tt = paper ? 1 - t : t;
-    let k = Math.floor(tt * last + 0.5 + grain * 0.95);
-    k = k < 0 ? 0 : k > last ? last : k;
+    out.at = (paper ? 1 - t : t) * last + 0.5; out.round = false; out.low = 0;
     let fg;
     if (paper) fg = mixColor(INK, scaleColor(albedo, 0.5), 0.55);
     else if (mono) fg = amber(Math.min(1, 0.12 + t * 0.8));
     else { const v = (0.2 + 1.55 * t) / top3(light); fg = light ? litColor(albedo, light[0] * v, light[1] * v, light[2] * v) : scaleColor(albedo, v); }
-    out.ch = cp(ramp[k]); out.fg = quantize(fg, 5);
+    out.fg = quantize(fg, 5);
     return out;
   }
-  return {
+  const whole = { at: 0.5, by: 0.5, round: false, low: 0, fg: 0 };
+  function surface(c, middle, out) {
+    face(c, whole);
+    const v = whole.at + (c.grain - middle) * whole.by, last = c.ramp.length - 1, k = whole.round ? Math.round(v) : Math.floor(v);
+    out.ch = cp(c.ramp[k > last ? last : k < whole.low ? whole.low : k]); out.fg = whole.fg;
+    return out;
+  }
+  const look = {
     id: L.id, name: L.name, note: L.note, ground: L.ground, ink: INK, paper, mono, lit, ui: { ...L.ui },
     /**
      * A bare surface: the glyph is the light. `ramp` is a ramp (strings or
@@ -185,6 +190,9 @@ export function createLook(id = DEFAULT_LOOK) {
       return { "--look-ground": h(L.ground), "--look-ink": h(L.ui.ink), "--look-dim": h(L.ui.dim), "--look-faint": h(L.ui.faint), "--look-accent": h(L.ui.accent), "--look-panel": h(L.ui.ground), "--look-select": h(L.ui.select), "--look-font": FONTS[0].css };
     },
   };
+  // (For fried-mesh, which asks once for a face and not once for each of its characters. It goes with `cell`: a look given a `cell` of its own has none.)
+  Object.defineProperty(look.cell, "face", { value: face });
+  return look;
 }
 
 // A stable -0.5..0.5 for a cell (grain).

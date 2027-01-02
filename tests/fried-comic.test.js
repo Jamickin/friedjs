@@ -18,6 +18,9 @@ import { createFloat } from "../addons/fried-float.js";
 import { createElements } from "../addons/fried-elements.js";
 import { createBodies } from "../addons/fried-body.js";
 import { createBlasts } from "../addons/fried-blast.js";
+import { createHulls } from "../addons/fried-hulls.js";
+import { createShots, PACE, SHOT } from "../addons/fried-shot.js";
+import { readShip } from "../addons/fried-shipyard.js";
 import { createMaterials, MATERIALS } from "../addons/fried-materials.js";
 
 // A canvas that writes down what is put on it. What a letter is can be told from where it is cut out of the sheet: `read` gives the letters of the last picture, from left to right.
@@ -138,6 +141,12 @@ test("a ring lies round its place for the processor's renderer, no thinner than 
   const camera = { pos: [0, 90, 90], look: [0, 0, 0] }; rings.put("b", 0, 0, 0, 40, "reach"); const one = rings.draw(camera, view, 50), model = one[0], reach = Math.max(...Array.from({ length: model.mesh.triangles * 3 }, (_, i) => Math.hypot(model.mesh.positions[i * 3], model.mesh.positions[i * 3 + 2]))); assert.ok(reach >= 40 && reach < 45, `${reach}`); rings.put("b", 0, 0, 0, 40, "reach"); assert.equal(rings.draw(camera, view, 51)[0], model); assert.equal(rings.draw(camera, view, 52).length, 0); assert.equal(rings.count, 0);
   const wide = (r, time) => { r.put("c", 0, 0, 0, 10); return r.draw({ pos: [0, 60, 40], look: [0, 0, 0] }, view, time).reduce((m, e) => Math.max(m, ...e.mesh.positions.subarray(0, 3)), 0); }, r = createRings(), widths = [0, 1, 2, 3, 6].map((i) => wide(r, 1 + i / 12)); assert.ok(widths[0] > widths[1] && widths[1] > widths[2] && widths[2] > widths[3] * 0.9, widths.join()); const still = createRings({ calm: true }), a = wide(still, 1); assert.equal(wide(still, 2.3), a);
   assert.throws(() => { rings.put("d", 0, 0, 0, 3, "halo"); rings.draw(camera, view, 60); }, /no "halo"/); assert.ok(Object.values(RINGS).every((k) => k.dashes > 0)); rings.on = false; assert.equal(rings.draw(camera, view, 61).length, 0);
+});
+
+test("a ball of fried-shot drags its word along at any pace, and what it goes through of fried-hulls says it once", () => {
+  const wall = readShip({ name: "wall", parts: [0, 1, 2].flatMap((z) => [0, 1, 2].map((y) => ({ name: `plank ${z} ${y}`, stuff: "oak", fixed: true, beam: [[-2, 0.5 + y, z * 0.6], [2, 0.5 + y, z * 0.6]], wide: 0.15, high: 1 }))) });
+  for (const pace of [PACE.real, PACE.arcade]) { const { board, draw } = make(), comic = createComic(board), hulls = createHulls({ ground: 0 }), shots = createShots(hulls, { pace }), at = [0, 1.5, -9], known = new Set(), spoke = new Set(), said = []; board.flat(-10, -4, 18); hulls.launch(wall, { x: 0, y: 0, z: 0 }); hulls.step(); hulls.events.length = 0; shots.fire({ at, v: shots.aim(at, [0, 1.5, 3], { ...SHOT[24], speed: 400 }), ...SHOT[24], who: 7 }); let t = 1, trails = 0, planks = 0; draw(t);
+    for (let i = 0; i < 90; i++) { shots.step(); hulls.step(); for (const b of shots.list) if (known.has(b)) comic.fly(b, b.x, b.y, b.z); else { known.add(b); assert.ok(comic.shot(b, b.x, b.y, b.z, 0.5 * b.mass * (b.vx ** 2 + b.vy ** 2 + b.vz ** 2))); } for (const e of hulls.events) if (e.what === "hit") { planks++; assert.equal(e.kind, "oak"); if (!spoke.has(e.who)) { spoke.add(e.who); said.push(comic.happens("hit", e.x, e.y, e.z, e.energy, e.kind)); } } hulls.events.length = 0; draw((t += 1 / 60)); trails = Math.max(trails, comic.trails.count); } assert.ok(planks >= 2, `${planks} planks`); assert.deepEqual(said, [true]); assert.equal(trails, 1); }
 });
 
 test("two hundred ships firing cost a board next to nothing in memory and no more than its most words", () => {

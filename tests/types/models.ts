@@ -7,6 +7,7 @@ import { createBacking } from "../../addons/fried-backing.js";
 import { createSmooth } from "../../addons/fried-smooth.js";
 import { createMaps, loadMaps, readObj } from "../../addons/fried-maps.js";
 import { createMesh, createMeshRenderer, hideBehind, meshInfo, orbitCamera, readStl, stepAngle, writeStl, type Mesh, type MeshCell, type MeshModel, type MeshScene } from "../../addons/fried-mesh.js";
+import { createPainter, type PainterWay } from "../../addons/fried-painter.js";
 import { createReflections } from "../../addons/fried-reflections.js";
 import { createShadows } from "../../addons/fried-shadows.js";
 
@@ -31,3 +32,6 @@ const early: Float32Array = r.depth;
 // @ts-expect-error a scene needs a camera
 r.render(grid, { meshes: [] });
 void [shown, wrong, early];
+const painter = createPainter({ canvas: null, cardCanvas: null, way: "auto", start: null, few: 8, found: (w) => w.length }), drawn: "card" | "processor" | "" = painter.render({ ...scene, meshes: [] }, { look, steps: 0, card: { small: { per: 3, from: 100 } }, then: (g) => g.set(0, 0, "a") }), ways: PainterWay[] = [painter.way, painter.now]; painter.resize(8, 4, 80, 40, 2); painter.way = "card"; void [drawn, ways, painter.known.card?.apart];
+// @ts-expect-error there is no such way
+painter.way = "gpu";

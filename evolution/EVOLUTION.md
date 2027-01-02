@@ -1843,8 +1843,51 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - gates run: see the pull request.
 - consumers migrated: none.
 
-## 162. Physics says what it sounds like (unreleased)
+## 161. Cheaper characters, and the quicker of two ways (0.103.0)
+- id: 161
+- date: 2027-01-02
+- friction evidence: James, on making characters cheaper to draw in fried so that every game gets it: "Yes, speed it up". What Floats' battle on his phone (Mali-G57): 75 to 95 ms a picture at 180 x 165 characters, of which the models' drawing 54; by the card pictures came 28 to 50 ms apart.
+- change: `fried-mesh` works out a face once and not for each of its characters; `fried-painter` picks the processor or the card by timing both; `fried-card` paints without divisions of whole numbers, and writes what moves into four rooms in turn.
+- a guess that was wrong: that sending changed rows to the canvas in many pieces was what took the time. On his phone it takes 1 to 2 ms, in one piece or in fourteen. Working out the characters is what takes it.
+- why by timing and not by a rule: at 72 x 34 characters his phone is quicker without the card, at 180 x 165 it was three times as quick with it at 4 PM and a tenth quicker at 4:50 PM. A number that holds for that phone holds for no other.
+- why by the time between pictures: a call to the card comes back before the card has begun. Only the next picture's coming says when it was done.
+- why it looks again: in the same battle at 120 x 110 characters his phone brought pictures 43 ms apart by the processor and 34 by the card at 4:25 PM, and 18 and 30 at 4:50 PM. One timing at the start would have been wrong for half of that. So the two draw by turns, each turn is held against the one beside it, and while pictures don't come smoothly the question is asked again, less often the longer the answer stays.
+- a test that flattered the card: the first drawing test handed the card a new object for the same model in each of its twelve pictures, so the card kept them all and was sent nothing. It brought pictures 17 ms apart at every size, and the battle 28 to 57. The battle sends some 24,000 triangles anew in every picture, 2.2 MB, and each time into a new room of 4 MB, which a browser fills with nothing first: 6.2 MB in all. With rooms in turn it is the 2.2.
+- why the card wins a tie: both keep up with the screen then, and the card leaves the page its time for the game.
+- kept the same: old and new drew 90 pictures of the battle, 1.1 million characters, in every look, with lamps, shadows and mirrors. None differed. A game's own `cell`, `pick` or `set` is still asked for each character.
+- measured, his phone, 50 ships, before / after: 72 x 66 6.3 / 5.6 ms, 120 x 110 12 / 11, 155 x 141 19 / 16, 180 x 165 24 / 19. Cloud machine, sun alone: 72 x 66 1.4 / 1.2, 180 x 165 5.4 / 4.1; with two lamps 8.0 / 6.1.
+- measured, the card on his phone, 50 moving ships in the smooth look, ms until a picture is finished, before / after: 72 x 66 28 / 20, 120 x 110 29 / 17, 180 x 165 33 / 21. Pictures came 17 ms apart both before and after; at 180 x 165 the slowest one in twenty went from 34 to 17. The painter chose the card at all three sizes, after 75 pictures.
+- still open: why the battle brought pictures 39 ms apart by the card on his phone. The sending is part of it, not all: in the test the card of before was sent the ships too, and kept 17.
+- not checked: any other phone or graphics card (Mesa's software card draws the same picture to the pixel); Safari, Firefox; any game on it.
+- tests: `tests/fried-painter.test.js`, `tests/fried-mesh.test.js`, `tests/fried-card.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 162. Hulls in 3D (0.104.0)
 - id: 162
+- date: 2027-01-02
+- friction evidence: James: "I'd also like fried to have collision, destruction, buoyancy, currents. This will come in, handy in "what floats" a pirate game", and "Yes, the hulls" to ships built from parts that flood, heel and break, shared by any game. `fried-solid`, `fried-float` and `fried-break` are seen from the side; What Floats had built its own in 3D (its fried-needs.md, systems 3 to 5) and holds up a version of it that any game could use.
+- change: `fried-hulls`, `fried-shipyard`, `fried-shot`, `fried-hulls-mesh`, `examples/hulls/`.
+- start: What Floats' own working version. Kept of it: parts and seams in joules, hinges where a seam is nearly worn through, cells and rooms, a list of parts as plain data. Nothing in fried knows what a pirate is: a list names its stuff by `fried-materials`, and there is no second table.
+- why one body for a whole ship: two hundred boxes held by joints would cost a hundred times as much and never lie still. So a ship is one thing until a seam goes, and only then are its parts looked at.
+- different from it, on purpose:
+  - a blast goes outwards over the steps, `batch` parts in each (360 kg in a sloop: 28 ms in one step there, 4 to 8 in the worst here);
+  - cargo in a dry hold takes up room in it and isn't pushed up a second time, so a sloop lies 25 cm deeper, as her weight says;
+  - a ball goes on from where it comes out: where two planks lie over each other it met them in turns, up to 17 holes from one ball, and ships went down three times too fast;
+  - bending is what is left when all of her speeds up together, so that a wave that only lifts her strains nothing;
+  - where the parts of a body are is worked out only for who asks: twelve ships at sea cost what three did.
+- found by the tests, and mended: (1) crates in a heap trembled and fell over in ten seconds. Contacts start from what held a step ago now, a face that lies all but flat bears on its four corners, and what sleeps holds what lies on it; (2) a joint worked its three directions out one by one and pumped a light spar up to 60 m/s: all three at once now; (3) the same for the water on the end of something long and light; (4) a thing that woke in the middle of a step was pushed as if it weighed nothing. After these 200 battles of 25 seconds with nothing flying off.
+- found by James, on the first page: "I struggle still to see the cannonballs, and methinks the test is weird doesn't know what fire does". Every test passed: a ball was in the numbers and in no picture, and the button said a word that only its maker understood. So: `pace`, for a ball that can be followed and does the same damage; `createShotMesh`, never smaller than a character or two; a gun on a raft in the picture; the spot that is hit lights up and its hole stays dark; a line of words that says what was hit and whether water comes in. One test now follows a shot from the gun to the hole through the picture itself, at five sizes. The rule to keep: test that a person can see what a button did, not only that it did it.
+- tuned, without a source: how much of powder's work breaks things, seams, how much of its wood's strength a built hull has, splinters. Set so that whole ships carry any sea, and shot ones take the quarter of an hour that real ones did.
+- left out: wind on sails (a game's own, by `kick`), seams that leak before they part, water that sloshes, a wake, ships pushing water at each other, far ships drawn plainer, saving a ship that is half sunk.
+- measured: in Node on a cloud machine, see the docs.
+- not checked: a real browser, a real phone, the graphics card, Safari, Firefox, What Floats' battle on it.
+- tests: `tests/fried-hulls.test.js`, `tests/hulls-page.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 163. Physics says what it sounds like (0.105.0)
+- id: 163
 - date: 2027-01-02
 - friction evidence: James: "whenever anything were to use physics like burning, fluids, collision, destruction, stuff like that, we would build a arcade kind of thing to it", "behind every cannonball flies the word boom, kind of like a trail", "Instead of showing those lines, it actually just generates the word", and "always keep performance as the main aim of the game". Before it: "circle to show selected things".
 - change: new addons `fried-board`, `fried-pops`, `fried-comic`, `fried-rings`; `examples/comic/`. Nothing else is touched.

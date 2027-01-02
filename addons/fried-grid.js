@@ -138,7 +138,8 @@ export function createGrid(cols, rows) {
     },
     copyFrom(o) { g.ch.set(o.ch); g.fg.set(o.fg); g.bg.set(o.bg); return g; },
   };
-  return g;
+  // (A renderer that fills the whole grid writes into ch, fg and bg itself as long as `set` is this one: a grid whose `set` does more keeps being asked.)
+  return Object.defineProperty(g, "direct", { value: g.set });
 }
 
 // How many cells differ between two grids of the same size (what a renderer

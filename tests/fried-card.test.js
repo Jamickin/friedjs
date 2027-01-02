@@ -78,6 +78,8 @@ test("fried-card: what goes over with a picture takes room for itself, not for t
   const card = createCardRenderer({ canvas, makeCanvas, fonts: null }), many = Array.from({ length: 200 }, wall); card.resize(40, 20, 320, 320, 1);
   card.render({ camera, meshes: many }, { look }); card.render({ camera, meshes: [...many, wall()] }, { look });
   assert.equal(rooms.length, 2); assert.ok(rooms[0] >= 200 * 2 * 3 * 36); assert.equal(rooms[1], 256, "one wall, two triangles");
+  // And what moves in every picture goes into a few rooms in turn: none is made anew, and none is written while the last pictures are still drawn from it.
+  const moves = wall(); rooms.length = 0; for (let k = 0; k < 30; k++) { for (let i = 0; i < 18; i++) moves.mesh.positions[i] += 0.1; card.render({ camera, meshes: [moves] }, { look }); if (k > 1) assert.equal(card.stats.moving, 2); } assert.ok(rooms.length <= 4, `${rooms.length} rooms for 30 pictures`);
 });
 
 test("fried-card: a stamped model goes by its stamp alone, one without is looked at", () => {
