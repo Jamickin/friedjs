@@ -30,6 +30,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-smooth.js` | one setting from 8-bit steps to smooth, for everything that moves; a game's settings can offer it |
 | `fried-cycle.js` | water, rain, a glow: colours that flow through a still drawing |
 | `fried-fire.js` | fire, sparks, embers, smoke |
+| `fried-burst.js` | an explosion: a ball of fire, sparks, smoke, a burnt patch |
 | `fried-fluid.js` | water you can stir: currents, waves, ink, a sea |
 | `fried-swell.js` | the edge of a sea seen from the side, and what floats on it |
 | `fried-elements.js` | fire, water and light that act on each other: a candle, a spill, a burning floor, walls |
@@ -62,6 +63,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-body.js` | things with weight: they fall, bounce, roll, slide, stick, squash, fly as a disc or a glider does, float, fall asleep, are hit and knock into each other |
 | `fried-solid.js` | things with corners: crates, planks, walls and hulls that stack, slide, tip over and are hit |
 | `fried-break.js` | things that come apart where they are hit, into pieces with their own weight |
+| `fried-blast.js` | something goes off: a push that falls off with distance, and barrels that set each other off |
 | `fried-float.js` | what the water does to things: they float, tilt, drift, fill by a hole and sink |
 | `fried-current.js` | water or air that goes somewhere: streams, swirls, tides |
 | **Text, sites and records** | |
@@ -3374,6 +3376,93 @@ KINDS.length;                                                          // stream
 
 It is the same field from the side and from above: a swirl is a whirlpool from above, and water that turns over from the side. **Simplified**: the pieces don't know of each other, of rocks or of the shore, and nothing that swims stirs them. In 3D a swirl would need an axis, the rest stays.
 1000 questions to three pieces take 0.05 ms (Node 22, a cloud machine, no phone). Types are in `addons/fried-current.d.ts`.
+
+## fried-blast.js — optional: something goes off and throws things about
+
+Reach for it when a bomb, a barrel or a shell goes off among the bodies of `fried-body`. Rules only: the picture is
+`fried-burst`, and either goes without the other.
+
+```js
+import { createBlasts, BLAST } from "./addons/fried-blast.js";
+import { createBodies } from "./addons/fried-body.js";
+
+const bodies = createBodies(), blasts = createBlasts(bodies, { onBlast: (blast) => { /* a picture and a bang at blast.x, blast.y */ } });
+const crate = bodies.add({ x: 2, y: 0.4, radius: 0.4, mass: 25 }), barrel = bodies.add({ x: 4, y: 0.4, radius: 0.4, mass: 50 });
+blasts.arm(barrel, { power: 1800 });                                // goes off once something reaches it
+blasts.set({ x: 0, y: 0.2, power: BLAST.power * 3, reach: 12 });    // goes off now
+bodies.step(); bodies.meetAll(); blasts.step();                     // at every step, after the bodies
+```
+
+Each thing gets a kick by how big it is, so what is big and light flies far and what is small and heavy stays. It falls off as one over the
+distance, and to nothing over the last half of its reach. The front takes its time: what is near goes first.
+
+- `createBlasts(bodies, options)`. `BLAST` has what is normal, and any of it in `options` is normal for all of them:
+
+| name | what | normal |
+|---|---|---|
+| `power` | the kick at 1 m, N·s for each m² turned to it | 600 |
+| `reach` | m, where nothing is left of it | 12 |
+| `speed` | m/s of its front; 40 to see it go by. It throws nothing faster than it goes itself | 340 |
+| `up` | how much the ground turns it upwards; seen from above 0 | 0.3 |
+| `twirl` | how much of it spins what it hits | 0.5 |
+| `near` | m: nearer than this counts as this | 0.5 |
+| `wait` | seconds until it goes off | 0 |
+
+- `blasts.set({ x, y, data, ... })` -> the blast: `age`, `front` (m it has gone), `gone` (it went off), `over`, `body` (the armed one that it was), `data`, the game's own.
+- `blasts.step()` -> how many were reached. After every `bodies.step()`; with nothing on its way it costs nothing.
+- `blasts.arm(body, { from, wait, data, ... })`: it goes off by itself once at least `from` comes by it, in the measure of `power`, after `wait` seconds
+  (between 0.05 and 0.15 if left out), where it is by then, and is taken out of `bodies`. Each goes off once, so a chain always ends. Armed again the last counts; `null` disarms it.
+  `light(body, wait)` sets one off by hand, `isArmed(body)` and `isLit(body)` (its fuse burns) say how it is.
+- Option `onReach(hit)`: each thing as the front gets to it, before it is pushed: `body`, `blast`, `kick` (N·s), `hard` (m/s it gains), `x`, `y` (where it is caught), `nx`, `ny` (the way it is pushed), `far`,
+  and `energy` (J), the work it does to the thing's parts, for what breaks.
+  One object, used again for the next. Return false and it isn't pushed. **What breaks** is the game's to say here, by `kick`: take the body out, add its
+  pieces where it was, and they are pushed in the same step, each by its own size. Four pieces of half the radius get together what the whole one would have.
+  If the thing itself stays and is only smaller now, go on without returning false: it is measured again and gets what is its own.
+  Pieces that come about later, behind the front, aren't pushed: they had their push as a whole.
+- Option `onBlast(blast)`: as one goes off, for its picture and sound: with `fried-foley`, `foley.boom({ size: blast.power, far })`, `far` the metres to who hears it.
+- Option `shields(x0, y0, x1, y1, body)` -> 0 to 1: how much gets past what stands between. Without it nothing shields.
+- `blasts.felt(x, y)`, after `step`: what came by there in that step, in the measure of `power`, and 0 if nothing did. For the hit stop, the shake and the game's hero:
+  `if (blasts.felt(me.x, me.y) > 200) loop.impact(IMPACTS.heavy)`. In a chain it tells only of what is harder than what came in the last `lull` seconds (1), so twenty barrels don't stop the game twenty times.
+- `blasts.level(blast, far)`: what it would be at so many metres. `blasts.list`, `blasts.clear()`.
+
+**Things with corners** (`fried-solid`'s `createSolids`) go in just as bodies do: `createBlasts(solids, { shields: solids.shields, onReach })`. Where a world has `facing`, `spot` and `back`, a thing is pushed part by part:
+each by how near and how broad it is, and together no more than what the whole thing turns to the blast. So a flat hull isn't taken for a ball as big as she is long, and a bomb under her bow lifts her bow. Seen from above set `up: 0`.
+What breaks by `fried-break` is one line in `onReach`. **Don't return false after it**: the pieces are in the world by then, and the biggest is the same object as before.
+`onReach: (hit) => { breaks.hit(hit.body, { x: hit.x, y: hit.y, energy: hit.energy, reach: 1.5 }); }`
+Take `energy`, not `kick`: a kick on the whole of a heavy ship is little work, and the planks that caught it get it all. A wooden ship of 24 t holds at 600 a few metres off, gets a hole at ten times that close by and can break up at twenty.
+
+It uses `shove`, so what sticks comes loose, and what is `held` stays. Which way things spin and how long a fuse burns comes from `seed`: the same calls give the same path.
+
+**What is real**: for a kilogram of TNT on the ground the kick on a wall, times its distance, was measured between 580 and 625 N·s for a m² from 5 to 15 m (Rigby and others, 2014), which is one over the distance, and `power: 600`.
+Times eight in weight is times four in `power`. Simplified: closer than that a real one is harder, nothing is sucked back after it, walls throw nothing back unless `shields` says so, and every body of `fried-body` is round; under water it is as in air.
+
+A whole blast takes 0.003 ms with one thing, 0.011 with 40 and 0.015 with 40 crates; a ship of 30 parts 0.003 (Node 22, a cloud machine, no phone). `examples/blast/` has crates, barrels and a chain. Types are in `addons/fried-blast.d.ts`.
+
+## fried-burst.js — optional: what an explosion looks like, in characters
+
+```js
+import { createBursts, BURST_COLORS, BURST_SMOKE } from "./addons/fried-burst.js";
+import { createGrid } from "./addons/fried-grid.js";
+
+const bursts = createBursts(), grid = createGrid(98, 60);
+const view = { x: 0, y: -1.5, unit: 0.1, aspect: 2, floor: (x) => 0 };     // metres at the left and bottom edge, metres a character is wide
+bursts.add({ x: 5, y: 0.4, size: 1.8 }, 3.2);                               // at 3.2 seconds
+bursts.drawBurnt(grid, 3.4, view);                                          // after the ground, before what stands on it
+bursts.draw(grid, 3.4, view);                                               // over all of it
+```
+
+A ball of fire that swells and breaks up, sparks that fall, smoke that rises and thins out, a glow on what is near, and a burnt patch that stays. What it looks like follows from its
+age alone: nothing has to be stepped, a pause holds it still (give it `loop.now`), and the same `seed` gives the same picture.
+
+- `createBursts({ max, burnt, burns, smooth, calm, seed, colors, smoke })`: how many at once (32, the oldest goes first) and how many patches stay (24); `colors` from the coolest to the hottest and `smoke`, its dark
+  and its light side, as in `BURST_COLORS` and `BURST_SMOKE`. `smooth` and `calm` can be set on the result at any time.
+- `bursts.add({ x, y, size }, time)` -> the burst. `size` is how far its fire goes from its middle, in the units of `view`. For a blast of `fried-blast` about `0.16 * Math.cbrt(power)` metres looks right.
+- A `view`: `x` and `y` are its left and its bottom edge, y upwards, `unit` how wide a character is, `aspect` how much taller than wide, `floor(x)` how high the ground is. Without `floor` it is seen from above, and goes out all round.
+- `bursts.draw(grid, time, view)` -> how many can be seen. `bursts.drawBurnt(grid, time, view)`. `bursts.drawFront(grid, x, y, r, view, much)`: the front of a blast as it goes by, a bright ring.
+- `bursts.bed(cells, cols, rows, time, view)`: what still burns on the ground, for `burns` seconds (3), written into your array as fuel for `fire.setBed`. -> whether any does.
+- Option `smooth`: 0 goes in 12 pictures a second and a few shades, 1 as finely as the screen shows.
+- **Flashes**: no more than two in a second light up the picture, however many go off, and none with `calm: true`. Set that from `matchMedia("(prefers-reduced-motion: reduce)")`, and don't flash the page yourself beside it.
+- `bursts.list`, `bursts.clear()`. A burst takes 0.2 ms a picture at its biggest on a phone's 98 x 80 characters, and 20 on top of each other 3 (Node 22, a cloud machine). Types are in `addons/fried-burst.d.ts`.
 
 ## fried-epub.js — optional: an EPUB book read into plain paragraphs
 

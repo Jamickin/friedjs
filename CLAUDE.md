@@ -78,11 +78,12 @@ and timers are plain JavaScript. Everything else is optional, in `addons/`:
 - **Screens made of characters** (a game, a visualisation, anything that
   moves every frame): `fried-grid.js`, `fried-loop.js`, `fried-pointer.js`,
   `fried-grid-ui.js`, `fried-raster.js`, `fried-light.js`, `fried-relief.js`, `fried-look.js`, `fried-backing.js`, `fried-smooth.js` (from 8-bit to smooth),
-  `fried-cycle.js`, `fried-fire.js`, `fried-fluid.js`, `fried-swell.js`, `fried-elements.js`, `fried-sound.js`, `fried-engine.js`, `fried-foley.js`, `fried-riff.js`, `fried-terrain.js`, `fried-atlas.js`, `fried-atlas-looks.js`, `fried-minimap.js`, `fried-atlas-tilt.js`, `fried-ornate.js`, `fried-gilt.js`, `fried-march.js`,
+  `fried-cycle.js`, `fried-fire.js`, `fried-burst.js`, `fried-fluid.js`, `fried-swell.js`, `fried-elements.js`, `fried-sound.js`, `fried-engine.js`, `fried-foley.js`, `fried-riff.js`, `fried-terrain.js`, `fried-atlas.js`, `fried-atlas-looks.js`, `fried-minimap.js`, `fried-atlas-tilt.js`, `fried-ornate.js`, `fried-gilt.js`, `fried-march.js`,
   `fried-mesh.js`, `fried-maps.js`, `fried-shadows.js`, `fried-reflections.js`, `fried-far.js`, `fried-fine.js`, `fried-card.js`, `fried-layer.js`, `fried-shutter.js`, `fried-reel.js`, `fried-tape.js`, `fried-panel.js` (for testing any of these), `fried-peek.js`, `fried-day.js`. Use `fried-look.js` for any new one
   unless the owner asks for another style.
 - **Rules of a game, no pictures**: `fried-body.js` (weight, bounce, grip, air),
   `fried-solid.js` (crates, planks, hulls with corners),
+  `fried-blast.js` (what goes off),
   `fried-current.js` (streams, swirls, tides),
   `fried-break.js` (what comes apart where it is hit),
   `fried-float.js` (what floats, fills and sinks),
