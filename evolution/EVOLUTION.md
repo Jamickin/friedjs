@@ -2003,3 +2003,19 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-card.test.js` (the order of the draws, and sand and sea in one plane, where either stands first).
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 178. Three faults of the camera, found by What Floats (unreleased)
+- id: 178
+- date: 2027-01-02
+- friction evidence: What Floats took `fried-camera` the evening it went in and measured it against its own. A flick crept for about 2.4 seconds, and the game stopped it by hand under 10 pixels a second; `turn: false` still turned with the right button and with Shift and the arrows; and there was no word for a double tap, so it used `twice: 1` and `onUp` with `press.second`.
+- change: `fried-camera` (what runs on), `fried-camera-hands` (`turn`, `tilt`, new `onTwice`).
+- why it crept: nearer by a share of what is left never arrives, and the last three pixels took a second. Now something holds it back by a steady 20 pixels a second as well, as a thing that slides is, so it has an end. The end is known from the start, so it is still the same at any number of pictures a second, and a land's edge still stops it.
+- why not simply cut off under 10 pixels a second: that is a small jolt, and where it ends would hang on the picture rate.
+- a flick goes some 20 to 30 pixels less far than before.
+- why `onTwice` can give back false: a game often wants it for one place only (home again when close, closer when not).
+- `turn: false` now also holds round a thing that is followed with `keep`: one finger then only tilts.
+- measured: in Node, a flick of 1,080 pixels a second stands still after 1.26 s, where it took 2.46.
+- not checked: a real browser, a phone, What Floats on it.
+- tests: `tests/fried-camera.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.

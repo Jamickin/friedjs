@@ -27,8 +27,9 @@ const QUICK = 300, NEARBY = 36;                         // a second tap: so soon
 const DRAG = 1, SPIN = 2, THUMB = 3;                    // what one press does
 
 /**
- * cam: a fried-camera. turn, tilt: whether fingers may. strength: how much zoom a pinch gives: 1 is as the fingers say, 1.5 goes further with each.
- * twice: how much closer two quick taps go (0: they are two taps, both for the game). wheel: how much a notch of it zooms. keys: whether `key` answers.
+ * cam: a fried-camera. turn, tilt: whether fingers, the mouse and the keys may. strength: how much zoom a pinch gives: 1 is as the fingers say, 1.5 goes further with each.
+ * twice: how much closer two quick taps go (0: they are two taps, both for the game). onTwice(p, press): what
+ * they do in the game, in place of going closer; if it gives back false the camera goes closer after all. wheel: how much a notch of it zooms. keys: whether `key` answers.
  * takes(p, press): false leaves a press to the game. onTap, onHold, onDown, onUp, onMove, onDragStart, onDrag, onDragEnd and the rest of createPointer's
  * options are the game's as ever, with p in CSS pixels of the picture, as the camera has them: { x, y }. toLocal: another way to work those out.
  * @param {any} cam
@@ -53,7 +54,7 @@ export function createCameraHands(cam, options = {}) {
       if (press.camera && !press.after) {
         // (A finger on it stops what runs on by itself; not where the game has sent it, until it is pulled.)
         if (!cam.going) cam.hold();
-        thumb = set.twice > 0 && press.button === 0 && clock() - tapAt < QUICK && Math.hypot(p.x - tapX, p.y - tapY) < NEARBY; press.second = thumb;
+        thumb = (set.twice > 0 || !!game.onTwice) && press.button === 0 && clock() - tapAt < QUICK && Math.hypot(p.x - tapX, p.y - tapY) < NEARBY; press.second = thumb;
       }
       say("onDown", p, press, e);
     },
@@ -61,7 +62,10 @@ export function createCameraHands(cam, options = {}) {
     onDrag(p, press, e) { if (!press.camera) say("onDrag", p, press, e); else if (what) { px = p.x; py = p.y; due = true; } },
     onDragEnd(p, press, e) { if (!press.camera) say("onDragEnd", p, press, e); else if (what) { settle(); what = 0; cam.drop(); } },
     onTap(p, press, e) {
-      if (press.camera && press.second) { tapAt = -1e9; cam.zoomBy(set.twice, p.x, p.y, 0.16); return; }
+      if (press.camera && press.second) {
+        tapAt = -1e9; if (game.onTwice && game.onTwice(p, press, e) !== false) return;
+        if (set.twice > 0) { cam.zoomBy(set.twice, p.x, p.y, 0.16); return; }
+      }
       if (press.camera && press.button === 0) { tapAt = clock(); tapX = p.x; tapY = p.y; }
       say("onTap", p, press, e);
     },
@@ -80,7 +84,7 @@ export function createCameraHands(cam, options = {}) {
 
   function begin(press, e) {
     const at = press.at; px = x0 = at.x; py = y0 = at.y;
-    if (press.second && press.pointerType === "touch") { what = THUMB; tapAt = -1e9; cam.grab(press.start.x, press.start.y); return; }
+    if (press.second && set.twice > 0 && press.pointerType === "touch") { what = THUMB; tapAt = -1e9; cam.grab(press.start.x, press.start.y); return; }
     what = press.button !== 0 || (e && e.shiftKey) || cam.keeps ? SPIN : DRAG;
     if (what === DRAG) { if (cam.following) cam.letGo(); cam.grab(px, py); } else cam.grab();
   }
@@ -97,7 +101,7 @@ export function createCameraHands(cam, options = {}) {
     if (!due) return; due = false;
     if (two) pair();
     else if (what === DRAG) cam.pull(px, py);
-    else if (what === SPIN) cam.pull(0, 0, 1, (x0 - px) * 0.4, (y0 - py) * -0.3);
+    else if (what === SPIN) cam.pull(0, 0, 1, set.turn ? (x0 - px) * 0.4 : 0, set.tilt ? (y0 - py) * -0.3 : 0);
     else if (what === THUMB) cam.pull(tapX, tapY, Math.exp((py - y0) / 90 * set.strength));
   }
   function pair() {
@@ -134,7 +138,7 @@ export function createCameraHands(cam, options = {}) {
   }
   function go() {
     let a = 0, b = 0, c = 0; for (const k of down) { if (WAYS[k]) { a += WAYS[k][0]; b += WAYS[k][1]; } else c += k === "zoom1" ? 1 : -1; }
-    if (shift || cam.keeps) cam.steer(0, 0, c, set.turn || !cam.flat ? a : 0, b); else cam.steer(a, b, c);
+    if (shift || cam.keeps) cam.steer(0, 0, c, set.turn ? a : 0, set.tilt ? b : 0); else cam.steer(a, b, c);
   }
   /** Lets go of every key and finger: the page was left, a menu opened. */
   function release() { down.clear(); shift = false; cam.steer(); ptr.cancel(); }
