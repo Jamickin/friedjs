@@ -47,6 +47,32 @@ export const cos = (deg) => sin(deg + 90);
 const num = (v) => typeof v === "number" && v === v && v !== Infinity && v !== -Infinity, nums = (l, n) => Array.isArray(l) && l.length >= n && l.every(num);
 const long = (x, y) => Math.sqrt(x * x + y * y);
 
+/** Which way (x, y) points, in degrees, 0 along x and round to the left. (Close enough for a thing's turn; the same everywhere.) */
+export function wayOf(x, y) { const a = Math.abs(x), b = Math.abs(y); if (!a && !b) return 0; const t = Math.min(a, b) / Math.max(a, b), s = t * t; let d = t * (57.29578 + s * (-19.09859 + s * (11.45916 + s * (-8.1851 + s * (5.7 + s * (-3.3 + s * 1.15)))))); if (b > a) d = 90 - d; if (x < 0) d = 180 - d; if (y < 0) d = 360 - d; return Math.round(d * 10) / 10 % 360; }
+
+/* ---- a spot on a line ---- */
+/** How much lies between a line's kerb and what stands beside it: `verge`, one number, or [left, right] as one goes along it. */
+export function vergeOf(line, left = true) { const v = line.verge, n = Array.isArray(v) ? v[left ? 0 : 1] : v; return n > 0 ? n : 0; }
+/**
+ * The spot so far along a line, on its middle or beside it: { x, y, turn, ux, uy, s }. ux, uy: the way the line goes there. turn: as it
+ * would stand there, its back to the plots and its face to the street (on the middle: along the line).
+ * @param {{ points: readonly (readonly number[])[], wide?: number, verge?: any }} line
+ * @param {number} s
+ * @param {{ side?: "left" | "right" | "middle" | string, off?: number, of?: "kerb" | "verge" | string }} [options] off: so far out from the kerb, or from the verge's outer edge
+ */
+export function kerb(line, s, { side = "left", off = 0, of = "kerb" } = {}) {
+  const P = line.points; let at = Math.max(0, s), q = null, gone = 0;
+  for (let i = 1; i < P.length; i++) { const [ax, ay = 0] = P[i - 1], [bx, by = 0] = P[i], l = long(bx - ax, by - ay); if (!(l > 1e-9)) continue; q = { ax, ay, ux: (bx - ax) / l, uy: (by - ay) / l, l }; if (at <= l) break; if (i < P.length - 1) { at -= l; gone += l; } }
+  if (!q) return null; const t = Math.min(at, q.l), k = side === "right" ? -1 : 1, mid = side === "middle", o = mid ? 0 : k * ((line.wide ?? 0) / 2 + (of === "verge" ? vergeOf(line, k > 0) : 0) + off);
+  return { x: q.ax + q.ux * t - q.uy * o, y: q.ay + q.uy * t + q.ux * o, turn: (wayOf(q.ux, q.uy) + (mid || k < 0 ? 0 : 180)) % 360, ux: q.ux, uy: q.uy, s: gone + t };
+}
+/** Where a line comes nearest to a spot: { s, d, left, x, y, ux, uy }. d: from its middle. left: whether the spot lies to the left of it. */
+export function nearestOn(line, x, y = 0) {
+  const P = line.points; let best = Infinity, out = null, gone = 0;
+  for (let i = 1; i < P.length; i++) { const [ax, ay = 0] = P[i - 1], [bx, by = 0] = P[i], l = long(bx - ax, by - ay); if (!(l > 1e-9)) continue; const ux = (bx - ax) / l, uy = (by - ay) / l, t = Math.max(0, Math.min(l, (x - ax) * ux + (y - ay) * uy)), px = ax + ux * t, py = ay + uy * t, d = (x - px) * (x - px) + (y - py) * (y - py); if (d < best - 1e-12) { best = d; out = { s: gone + t, d, left: ux * (y - ay) - uy * (x - ax) >= 0, x: px, y: py, ux, uy }; } gone += l; }
+  if (out) out.d = Math.sqrt(out.d); return out;
+}
+
 /** What is wrong with a shape, in a few words, or "" if nothing is. */
 export function shapeFault(s, side = false) {
   if (s.at !== undefined) { if (!nums(s.at, side ? 1 : 2)) return `at has to be ${side ? "[x]" : "[x, y]"}`; if (!num(s.r) || s.r <= 0) return "r has to be more than 0"; }

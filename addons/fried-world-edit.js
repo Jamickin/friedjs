@@ -17,7 +17,7 @@ import { checkMap } from "./fried-world.js";
 const PARTS = ["props", "zones", "areas", "lines", "rules", "layers"], real = (o) => !!o && typeof o === "object" && !Array.isArray(o), list = (v) => (Array.isArray(v) ? v : []);
 const same = (a, b) => a === b || JSON.stringify(a) === JSON.stringify(b);
 /** A thing as a map writes it: without what the world worked out, and without what goes without saying. */
-const plain = (t) => { const { ground, w, d, h, by, from, r, luck, keeps, layer, ...p } = t; if (layer) p.layer = layer; for (const k of ["up", "turn", "y"]) if (p[k] === 0 && k !== "y") delete p[k]; if (p.size === 1) delete p.size; if (p.keep === 0 || by === "rule") delete p.keep; for (const k of ["x", "y", "up", "turn"]) if (typeof p[k] === "number") p[k] = Math.round(p[k] * 100) / 100; return p; };
+const plain = (t) => { const { ground, w, d, h, by, from, r, luck, keeps, base, row, layer, ...p } = t; if (layer) p.layer = layer; for (const k of ["up", "turn", "y"]) if (p[k] === 0 && k !== "y") delete p[k]; if (p.size === 1) delete p.size; if (p.keep === 0 || by === "rule") delete p.keep; for (const k of ["x", "y", "up", "turn"]) if (typeof p[k] === "number") p[k] = Math.round(p[k] * 100) / 100; return p; };
 
 /**
  * @param {any} start
