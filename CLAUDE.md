@@ -87,7 +87,8 @@ and timers are plain JavaScript. Everything else is optional, in `addons/`:
   `fried-current.js` (streams, swirls, tides),
   `fried-break.js` (what comes apart where it is hit),
   `fried-float.js` (what floats, fills and sinks),
-  `fried-minds.js` and `fried-drivers.js` (those who decide for themselves).
+  `fried-minds.js` and `fried-drivers.js` (those who decide for themselves),
+  `fried-world.js`, `fried-zones.js`, `fried-world-edit.js`, `fried-world-mesh.js` and `fried-shape.js` (maps as plain data, and what happens in them).
 - **Text, sites, records**: `fried-epub.js`, `fried-lexicon.js`,
   `fried-forge.js`, `fried-brain.js`.
 - **A local server**, in `addons/server/`, Node only: `fried-score.js`,

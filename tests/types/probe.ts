@@ -42,6 +42,14 @@ const R = createRelief({ ...cells, filled: new Uint8Array(8) }, { rim: 3 }), sho
 const own: boolean = shone.mine;
 R.into(L, 1, 0).point({ x: 0, y: 0 });
 void [own, shone.bg[0], R.update().own[0]];
+import { createWorld, type MapData, type Piece } from "../../addons/fried-world.js";
+import { createZones } from "../../addons/fried-zones.js";
+import { createEdit, fromText, toText } from "../../addons/fried-world-edit.js";
+const street: MapData = { fried: "map 1", form: "side", size: [0, 100], kinds: { taxi: { w: 9, h: 4 } }, props: [{ id: "a", kind: "taxi", x: 4 }], zones: [{ id: "z", at: [5, 0, 9], r: 4, holds: [["taxi", 1]], spot: { where: "ahead", up: [1, 2] } }] };
+const world = createWorld(street, { kinds: { taxi: { draw: () => 1 } } }), edits = createEdit(street, { world }), zoned = createZones(world, { odds: (z, n) => (z.id === "z" && n > 1 ? 1 : undefined) });
+const pieces: Piece[] = world.walker({ reach: 9 }).move(3).came, high: number = world.height(3) + world.between(0, 9)[0].ground;
+for (const e of zoned.step(0.1, { x: 1 })) if (e.type === "come") zoned.done(e.id ?? "");
+void [pieces, high, edits.place("taxi", { x: 9 }), fromText(toText(edits.map)).problems];
 // fried-loop: a blow
 import { createLoop, IMPACTS, type Impact, type Loop } from "../../addons/fried-loop.js";
 const blow: Impact = { ...IMPACTS.heavy, still: 0.14 };

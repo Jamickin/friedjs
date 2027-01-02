@@ -7,6 +7,19 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.95.0] - 2027-01-02
+
+### Added
+- `fried-world`: maps as plain data. `createWorld(map)` gives a world from one format, seen from the side, from above or in 3D: ground, things placed by hand, streets, rules that fill in the rest
+  (the same map and seed are the same world from whichever side one comes), real map data that stays as it is, kinds by name, and endless ground as a setting, off at the start.
+- `fried-zones`: places where something can happen, at the start or when somebody arrives, with odds, limits, a rest and an edge. It says that it happens; the game does it.
+- `fried-world-edit`: place, move, take away, undo, a map as text and back, what differs between two, and what one would trip over where two are joined.
+- `fried-world-mesh`: a world's pieces as models for `fried-mesh`, `fried-far` and `fried-card`, with anybody's STL in the place of a kind.
+- `fried-shape`: shapes as plain data, and dice that fall the same way on any machine.
+- `examples/map-maker/`: a village to change with a finger, from above, from the side and in 3D.
+
+Nothing that was there changes.
+
 ## [0.94.0] - 2027-01-02
 
 ### Added

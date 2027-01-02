@@ -1689,3 +1689,22 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - not checked: a real browser or phone, Safari, Firefox, how the bang sounds, and any game with it.
 - tests: `tests/fried-burst.test.js` (13, the page at six sizes among them).
 - gates run: see the pull request.
+
+## 125. Maps somebody makes (0.95.0)
+
+- the ask: James, for Bat That Ori and his taxi game: a curated map, in 2D and 3D, with zones where something can happen, models anybody can bring, and ground that goes on where the data ends. "As a setting of course."
+- looked at first: the slime game's road (places, things laid by dice, clearances by hand), the village's list of places, the taxi's streets (real lines and heights, all else invented by rule), `fried-terrain`, `fried-far`, `fried-drivers`, `fried-forge`. All three games had written the same thing three times: dice by spot, room round things, pieces that come and go. None could be edited.
+- one way of measuring for all: x along, y away, `up` over the ground. A side view looks along y, a map from above looks down, 3D is both. That is why one map can be all three.
+- what a rule puts down is a function of the seed, its own name and the spot. No list is walked through in order, so a piece is the same from whichever side one comes, and moving a house shakes no tree a street further on. Two of its own that stand too close are settled by a number each has: the luckier one stays, if it stands at all. That needs to look only at the neighbours.
+- who wins is one sentence: real data, the hand, rules in their order. The thing says which it is (`by`).
+- `Math.cos` differs in its last digit between browsers, so sine, cosine and the way a line points are the piece's own.
+- found on the way: water has two heights, its own and its floor's; a clearance belongs to a thing as often as to its kind; a word that nothing reads (`room` for `keep`) has to be said, or an AI's map looks right and isn't.
+- kerbs went across every crossing that grew. A strip asks now whether another street lies there.
+- 2 January, tried in Bat That Ori: a rule on a layer filled the road's length, so hills at a quarter of the speed stood from 520 to 1280 where 130 to 320 is seen, and nothing said so. A layer has its own stretch now (`size` times `depth`, and a screen, `view`), its own pieces and its own walker: those round the player held the layer's things at the road's place, the same slip. `in` and `not` of a rule on a layer were not read at all; they are, in its lengths. A zone's step: the state by the hand, the box first, no words put together: 0.42 us to 0.15 for three, 4.2 to 0.9 for fifty, the same events over 120,000 chance steps.
+- then a whole street made by hand (2.4 km, 295 things, 11 zones) flew on it, the same to the last bit as with the game's own reader, and its first part is in the tests. `on(x)` is asked several times a step and looked through every area each time: from the side the ends of the areas are in order now and the last stretch is remembered, 0.20 us to 0.03 with 15 areas, the same answers over 240,000 questions, right at the ends too.
+- left out: lanes on streets that grew, plots, walking round things, a zone's events over a network, and any look: how a tree is drawn is the game's.
+- not checked: a real browser or phone, Safari, Firefox, a whole game with it, map data as big as the taxi's.
+- drawn by `fried-atlas` and `fried-minimap`, which went in before it with a stand-in of a world: 25,000 spots of three maps the same as the world says but for edges, and where a street crosses an area (`on` gives the area, the atlas draws the street; the docs say so).
+- tests: `tests/fried-world.test.js` (30), `tests/map-maker-example.test.js` (5).
+- gates run: see the pull request.
+- consumers migrated: none.
