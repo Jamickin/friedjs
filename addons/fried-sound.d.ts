@@ -5,6 +5,8 @@ export type Wave = "sine" | "triangle" | "saw" | "square" | "noise";
 /** One part of a sound that is played once (or of one with `loop`). */
 export interface SoundPart { wave?: Wave; freq: number; to?: number; dur: number; at?: number; vol?: number; attack?: number; low?: boolean; flutter?: number; /** Seconds its flutter takes from one level to the next, eased. */ drift?: number }
 export interface SoundRecipe { vol?: number; parts: readonly SoundPart[]; pitch?: readonly [number, number]; takes?: number; gap?: number; loop?: boolean }
+/** Samples of your own, played once (or with `loop`, for `voice`): numbers -1..1, `[left, right]`, or what makes either, given which take. */
+export interface SampleRecipe { samples: ArrayLike<number> | readonly [ArrayLike<number>, ArrayLike<number>] | ((take: number) => ArrayLike<number> | readonly [ArrayLike<number>, ArrayLike<number>]); rate?: number; vol?: number; pitch?: readonly [number, number]; takes?: number; gap?: number; loop?: boolean }
 export const SOUNDS: Readonly<Record<"crackle" | "pop" | "roar" | "hiss" | "flare" | "snuff" | "drip" | "tap", SoundRecipe>>;
 export interface Grain { rate?: number; hold?: number; bits?: number; frame?: number }
 export function renderSound(sound: SoundRecipe | readonly SoundPart[], opts?: Grain & { seed?: number }): Float32Array;
@@ -46,7 +48,7 @@ export interface VoiceChange {
 export interface Voice { set(next?: VoiceChange): Voice; hit(name: string, opts?: { vol?: number; pitch?: number; wait?: number }): boolean; readonly sounding: boolean; stop(): void }
 
 export interface SoundOptions extends Grain {
-  sounds?: Record<string, SoundRecipe>;
+  sounds?: Record<string, SoundRecipe | SampleRecipe>;
   hearing?: Hearing | null;
   on?: boolean; volume?: number; voices?: number; least?: number; rest?: number; seed?: number;
   /** How much the device keeps in reserve; a number is seconds. */
@@ -57,6 +59,10 @@ export interface Sound {
   on: boolean;
   readonly volume: number;
   readonly dull: number;
+  /** The device's clock in seconds, 0 until there is one. */
+  readonly time: number;
+  /** A way in for sound of your own making, null until the first tap. */
+  readonly out: AudioNode | null;
   readonly awake: boolean;
   readonly names: string[];
   readonly sounding: number;
@@ -66,11 +72,15 @@ export interface Sound {
   wake(): Sound;
   /** Works sounds out before they're wanted, a little at a time: all, or those named. */
   ready(names?: string | readonly string[]): Promise<void>;
-  play(name: string, opts?: { x?: number; y?: number; volume?: number; pitch?: number; wait?: number; dull?: number; pan?: number; /** A hush doesn't touch it, or only the rest of it (0..1). */ over?: boolean | number; /** Seconds of its beginning to leave out. */ from?: number }): boolean;
+  play(name: string, opts?: { /** The moment on `time`, to the sample; not with `wait`. */ at?: number; /** Seconds until it's let go. */ long?: number; /** A name for `cut`. */ group?: string; x?: number; y?: number; volume?: number; pitch?: number; wait?: number; dull?: number; pan?: number; /** A hush doesn't touch it, or only the rest of it (0..1). */ over?: boolean | number; /** Seconds of its beginning to leave out. */ from?: number }): boolean;
   /** All but what is played `over` goes quiet for a moment: seconds, and how deep (0..1). */
-  hush(opts?: { wait?: number; long?: number; deep?: number; back?: number }): Sound;
+  hush(opts?: { wait?: number; at?: number; long?: number; deep?: number; back?: number }): Sound;
+  /** Takes back what was planned from `at` on, and lets go of what sounds (unless `ringing` is false). */
+  cut(opts?: { group?: string; at?: number; ringing?: boolean; soft?: number }): Sound;
+  /** Keeps the device awake until what it returns is called. */
+  keep(): () => void;
   voice(what: string | VoiceSpec, first?: VoiceChange): Voice;
-  set(next?: { on?: boolean; volume?: number; /** 0..1: the top off all of it at once, as under water. */ dull?: number }): Sound;
+  set(next?: { on?: boolean; volume?: number; /** 0..1: the top off all of it at once, as under water. */ dull?: number; /** 0..0.8: the part of the whole kept for `out`. */ aside?: number }): Sound;
   close(): void;
 }
 export function createSound(opts?: SoundOptions): Sound;
