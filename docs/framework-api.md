@@ -2546,7 +2546,8 @@ leaves a thing out. A name that nothing explains is said once in the console.
 
 `createMapView({ box, cols, rows, x, y, unit, least, most, step, aspect, turn, smooth })`
 is what is seen. `unit` is how much of the map one character is wide; left out,
-all of it is in view. `pan(dx, dy)` in characters, `zoom(by, cx, cy)` round one
+all of it is in view, edges too, and that is the furthest it goes (`most`).
+`pan(dx, dy)` in characters, `zoom(by, cx, cy)` round one
 spot of the picture (two fingers), `zoomTo(unit)`, `look(x, y)`, `fit(box)`,
 `size(cols, rows)` for a phone that is turned; `turn` can be set. `to(x, y)` is
 where a spot is in the picture and `at(cx, cy)` what was tapped.

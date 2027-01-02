@@ -7,7 +7,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
-## [Unreleased]
+## [0.99.0] - 2027-01-02
 
 ### Added
 - `fried-front`: the front of an engine, for a person. Its settings as sliders and choices in a worked frame, beside a scene that shows at once what each does, with fried's own next to it; undo, and versions saved by a name. An engine's front is a list of settings and a scene.
@@ -16,6 +16,12 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - `examples/fall-front/`: the page.
 
 Nothing that was there changes, and no game loads any of it.
+
+## [0.98.1] - 2027-01-02
+
+### Fixed
+- `fried-atlas`: `fit()` and the furthest zoom show a map to its edges. Up to half a row could be cut off at the top or a side, and `view.unit` never quite reached `view.most`. The furthest step is now `most` itself.
+- `fried-smooth`: the slider in its example was called with two numbers that `slider` doesn't take.
 
 ## [0.98.0] - 2027-01-02
 
