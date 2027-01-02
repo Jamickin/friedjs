@@ -530,3 +530,115 @@ test("wipe takes ink away along a stroke, by the share asked, one ink or all, an
   assert.equal(total(clean), 0); clean.step(0.1); assert.equal(clean.ink(30, 14), 0);
   assert.throws(() => f.wipe(1, NaN), /wipe needs numbers/); assert.throws(() => f.wipe(1, 1, 2, 2, { ink: 7 }), /which ink to take/);
 });
+
+/** Round and round `n` steps of 1/8 s, `turns` a second, R rows out, as a finger does it. */
+const swirl = (f, x, y, R, n, turns = 1.3, each = () => {}) => {
+  const at = (a) => [x + Math.cos(a) * R * 2, y + Math.sin(a) * R];
+  for (let i = 0, a = 0; i < n; i++) {
+    for (let q = 0; q < 8; q++) { const b = a + (turns * 2 * Math.PI) / 64; f.stir(...at(a), ...at(b), { dt: 1 / 64, radius: 3, force: 0.7 }); a = b; }
+    f.step(1 / 8);
+    each(i);
+  }
+  return f;
+};
+/** How fast the water goes round a place, `r` rows from it: above 0 clockwise. */
+const round = (f, x, y, r) => { let s = 0; for (let k = 0; k < 24; k++) { const a = (k / 24) * 2 * Math.PI, v = f.flow(x + Math.cos(a) * r * 2, y + Math.sin(a) * r); s += v.y * Math.cos(a) - v.x * Math.sin(a); } return s / 24; };
+
+test("swirled water goes on turning as one whirl, the way it was swirled, and dies down by itself", () => {
+  for (const turns of [1.3, -1.3]) {
+    const f = swirl(createFluid(98, 60, { whirlLife: 3, foam: 0.6 }), 49, 30, 5, 16, turns), plain = swirl(createFluid(98, 60, { foam: 0.6 }), 49, 30, 5, 16, turns);
+    run(f, 24, 1 / 8); run(plain, 24, 1 / 8);
+    assert.equal(f.whirls.length, 1);
+    assert.equal(plain.whirls.length, 0);
+    const [w] = f.whirls, way = Math.sign(turns);
+    assert.ok(Math.abs(w.x - 49) < 16 && Math.abs(w.y - 30) < 8, `it stays where it was made (${w.x}, ${w.y})`);
+    assert.equal(Math.sign(w.spin), way);
+    assert.ok(round(f, w.x, w.y, w.r) * way > 2 && round(f, w.x, w.y, w.r) * way > 2 * Math.abs(round(plain, 49, 30, 5)), "three seconds on it turns well, and far better than it did");
+    assert.ok(f.height(w.x, w.y) < f.height(w.x + w.r * 5, w.y) - 0.01, "its middle lies lower");
+    assert.equal(f.idle, false);
+    const then = Math.abs(w.spin);
+    run(f, 24, 1 / 8);
+    assert.ok(Math.abs(f.whirls[0].spin) < then * 0.75 && Math.abs(f.whirls[0].spin) > then * 0.25, "about half is gone in whirlLife");
+    let n = 0;
+    while (!f.calm && n++ < 1600) f.step(1 / 8);
+    assert.ok(f.calm && f.whirls.length === 0, "and then it lies still");
+  }
+});
+
+test("a whirl goes with the current, and a stroke that doesn't go round leaves none, nor anything else", () => {
+  const river = swirl(createFluid(98, 120, { whirlLife: 4, borders: "open", gravityY: 4, bed: 0.02 }), 49, 30, 5, 16), from = river.whirls[0].y;
+  run(river, 24, 1 / 8);
+  assert.ok(river.whirls[0].y > from + 6, "it drifts downstream");
+  const pair = [0, 4].map((whirlLife) => createFluid(98, 60, { whirlLife, current: 4 }));
+  for (const f of pair) {
+    for (let i = 0; i < 8; i++) { f.stir(20 + i * 7, 20 + i, 27 + i * 7, 21 + i, { dt: 1 / 8 }); f.step(1 / 8); }
+    for (let i = 0; i < 8; i++) { f.stir(i % 2 ? 60 : 20, 44, i % 2 ? 20 : 60, 44, { dt: 1 / 8 }); f.step(1 / 8); }
+    run(f, 16, 1 / 8);
+  }
+  assert.equal(pair[1].whirls.length, 0);
+  for (let y = 0; y < 60; y++) for (let x = 0; x < 98; x += 2) assert.deepEqual(pair[0].flow(x, y), pair[1].flow(x, y));
+});
+
+test("a whirl draws in a float and takes it round, where without one it drifts off", () => {
+  const [near, turned] = [0, 4].map((whirlLife) => {
+    const f = swirl(createFluid(98, 88, { whirlLife }), 49, 44, 5, 16), w = f.whirls[0] ?? { x: 49, y: 44 };
+    f.addRock({ x: w.x + 20, y: w.y, r: 2, float: true }, { splash: false });
+    let turns = 0, was = 0;
+    for (let i = 0; i < 40; i++) {
+      f.step(1 / 8);
+      const e = f.whirls[0] ?? w, [r] = f.rocks, a = Math.atan2(r.y - e.y, (r.x - e.x) / 2), d = a - was;
+      turns += d - 2 * Math.PI * Math.round(d / 2 / Math.PI); was = a;
+    }
+    const e = f.whirls[0] ?? w, [r] = f.rocks;
+    return [Math.hypot((r.x - e.x) / 2, r.y - e.y), turns / 2 / Math.PI];
+  }).reduce((a, b) => [[a[0], b[0]], [a[1], b[1]]]);
+  assert.ok(near[1] < 9 && near[0] > near[1] + 3, `how far off after 5 s: ${near}`);
+  assert.ok(turned[1] > 1, `once round and more: ${turned}`);
+});
+
+test("whirls: set to none they stop, clear and resize forget them, and below 0 is none", () => {
+  const f = swirl(createFluid(98, 60, { whirlLife: 4 }), 49, 30, 5, 16);
+  assert.equal(f.set({ whirlLife: 0 }).step(1 / 8).whirls.length, 0);
+  f.set({ whirlLife: 4 }); swirl(f, 49, 30, 5, 16);
+  assert.ok(f.whirls.length > 0);
+  assert.equal(f.clear().whirls.length, 0);
+  assert.equal(f.calm, true);
+  swirl(f, 49, 30, 5, 16).resize(60, 40);
+  assert.equal(f.whirls.length, 0);
+  assert.ok(finite(run(f, 20)));
+  assert.equal(f.set({ whirlLife: -1 }).settings.whirlLife, 0);
+});
+
+test("splash over a while: it starts at its mouth, runs out from there, and brings as much water as all at once", () => {
+  const far = (f) => { let d = 0; for (let y = 0; y < 60; y++) for (let x = 0; x < 120; x += 2) if (Math.abs(f.height(x, y)) > 0.02) d = Math.max(d, Math.hypot((x + 1 - 60) / 2, y + 0.5 - 30)); return d; };
+  const all = (f) => { let s = 0; for (let y = 0; y < 60; y++) for (let x = 0; x < 120; x += 2) s += f.height(x, y); return s; };
+  const at = { ink: 1, radius: 3, wide: 6, deep: 1.2 }, once = createFluid(120, 60).splash(60, 30, at), slow = createFluid(120, 60, { waveLife: Infinity }).splash(60, 30, { ...at, over: 0.5 });
+  assert.equal(total(slow), 0, "nothing is there before it runs");
+  assert.equal(slow.calm, false);
+  const heap = all(once);
+  once.step(1 / 8); slow.step(1 / 8);
+  assert.ok(far(slow) < 7 && far(slow) < far(once) - 1, `the first picture shows it small (${far(slow)}, all at once ${far(once)})`);
+  const reach = [far(slow)];
+  for (let i = 0; i < 4; i++) { slow.step(1 / 8); reach.push(far(slow)); }
+  assert.ok(reach.every((d, i) => !i || d > reach[i - 1] + 1), `each picture further (${reach})`);
+  assert.ok(Math.abs(all(slow) - heap) < heap * 0.25, `as much water (${all(slow)}, ${heap})`);
+  assert.ok(slow.ink(60, 30, 1) > 0.5 && slow.ink(60, 30, 0) === 0);
+});
+
+test("swirls and slow splashes never blow up: any size, edges, rocks, gravity, long steps", () => {
+  let s = 5;
+  const rand = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  for (const borders of BORDERS) for (const [c, r] of [[35, 40], [98, 60], [8, 8]]) {
+    const f = createFluid(c, r, { whirlLife: 20, foam: 1, borders, rocks: [{ x: c * 0.7, y: r / 2, r: 3 }, { x: c * 0.3, y: r / 3, r: 2, float: true }] }), g = createGrid(c, r);
+    if (r > 8) f.set({ gravityX: 3, gravityY: 2, bed: 0.02 });
+    for (let k = 0; k < 6; k++) {
+      swirl(f, rand() * c, rand() * r, 1 + rand() * r * 0.4, 12, rand() < 0.5 ? 2 : -0.8);
+      f.splash(rand() * c, rand() * r, { radius: 1 + rand() * 5, over: rand(), mouth: rand() * 6, deep: 1.6, wide: 12 });
+      f.step(0.4);
+      f.draw(g, { inks: RAMPS, sea: { colors: [1, 2, 3, 4, 5, 6] }, pixel: 2 });
+    }
+    assert.ok(finite(f) && f.whirls.every((w) => Number.isFinite(w.x + w.y + w.r + w.spin)));
+    assert.ok(f.top < 200, `${borders} ${c}x${r}: ${f.top}`);
+    for (const code of g.ch) assert.ok(code >= 32 && code <= 126);
+  }
+});

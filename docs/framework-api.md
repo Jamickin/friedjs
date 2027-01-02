@@ -1566,6 +1566,9 @@ renderer.draw(grid);
   radius, power, jets, turn, wide, deep })` drops a blob that spreads, and
   heaves the water up `deep` high over `wide` rows: that runs out as a ring,
   a real wave that bounces off what it meets and is carried by the current.
+  With `over` (seconds, 0.5 for a fingertip) none of that is there at once: the same water wells
+  up over that time out of a `mouth` so many rows wide (default a third of `radius`), its ink with
+  it, and whatever shows further out has run there. Use it for a tap, where all at once looks stuck on.
   `wipe(x0, y0, x1, y1, { radius, amount, ink })` is a rag: it takes the share
   `amount` (0..1, all of it unless you say) of the ink along a stroke, of one `ink` or of
   every one (-1, the default), and moves no water; for a rag that drags it too, `stir` with `ink: -1`.
@@ -1602,6 +1605,24 @@ renderer.draw(grid);
   its own (0, the default: none do); `stream` colours clear water while it
   moves, when there is no `sea`; `rock` and `float` are ramps for the two kinds of rock; `glyphs` (bands as in `INK_GLYPHS`), `glint` and `min` are
   the rest.
+
+**Whirlpools.** `whirlLife` (seconds until half of its turn has gone, default 0: none form) keeps
+turning what was stirred round and round:
+
+```js
+import { createFluid } from "./addons/fried-fluid.js";
+
+const pool = createFluid(80, 40, { whirlLife: 4, foam: 0.6 });
+for (let q = 0, a = 0; q < 16; q++, a += 1) {
+  pool.stir(40 + Math.cos(a) * 10, 20 + Math.sin(a) * 5, 40 + Math.cos(a + 1) * 10, 20 + Math.sin(a + 1) * 5, { dt: 1 / 8 });
+  pool.step(1 / 8);
+}
+pool.whirls;   // [{ x, y, r, spin }]: where its eye is, how wide it is (rows), how fast it turns
+```
+
+Each `stir` must begin where the last one ended, as a finger's do. The whirl dips in the middle,
+winds its foam into two arms, draws in floats, drifts on the current and breaks up on a rock. A stroke
+that doesn't go round leaves the water exactly as it did. While one turns a step costs about a fifth more.
 
 For an 8-bit look, step it 5 to 10 times a second and hold each picture.
 **Gravity.** `gravityX` and `gravityY` (rows a second faster each second, right and
