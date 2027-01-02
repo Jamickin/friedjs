@@ -17,6 +17,17 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - `fried-mesh`: an entry takes `maps` and `rest`, `createMesh` takes `uv`, `render` takes `maps: false` and `steps`, how many shades light has.
 - `fried-light`: `sceneLight(hour)`, the light of an hour for a scene of models.
 - `examples/maps`: a yard with each map on a switch, the sun on a slider, room for pictures of one's own, and on a wide screen both ways of drawing it, timed.
+- `fried-card`: `card.trouble`, null or `{ say, more, times }`: what went wrong last, as a sentence for the page and as lines to copy (why, which card
+  and browser, the size, how long each step took to make). What `render` throws has `say` and `more` too.
+- `fried-card`: an extra that the card doesn't do is left out and the rest is drawn: `card.without`, `card.retry()`, `spare: false` to have it thrown.
+
+### Changed
+- `fried-card`: a picture that the card refuses gives false, and the next one is tried; the third in a row throws. Until now the first one threw.
+- `fried-card`: whether the card took all it was told is asked again after a new step or another size, and not at the first picture alone.
+
+### Fixed
+- `fried-card`: a card that the browser takes away in the middle of a picture, most of all while it gets ready, threw at the next one, and a page gave it up for good. It
+  costs that picture now, and the drawing goes on once the card is back.
 
 Without them everything is drawn as it was.
 

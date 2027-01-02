@@ -12,15 +12,16 @@ import { createScene } from "../examples/graphics-card/scene.js";
 
 // A card that takes every order and draws nothing: what fried-card asks of one can be counted, and nothing else is checked here.
 // (What it draws is checked by the last test, on a software card where there is one.)
-function noCard({ refuse = false } = {}) {
-  const calls = {}, uniforms = []; let id = 0;
+function noCard({ refuse = null, silent = false } = {}) {
+  const calls = {}, uniforms = [], says = { lost: false, errors: [] }; let id = 0;
   const own = {
-    getShaderParameter: () => !refuse, getShaderInfoLog: () => "0:7: no such thing", getProgramParameter: (p, q) => (q === "ACTIVE_UNIFORMS" ? 0 : true), isContextLost: () => false, getError: () => 0, getExtension: () => null, getParameter: () => "none",
-    clientWaitSync: () => "ALREADY_SIGNALED", readPixels: (...a) => { if (ArrayBuffer.isView(a[6])) a[6].fill(0); }, getUniformLocation: () => ({}),
+    shaderSource: (x, text) => { x.text = text; }, getShaderParameter: (x) => !(refuse && refuse.test(x.text)), getShaderInfoLog: () => (silent ? "" : "0:7: no such thing"), getProgramParameter: (p, q) => (q === "ACTIVE_UNIFORMS" ? 0 : true), isContextLost: () => says.lost, getError: () => says.errors.shift() || 0, getExtension: () => null, getParameter: () => "none",
+    // (As a browser: a card that is gone gives no mark to wait for, and asking about none is a mistake.)
+    fenceSync: () => (says.lost ? null : { id: ++id }), clientWaitSync: (x) => { if (!x) throw new TypeError("parameter 1 is not of type 'WebGLSync'"); return "ALREADY_SIGNALED"; }, readPixels: (...a) => { if (ArrayBuffer.isView(a[6])) a[6].fill(0); }, getUniformLocation: () => ({}),
   };
   const gl = new Proxy(own, { get: (t, k) => { if (typeof k !== "string") return undefined; if (/^[A-Z][A-Z0-9_]*$/.test(k)) return /^TEXTURE0$/.test(k) ? 0 : k; return (...a) => { calls[k] = (calls[k] || 0) + 1; return t[k] ? t[k](...a) : /^create|^fence/.test(k) ? { id: ++id } : undefined; }; } });
   const heard = {}, canvas = { width: 0, height: 0, style: {}, getContext: (kind) => (kind === "webgl2" ? gl : null), addEventListener: (n, f) => { heard[n] = f; }, removeEventListener: (n) => { delete heard[n]; } };
-  return { canvas, calls, uniforms, heard, fire: (n) => heard[n]({ preventDefault() {} }) };
+  return { canvas, calls, uniforms, heard, says, fire: (n) => heard[n]({ preventDefault() {} }) };
 }
 const pen = { clearRect() {}, save() {}, restore() {}, beginPath() {}, rect() {}, clip() {}, fillText() {}, fillRect() {}, measureText: () => ({ width: 1 }), getImageData: (x, y, w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), createImageData: (w, h) => ({ width: w, height: h, data: new Uint8ClampedArray(w * h * 4) }), putImageData() {}, createPattern: () => null };
 const makeCanvas = () => ({ width: 1, height: 1, style: {}, getContext: (kind) => (kind === "2d" ? pen : null) });
@@ -132,6 +133,36 @@ test("fried-card: a lost card says so, draws nothing, and mends itself", () => {
   card.destroy(); assert.deepEqual(heard, {}); assert.equal(card.lost, true);
 });
 
+test("fried-card: a card that goes away in the middle of a picture, before the browser says so, is a picture less and no more", () => {
+  for (const when of ["linkProgram", "fenceSync", "drawArrays"]) {
+    const { card, says, fire, calls } = make(), scene = { camera, meshes: [wall()] }; card.resize(40, 20, 320, 320, 1);
+    // (it goes at its first step, at its last, and while it draws)
+    Object.defineProperty(calls, when, { configurable: true, set() { says.lost = true; }, get: () => 0 });
+    assert.equal(card.render(scene, { look, ask: true }), false, when); assert.equal(card.render(scene, { look, ask: true }), false); assert.equal(card.lost, true); assert.match(card.trouble.say, /took the graphics card away/); assert.equal(card.trouble.times, 1);
+    delete calls[when]; fire("webglcontextlost"); assert.equal(card.trouble.times, 1, "told once"); says.lost = false; fire("webglcontextrestored"); assert.equal(card.render(scene, { look, ask: true }), true, when + ": goes on");
+  }
+});
+
+test("fried-card: a picture that the card refuses is tried again, and the third in a row is the last", () => {
+  const { card, says } = make(), scene = { camera, meshes: [wall()] }, still = []; card.resize(40, 20, 320, 320, 1); card.render(scene, { look }); assert.equal(card.trouble, null);
+  // (not asked at every picture, for that holds the page up; but again after another size or a step that is new)
+  says.errors = [0x502]; assert.equal(card.render(scene, { look }), true); card.resize(50, 20, 400, 320, 1); assert.equal(card.render(scene, { look }), false); assert.match(card.trouble.say, /refused to draw/); assert.equal(card.render(scene, { look }), true);
+  says.errors = [0x502]; assert.equal(card.render(scene, { look, layer: { meshes: [wall()] } }), false, "a step of its own for the layer"); assert.equal(card.render(scene, { look, layer: { meshes: [wall()] } }), true);
+  card.resize(60, 20, 480, 320, 1); for (let k = 0; k < 2; k++) { says.errors = [0x505]; still.push(card.render(scene, { look })); } assert.deepEqual(still, [false, false]);
+  says.errors = [0x505]; assert.throws(() => card.render(scene, { look }), (e) => /refused a step \(0x505\)/.test(e.message) && /^The graphics card/.test(e.say) && /Card: none\n/.test(e.more) && /60 x 20 characters/.test(e.more) && /the light on the scene \d+ ms/.test(e.more));
+});
+
+test("fried-card: an extra that the card doesn't do is left out, and the rest is drawn", () => {
+  const maps = createMaps({ color: { width: 2, height: 2, data: new Uint8Array(16).fill(90) } }), scene = { camera, meshes: [{ ...wall(), maps }] }, plain = { camera, meshes: [wall()] };
+  const { card } = make({}, { refuse: /mapPictures/ }); card.resize(40, 20, 320, 320, 1); assert.equal(card.render(plain, { look }), true); assert.deepEqual(card.without, []);
+  assert.equal(card.render(scene, { look }), true, "in the same picture"); assert.deepEqual(card.without, ["maps"]); assert.match(card.trouble.say, /doesn't do the pictures on models, so they are left out/); assert.match(card.trouble.more, /no such thing/); assert.equal(card.render(scene, { look }), true); assert.equal(card.trouble.times, 1, "asked for once");
+  card.retry(); assert.deepEqual(card.without, []); card.render(scene, { look }); assert.equal(card.trouble.times, 2);
+  // (as a setting: whoever wants to hear of it hears of it)
+  const strict = make({ spare: false }, { refuse: /mapPictures/ }).card; strict.resize(40, 20, 320, 320, 1); assert.throws(() => strict.render(scene, { look }), /with maps: 0:7/); assert.deepEqual(strict.without, []);
+  // A card lost right after an extra came: without it from then on. Long after: nobody knows why, and it stays.
+  for (const [wait, without] of [[3, ["maps"]], [40, []]]) { const it = make(); it.card.resize(40, 20, 320, 320, 1); it.card.render(plain, { look }); for (let k = 0; k < wait; k++) it.card.render(scene, { look }); it.says.lost = true; assert.equal(it.card.render(scene, { look }), false); it.fire("webglcontextlost"); it.says.lost = false; it.fire("webglcontextrestored"); assert.equal(it.card.render(scene, { look }), true); assert.deepEqual(it.card.without, without); }
+});
+
 test("fried-card: what was asked comes back at a later picture, and nothing is hidden until then", () => {
   const { card } = make(), scene = { camera, meshes: [wall()] }; card.resize(40, 20, 320, 320, 1);
   assert.equal(card.hides([0, 0, -9]), false);
@@ -141,8 +172,10 @@ test("fried-card: what was asked comes back at a later picture, and nothing is h
 });
 
 test("fried-card: a mistake in a game's own lines says whose they are", () => {
-  const { card } = make({ pick: "void pick(inout Cell c) { nonsense; }" }, { refuse: true }); card.resize(40, 20, 320, 320, 1);
-  assert.throws(() => card.render({ camera, meshes: [wall()] }, { look }), /doesn't take its instructions.*no such thing/);
+  const { card } = make({ pick: "void pick(inout Cell c) { nonsense; }" }, { refuse: /nonsense/ }); card.resize(40, 20, 320, 320, 1);
+  assert.throws(() => card.render({ camera, meshes: [wall()] }, { look }), (e) => /doesn't take its instructions.*with your `pick`.*no such thing/.test(e.message) && /doesn't take one of the steps/.test(e.say) && /the light on the scene/.test(e.more));
+  // (A browser that gives no reason is losing the card: the next picture asks again.)
+  const quiet = make({}, { refuse: /./, silent: true }); quiet.card.resize(40, 20, 320, 320, 1); assert.equal(quiet.card.render({ camera, meshes: [wall()] }, { look }), false); assert.match(quiet.card.trouble.more, /no reason given/);
 });
 
 test("fried-card: maps go to the card once, a longer step is made for them only when one comes, and a lost card gets them again", () => {
