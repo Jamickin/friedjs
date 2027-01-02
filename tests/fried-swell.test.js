@@ -1,7 +1,8 @@
-// A sea from the side (fried-fluid's createSwell), and what a fire gives to paper and to the air (fried-fire's backs and lift).
+// A sea from the side (fried-swell), and what a fire gives to paper and to the air (fried-fire's backs and lift).
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createFluid, createSwell } from "../addons/fried-fluid.js";
+import { createFluid } from "../addons/fried-fluid.js";
+import { createSwell } from "../addons/fried-swell.js";
 import { createFire, createFlame } from "../addons/fried-fire.js";
 import { createBodies } from "../addons/fried-body.js";
 import { createElements } from "../addons/fried-elements.js";
@@ -106,6 +107,21 @@ test("fire and body: a ball of paper hangs in the hot air, a stone falls through
   const go = (s) => { for (let k = 0; k < s * 120; k++) { if (k % 5 === 0) f.tick(); for (const b of air.list) b.forceY = 1.2 * f.lift(b.x, 29 - b.y); air.step(); hang.push(paper.y); } };
   go(8); const last = hang.slice(-360); assert.ok(Math.min(...last) > 4 && Math.max(...last) < 24, `${Math.min(...last)} to ${Math.max(...last)}`); assert.ok(stone.y < 1);
   f.setSources([]); go(14); assert.ok(paper.y < 1, "down with the fire");
+});
+
+test("fire and body: an endless push holds anything up, fading with the rise doesn't cure it, wind lets what is heavy fall, a push with an end lets all of them down", () => {
+  const after = (mass, rule) => {
+    const f = createFire(60, 40, { sources: [{ x: 20, y: 39, width: 20 }], height: 10, seed: 3 }), w = createBodies({ step: 1 / 120, ground: { height: () => 0 }, place: (x, y) => (rule === "wind" ? { windY: 14 * f.lift(x, 39 - y) } : null) }), b = w.add({ x: 30, y: 12, mass });
+    for (let k = 0, over = 0; k < 20 * 120; k++) {
+      if (k % 5 === 0) f.tick();
+      const l = f.lift(b.x, 39 - b.y); over = l > 0 ? over + 1 / 120 : 0;
+      b.forceY = rule === "wind" || (rule === "end" && over > 0.5) ? 0 : mass * 30 * l * (rule === "fades" ? Math.max(0, 1 - Math.max(0, b.vy) / 4) : 1);
+      w.step();
+    }
+    return b.y;
+  };
+  for (const m of [0.05, 70]) { assert.ok(after(m, "push") > 5); assert.ok(after(m, "fades") > 5); assert.ok(after(m, "end") < 1, `${m} kg comes down`); }
+  assert.ok(after(0.05, "wind") > 5, "paper hangs in it"); assert.ok(after(70, "wind") < 1, "a man doesn't");
 });
 
 // ---- the page (examples/swell-fire), run whole on canvases that aren't there

@@ -1,6 +1,6 @@
 // A sea from the side and two fires over it, the left half on light paper, the right half on dark.
 // Plain data in, characters out: runs in Node (tests/fried-swell.test.js).
-import { createSwell } from "../../addons/fried-fluid.js";
+import { createSwell } from "../../addons/fried-swell.js";
 import { createFire } from "../../addons/fried-fire.js";
 import { createBodies } from "../../addons/fried-body.js";
 

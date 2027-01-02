@@ -1,0 +1,20 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Wind</title>
+  <meta name="claude:search" content="The wind past something that flies, made in code and drawn in text characters. Drag the speed and hear it get louder and fuller but hardly higher, make it deeper or lighter, hit the thing to hear a whole flight with two bounces, and change to an older wind whose pitch climbs with the speed. A sound test page for a game with no sound files.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400&display=swap">
+  <style>
+    html, body { margin: 0; height: 100%; background: #070605; overflow: hidden; }
+    #stage { position: fixed; inset: 0; }
+    #wind { position: absolute; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  </style>
+</head>
+<body>
+  <div id="stage"><canvas id="wind" role="img" aria-label="Something flies through lines of air. Below it are a slider for its speed, one for how deep the wind is, a button that hits it, and one for each wind."></canvas></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

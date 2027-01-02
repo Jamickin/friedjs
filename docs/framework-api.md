@@ -29,6 +29,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-cycle.js` | water, rain, a glow: colours that flow through a still drawing |
 | `fried-fire.js` | fire, sparks, embers, smoke |
 | `fried-fluid.js` | water you can stir: currents, waves, ink, a sea |
+| `fried-swell.js` | the edge of a sea seen from the side, and what floats on it |
 | `fried-elements.js` | fire, water and light that act on each other: a candle, a spill, a burning floor, walls |
 | `fried-sound.js` | sounds: short ones, ones that last and bend, heard near or far and behind walls; no files |
 | `fried-terrain.js` | ground with height, known only in places: a map to uncover, hills to tilt and turn |
@@ -38,6 +39,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-mesh.js` | a 3D model from an STL file |
 | `fried-far.js` | a big scene for fried-mesh, seen a long way: far things drawn plainer |
 | `fried-fine.js` | smaller characters where a picture shows what is far off |
+| `fried-card.js` | desktops: a `fried-mesh` scene in very many small characters, drawn by the graphics card |
 | `fried-layer.js` | a camera that runs over a world of characters: sheets that slide, near and far ones at speeds of their own |
 | `fried-shutter.js` | speed: a picture that rushes past smears along the way it goes |
 | `fried-reel.js` | a cut scene or title sequence: timed shots, skippable |
@@ -661,6 +663,10 @@ integers.
   itself, only where that saves drawing a fourth of the characters. `fried-layer` says it for you.
   `draw(grid, { small })` puts small characters in the cells whose glyph is
   `SMALL` (see `fried-fine`; only with `pixels: true`).
+  `drawGlyph(ctx, code, x, y, colour, { w, h, px, font, weight })` draws one character on a 2D context as
+  the renderer does (box, block and Braille shapes by itself), and `inkBand(colour)` says in
+  which of eight brightnesses (0 to 7) its mask is kept, a browser drawing dark letters
+  thinner than light ones: for another painter that has to look the same (`fried-card`).
   With `pixels: true` nothing is blitted: each glyph is kept as a mask (which
   pixels of a cell get ink, and how much), a changed cell is written straight
   into one `ImageData`, and each band of changed rows goes to the canvas in
@@ -1508,6 +1514,36 @@ paper.forceY = 1.2 * fire.lift(paper.x, 23 - paper.y);   // before each step: 1.
 world.step();
 ```
 
+**A push that never ends holds things up.** Over a fire that goes on burning, whatever the push can carry rises to where it
+weighs as much as the push and hangs there for ever: right for paper and ash, wrong for somebody who should be thrown up and come
+down. Letting the push fade with how fast the body rises already doesn't help, since what hangs doesn't rise. Two things do. Give the
+hot air as wind and not as a push, and what is light for its size hangs while what is heavy falls through:
+
+```js
+import { createFire } from "./addons/fried-fire.js";
+import { createBodies } from "./addons/fried-body.js";
+
+const fire = createFire(60, 40, { sources: [{ x: 20, y: 39, width: 20 }], height: 10 });
+const world = createBodies({ ground: { height: () => 0 }, place: (x, y) => ({ windY: 14 * fire.lift(x, 39 - y) }) });   // 14 m/s over a full flame
+```
+
+Or let the push end: so many seconds of it for each time a body comes over a fire, and new ones only once it has been out of it.
+
+```js
+import { createFire } from "./addons/fried-fire.js";
+import { createBodies } from "./addons/fried-body.js";
+
+const STEP = 1 / 60, HOLD = 0.5, fire = createFire(60, 40, { sources: [{ x: 20, y: 39, width: 20 }], height: 10 });
+const world = createBodies({ step: STEP, ground: { height: () => 0 } }), ori = world.add({ x: 30, y: 12, mass: 10 });
+let over = 0;                                            // how long it has been over the fire, in seconds
+for (let k = 0; k < 60; k++) {
+  const lift = fire.lift(ori.x, 39 - ori.y);
+  over = lift > 0 ? over + STEP : 0;
+  ori.forceY = over <= HOLD ? ori.mass * 30 * lift : 0;  // 3 g over a full flame, for half a second
+  world.step();
+}
+```
+
 It costs nothing until it is asked; then the heat is added up once a step of the fire, however many ask.
 
 Types for TypeScript consumers are in `addons/fried-fire.d.ts`.
@@ -1515,7 +1551,7 @@ Types for TypeScript consumers are in `addons/fried-fire.d.ts`.
 ## fried-fluid.js — optional water engine, in character cells
 
 ```js
-import { createFluid, createSwell, BORDERS, FOLLOWS, INK_GLYPHS } from "./addons/fried-fluid.js";
+import { createFluid, BORDERS, FOLLOWS, INK_GLYPHS } from "./addons/fried-fluid.js";
 ```
 
 A real fluid on a grid of characters, with a surface (the shallow water
@@ -1622,11 +1658,18 @@ water come of the flow itself, and the ground is uneven, so there is always some
 water beside slow. `calm` turns true once it rests, and false as soon as gravity
 changes. Leave `current` at 0 with it: that is a course of its own, laid over the rest.
 
-**A sea seen from the side** needs one row of water and not a sheet of it. `createSwell(cols, opts?)`
-is the same waves on a line, about fifty times cheaper than the smallest sheet as wide:
+A sea seen from the side needs no sheet of water: that is `fried-swell.js`, below.
+
+Types for TypeScript consumers are in `addons/fried-fluid.d.ts`.
+
+## fried-swell.js — optional: a sea seen from the side, as one row of water
+
+A sea seen from the side needs one row of water and not a sheet of it. `createSwell(cols, opts?)` is the waves of
+`fried-fluid` on a line, about fifty times cheaper than the smallest sheet as wide. It imports nothing, so a page that
+has no other water leaves `fried-fluid.js` out:
 
 ```js
-import { createSwell } from "./addons/fried-fluid.js";
+import { createSwell } from "./addons/fried-swell.js";
 
 const swell = createSwell(192, { borders: "wrap", waveLife: 1.5 });
 swell.splash(60, { wide: 4, deep: 0.8 });           // something fell in at column 60
@@ -1636,13 +1679,13 @@ const tip = Math.atan(swell.slope(60) * 6 / 0.5);   // how a raft lies on it (a 
 ```
 
 Its options are `waves` (rows a second, default 28), `waveLife` (2.5) and `stirLife` (6), the seconds until half is gone, and
-`borders`, as above. `splash(x, { wide, deep })` heaves it up (below 0: draws it down), `stir(x0, x1, { dt, radius, force })` is
+`borders`: `"walls"` (waves come back), `"open"` (they run off) or `"wrap"` (the ends are joined). `splash(x, { wide, deep })` heaves it up (below 0: draws it down), `stir(x0, x1, { dt, radius, force })` is
 something that went along in it. `height(x)`, `slope(x)` (the rise from one character to the next) and `flow(x)` (rows a second, to
 the right) take any x, also between two characters, and past the ends as well: with `"wrap"` they go round. `calm`, `ticks`,
-`settings`, `set({ ... })` and `clear()` are as the sheet's. It draws nothing, and lying flat a step costs nothing. A slow swell of your
+`settings`, `set({ ... })` and `clear()` are as in `fried-fluid`. It draws nothing, and lying flat a step costs nothing. A slow swell of your
 own that never rests goes on top: add it to `height`.
 
-Types for TypeScript consumers are in `addons/fried-fluid.d.ts`.
+Types for TypeScript consumers are in `addons/fried-swell.d.ts`.
 
 ## fried-elements.js — optional: fire, water and light that act on each other
 
@@ -1745,7 +1788,7 @@ floor to play on: drag the candle, pour, light, lay straw, build. Types are in
 ## fried-sound.js — optional sounds made in code, heard from a place
 
 ```js
-import { createSound, createHearing, soundElements, renderSound, SOUNDS, HEARING_RULES, ELEMENT_SOUNDS } from "./addons/fried-sound.js";
+import { createSound, createHearing, soundElements, soundWind, renderSound, SOUNDS, HEARING_RULES, ELEMENT_SOUNDS, WIND } from "./addons/fried-sound.js";
 ```
 
 No sound files. A sound is a short list of parts (a wave or noise, its pitch, how long), worked
@@ -1785,7 +1828,8 @@ back. While the page is hidden it is silent. An iPhone's mute switch silences it
   from), `takes` (how many different ones are made), `gap` (least seconds between two), `loop`.
 - `renderSound(sound, { rate, hold, bits, frame, seed })` -> its samples, a `Float32Array` whose loudest
   is 1. A part: `wave` (`"sine"`, `"triangle"`, `"saw"`, `"square"`, `"noise"`), `freq`, `to`, `dur`,
-  `at`, `vol`, `attack`, `low`, `flutter`. `hold` and `bits` are the grain: 1 and 16 for none.
+  `at`, `vol`, `attack`, `low`, `flutter` (0..1, how unevenly a loop holds: a new level every tenth of a second, at once), `drift` (seconds
+  from one such level to the next, eased, for what swells and doesn't crackle). `hold` and `bits` are the grain: 1 and 16 for none.
 
 A player has:
 
@@ -1867,7 +1911,28 @@ function frame(time) { const steps = world.update(time); if (steps) heard.update
 frame(0); frame(0.1);
 ```
 
-`examples/elements/` is heard from where its candle stands: drag it to the fire, or build a wall
+### The wind past something fast
+
+```js
+import { createSound, soundWind } from "./addons/fried-sound.js";
+
+const sound = createSound(), wind = soundWind(sound, { full: 460 });          // 460 of the game's own units a second is as fast as it gets
+wind.update({ speed: 210 }, 1 / 60);                                          // every frame; speed 0 once it lies still
+```
+
+- `soundWind(sound, opts?)` -> low soft noise that gets louder and fuller with the speed, and hardly higher. `update({ speed, volume, pan, dull, x, y }, seconds)`
+  every frame, with `speed: 0` when it has landed: it dies away by itself, and then costs nothing. `stop()` ends it for good, `set(rules)` changes
+  it while it sounds. `speed` 0..1 is what is heard now, `sounding`, `rules`.
+- `WIND` -> its settings: `volume`, `full` (the speed at which it's as loud as it gets, in the game's measure, 1), `rise` (how steeply it gets there,
+  1.2; 2 is as in the open air, which leaves half the speed 12 dB quieter), `tone` (how high all of it lies, 0.8, which is deep; 1 is lighter, 1.3 for something small; under 0.7 a phone's loudspeaker loses a good part of it), `gusts` (0..1, how far it
+  drops now and then, 0.25), `flutter` (0..1, how it beats against the ears, 0.3), `swell` and `fade` (seconds to come up, 0.15, and to die away, 0.25).
+
+Why it doesn't whine: a wind made of one noise whose pitch climbs with the speed is a narrow band that slides up, and an ear hears a tone in it. At an ear in moving air
+the noise is about level up to 300 Hz and falls steeply above (26 dB an octave, measured at hearing aids), gets 12 dB louder each time the speed doubles, and reaches further up
+as it does. So this is three noises, each let through from the bottom up to a place that stays where it is (240, 600 and 1,300 Hz, times `tone`); the speed only says how much there is of each. They're of
+different lengths, so they don't come round together.
+
+`examples/wind/` has a slider for the speed, a whole flight, and a wind of the other kind beside it. `examples/elements/` is heard from where its candle stands: drag it to the fire, or build a wall
 between. What it costs, on a desktop's kind of processor: half a millisecond a step with a whole phone's
 screen on fire, far less for one fire; a lasting voice of five parts, changed every frame, 0.03 ms a frame and
 about 1.5% of one core's audio. Types are in `addons/fried-sound.d.ts`.
@@ -2731,6 +2796,15 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   aren't 0 and leaves the others as they are; they still stand in the way
   (`depth` and `ids` then hold for those and the ones beside them only).
   With both, `pick` and `grain` get the grid's own columns and rows.
+  `before`, the `depth` of a whole picture another renderer drew with the same
+  camera: only what is nearer than that is drawn, ending where the other begins,
+  and every other character is left empty and TRANSPARENT. For models on a layer
+  of their own, a car that stays sharp while the road smears; with `part` that
+  layer's grid may be a piece of the picture. `depth` is then the two together.
+- `hideBehind(grid, at, depth, slack)` empties the characters of a grid that
+  something stands before: `at[i]` says how far off character i is, `depth` how
+  far off the picture is there. For words and smoke that hang in the world, on a
+  grid of their own. Returns how many it emptied.
   **What a picture throws away** a phone has to stop and clear, so a renderer keeps
   what it works with: about 0.1 MB a picture, where it was 3 to 9 until 0.48.0.
   `pick` is handed one cell, every field of it set anew for each character: write
@@ -2812,6 +2886,10 @@ function draw(grid, camera) {
   least `from` off and can show in that part, `of(car, distance, focal, true)`
   and `sees(eye, at, radius, reach, part)` the same for what moves. The small
   picture's steps are its own.
+- For `fried-card`: a plainer copy of a mesh that has a `stamp` when the copy is made gets a
+  stamp of its own, so the card doesn't look at its corners in every picture. The copy is a new
+  model with a new mesh: whatever else a game keeps on a model is copied with it, a mark that it
+  "was done already" too, so keep such a mark on the mesh.
 - `sorted(mesh, { flat, even })` is what it does to a mesh, by itself: floors
   joined, biggest faces first, `over(size)` how many triangles are left.
 
@@ -2919,6 +2997,138 @@ is seen so nearly edge on that all of it is less than one small character high. 
 shows there is what stands up beside it, and a road that climbs.
 
 Types are in `addons/fried-fine.d.ts`.
+
+## fried-card.js — optional graphics card drawing of a fried-mesh scene
+
+`fried-mesh` works a picture out on one core of the processor, one character
+after another, and `fried-grid` paints it on a 2D canvas. Both take time by the
+character: a desktop window in characters of 4 x 8 pixels has a hundred
+thousand of them. Here the graphics card does both, from the same models,
+camera, look and `backing`, and the picture is the same.
+
+It is for desktops with WebGL2. A game that uses it keeps `fried-mesh` and
+`fried-grid` for phones and for browsers without, and a canvas for each way: a
+canvas gives either a 2D picture or a card's, never first one and then the other.
+
+```js
+import { createCardRenderer } from "./addons/fried-card.js";
+import { createGridRenderer } from "./addons/fried-grid.js";
+import { createMeshRenderer } from "./addons/fried-mesh.js";
+
+function createView(cardCanvas, canvas) {
+  const card = createCardRenderer({ canvas: cardCanvas }), painter = createGridRenderer({ canvas, pixels: true }), mesh = createMeshRenderer();
+  return {
+    resize(...size) { if (card) card.resize(...size); painter.resize(...size); },
+    draw(grid, scene, look) {
+      const byCard = card && card.render(scene, { look, small: { per: 3, from: 100 } });
+      if (!byCard) { mesh.render(grid.clear(" ", 0, look.ground), scene, { look, aspect: painter.cell.h / painter.cell.w }); painter.draw(grid); }
+      cardCanvas.style.visibility = byCard ? "visible" : "hidden"; canvas.style.visibility = byCard ? "hidden" : "visible";
+    },
+  };
+}
+```
+
+- `createCardRenderer({ canvas, font, weight, fill, pick, sky, makeCanvas, changed, fonts })`:
+  null where there is no WebGL2. `font`, `weight` and `fill` as `fried-grid`'s
+  renderer. `changed()` is called when the card's memory is lost or back (a
+  driver that restarted) and when a font has arrived: draw again then.
+- `card.resize(cols, rows, cssWidth, cssHeight, devicePixelRatio)`, as `fried-grid`'s.
+- `card.render(scene, options)`: `scene` is `fried-mesh`'s (`camera`, `meshes`,
+  `sun`, `lights`, up to 32, `ambient`, `outline`, `creases`). false when nothing was
+  drawn: draw the other way then. A model object that is handed in again stays
+  in the card's memory; one made anew each picture is sent each picture, and so is
+  one whose `positions` are written over where they stand. That is seen by a look at
+  24 of its corners each picture. A mesh with a `stamp` (`mesh.stamp = 1`) is not looked at, which saves most of the processor's time in a scene of
+  hundreds of models: 460 took 0.17 ms with the look and 0.04 without. **A stamped mesh has to get another stamp whenever its corners change**, or
+  the card goes on showing the old ones. Give one to what never changes, and to a model of which you move only a few corners.
+  Another `color`, `ramp`, `id` or `emit` on a model that is kept is written into its place at once (one that gets another in every picture is sent with the picture).
+- options: `look` (always), `backing`, `ground`, `cull` and `fade` as `fried-mesh`'s, and
+  - `small: { per, from, to, more, outline, creases }`: `per` x `per` small characters where a thing
+    is at least `from` and at most `to` off; `more` is the tone of the characters, times that (the ground
+    behind them stays as bright as elsewhere); `outline: false` leaves out their lines and `creases` says
+    which folds get one (both as the scene's when left out). It needs no `fried-fine`. Any size of character will do, 13 pixels are split in 4, 4 and 5.
+  - `behind`: a grid as wide as the picture, from its top row down, seen where no
+    model is: a sky. A small character shows only its colour.
+  - `layer: { meshes, blur }`: models by themselves, hidden by the scene where that is
+    nearer. The scene's `blur` leaves them sharp; a `blur` of their own, written the same way, smears them alone.
+  - `over`: a grid as large as the picture, laid over it all; or `{ grid, at }`, where
+    `at` (a Float32Array) says how far off each character is, along the line of
+    sight, and the card hides those that something stands before, in the same picture. Clear it to
+    `TRANSPARENT`; a character on TRANSPARENT stands on what is there, and one whose
+    ink is TRANSPARENT takes the ink of what is there.
+  - `blur`: speed. `{ at: [x, y], grow }` runs out from a spot, `{ by: [dx, dy], at }`
+    along a way; sharp up to `clear` from there, all smear from `full` on; `much` (1) of
+    it; `ground`, on one flat ground: its colour, so that thin strokes don't go
+    dim. In CSS pixels.
+  - `ask`: true to be told what lies where (below).
+  - `rules`, for what a `pick` says in `fried-mesh`.
+- On the canvas they come in this order: scene, `blur`, `layer`, `over`.
+- `card.draw(grid, { small, blur, over })` paints characters that were worked out
+  elsewhere: a game that can't do without its own `pick` gets at least that.
+- `card.again()` paints the last picture once more. A browser forgets a card's
+  picture once it is on the screen, so call it before copying the canvas at any
+  other moment than right after drawing.
+
+**`rules`**, each of which does nothing when left out. `from`: ids below it have grain
+and what follows (all). `evenly`: the tone of flat ground's colour, times this. `high`: grain
+that changes with the height too, so many times a metre. `air: { from, over, keep }`:
+tone goes down to `keep` with the distance. `veil: { from, to }`: far things fade into `ground`.
+`beam: { at, way, reach, wide, spread, under, times }`: headlights, from `[x, z]`, that way.
+`height: { at, over }`: warm above that height, blue below. `lift: { from, to, least, times }`: the tone of these ids is
+`least + times * tone`. `band: { ramp, from, over, lit, times }`: ground of that ramp turns into one pale band
+far off, or nobody could see where a road goes. `breath: { from, to, within }`: these ids stand on some of their
+own ink, and read as one solid thing. `lift` and `breath` may be lists of up to four.
+
+What is left a game writes in the card's own language, GLSL:
+
+```js
+import { createCardRenderer } from "./addons/fried-card.js";
+
+const mist = `
+uniform float thick, sea;
+void pick(inout Cell c) {
+  c.haze = vec4(58., 34., 48., 1. - exp(-c.depth * thick * exp(-max(0., c.at.y - sea) * .1)));
+  if (c.facing.x > .5) c.light *= vec3(1.3, 1.1, .8);
+}`;
+const createMistCard = (canvas) => createCardRenderer({ canvas, pick: mist });
+const drawMist = (card, scene, look) => card.render(scene, { look, rules: { own: { thick: 0.01, sea: 20 } } });
+```
+
+- A `Cell` to read and write: `tone`, `light` (r, g, b), `colour` (0 to 255), `grain` (0 to
+  1), `ramp`, `ground` (takes its characters from its grain), `haze` (a colour, 0 to 255, and how much
+  of it, over ink and ground, last of all), `glyph` (-1: as the ramp says). To read: `depth`,
+  `at` (in the world), `facing`, `id`, `small`, `shines`.
+- `card.glyph("=")` and `card.ramp(list)` give the numbers that glyphs and ramps have there.
+- The sky goes the same way: `void sky(inout Sky s)`, called where no model is. `way` (a direction in the
+  world), `ground` and `ink` (0 to 255), `glyph`, `small`.
+- `rules.own` sets the uniforms, whatever kind they are; a list for an array.
+- A `sampler2D` takes a picture as plain data: `{ width, height, data }`, `data` a `Uint8Array` (0 to 255, read as 0 to 1) or a
+  `Float32Array`, one to four numbers a point, its first row first; `smooth: true` for the mean of the points around,
+  `repeat: true` to run on beyond its edge. It is sent once. After writing to `data`, `card.put(picture, x, y, width, height)` sends
+  that part, another `picture.stamp` all of it, and when the card's memory was lost it is sent again by itself. Up to seven at a time;
+  the card finds each a place, and one that a number in `own` names is left alone.
+- A mistake in either throws at the first picture, with the card's own words.
+
+**What lies where** is on the card, and asking it then and there holds the page up
+until it has finished. With `ask: true` the answer comes by itself, a picture or two
+later. `card.last` is null, or `{ cols, rows, depth, ids, fg, bg, eye, picture }`: `depth` and `ids` as
+`fried-mesh`'s, `eye` the camera that picture was seen by (`eye.project(p)`), `fg` and `bg` only
+with `ask: "colours"`. `card.hides([x, y, z], slack)` says from it whether something stands before a spot; false
+while nothing is known. `card.picture` counts pictures. Ids have to be numbers.
+
+- `card.lost`: the card's memory is gone for now; it mends itself. `card.name`: what
+  the browser calls the card. `card.stats`: `{ triangles, calls, moving, held }`. `card.finish()` waits
+  until the card is done, for timing only. `card.destroy()` gives its memory back.
+- At most 2,046 different glyphs, and 256 different ramps of up to 32 glyphs. A ramp is known by what is in it.
+
+The same sums stand in two places, so a change to how `fried-mesh`, `fried-look` or
+`fried-backing` choose a character is made here too. `node tests/helpers/card-compare.mjs` draws some thirty-five
+scenes both ways and compares them to the pixel, on Mesa's software card (Linux
+with gcc, Xvfb and Mesa); `npm test` runs it where that is there.
+
+`examples/graphics-card/` is one road drawn both ways, with a slider for how fine it is and
+a button that times both on the screen it is open on; `node examples/graphics-card/build.mjs` makes it one HTML
+file. Types are in `addons/fried-card.d.ts`.
 
 ## fried-layer.js — optional sheets of characters that slide under a camera
 

@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createGrid } from "../addons/fried-grid.js";
+import { createGrid, TRANSPARENT } from "../addons/fried-grid.js";
 import { createLook, RAMPS } from "../addons/fried-look.js";
 import { createCamera } from "../addons/fried-march.js";
-import { createMesh, readStl, writeStl, meshInfo, orbitCamera, stepAngle, createMeshRenderer } from "../addons/fried-mesh.js";
+import { createMesh, readStl, writeStl, meshInfo, orbitCamera, stepAngle, createMeshRenderer, hideBehind } from "../addons/fried-mesh.js";
 
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 const text = (g) => { const rows = []; for (let y = 0; y < g.rows; y++) { let l = ""; for (let x = 0; x < g.cols; x++) l += String.fromCodePoint(g.ch[y * g.cols + x]); rows.push(l); } return rows; };
@@ -253,4 +253,33 @@ function pictures(mesh) {
 }
 test("fried-mesh: twelve pictures come out as 0.46.0 drew them, character for character", () => {
   assert.deepEqual(pictures({ createMesh, createMeshRenderer }), DRAWN);
+});
+
+test("fried-mesh: a layer draws what is nearer than another picture, ends where that begins, and leaves the rest empty", () => {
+  const flat = (x0, x1, z) => createMesh([x0, -9, z, x1, -9, z, x1, 9, z, x0, -9, z, x1, 9, z, x0, 9, z]), camera = { pos: [0, 0, 0], look: [0, 0, -1], fov: 60 };
+  const grid = createGrid(40, 20).clear(" ", 0, 0x101010), top = createGrid(40, 20), back = createMeshRenderer(), front = createMeshRenderer();
+  back.render(grid, { camera, meshes: [{ mesh: flat(-9, 0, -4), id: 1 }] }, { ground: 0 });                              // a wall on the left, 4 off
+  front.render(top, { camera, meshes: [{ mesh: flat(-1.5, 1.5, -6), id: 2 }] }, { ground: 0x202020, before: back.depth });   // a strip 6 off: its left half is behind the wall
+  const y = 10, at = (x) => y * 40 + x; let left = 0, right = 0;
+  for (let x = 0; x < 40; x++) if (top.bg[at(x)] !== TRANSPARENT) { if (x < 20) left++; else right++; }
+  assert.equal(left, 0); assert.ok(right > 3); assert.equal(top.bg[at(20)], 0x202020); assert.equal(top.ch[at(5)], 32);
+  assert.ok(Math.abs(front.depth[at(5)] - 4) < 1e-5 && Math.abs(front.depth[at(20)] - 6) < 1e-5 && front.depth[at(39)] === Infinity, "how far off the two together are");
+  // The same as drawn in one picture and taken out of it.
+  const all = createGrid(40, 20), one = createMeshRenderer(); one.render(all, { camera, meshes: [{ mesh: flat(-9, 0, -4), id: 1 }, { mesh: flat(-1.5, 1.5, -6), id: 2 }] }, { ground: 0x202020 });
+  for (let i = 0; i < 800; i++) if (one.ids[i] === 2) { assert.equal(top.ch[i], all.ch[i]); assert.equal(top.fg[i], all.fg[i]); } else assert.equal(top.bg[i], TRANSPARENT);
+});
+
+test("fried-mesh: a layer on a piece of the picture shows that piece of it", () => {
+  const strip = createMesh([-1, -9, -6, 1, -9, -6, 1, 9, -6, -1, -9, -6, 1, 9, -6, -1, 9, -6]), camera = { pos: [0, 0, 0], look: [0, 0, -1], fov: 60 }, depth = new Float32Array(800).fill(Infinity); for (let i = 0; i < 400; i++) depth[i] = 2;
+  const whole = createGrid(40, 20), piece = createGrid(16, 12), a = createMeshRenderer(), b = createMeshRenderer(), scene = { camera, meshes: [{ mesh: strip }] };
+  a.render(whole, scene, { before: depth }); b.render(piece, scene, { before: depth, part: { x: 12, y: 5, cols: 40, rows: 20 } });
+  for (let y = 0; y < 12; y++) for (let x = 0; x < 16; x++) assert.equal(piece.bg[y * 16 + x] === TRANSPARENT, whole.bg[(y + 5) * 40 + x + 12] === TRANSPARENT, x + "," + y);
+  assert.equal(piece.bg[0 * 16 + 8], TRANSPARENT, "behind what lay there"); assert.notEqual(piece.bg[8 * 16 + 8], TRANSPARENT);
+});
+
+test("fried-mesh: hideBehind empties the characters that something stands before", () => {
+  const g = createGrid(4, 1).clear(" ", 0, TRANSPARENT); g.put(0, 0, "abcd", 0xffffff, 0x102030);
+  assert.equal(hideBehind(g, [5, 5, 5, 5], [4, 6, Infinity, 4.5], 0.6), 1);
+  assert.deepEqual([...g.ch], [32, 98, 99, 100]); assert.equal(g.bg[0], TRANSPARENT);
+  assert.equal(hideBehind(g, [5, 5, 5, 5], [4, 6, Infinity, 4.5]), 1, "an empty one isn't counted again");
 });
