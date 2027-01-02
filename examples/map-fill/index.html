@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>What the map leaves out</title>
+  <meta name="claude:search" content="A few streets drawn in text characters, to drive round in a taxi. One button shows only what map data has: streets, houses, heights. The other fills in driveways, garden walls with holes for them, trees, lamps and people at a stop, by rules, and changes nothing that was real.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+  <style>
+    html, body { margin: 0; height: 100%; background: #070605; overflow: hidden; }
+    #stage { position: fixed; inset: 0; overflow: hidden; }
+    #stage canvas { position: absolute; }
+    #words { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  </style>
+</head>
+<body>
+  <div id="stage"><canvas id="picture" role="img" aria-label="Streets with houses, drawn in characters, seen from behind a taxi or as a map."></canvas><canvas id="words" role="img" aria-label="What is filled in, and what the page says about it."></canvas></div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

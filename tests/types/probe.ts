@@ -50,6 +50,14 @@ const world = createWorld(street, { kinds: { taxi: { draw: () => 1 } } }), edits
 const pieces: Piece[] = world.walker({ reach: 9 }).move(3).came, high: number = world.height(3) + world.between(0, 9)[0].ground;
 for (const e of zoned.step(0.1, { x: 1 })) if (e.type === "come") zoned.done(e.id ?? "");
 void [pieces, high, edits.place("taxi", { x: 9 }), fromText(toText(edits.map)).problems];
+import { createNet, type Join } from "../../addons/fried-streets.js";
+import { createBlocked, type Hit } from "../../addons/fried-blocked.js";
+import { kerb, nearestOn } from "../../addons/fried-shape.js";
+const town: MapData = { fried: "map 1", size: [0, 0, 9, 9], kinds: { house: { w: 3, h: 3, solid: true }, tree: { w: 1, solid: "round" } }, lines: [{ id: "m", wide: 2, verge: [1, 0], oneWay: true, level: 1, up: [0, 3], points: [[0, 0], [9, 0]] }, { id: "c", circle: { at: [4, 4], r: 2, way: "right" } }],
+  props: [{ id: "h", kind: "house", poly: [[1, 4], [3, 4], [2, 6]], floors: 2 }, { id: "t", kind: "tree", along: "m", s: 3, side: "left", off: 1 }], areas: [{ id: "yard", box: [5, 5, 6, 6], open: true }],
+  rules: [{ id: "d", path: { kind: "drive", wide: 1, gate: "gate" }, beside: { kind: "house", to: 9 } }], zones: [{ id: "stop", along: "m", from: 1, to: 4, holds: "tree", wake: 9, unseen: 3, spot: { where: "kerb", side: "near", off: 1 } }] };
+const land = createWorld(town, { locked: { heights: { ground: { at: (x: number, y: number) => x + y } } } }), net = createNet(land, { within: 1 }), joins: Join[] = net.joins, hit: Hit | null = createBlocked(land, { solid: (k) => k.solid }).at(1, 2, 3);
+void [joins[0]?.arms[0].line.name, hit?.deep, net.cross("m", 1)?.name.length, land.stand(1, 2, 3), land.road(1, 2, 3, null, 1)?.past, land.walker().move(1, 2, 0.5).left, kerb(town.lines![0] as any, 3)?.turn, nearestOn(net.joins[0]?.arms[0].line, 1, 2)?.left];
 // fried-loop: a blow
 import { createLoop, IMPACTS, type Impact, type Loop } from "../../addons/fried-loop.js";
 const blow: Impact = { ...IMPACTS.heavy, still: 0.14 };

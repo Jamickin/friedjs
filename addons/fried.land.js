@@ -4,7 +4,7 @@
 //   import { createAtlas } from "./fried.land.js";                // with the game
 //   const land = await import("./fried.land.js");          // when it's needed: land.createAtlas(...)
 //
-// fried-terrain.js, fried-atlas-tilt.js and fried-world-mesh.js belong to it too, and are fetched by their own files.
+// fried-terrain.js, fried-atlas-tilt.js, fried-world-mesh.js, fried-streets.js and fried-blocked.js belong to it too, and are fetched by their own files.
 
 export * from "./fried-atlas.js";
 export * from "./fried-atlas-looks.js";

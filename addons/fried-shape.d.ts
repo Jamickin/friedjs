@@ -27,3 +27,10 @@ export function roll(a: number, b?: number, c?: number, d?: number): number;
 export function dice(seed: number): () => number;
 export function sin(degrees: number): number;
 export function cos(degrees: number): number;
+export function wayOf(x: number, y: number): number;
+/** A line as these three need it. verge: one number, or [left, right]. */
+export interface LineLike { points: readonly (readonly number[])[]; wide?: number; verge?: number | readonly number[] }
+export function vergeOf(line: LineLike, left?: boolean): number;
+/** The spot so far along a line, on its middle or beside it. turn: its face to the street. */
+export function kerb(line: LineLike, s: number, options?: { side?: "left" | "right" | "middle"; off?: number; /** what `off` is measured from */ of?: "kerb" | "verge" }): { x: number; y: number; turn: number; ux: number; uy: number; s: number } | null;
+export function nearestOn(line: LineLike, x: number, y?: number): { s: number; d: number; left: boolean; x: number; y: number; ux: number; uy: number } | null;
