@@ -154,3 +154,10 @@ test("mesh: a piece is a few meshes, things stand on the ground and face their w
   const eye = [0, 60, 0], h = m.hit(eye, [0.3, -1, -0.4]); assert.ok(h && Math.abs(w.height(h.x, h.y) - (60 - Math.hypot(h.x, h.y) / 0.5)) < 0.01); assert.equal(m.hit(eye, [0, 1, 0]), null);
   for (const q of [block(1, 2), roof(3, 1, 2), roof(2, 1, 3, 0, 0.4), cone(1, 2), cone(1, 2, { top: 0.5 })]) { const c = [0, 1, 2].map((k) => (q.min[k] + q.max[k]) / 2); let out = 0; for (let i = 0; i < q.triangles; i++) { const o = i * 9, v = [0, 1, 2].map((k) => (q.positions[o + k] + q.positions[o + 3 + k] + q.positions[o + 6 + k]) / 3 - c[k]); if (v[0] * q.normals[i * 3] + v[1] * q.normals[i * 3 + 1] + v[2] * q.normals[i * 3 + 2] > -1e-6) out++; } assert.equal(out, q.triangles, "every face looks outwards"); }
 });
+
+test("world: its areas are all there for a painter, also those of real data, and the one that shows comes last", () => {
+  const lake = { id: "lake", stuff: "water", box: [20, 0, 60, 40], deep: 2, name: "The dam" }, lawn = { id: "lawn", stuff: "grass", box: [0, 0, 40, 40] }, map = { fried: "map 1", size: [-64, -64, 64, 64], ground: { stuff: "sand" }, areas: [lawn, { id: "bad", stuff: "tar", r: -1, at: [0, 0] }], locked: { inside: { areas: [{ id: "yard", stuff: "tar", at: [-30, -30], r: 9 }] } } };
+  const w = createWorld(map, { locked: { city: { areas: [lake] } } }), list = w.areas(); assert.deepEqual(list.map((a) => [a.id, a.by, a.from]), [["lawn", "hand", undefined], ["yard", "real", "inside"], ["lake", "real", "city"]]); assert.equal(list[2].name, "The dam"); assert.equal(list[2].deep, 2);
+  for (let x = -60; x <= 60; x += 5) for (let y = -60; y <= 60; y += 5) { const top = list.filter((a) => w.shape(a).has(x, y)).at(-1); assert.equal(w.stuff(x, y), top ? top.stuff : "sand", `${x}, ${y}`); }
+  list[2].stuff = "lava"; list.length = 0; assert.equal(w.stuff(50, 20), "water", "a painter may do with the list what it likes"); w.lock("city", null); assert.deepEqual(w.areas().map((a) => a.id), ["lawn", "yard"]); w.lock("city", { areas: [lake] }); assert.equal(w.areas().length, 3);
+});

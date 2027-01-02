@@ -44,6 +44,8 @@ export interface World {
   road(x: number, y?: number, reach?: number, kind?: string | null): { line: WorldLine; d: number; x: number; y: number; along: number; ux: number; uy: number } | null;
   line(id: string): WorldLine | null;
   lines(): WorldLine[];
+  /** The map's own areas and then those of real data, each as it was written; the later one lies on top. from: which real data. */
+  areas(): (AreaData & { by: "hand" | "real"; from?: string })[];
   zones(): ZoneData[];
   kind(name: string): KindSize & { id: string; w: number; d: number; h: number; keep: number; missing: boolean };
   use(name: string, kind: KindSize): World;

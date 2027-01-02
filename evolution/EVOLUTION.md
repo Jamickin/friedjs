@@ -1251,6 +1251,6 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - kerbs went across every crossing that grew. A strip asks now whether another street lies there.
 - left out: lanes on streets that grew, plots, walking round things, a zone's events over a network, and any look: how a tree is drawn is the game's.
 - not checked: a real browser or phone, Safari, Firefox, a whole game with it, map data as big as the taxi's.
-- tests: `tests/fried-world.test.js` (22), `tests/map-maker-example.test.js` (5).
+- tests: `tests/fried-world.test.js` (23), `tests/map-maker-example.test.js` (5).
 - gates run: see the pull request.
 - consumers migrated: none.

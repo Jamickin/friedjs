@@ -2897,6 +2897,7 @@ world.problems;                                    // plain sentences: a kind th
 world.height(40);  world.slope(40, 0, [0, 0]);  world.floor(40);  world.stuff(40);  world.on(40);      // for the rules, the picture and the shadows alike
 world.between(100, 400);                           // things from left to right: { id, kind, x, y, up, ground, w, h, by: "real" | "hand" | "rule" }; the same list each time
 world.between(100, 400, { layer: "front" });
+world.lines();  world.areas();  world.zones();       // for a painter: real data's too, each with `by`; of two areas over each other the later one shows
 
 const walk = world.walker({ reach: 400, most: 2 });      // for big or endless maps: the pieces round the player
 const { came, went } = walk.move(40, 0);                 // { props, parts (of streets), zones }, no more than `most` made in one go

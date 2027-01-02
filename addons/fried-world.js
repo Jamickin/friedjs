@@ -186,8 +186,8 @@ export function createWorld(map, { kinds = {}, locked = {}, facts = [], height =
     box = boxOf(map, data); without = new Set(list(map.without)); endless = real(map.endless) && map.endless.on === true ? map.endless : null; was = growing(); problems = null; layers = new Map(list(map.layers).filter(real).map((l) => [l.id, l]));
     lines = createLines(Math.max(S, 1)); const line = (l, by, from) => { if (!real(l) || !Array.isArray(l.points) || lines.all.has(l.id)) return; const points = l.points.filter((p) => nums(p, side ? 1 : 2)); if (points.length < 2) return; const wide = l.wide > 0 ? l.wide : 0; lines.add({ ...l, points, wide, half: wide / 2, keep: l.keep > 0 ? l.keep : 0, by, ...(from ? { from } : {}) }); };
     for (const k of Object.keys(data)) for (const l of list(data[k].lines)) line(l, "real", k); for (const l of list(map.lines)) line(l, "hand");
-    const area = (a, by) => (real(a) && !shapeFault(a, side) ? [{ data: a, by, shape: shape(a), soft: a.soft > 0 ? a.soft : 0, level: num(a.level) ? a.level : null }] : []);
-    areas = [...list(map.areas).flatMap((a) => area(a, "hand")), ...Object.values(data).flatMap((d) => list(d.areas).flatMap((a) => area(a, "real")))];
+    const area = (a, by, from) => (real(a) && !shapeFault(a, side) ? [{ data: a, by, from, shape: shape(a), soft: a.soft > 0 ? a.soft : 0, level: num(a.level) ? a.level : null }] : []);
+    areas = [...list(map.areas).flatMap((a) => area(a, "hand")), ...Object.entries(data).flatMap(([id, d]) => list(d.areas).flatMap((a) => area(a, "real", id)))];
     ground = createGround(real(map.ground) ? map.ground : {}, { seed: code(seed, "ground"), side, height });
     // Real data: what it covers, and its own heights there.
     real_ = Object.entries(data).map(([id, d]) => { const g = real(d.ground) ? createGround(d.ground, { seed: code(seed, id), side, height: null }) : null, c = real(d.covers) && !shapeFault(d.covers, side) ? d.covers : g?.grid ? { box: side ? [g.grid.box[0], g.grid.box[2]] : g.grid.box } : null; return { id, data: d, ground: g, covers: c ? shape(c) : null, soft: d.soft > 0 ? d.soft : g?.grid ? g.grid.step * 2 : S }; });
@@ -354,6 +354,8 @@ export function createWorld(map, { kinds = {}, locked = {}, facts = [], height =
     /** A line by its id, those that grew too, once they have been seen. */
     line: (id) => lines.all.get(id) ?? grownKept.get(id) ?? links?.find((l) => l.id === id) ?? null,
     lines: () => [...lines.all.values()],
+    /** Every area as it was written, and `by` and `from` with it: what was placed by hand first, real data after it. Where two lie over each other the later one shows, as in `on`. */
+    areas: () => areas.map((a) => ({ ...a.data, by: a.by, ...(a.from ? { from: a.from } : {}) })),
     zones: () => zones,
     /** How a kind is: its size, and what the game gave it. `missing`: nobody knows it. */
     kind: (k) => size(k),
