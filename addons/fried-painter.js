@@ -5,8 +5,8 @@
 // quicker one for small pictures. fried-card hands it to the graphics card:
 // hardly any work for the page, and the quicker one for many characters. Where
 // the two cross is another place on every machine, and the same phone that is
-// quicker without the card at 2,500 characters is three times as quick with it
-// at 30,000. So no game can know it beforehand. This tries both for a moment,
+// quicker without the card at 2,500 characters can be three times as quick with
+// it at 30,000. So no game can know it beforehand. This tries both for a moment,
 // on the real scene, and keeps the better one.
 //
 //   import { createPainter } from "./fried-painter.js";
