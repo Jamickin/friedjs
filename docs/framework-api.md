@@ -2583,7 +2583,7 @@ The nearest crack is offered all of it, those further off less and less of what 
 - **Rooms**, `rooms` (see `fried-float`), go with the piece that has most of their walls. A wall that was shot away leaves a gap `hole` metres deep, one that tore off along its seams leaves the whole side open, and a wall between two rooms lets one run into the other.
 - `cut(points, x, y, dx, dy)` -> the shape in two, along that line.
 
-**With a blast** (`fried-blast`): in its `onReach(hit)` call `breaks.hit(hit.body, hit)`. The pieces are in the world then, and the blast pushes each by its size.
+**With a blast** (`fried-blast`): in its `onReach(hit)` call `breaks.hit(hit.body, { x: hit.x, y: hit.y, energy: hit.energy, reach: 1.5 })` and don't return false. Take `energy`, not `kick`: the planks that caught it get all the work, and a kick on the whole of a heavy ship is little. The pieces are in the world then, and the blast pushes each by its size. A wooden ship of 24 t stays whole at a `power` of 600 and of 2000, gets holes at 6000 from a metre or so off, and breaks up at 12000 under her keel.
 
 **Simplified**: a thing at rest never breaks under its own weight, however long and thin, so a ship doesn't break her back on a rock unless she hits it; cracks run along seams and across the part that was hit, and not through the middle of a part next to it; nothing bends or dents.
 

@@ -1261,7 +1261,7 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - the first way gave every crack near a blow its share at once: 60 J on a wall spread over 40 seams and broke none, and 900 J broke nearly all of 48 bricks apart. Now the nearest is offered all of it and the next what is left: a ball makes a hole.
 - why `meet` slows the ball by what the cracks cost: otherwise a ball that has broken a plank bounces off the splinters, which weigh ten times as much.
 - rooms and gaps: found from where the walls lie, so no game has to list which plank keeps which room dry.
-- for `fried-blast`: `hit` takes its `onReach` as it is, kick and all.
+- for `fried-blast`: `hit` takes the place and the energy its `onReach` tells.
 - not checked: a real phone, Safari, Firefox, any game with it.
 - tests: `tests/fried-break.test.js`.
 - gates run: see the pull request.
