@@ -183,6 +183,11 @@ test("fried-panel: what a picture costs: until it is drawn, from one moment, and
   assert.equal(p.g.zoom, zoom); assert.equal(p.all.backing.on, true); assert.equal(p.g.shadows, false); assert.equal(p.loop.speed, 0); assert.ok(p.loop.running); assert.ok(p.g.world.at <= at + 1); assert.equal(p.g.holding, false); assert.equal(panel.tried, false); assert.ok(p.log.indexOf("begin cost") < p.log.indexOf("go") && p.log.includes("end")); assert.match(panel.report(), /What a picture costs[^]*nearer: 2\.6/); panel.remove();
 });
 
+test("fried-panel: what a picture costs doesn't count the ones that stand still after a blow", async () => {
+  const p = lab(); p.g.world.at = 0; const drawn = [], loop = createLoop({ raf: p.all.raf, caf: p.all.caf, now: p.now, doc: null, reducedMotion: false, update() { p.g.world.at++; loop.impact({ still: 5 }); }, render() { drawn.push(p.g.world.at); } }).start(); p.panel.remove();
+  const panel = createPanel({ ...p.all, loop, save: null, timing: {} }); panel.open(); p.run(3); const at = p.g.world.at; p.run(5); assert.equal(p.g.world.at, at, "it stands"); const rows = panel.measure(); p.run(8); await rows; assert.ok(p.g.world.at > at + 60, "every one of them had its update"); assert.equal(loop.reducedMotion, false); panel.remove(); loop.stop();
+});
+
 test("fried-panel: how smoothly it runs: the gaps in real time, and it stops when the page is hidden", async () => {
   const hands = []; const p = lab({ timing: { warm: 0.2, take: 1, during: (t) => hands.push(t), tries: [{ name: "far", set: { Zoom: 0 } }], parts: () => ({ "worked out": p.g.zoom ? 3 : 1 }) } }); p.loop.start(); p.panel.open(); const rows = p.panel.measure({ smooth: true }); p.run(3); assert.equal(p.panel.shown, "line"); assert.match(p.panel.says, /Timing 1 of 2/); p.run(200);
   const [a, b] = await rows; assert.equal(a.name, "as it is now"); assert.ok(a.gap > 15 && a.gap < 21, String(a.gap)); assert.equal(a.late, 0); assert.ok(a.n > 40); assert.equal(a.parts["worked out"], 3); assert.equal(b.parts["worked out"], 1); assert.equal(p.g.zoom, 1); assert.ok(hands.length > 100 && hands[0] < 0.1); assert.equal(p.panel.shown, "open"); assert.match(p.text(), /usual\s+1 in 20\s+longest\s+late/);
