@@ -696,11 +696,11 @@ integers.
 ## fried-loop.js — optional frame loop with a fixed simulation step
 
 ```js
-import { createLoop } from "./addons/fried-loop.js";
+import { createLoop, IMPACTS } from "./addons/fried-loop.js";
 ```
 
-- `createLoop({ update, render, step = 1/60, maxSteps = 5 })` -> `{ start,
-  stop, tick, once, speed, time, frame, stats, running }`. `update(dt, time)` is the
+- `createLoop({ update, render, step = 1/60, maxSteps = 5, reducedMotion })` -> `{ start,
+  stop, tick, once, impact, speed, pace, time, now, frame, stats, running, reducedMotion }`. `update(dt, time)` is the
   simulation: it is always called with the same `dt`, zero or more times
   per animation frame, so it behaves the same at 30, 60 or 144 Hz.
   `render(alpha, frameDt)` runs once per animation frame. The loop pauses
@@ -717,6 +717,40 @@ more of them a second, so the rules do what they did, sooner or later.
 `loop.once(n = 1)` is that many updates at the next frame, also while it stands
 still. What goes by another clock (a sound, `setTimeout`, `performance.now()`)
 isn't slowed.
+
+**Hit stop and slow motion**, for a blow that is felt:
+
+```js
+const { createLoop, IMPACTS } = await addon("fried-loop.js");
+let hits = 0;
+const loop = createLoop({ reducedMotion: false, update() { if (++hits === 1) loop.impact(IMPACTS.heavy); } });   // where the bat meets the ball
+loop.tick(17);
+loop.pace;                                  // 0: time stands still
+loop.impact({ still: 0.12, slow: 0.25, hold: 0.2, back: 0.4, steps: 4 });
+```
+
+- `loop.impact({ still, slow, hold, back, steps })` -> whether it took hold. The game's time
+  stands still for `still` seconds of the wall clock, goes on at the speed `slow` (0 to 1) for `hold`
+  seconds and is back at full speed after `back` more, in `steps` jumps (8-bit) or, with 0, smoothly.
+  `impact(null)` ends it. Call it for a blow, not for every touch: each one holds the game back.
+- `IMPACTS`: `light` (0.05 s still), `heavy` and `perfect`, to use or to copy and change.
+- The updates are the same ones, only later: a ball lands where it would have. When each comes is worked out from the
+  clock, so it is the same at 30, 60 and 144 Hz. The picture that stands is the one of the blow (`alpha` is 1).
+- While one runs, a new one takes over only if it holds back more than the running one still has to: a stronger
+  one always does, a weaker one cuts nothing short.
+- `loop.now`: the game's time in this picture, between two updates as well. Whatever is stepped to a time goes by it and
+  stands still with the rest: `sparks.update(loop.now)`, `fire.update(loop.now)`, `cycle.apply(grid, loop.now)`.
+- `loop.pace`: how fast time goes just now, `speed` and the blow together, for what has a clock of its own:
+  `engine.set({ pitch: 0.4 + 0.6 * loop.pace })`, or a shutter's `amount`.
+- `loop.speed` plays all of it: at 0.25 the blow is four times as long as well, and a pause in the middle of one keeps the rest of it. `once()` steps
+  while it stands still.
+- What is pressed meanwhile arrives as ever. A handler that sets something for `update` has it read at the next one, so keep
+  the press itself (`want = "swing"`) and not only whether the key is down.
+- Where the device asks for less motion nothing stands still and `impact` returns false: hang the shake and the flash on
+  its answer. `reducedMotion: true` or `false`, or `loop.reducedMotion` later (a game's own setting), decides it instead.
+
+`examples/impact/` has a light, a heavy and a perfect blow, and a switch to feel them without. Types are in
+`addons/fried-loop.d.ts`.
 
 Everything `update` and `render` do happens inside one animation-frame
 callback, and FriedJS flushes its render in the microtask right after it,

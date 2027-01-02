@@ -56,7 +56,7 @@ mount(() => ui("button", { onclick: () => { count.value++; } }, ["Pressed " + co
 * `fried-minds.js`, `fried-drivers.js`: Drivers who decide for themselves: they follow, give way, change lane, dream at a green light, get fed up and hoot. The game keeps the streets and moves the cars. 300 of them, with a town around them, take 0.03 ms a step. `examples/traffic/` is that town, with a hoot button. `fried-minds` is the part that fits villagers as well: traits from a seed, and whose turn it is to think.
 * `fried-reel.js`: A run of timed shots with cues, played once, skippable: a cut scene or a title sequence.
 * `fried-probe.js`: Tests with no screen: a mouse that sends what a browser sends, a clock turned by hand, and a grid read back as text. A whole session of play runs in milliseconds, in Node.
-* `fried-loop.js`: A frame loop with a fixed-step simulation tick that sits inside FriedJS's microtask batching (one virtual-DOM render per frame, at most).
+* `fried-loop.js`: A frame loop with a fixed-step simulation tick that sits inside FriedJS's microtask batching (one virtual-DOM render per frame, at most). `loop.impact()` is a hit stop with slow motion, for a blow that is felt; `examples/impact/` has three.
 * `fried-pointer.js`: Tap, hold and drag per mouse button, with pointer capture, for a canvas or any element.
 
 For the Node side of a small local app, `addons/server/` has four more, with no npm dependencies:
