@@ -10,6 +10,7 @@ import { createSolids, SOLID } from "../addons/fried-solid.js";
 import { createBreaks, TOUGH } from "../addons/fried-break.js";
 import { createFloat, SEA } from "../addons/fried-float.js";
 import { createBodies, HITTERS } from "../addons/fried-body.js";
+import { createBlasts } from "../addons/fried-blast.js";
 
 const near = (a, b, by, what) => assert.ok(Math.abs(a - b) <= by, `${what || "value"}: ${a}, expected ${b} give or take ${by}`);
 
@@ -65,6 +66,10 @@ test("fried-solid: a thing of one part as games had it, with no `stuff`, is as i
 
 test("fried-materials: in fried-body lead lands with a thump and rubber bounces", () => {
   const s = createMaterials(), high = (name) => { const bodies = createBodies(), b = bodies.add({ y: 2, ...s.body(name, 0.1) }); let up = 0, hit = false; for (let i = 0; i < 150; i++) { bodies.step(); if (b.y < 0.13) hit = true; if (hit) up = Math.max(up, b.y); } return up; }; assert.ok(high("rubber") > 1.1); assert.ok(high("lead") < 0.25); near(s.body("gold", 0.1).mass, 80.8, 0.1);
+});
+
+test("fried-materials: one blast throws cork far and lead hardly", () => {
+  const s = createMaterials(), bodies = createBodies(), blasts = createBlasts(bodies), cork = bodies.add({ x: 2, y: 0.2, ...s.body("cork", 0.2) }), lead = bodies.add({ x: -2, y: 0.2, ...s.body("lead", 0.2) }); blasts.set({ x: 0, y: 0.2 }); let a = 0, b = 0; for (let i = 0; i < 30; i++) { bodies.step(); blasts.step(); a = Math.max(a, cork.vx); b = Math.max(b, -lead.vx); } assert.ok(b > 0 && a > 20 * b, `${a} and ${b} m/s`);
 });
 
 const tsc = fileURLToPath(new URL("../node_modules/.bin/tsc", import.meta.url));

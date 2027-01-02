@@ -1,9 +1,9 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createFoley, FOLEY, FOLEY_RULES, GROUNDS } from "../addons/fried-foley.js";
+import { BOOMS, createFoley, FOLEY, FOLEY_RULES, GROUNDS } from "../addons/fried-foley.js";
 import { createSound, renderSound, SOUNDS } from "../addons/fried-sound.js";
 import { createMouse, findText, gridText } from "../addons/fried-probe.js";
-import { createApp, HITS } from "../examples/foley/app.js";
+import { createApp, FARS, HITS } from "../examples/foley/app.js";
 import { offline } from "./helpers/offline-audio.js";
 
 const peak = (a) => a.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
@@ -11,7 +11,7 @@ const peak = (a) => a.reduce((m, v) => Math.max(m, Math.abs(v)), 0);
 function listener() { const log = []; return { log, play(name, o) { log.push({ name, ...o }); return true; }, hush(o) { log.push({ name: "hush", ...o }); } }; }
 /** What it says, rendered: `events` are `[second, (foley, sound) => ...]`. */
 async function rendered(sec, events, { rules = {}, hum = 0, rate = 24000 } = {}) {
-  const ctx = offline({ rate }), sound = createSound({ context: () => ctx, rest: 0, volume: 1, sounds: FOLEY }).wake(), foley = createFoley(sound, rules), out = new Float32Array(Math.round(sec * rate)), left = [...events];
+  const ctx = offline({ rate }), sound = createSound({ context: () => ctx, rest: 0, volume: 1, sounds: { ...FOLEY, ...BOOMS } }).wake(), foley = createFoley(sound, rules), out = new Float32Array(Math.round(sec * rate)), left = [...events];
   await 0; await 0; const v = sound.voice({ freq: 2000, parts: { a: { wave: "sine" } } });
   for (let i = 0, f = 0; i < out.length; i = ctx.render(out, i)) for (; (f / 60) * rate <= i; f++) { v.set({ volume: hum }); while (left.length && left[0][0] <= f / 60 + 1e-9) left.shift()[1](foley, sound); }
   return { out, at: (t, long = 0.02) => { const a = out.subarray(Math.round(t * rate), Math.round((t + long) * rate)); let s = 0; for (const x of a) s += x * x; return 10 * Math.log10(s / a.length + 1e-12); } };
@@ -107,6 +107,46 @@ test("foley: a roll goes by speed, weight and ground, dies away when it lies sti
   const f = createFoley(createSound()), roll = f.roll(); for (const ground of [...Object.keys(GROUNDS), { hard: 0.5, rough: 0.5 }]) roll.update({ speed: 1, ground }); assert.throws(() => roll.update({ ground: "cheese" }), /a ground is grass, sand/); assert.throws(() => roll.update({ speed: NaN }), /speed is a number/); assert.throws(() => roll.update({ ground: { hard: 0.5 } }), /rough is a number/); roll.stop();
 });
 
+/** How loud it is in every hundredth of a second, in dB. */
+const curve = (a, rate = 24000) => Array.from({ length: Math.floor(a.length / (rate / 100)) }, (_, i) => { const n = rate / 100; let s = 0; for (let j = 0; j < n; j++) s += a[i * n + j] ** 2; return 10 * Math.log10(s / n + 1e-12); });
+
+test("foley: a blast is louder, lower and longer by size, and its sounds are a list of their own", async () => {
+  for (const [name, s] of Object.entries(BOOMS)) { assert.ok(!(name in SOUNDS) && !(name in FOLEY), name); for (let seed = 1; seed <= s.takes; seed++) { const a = renderSound(s, { seed }); assert.ok(peak(a) <= 1 && a.length < 22050 * 3.5 && Math.abs(a.at(-1)) < 0.1, `${name} ${a.length}`); } }
+  const at = async (size) => { const { out } = await rendered(5, [[0.1, (f) => f.boom({ size })]]), c = curve(out); return { mid: shape(out).mid, top: Math.max(...c), long: c.findLastIndex((v) => v > Math.max(...c) - 30) / 100 - 0.1, peak: peak(out) }; };
+  const s = []; for (const size of [0, 0.5, 1]) s.push(await at(size));
+  assert.ok(s[0].mid > 1.7 * s[1].mid && s[1].mid > 1.7 * s[2].mid, `${s.map((x) => Math.round(x.mid))}`); assert.ok(s[1].top > s[0].top + 1 && s[2].top > s[1].top + 1, `${s.map((x) => x.top)}`); assert.ok(s[1].long > 1.3 * s[0].long && s[2].long > 1.3 * s[1].long && s[2].long > 1, `${s.map((x) => x.long)}`);
+  for (const x of s) assert.ok(x.peak < 0.95, `${x.peak}`);
+  const without = createFoley(createSound({ sounds: FOLEY })); assert.throws(() => without.boom(), /boom needs its sounds/); assert.equal(createFoley(createSound({ sounds: { ...FOLEY, ...BOOMS } })).boom({ size: 1, wet: 0.5 }), false, "and where there's no sound it does nothing");
+  const deaf = [], f = createFoley({ play(name) { deaf.push(name); return false; }, hush() {} }); assert.equal(f.boom(), false); assert.equal(deaf.length, 1, "no tail and no bits of a blast that nobody hears");
+});
+
+test("foley: a blast further off is later, quieter and duller, and its crack is the first to go", async () => {
+  const at = async (far, more) => { const { out } = await rendered(4, [[0.1, (f) => f.boom({ size: 0.7, far, ...more })]]), c = curve(out), top = Math.max(...c); return { from: c.findIndex((v) => v > top - 20) / 100, top, mid: shape(out).mid, bright: shape(out.map((v, i) => (i ? v - out[i - 1] : 0))).mid }; };
+  const here = await at(0), near = await at(34), off = await at(170), away = await at(510);
+  assert.ok(Math.abs(here.from - 0.1) < 0.03 && Math.abs(near.from - 0.2) < 0.03 && Math.abs(off.from - 0.6) < 0.04 && Math.abs(away.from - 1.6) < 0.06, `${[here, near, off, away].map((x) => x.from)}`);
+  assert.ok(near.top < here.top - 5 && off.top < near.top - 5 && away.top < off.top - 5 && away.top > -50, `${[here, near, off, away].map((x) => x.top)}`); assert.ok(off.bright < 0.7 * here.bright && away.bright < off.bright, `${[here, near, off, away].map((x) => x.bright)}`);
+  const l = listener(), f = createFoley(l, { near: 10, travels: 40, blast: 200 }), said = (name) => l.log.find((p) => p.name.startsWith(name)); f.boom({ size: 200, far: 20, wait: 0.5, pan: -0.4 });
+  assert.ok(Math.abs(said("thump").wait - 1) < 1e-9 && said("thump").name === "thump4" && said("thump").pan === -0.4 && !("size" in said("thump")) && !("far" in said("thump"))); assert.ok(said("crack").volume < 0.5 * said("thump").volume && said("thump").dull > 0.1 && said("tail").wait > 1 && said("bits").wait > said("tail").wait);
+  assert.ok(said("hush").wait < 1 && said("hush").wait + said("hush").long > 1, "what else sounds makes room for it when it's heard, not when it's seen");
+  l.log.length = 0; f.boom({ size: 200, far: 20, x: 3, y: 4 }); assert.ok(said("thump").dull === 0 && Math.abs(said("thump").volume - 0.62) < 1e-9 && Math.abs(said("thump").wait - 0.5) < 1e-9, "with a place, the hearing says how loud and how dull"); l.log.length = 0; f.set({ travels: 0 }).boom({ far: 900 }); assert.equal(said("thump").wait, 0);
+  for (const bad of [{ size: -1 }, { far: NaN }, { wet: "much" }, { dull: -1 }]) assert.throws(() => f.boom(bad), /is a number/); assert.throws(() => f.set({ near: 0 }), /near is a number over 0/); assert.throws(() => f.set({ travels: -1 }), /travels is a number from 0 up/);
+});
+
+test("foley: under water a blast has no crack; its bubble falls shut, each time weaker, and sooner than the last", async () => {
+  const l = listener(), f = createFoley(l); f.boom({ size: 1, wet: 1 }); const names = l.log.map((p) => p.name); assert.ok(names.includes("deep3") && names.includes("splash4") && !names.some((n) => /crack|thump|bits|shards/.test(n)), `${names}`); assert.ok(l.log.filter((p) => p.name !== "hush" && !/splash|drops/.test(p.name)).every((p) => p.dull >= 0.4 || p.name.startsWith("splash")));
+  l.log.length = 0; f.boom({ size: 1, far: 340, wet: 1 }); assert.ok(l.log.find((p) => p.name === "deep3").wait < 0.3, "sound is faster there"); l.log.length = 0; f.boom({ size: 1, wet: 0.5 }); assert.ok(l.log.some((p) => p.name === "thump4") && l.log.some((p) => p.name === "deep3"), "half under: both");
+  const air = shape((await rendered(3, [[0.1, (g) => g.boom({ size: 1 })]])).out.map((v, i, a) => (i ? v - a[i - 1] : 0))).mid, under = shape((await rendered(3, [[0.1, (g) => g.boom({ size: 1, wet: 1 })]])).out.map((v, i, a) => (i ? v - a[i - 1] : 0))).mid; assert.ok(under < 0.6 * air, `${under} ${air}`);
+  for (const k of [1, 2, 3]) { const shuts = BOOMS["deep" + k].parts.filter((p) => p.wave === "sine" && p.at > 0); assert.equal(shuts.length, 3); assert.ok(shuts[0].at > shuts[1].at - shuts[0].at && shuts[1].at - shuts[0].at > shuts[2].at - shuts[1].at); assert.ok(shuts[0].vol > shuts[1].vol && shuts[1].vol > shuts[2].vol); }
+});
+
+test("foley: a row of blasts: each is heard over the last, they share a tail, and it never goes over the whole", async () => {
+  for (const gap of [0.1, 0.2]) { const { out, at } = await rendered(4, Array.from({ length: 12 }, (_, i) => [0.1 + i * gap, (f) => f.boom({ size: 0.5 })])); let up = 0; for (let i = 1; i < 12; i++) up += at(0.1 + i * gap + 0.003, 0.025) - at(0.1 + i * gap - 0.02, 0.018); assert.ok(up / 11 > (gap === 0.1 ? 2.5 : 6), `${gap}: ${up / 11} dB`); assert.ok(peak(out) < 0.95); }
+  const { out } = await rendered(3, [[0.1, (f) => { for (let i = 0; i < 40; i++) f.boom({ size: i / 40, far: i }); }]]); assert.ok(peak(out) < 0.95, `${peak(out)}`);
+  const l = listener(), clock = Object.assign(l, { time: 1 }), f = createFoley(clock), tails = () => l.log.filter((p) => p.name.startsWith("tail")).length; f.boom({ size: 1 }); clock.time = 1.1; f.boom({ size: 1 }); assert.equal(tails(), 1); clock.time = 1.2; f.boom({ size: 0.1, far: 400 }); assert.equal(tails(), 2, "one that is heard a good deal later has its own"); clock.time = 4; f.boom({ size: 1 }); assert.equal(tails(), 3);
+  clock.time = 9; f.boom({ size: 0, far: 60 }); f.boom({ size: 1 }); assert.equal(tails(), 5, "and so has one that is much louder");
+  const slow = listener(), g = createFoley(slow); g.time = 0.25; g.boom({ size: 1, far: 34 }); assert.ok(Math.abs(slow.log.find((p) => p.name === "thump4").wait - 0.4) < 1e-9 && slow.log.find((p) => p.name === "thump4").pitch < 0.6, "slow motion: later and deeper");
+});
+
 for (const [w, h] of [[280, 600], [360, 740], [390, 844], [1280, 800], [800, 360]]) test(`foley page at ${w} x ${h}: each hit, each layer, wind and slow motion, and all of it fits`, () => {
   const ctx = new Proxy({ measureText: () => ({ width: 8 }), createImageData: (a, b) => ({ width: a, height: b, data: new Uint8ClampedArray(a * b * 4) }), getImageData: (x, y, a, b) => ({ width: a, height: b, data: new Uint8ClampedArray(a * b * 4) }) }, { get: (o, k) => o[k] ?? (() => {}), set: () => true });
   const make = () => { const style = {}; return { style, width: 0, height: 0, setPointerCapture() {}, releasePointerCapture() {}, addEventListener() {}, removeEventListener() {}, getContext: () => ctx, getBoundingClientRect: () => ({ left: parseFloat(style.left) || 0, top: parseFloat(style.top) || 0, width: parseFloat(style.width), height: parseFloat(style.height) }) }; };
@@ -118,6 +158,7 @@ for (const [w, h] of [[280, 600], [360, 740], [390, 844], [1280, 800], [800, 360
   for (const name of ["swing", "thud", "slap", "ring", "hush"]) { press(name); assert.equal(app.last, name); run(1); } assert.ok(app.windy, "a hush needs something to hush"); press("wind"); assert.ok(!app.windy);
   for (const n of ["1", "2", "4", "8", "16", "32", "32"]) { press("combo"); assert.ok(text().includes(`combo: x${n}`), text()); } press("lost"); assert.equal(app.rank, -1); press("splash"); run(0.3); assert.ok(text().includes("~~~") && text().includes("'")); run(4);
   press("roll"); assert.equal(app.ground, "grass"); run(0.4); assert.ok(app.roller.speed > 0); press("roll"); assert.equal(app.ground, "sand"); run(4); assert.equal(app.roller.speed, 0); press("under"); assert.ok(app.under && app.sound.dull === 0.8); press("under"); assert.equal(app.sound.dull, 0);
+  for (const far of [...FARS, 0]) { press("boom"); assert.equal(app.far, far); run(0.1); assert.ok(text().includes(far ? `${far} m off` : "right here"), text()); if (!far) assert.match(text(), /\*'\*|%%%/); } run(4); assert.ok(app.last === "boom" && text().includes("(o)"));
   press("slow"); assert.ok(app.slow); run(0.1); assert.equal(app.foley.time, 0.3); press("slow"); run(0.1); assert.equal(app.foley.time, 1);
   const s = findText(app.grid, "weight"); mouse.click(px(s.x + 2, s.y + 1)); run(0.1); assert.ok(app.values.weight < 0.1);
   const top = findText(app.grid, "sound"); mouse.click(px(top.x + 1, top.y)); run(0.1); assert.equal(app.sound.on, false);
