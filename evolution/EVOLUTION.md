@@ -1641,3 +1641,19 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/ship-page.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 155. What things are made of (unreleased)
+- id: 155
+- date: 2027-01-02
+- friction evidence: James: "like a library of materials would be really cool, because then it has its own set of rules, like its strength, its buoyancy, its weight, that kind of thing. So it would actually make sense to have different materials." Four modules and two games each had a number of their own for wood: 600, 720 and 330 kg/m³, 8000 and 3000 for what it costs to break.
+- change: `addons/fried-materials.js`, `addons/fried-materials-facts.js`, `examples/materials/`; `examples/ship/` reads from it.
+- why other modules don't import it: a game without it would load the table for nothing. It hands out plain fields that `fried-solid`, `fried-break`, `fried-float` and `fried-body` read already.
+- why the sources are a file of their own: they are bigger than the numbers, and only who doubts one needs them. The test ties the two together: each number has its line there and lies in its own range.
+- why buoyancy is no number: it follows from the weight and the liquid. A second number could only disagree.
+- found on the way: `tough` on a thing of one part was dropped by `solids.add`, so a single plank never broke. With `stuff` beside it it is kept; without, all is as it was, since crates that games drop today would begin to break.
+- found on the way: two that can both break share a blow half and half, so an iron ball with a toughness of its own burst on a wooden deck. `ball` gives none.
+- estimates: 42 of 130 numbers, each marked. Most are grip and bounce of soft metals and stone, and toughness of woods, scaled by weight from pitch pine's.
+- not checked: a real browser, a real phone, how it sounds, any game with it.
+- tests: `tests/fried-materials.test.js`, `tests/materials-page.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.

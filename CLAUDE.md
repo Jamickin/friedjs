@@ -86,6 +86,9 @@ and timers are plain JavaScript. Everything else is optional, in `addons/`:
   `fried-current.js` (streams, swirls, tides),
   `fried-break.js` (what comes apart where it is hit),
   `fried-float.js` (what floats, fills and sinks),
+  `fried-materials.js` (what oak, iron, glass and the like weigh, hold and cost to
+  break: take numbers from it, don't make them up; `fried-materials-facts.js` has
+  the sources),
   `fried-minds.js` and `fried-drivers.js` (those who decide for themselves).
 - **Text, sites, records**: `fried-epub.js`, `fried-lexicon.js`,
   `fried-forge.js`, `fried-brain.js`.
