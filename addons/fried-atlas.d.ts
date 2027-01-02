@@ -2,7 +2,7 @@
 export type Sort = "void" | "sky" | "land" | "grass" | "sand" | "field" | "rock" | "trees" | "water" | "floor" | "path" | "rail" | "road" | "main" | "wall" | "building" | "thing";
 export const SORTS: Readonly<Record<Sort, number>>;
 export const SORT_NAMES: readonly Sort[];
-/** A game's own map: fried's map data, or the same parts with functions in them. A world made by createWorld is taken as well. */
+/** A game's own map: fried's map data, or the same parts with functions in them. A world (an object with `map`, `between` and `height`) is taken as well. */
 export interface MapParts {
   form?: "land" | "side"; size?: readonly number[]; high?: number; ground?: any; kinds?: Record<string, any>; locked?: Record<string, any>;
   areas?: readonly any[]; lines?: readonly any[]; props?: readonly any[];

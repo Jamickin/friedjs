@@ -1,5 +1,6 @@
 // Types for fried-elements.js, for consumers written in TypeScript.
 import type { Fire, FireDrawOptions, FireOptions } from "./fried-fire.js";
+import type { Smooth } from "./fried-smooth.js";
 import type { Fluid, FluidDrawOptions, createFluid } from "./fried-fluid.js";
 
 export interface ElementRules {
@@ -20,6 +21,8 @@ export interface ElementOptions extends Partial<ElementRules> {
   water?: false | Parameters<typeof createFluid>[2];
   fire?: FireOptions;
   lighting?: false;
+  /** Flames, water, light and ground drawn between the steps, which stay the same. Left out: 8-bit. */
+  smooth?: Smooth | null;
 }
 export interface Elements {
   readonly cols: number;
@@ -50,6 +53,12 @@ export interface Elements {
   set(next: Partial<ElementRules>): Elements;
   step(dt?: number): Elements;
   update(time: number): number;
+  /** Whether the last `update` made another picture. */
+  readonly moved: boolean;
+  /** With `step` and `smooth`: how far on from before the last step (0) to now (1) all of it is drawn. */
+  between(part: number): Elements;
+  /** The ground as it is in the picture now, to draw it by; the fields themselves at 8-bit. */
+  readonly seen: { readonly wet: Float32Array; readonly burn: Float32Array; readonly ash: Float32Array };
   paint(field: ElementField, x0: number, y0: number, x1?: number, y1?: number, opts?: { radius?: number; to?: number }): Elements;
   pour(x0: number, y0: number, x1?: number, y1?: number, opts?: { dt?: number; radius?: number; amount?: number }): Elements;
   /** Takes the share `amount` of the water along a stroke, and of the wet it left. */

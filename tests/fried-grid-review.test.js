@@ -91,6 +91,17 @@ test("fried-grid: light leaves see-through paper see-through, and falls in no ce
   assert.equal(L.r[0], 0);
 });
 
+test("fried-grid-ui: a slider `h` rows high takes a finger in each of them, and draws what it did without", () => {
+  const ui = createGridUi(), draw = (v, opts, p = { x: -1, y: -1, down: false }) => { const g = createGrid(16, 7); ui.begin(g, p); const out = ui.slider("s", 1, 1, 14, v, opts); ui.end(); return [out, g]; };
+  const line = (g, y) => String.fromCharCode(...g.ch.slice(y * 16, y * 16 + 16)), one = draw(0.5)[1], same = draw(0.5, { h: 1 })[1];
+  assert.equal(line(one, 1), " [======------] "); for (const k of ["ch", "fg", "bg"]) assert.deepEqual([...same[k]], [...one[k]]);
+  const tall = draw(0.5, { h: 3 })[1]; assert.equal(line(tall, 1), line(tall, 3)); assert.equal(line(tall, 1).trim(), "|"); assert.match(line(tall, 2), /^ \[=+\|-+\] $/); assert.equal(line(tall, 4).trim(), "");
+  for (const y of [1, 2, 3]) { ui.tap(13, y); assert.equal(draw(0, { h: 3 })[0], 1, `row ${y}`); } ui.tap(13, 4); assert.equal(draw(0, { h: 3 })[0], 0, "and not under it");
+  ui.tap(13, 2); assert.equal(draw(0)[0], 0, "one row without it");
+  assert.equal(draw(0.2, { h: 3 }, { x: 2, y: 3, down: true })[0], 0); assert.equal(draw(0.2, { h: 3 }, { x: 13, y: 6, down: true })[0], 1, "held, off its rows"); draw(0, { h: 3 });
+  assert.equal(line(draw(1, { h: 4, bg: 0x223344 })[1], 2), " [===========|] "); assert.equal(draw(1, { h: 4, bg: 0x223344 })[1].bg[4 * 16 + 5], 0x223344);
+});
+
 test("fried-grid-ui: a slider goes where it was tapped, and isn't caught by a swipe across it", () => {
   const g = createGrid(30, 6), ui = createGridUi();
   let v = 0;

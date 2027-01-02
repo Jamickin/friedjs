@@ -46,7 +46,7 @@ const TABLE = new Map(SORT_NAMES.map((n) => [n, SORTS[n]])); for (const [sort, n
 // -- reading a map -----------------------------------------------------------------
 /**
  * What the painter asks of a map, made from any of three: fried's map data (plain JSON: `size`, `ground`, `areas`, `lines`,
- * `props`, `locked`), a world made of it by createWorld, or a game's own, the same parts with `stuff(x, y)` and
+ * `props`, `locked`), a world made of it (an object with `map`, `between` and `height`), or a game's own, the same parts with `stuff(x, y)` and
  * `height(x, y)` as functions where it likes. Rules, hills and endless ground need the world: data alone has only what is written in it.
  * @param {any} map
  * @param {{ as?: Record<string, string | null>, kinds?: Record<string, any> }} [options]
