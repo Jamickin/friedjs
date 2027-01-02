@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>One map, seven ways</title>
+  <meta name="claude:search" content="One small invented town drawn in text characters in seven ways: a town plan by day and by night, an old map on parchment, a map of heights, fried's own look, a radar made of dots, and console blocks. Pan and zoom it, lay it on a table with its hills standing up, and see a minimap in the corner follow somebody who walks where the map is tapped.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400&display=swap">
+  <style>
+    html, body { margin: 0; height: 100%; background: #0b0908; overflow: hidden; }
+    #stage { position: fixed; inset: 0; overflow: hidden; }
+    #land { position: absolute; left: 0; top: 0; right: 0; overflow: hidden; }
+    canvas { position: absolute; left: 0; top: 0; }
+    #ui { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+  </style>
+</head>
+<body>
+  <div id="stage">
+    <div id="land"><canvas id="map" aria-hidden="true"></canvas></div>
+    <canvas id="mini" aria-hidden="true"></canvas>
+    <canvas id="ui" role="img" aria-label="A map of a small town with somebody walking in it and a minimap in the corner. Below it are buttons for the way it is drawn, for zooming, for finding the walker, and for more switches."></canvas>
+  </div>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
