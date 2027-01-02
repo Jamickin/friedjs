@@ -70,12 +70,13 @@ function checked(points, what) {
 
 // Which edges of a thing made of parts are covered by a neighbour all the way: nothing can touch those, and a crate that slides over the seam must not catch on them.
 function findInner(shapes) {
-  for (const s of shapes) {
-    s.inner = []; if (!s.points) continue; const p = s.points, n = p.length;
+  const B = shapes.map(({ points: p }) => { let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity; if (p) for (let i = 0; i < p.length; i += 2) { const x = p[i], y = p[i + 1]; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; } return [x0 - 0.01, y0 - 0.01, x1 + 0.01, y1 + 0.01]; });
+  for (let at = 0; at < shapes.length; at++) {
+    const s = shapes[at], A = B[at]; s.inner = []; if (!s.points) continue; const p = s.points, n = p.length, beside = shapes.filter((o, k) => o !== s && o.points && A[0] <= B[k][2] && B[k][0] <= A[2] && A[1] <= B[k][3] && B[k][1] <= A[3]);
     for (let i = 0; i < n; i += 2) {
       const ax = p[i], ay = p[i + 1], ex = p[(i + 2) % n] - ax, ey = p[(i + 3) % n] - ay, L = Math.sqrt(ex * ex + ey * ey); let covered = 0;
-      for (const o of shapes) {
-        if (o === s || !o.points) continue; const q = o.points, m = q.length;
+      for (const o of beside) {
+        const q = o.points, m = q.length;
         for (let j = 0; j < m; j += 2) {
           const bx = q[j] - ax, by = q[j + 1] - ay, cx = q[(j + 2) % m] - ax, cy = q[(j + 3) % m] - ay, d0 = (bx * ey - by * ex) / L, d1 = (cx * ey - cy * ex) / L;
           if (Math.abs(d0) > 2e-3 || Math.abs(d1) > 2e-3) continue;
@@ -98,7 +99,7 @@ export function createSolids({ step: dt = 1 / 60, slices = 4, gravity = 9.81, re
   /** @type {any[]} */ const live = [], spare = [], /** @type {any[]} */ quick = [];
   let steps = 0, shapeIds = 0, naps = 0, working = false;
   const heightOf = ground && ground.height, slopeOf = ground && ground.slope, surfaceOf = ground && ground.surface;
-  /** @type {any} */ const EARTH = { id: 0, held: true, earth: true, x: 0, y: 0, vx: 0, vy: 0, spin: 0, w: 0, iw: 0, px: 0, py: 0, dc: 1, ds: 0, shapes: [], asleep: false, mass: Infinity };
+  /** @type {any} */ const EARTH = { id: 0, held: true, earth: true, x: 0, y: 0, vx: 0, vy: 0, spin: 0, w: 0, iw: 0, row: 0, rowAt: 0, shapes: [], asleep: false, mass: Infinity };
   const EARTH_SHAPE = { id: 0, body: EARTH };
 
   const heightAt = (x) => { const y = heightOf(x); return y === y ? y : -1e15; };
@@ -106,7 +107,7 @@ export function createSolids({ step: dt = 1 / 60, slices = 4, gravity = 9.81, re
 
   // ---- what a thing is made of
   function part(o, from) {
-    const s = { points: null, radius: 0, x: 0, y: 0, density: 0, deep: 0, grip: 0, bounce: 0, ...o };
+    const s = { points: null, radius: 0, x: 0, y: 0, density: 0, deep: 0, grip: 0, bounce: 0, ...o }; if (s.size !== undefined) s.size = 0;          // (fried-float's note of its area: a piece of a part has another)
     for (const k of ["density", "deep", "grip", "bounce"]) { const v = o[k] ?? from[k] ?? (k === "deep" && o.radius > 0 ? (o.radius * 4) / 3 : SOLID[k]); if (!(v >= 0 && v < 1e9) || (!v && (k === "density" || k === "deep"))) throw new TypeError(`add: ${k} is ${JSON.stringify(v)}; it is a number${k === "density" ? ", kg in a cubic metre" : k === "deep" ? ", metres into the picture" : ""}`); s[k] = v; }
     if (s.radius) { if (!(s.radius > 0 && s.radius < 1e6)) throw new TypeError(`add: radius is ${JSON.stringify(s.radius)}; it is metres`); s.points = null; } else s.points = checked(s.points || [], "add");
     return s;
@@ -200,7 +201,7 @@ export function createSolids({ step: dt = 1 / 60, slices = 4, gravity = 9.81, re
     if (k1 >= 0) { const d = p[k1 + 1] - heightAt(p[k1]); M.x1 = p[k1]; M.y1 = p[k1 + 1] - d / 2; M.s1 = d / L; M.i1 = k1; M.n = 2; }
   }
   const point = () => ({ id: -1, ax: 0.5, ay: 0.5, bx: 0.5, by: 0.5, gap: 0.5, jn: 0.5, jt: 0.5, top: 0.5, mn: 0.5, mt: 0.5, rv: 0.5 });
-  const meeting = () => ({ key: 0, a: null, b: null, sa: null, sb: null, n: 0, nx: 0.5, ny: 0.5, grip: 0.5, bounce: 0.5, belt: 0.5, off: false, fresh: true, seen: 0, touches: false, p: [point(), point()], x: 0.5, y: 0.5 });
+  const meeting = () => ({ key: 0, a: null, b: null, sa: null, sb: null, ra: 0, rb: 0, n: 0, nx: 0.5, ny: 0.5, grip: 0.5, bounce: 0.5, belt: 0.5, off: false, fresh: true, seen: 0, touches: false, p: [point(), point()], x: 0.5, y: 0.5 });
 
   // Two parts are near: what they are to each other now. Keeps what each point pushed with a step ago.
   function near(sa, sb, earth) {
@@ -262,37 +263,47 @@ export function createSolids({ step: dt = 1 / 60, slices = 4, gravity = 9.81, re
   // ---- pushing back. Soft as a spring of so many swings a second, and damped well over: what lies in each other comes apart without a jump.
   const soft = (hertz) => { const w = 6.283185307179586 * hertz, a1 = 20 + h * w, a2 = h * w * a1, a3 = 1 / (1 + a2); return { rate: w / a1, mass: a2 * a3, keep: a3 }; };
   const SPRING = soft(Math.min(30, 0.25 / h)), HARD = soft(Math.min(60, 0.5 / h));
+  // How fast they come together at each point, before anybody is asked anything.
+  function rush(c) { const a = c.a, b = c.b, nx = c.nx, ny = c.ny, ax = a.vx, ay = a.vy, as = a.spin, bx = b.vx, by = b.vy, bs = b.spin; for (let i = 0; i < c.n; i++) { const p = c.p[i]; p.rv = (bx - bs * p.by - ax + as * p.ay) * nx + (by + bs * p.bx - ay - as * p.ax) * ny; } }
   function prepare(c) {
-    const a = c.a, b = c.b, nx = c.nx, ny = c.ny, tx = ny, ty = -nx;
+    const a = (c.ra = rowOf(c.a) * ROW), b = (c.rb = rowOf(c.b) * ROW), v = V, nx = c.nx, ny = c.ny, tx = ny, ty = -nx;
     for (let i = 0; i < c.n; i++) {
-      const p = c.p[i], na = p.ax * ny - p.ay * nx, nb = p.bx * ny - p.by * nx, ta = p.ax * ty - p.ay * tx, tb = p.bx * ty - p.by * tx, k = a.w + b.w, kn = k + a.iw * na * na + b.iw * nb * nb, kt = k + a.iw * ta * ta + b.iw * tb * tb;
-      p.mn = kn > 0 ? 1 / kn : 0; p.mt = kt > 0 ? 1 / kt : 0; p.rv = (b.vx - b.spin * p.by - a.vx + a.spin * p.ay) * nx + (b.vy + b.spin * p.bx - a.vy - a.spin * p.ax) * ny;
+      const p = c.p[i], na = p.ax * ny - p.ay * nx, nb = p.bx * ny - p.by * nx, ta = p.ax * ty - p.ay * tx, tb = p.bx * ty - p.by * tx, ia = v[a + IW], ib = v[b + IW], k = v[a + W] + v[b + W], kn = k + ia * na * na + ib * nb * nb, kt = k + ia * ta * ta + ib * tb * tb;
+      p.mn = kn > 0 ? 1 / kn : 0; p.mt = kt > 0 ? 1 / kt : 0; p.rv = (v[b] - v[b + SPIN] * p.by - v[a] + v[a + SPIN] * p.ay) * nx + (v[b + VY] + v[b + SPIN] * p.bx - v[a + VY] - v[a + SPIN] * p.ax) * ny;
     }
   }
-  const kicked = (c, p, jx, jy) => { const a = c.a, b = c.b; a.vx -= jx * a.w; a.vy -= jy * a.w; a.spin -= (p.ax * jy - p.ay * jx) * a.iw; b.vx += jx * b.w; b.vy += jy * b.w; b.spin += (p.bx * jy - p.by * jx) * b.iw; };
+  // While the slices run, what moves is a row of numbers in V and not the body itself: bodies come in many makes (one has rooms, another a `lets`, a third what the game hung on it),
+  // and to read a number with a fraction off such a mixture makes a new one each time: 9 MB a step for a ship in three hundred pieces. Nobody else looks at a body in the meantime.
+  const ROW = 13, VX = 0, VY = 1, SPIN = 2, PX = 3, PY = 4, DC = 5, DS = 6, W = 7, IW = 8, ANGLE = 9, AX = 10, AY = 11, TWIST = 12; let V = new Float64Array(64 * ROW), rows = 0; /** @type {any[]} */ const rowed = [];
+  function rowOf(b) {
+    if (b.rowAt === steps && rowed[b.row] === b) return b.row; if ((rows + 1) * ROW > V.length) { const more = new Float64Array(V.length * 2); more.set(V); V = more; }
+    const k = rows * ROW; b.row = rows; b.rowAt = steps; rowed[rows] = b; V[k] = b.vx; V[k + VY] = b.vy; V[k + SPIN] = b.spin; V[k + PX] = 0; V[k + PY] = 0; V[k + DC] = 1; V[k + DS] = 0; V[k + W] = b.w; V[k + IW] = b.iw; return rows++;
+  }
+  function kicked(c, p, jx, jy) { const a = c.ra, b = c.rb, v = V, wa = v[a + W], wb = v[b + W]; v[a] -= jx * wa; v[a + VY] -= jy * wa; v[a + SPIN] -= (p.ax * jy - p.ay * jx) * v[a + IW]; v[b] += jx * wb; v[b + VY] += jy * wb; v[b + SPIN] += (p.bx * jy - p.by * jx) * v[b + IW]; }
   function press(c, biased) {
-    const a = c.a, b = c.b, nx = c.nx, ny = c.ny, tx = ny, ty = -nx, S = a.w === 0 || b.w === 0 ? HARD : SPRING;
+    const v = V, a = c.ra, b = c.rb, nx = c.nx, ny = c.ny, tx = ny, ty = -nx, S = v[a + W] === 0 || v[b + W] === 0 ? HARD : SPRING;
     for (let i = 0; i < c.n; i++) {
       const p = c.p[i];
       // How far apart they are by now: each has moved and turned since the step began.
-      const gap = p.gap + (b.px - a.px + p.bx * (b.dc - 1) - p.by * b.ds - p.ax * (a.dc - 1) + p.ay * a.ds) * nx + (b.py - a.py + p.bx * b.ds + p.by * (b.dc - 1) - p.ax * a.ds - p.ay * (a.dc - 1)) * ny + SLOP;
-      const vn = (b.vx - b.spin * p.by - a.vx + a.spin * p.ay) * nx + (b.vy + b.spin * p.bx - a.vy - a.spin * p.ax) * ny; let bias = 0, mass = 1, keep = 0;
+      const gap = p.gap + (v[b + PX] - v[a + PX] + p.bx * (v[b + DC] - 1) - p.by * v[b + DS] - p.ax * (v[a + DC] - 1) + p.ay * v[a + DS]) * nx + (v[b + PY] - v[a + PY] + p.bx * v[b + DS] + p.by * (v[b + DC] - 1) - p.ax * v[a + DS] - p.ay * (v[a + DC] - 1)) * ny + SLOP;
+      const vn = (v[b] - v[b + SPIN] * p.by - v[a] + v[a + SPIN] * p.ay) * nx + (v[b + VY] + v[b + SPIN] * p.bx - v[a + VY] - v[a + SPIN] * p.ax) * ny; let bias = 0, mass = 1, keep = 0;
       if (gap > 0) bias = gap / h; else if (biased) { bias = Math.max(S.rate * gap, -PUSH_OUT); mass = S.mass; keep = S.keep; }
       const now = Math.max(0, p.jn - p.mn * mass * (vn + bias) - keep * p.jn), j = now - p.jn; p.jn = now; if (now > p.top) p.top = now; if (j !== 0) kicked(c, p, j * nx, j * ny);
     }
     for (let i = 0; i < c.n; i++) {
-      const p = c.p[i], vt = (b.vx - b.spin * p.by - a.vx + a.spin * p.ay) * tx + (b.vy + b.spin * p.bx - a.vy - a.spin * p.ax) * ty - c.belt * tx, most = c.grip * p.jn;
+      const p = c.p[i], vt = (v[b] - v[b + SPIN] * p.by - v[a] + v[a + SPIN] * p.ay) * tx + (v[b + VY] + v[b + SPIN] * p.bx - v[a + VY] - v[a + SPIN] * p.ax) * ty - c.belt * tx, most = c.grip * p.jn;
       let now = p.jt - p.mt * vt; now = now > most ? most : now < -most ? -most : now; const j = now - p.jt; p.jt = now; if (j !== 0) kicked(c, p, j * tx, j * ty);
     }
   }
   function bounceBack(c) {
-    if (!(c.bounce > 0)) return; const a = c.a, b = c.b;
+    if (!(c.bounce > 0)) return; const v = V, a = c.ra, b = c.rb;
     for (let i = 0; i < c.n; i++) {
-      const p = c.p[i]; if (p.rv > -1 || p.top === 0) continue; const vn = (b.vx - b.spin * p.by - a.vx + a.spin * p.ay) * c.nx + (b.vy + b.spin * p.bx - a.vy - a.spin * p.ax) * c.ny;
+      const p = c.p[i]; if (p.rv > -1 || p.top === 0) continue; const vn = (v[b] - v[b + SPIN] * p.by - v[a] + v[a + SPIN] * p.ay) * c.nx + (v[b + VY] + v[b + SPIN] * p.bx - v[a + VY] - v[a + SPIN] * p.ax) * c.ny;
       const now = Math.max(0, p.jn - p.mn * (vn + c.bounce * p.rv)), j = now - p.jn; p.jn = now; if (now > p.top) p.top = now; kicked(c, p, j * c.nx, j * c.ny);
     }
   }
 
+  const GIVEN = ["x", "y", "vx", "vy", "angle", "spin", "forceX", "forceY", "twist", "pull", "held", "data", "asleep", "on", "landed", "rooms", "joints"];
   const solids = {
     gravity, meet,
     /** Seconds in one step, and how many have gone by since the start. */
@@ -310,10 +321,11 @@ export function createSolids({ step: dt = 1 / 60, slices = 4, gravity = 9.81, re
       const given = o.shapes || [o.points ? { points: o.points } : o.radius ? { radius: o.radius } : { points: box(num(o.w, 1), num(o.h, 1)) }];
       if (o.stuff !== undefined && !o.shapes) { given[0].stuff = o.stuff; if (o.tough !== undefined) given[0].tough = o.tough; }          // (what fried-materials says it is made of)
       if (!given.length) throw new TypeError("add: shapes is empty; a thing is made of one part or more");
-      /** @type {any} */ const b = { x: 0, y: 0, vx: 0, vy: 0, angle: 0, spin: 0, forceX: 0, forceY: 0, twist: 0, pull: 1, held: false, data: undefined, asleep: false, on: false, landed: 0 };
-      for (const k of Object.keys(b)) if (o[k] !== undefined) { if (typeof b[k] === "number" && !(typeof o[k] === "number" && Math.abs(o[k]) < Infinity)) throw new TypeError(`add: ${k} is ${JSON.stringify(o[k])}; it is a number`); b[k] = o[k]; }
-      for (const k of ["rooms", "joints"]) if (o[k]) b[k] = o[k];          // (what fried-float and fried-break read)
-      for (const k of ["w", "iw", "px", "py", "c", "s", "x0", "y0", "x1", "y1", "lieX", "lieY", "lieAngle"]) hide(b, k, 0.5); hide(b, "dc", 1.5); hide(b, "ds", 0.5); for (const k of ["nap", "next"]) hide(b, k, 0); for (const k of ["still", "calm"]) hide(b, k, 0.5); b.still = 0; hide(b, "up", b); hide(b, "leapt", false); hide(b, "borne", false); hide(b, "swims", false); hide(b, "small", 1);
+      // (Every body is of one make, with room from the start for what fried-float and fried-break write on it, and each number begins as one with a fraction: reading a mixture costs three times as much.)
+      /** @type {any} */ const b = { x: 0.5, y: 0.5, vx: 0.5, vy: 0.5, angle: 0.5, spin: 0.5, forceX: 0.5, forceY: 0.5, twist: 0.5, pull: 0.5, held: false, data: undefined, asleep: false, on: false, landed: 0.5, shapes: null, mass: 0.5, turns: 0.5, cx: 0.5, cy: 0.5, radius: 0.5, wasX: 0.5, wasY: 0.5, wasAngle: 0.5, rooms: undefined, joints: undefined, wasWet: 0.5, wet: 0.5, inside: 0.5 };
+      b.x = b.y = b.vx = b.vy = b.angle = b.spin = b.forceX = b.forceY = b.twist = b.landed = b.wasWet = b.wet = b.inside = 0; b.pull = 1;
+      for (const k of GIVEN) if (o[k] !== undefined) { if (typeof b[k] === "number" && !(typeof o[k] === "number" && Math.abs(o[k]) < Infinity)) throw new TypeError(`add: ${k} is ${JSON.stringify(o[k])}; it is a number`); b[k] = o[k]; }
+      for (const k of ["w", "iw", "c", "s", "x0", "y0", "x1", "y1", "lieX", "lieY", "lieAngle"]) hide(b, k, 0.5); for (const k of ["nap", "next", "row", "rowAt"]) hide(b, k, 0); for (const k of ["still", "calm"]) hide(b, k, 0.5); b.still = 0; hide(b, "up", b); hide(b, "leapt", false); hide(b, "borne", false); hide(b, "swims", false); hide(b, "small", 0.5); for (const k of ["gone", "hitAt", "lets"]) hide(b, k, undefined);
       b.asleep = false; make(b, given.map((s) => part(s, o))); b.wasX = b.x; b.wasY = b.y; b.wasAngle = b.angle; mend(b); put(b); list.push(b); row.push(b); return b;
     },
     remove(b) {
@@ -389,7 +401,7 @@ export function createSolids({ step: dt = 1 / 60, slices = 4, gravity = 9.81, re
       mend(b);
     }
     for (let i = 0; i < list.length; i++) {
-      const b = list[i]; b.px = b.py = 0; b.dc = 1; b.ds = 0; b.up = b; b.landed = 0; b.on = false; b.leapt = false; if (b.asleep) continue;
+      const b = list[i]; b.up = b; b.landed = 0; b.on = false; b.leapt = false; if (b.asleep) continue;
       // (one that is held has been carried since the last step: it goes as fast as that, and hits so)
       if (b.held) { b.vx = (b.x - b.wasX) / dt; b.vy = (b.y - b.wasY) / dt; b.spin = (b.angle - b.wasAngle) / dt; b.w = b.iw = 0; }
       else { b.w = 1 / b.mass; b.iw = 1 / b.turns; const v = Math.sqrt(b.vx * b.vx + b.vy * b.vy); if (v * dt > b.small * 0.9) quick.push(b); }
@@ -414,28 +426,31 @@ export function createSolids({ step: dt = 1 / 60, slices = 4, gravity = 9.81, re
     let n = 0; for (let i = 0; i < live.length; i++) { const c = live[i]; if (c.seen === steps || ((c.a.asleep || c.a.held) && (c.b.asleep || c.b.held) && (c.a.asleep || c.b.asleep))) live[n++] = c; else { if (c.touches && !c.a.earth) { wakeUp(c.a); wakeUp(c.b); } drop(c); } } live.length = n;
     const ask = solids.meet;
     for (let i = 0; i < live.length; i++) {
-      const c = live[i]; if (c.seen !== steps) continue; prepare(c); c.touches = false;
+      const c = live[i]; if (c.seen !== steps) continue; rush(c); c.touches = false;
       for (let k = 0; k < c.n; k++) if (c.p[k].gap + Math.min(0, c.p[k].rv) * dt <= 0) c.touches = true;
       if (!c.touches || c.off) continue;
       if (c.fresh && ask && ask(c.a.earth ? null : c.a, c.b, told(c, 0)) === false) { c.off = true; c.touches = false; continue; }
       // Whoever moves and touches a sleeper wakes it, and all that fell asleep with it.
       if (c.a.asleep) rouse(c.a); if (c.b.asleep) rouse(c.b);
     }
-    n = 0; for (let i = 0; i < live.length; i++) { const c = live[i]; if (c.seen === steps && !c.off) { work[n++] = c; prepare(c); if (c.touches && c.a.w > 0 && c.b.w > 0) { const p = top(c.a), q = top(c.b); if (p !== q) p.up = q; } } } work.length = n;
+    n = 0; rows = 0; for (let i = 0; i < live.length; i++) { const c = live[i]; if (c.seen === steps && !c.off) { work[n++] = c; prepare(c); if (c.touches && c.a.w > 0 && c.b.w > 0) { const p = top(c.a), q = top(c.b); if (p !== q) p.up = q; } } } work.length = n;
 
-    const g = solids.gravity;
+    // (What pushes from outside is the same in every slice. `moves`: the rows of those that are free to go.)
+    const g = solids.gravity; let free = 0;
+    for (let i = 0; i < list.length; i++) { const b = list[i]; if (b.asleep || b.held) continue; const r = rowOf(b), k = r * ROW, v = V; v[k + ANGLE] = b.angle; v[k + AX] = num(b.forceX, 0) * b.w * h; v[k + AY] = (num(b.forceY, 0) * b.w - (b.borne ? 0 : g * num(b.pull, 1))) * h; v[k + TWIST] = num(b.twist, 0) * b.iw * h; moves[free++] = b.leapt ? -1 - k : k; }
     for (let s = 0; s < slices; s++) {
-      for (let i = 0; i < list.length; i++) { const b = list[i]; if (b.w === 0) continue; b.vx += num(b.forceX, 0) * b.w * h; b.vy += (num(b.forceY, 0) * b.w - (b.borne ? 0 : g * num(b.pull, 1))) * h; b.spin += num(b.twist, 0) * b.iw * h; }
+      const v = V; for (let i = 0; i < free; i++) { const m = moves[i], k = m < 0 ? -1 - m : m; v[k] += v[k + AX]; v[k + VY] += v[k + AY]; v[k + SPIN] += v[k + TWIST]; }
       for (let i = 0; i < n; i++) { const c = work[i], tx = c.ny, ty = -c.nx; for (let k = 0; k < c.n; k++) { const p = c.p[k]; if (p.jn !== 0 || p.jt !== 0) kicked(c, p, p.jn * c.nx + p.jt * tx, p.jn * c.ny + p.jt * ty); } }
       for (let i = 0; i < n; i++) press(work[i], true);
-      for (let i = 0; i < list.length; i++) {
-        const b = list[i]; if (b.asleep || b.leapt || b.held) continue;
-        b.px += b.vx * h; b.py += b.vy * h; const w = b.spin * h, c = b.dc - w * b.ds, s1 = b.ds + w * b.dc, L = Math.sqrt(c * c + s1 * s1); b.dc = c / L; b.ds = s1 / L; b.angle += w;
+      for (let i = 0; i < free; i++) {
+        const k = moves[i]; if (k < 0) continue;
+        v[k + PX] += v[k] * h; v[k + PY] += v[k + VY] * h; const w = v[k + SPIN] * h, dc = v[k + DC], ds = v[k + DS], c = dc - w * ds, s1 = ds + w * dc, L = Math.sqrt(c * c + s1 * s1); v[k + DC] = c / L; v[k + DS] = s1 / L; v[k + ANGLE] += w;
       }
       for (let i = 0; i < n; i++) press(work[i], false);
     }
     for (let i = 0; i < n; i++) bounceBack(work[i]);
-    for (let i = 0; i < list.length; i++) { const b = list[i]; b.swims = b.borne && !(b.wet > 0.999); b.borne = false; if (b.asleep || b.held) continue; b.x += b.px; b.y += b.py; mend(b); }
+    for (let i = 0; i < list.length; i++) { const b = list[i]; b.swims = b.borne && !(b.wet > 0.999); b.borne = false; if (b.asleep || b.held) continue; const k = b.row * ROW, v = V; b.vx = v[k]; b.vy = v[k + VY]; b.spin = v[k + SPIN]; b.angle = v[k + ANGLE]; b.x += v[k + PX]; b.y += v[k + PY]; mend(b); }
+    rowed.length = 0;
 
     for (let i = 0; i < n; i++) {
       const c = work[i], a = c.a, b = c.b, p = c.p[0], q = c.p[1], two = c.n > 1, kick = p.top + (two ? q.top : 0); if (!(kick > 0)) { if (!c.touches) c.fresh = true; continue; }
@@ -447,7 +462,7 @@ export function createSolids({ step: dt = 1 / 60, slices = 4, gravity = 9.81, re
     sleep();
   }
   const slowed = (v, by) => (Math.abs(v) <= by ? 0 : v - Math.sign(v) * by);
-  /** @type {any[]} */ const work = [];
+  /** @type {any[]} */ const work = [], /** @type {number[]} */ moves = [];
   // (in the middle of a step: what they pushed on each other with still counts, or they would drop a hair)
   function rouse(b) {
     wakeUp(b); for (let i = 0; i < list.length; i++) { const o = list[i]; if (!o.asleep && o.w === 0 && !o.held) { o.w = 1 / o.mass; o.iw = 1 / o.turns; } }

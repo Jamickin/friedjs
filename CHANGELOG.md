@@ -7,7 +7,7 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
-## [Unreleased]
+## [0.110.0] - 2027-01-02
 
 ### Added
 - `fried-camera`: where a game is seen from, in 3D or on a flat map. Every move glides and is the same at any number of pictures a second, and what is asked for on the way is taken up at the speed it has. A zoom goes to what lies under it and stays where it was left, with soft ends near and far.
@@ -18,6 +18,60 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 - `examples/camera/`: a bay with seven ships, an island and a cat, to try it in.
 
 Nothing that was there works otherwise, and no game loads any of it unless it asks.
+
+## [0.109.0] - 2027-01-02
+
+### Changed
+- Less work and far less rubbish for the same water and fire.
+  - `fried-sea-mesh`: a picture of the open sea throws away a fifteenth of what it did, one off a coast a quarter, and both are worked out a fifth to a third sooner.
+  - `fried-sea`: another `tide` on an open sea costs next to nothing (0.5 ms before), and off a coast `level` and `moves` take a sixth to a fifth less time.
+  - `fried-fluid`: with walls a step throws away a tenth of what it did.
+  - `fried-fire`: a flame is worked out in a little over half the time.
+
+### Added
+- `fried-sea`: `sea.line` fills a list with the depths too, as its ninth argument; `line` of `createGusts` does a row of spots at once.
+
+### Fixed
+- `fried-fluid`: one `NaN` in `splash`, `stir` or `moveRock` spread through all of the water and left nothing of it, without a word. Such a call is left out now, and the console says so once.
+- `fried-current`: a `step(NaN)` stopped all flow for good. `fried-sea`: a `step(Infinity)` is refused; it had turned every height into no number.
+- `fried-sea`: off a coast `moves` used `Math.hypot`, which browsers may round differently, where the sea promises every player the same. In the last digit it now says something else than before.
+
+## [0.108.0] - 2027-01-02
+
+### Changed
+- Less work and far less rubbish for the same physics, every number the same to the last bit.
+  - `fried-solid`: a step throws away a third to a twentieth of what it did and takes about half the time. A ship in 300 pieces: 5 to 8 ms a step before, 1.4 now.
+  - `fried-hulls`: about half the rubbish of a fleet.
+  - `fried-break`, `fried-solid`: a wall of 200 bricks is taken in and broken for the first time in a third of the time.
+  - `fried-shipyard`: `checkShip` takes a third of the time.
+- `fried-solid`: a body has all its fields from the start (`wet`, `inside`, `rooms`, `joints` and others that `fried-float` and `fried-break` write), so listing its keys gives more of them.
+
+### Fixed
+- `fried-hulls`: a ship whose hull was taken away with `drop` took over the body of the next one that was launched: `spot`, `pump` and the water in her went by the new ship. Her `hull` is -1 now, as the docs say.
+- `fried-solid` with `fried-float`: splinters of a plank that had lain in the water never counted as under it and so never came to rest. They do now, and lie still.
+- `fried-hulls-mesh`: `repaint` left a model behind for every colour there ever was.
+- `fried-hulls`: `rounds` or `batch` of 0 is refused with a message: things sank into the ground, and blasts never came. A stone without `strong` can't be broken, as meant, in place of having no strength that is a number.
+
+## [0.107.0] - 2027-01-02
+
+### Changed
+- Less work and far less rubbish for the same picture, to the last pixel. A game changes nothing.
+  - `fried-grid` with `pixels`: a picture where every cell has a colour of its own is drawn about twice as fast at 180 x 165 characters, dark ink on paper 1.4 times, one where a few cells change 1.4 times. `put` makes no list of a text's letters any more.
+  - `fried-raster`: an outline throws away a hundredth of what it did and takes half the time.
+  - `fried-burst`: a blast throws away a fiftieth of what it did.
+  - `fried-reflections`: a third of the rubbish; one `createReflections` shared by pictures of two sizes (with `fried-fine`) no longer makes its sheets anew in each; with `only` it looks at no other characters.
+  - `fried-mesh`, `fried-look`, `fried-march`: none for the light and the colour behind a character.
+  - `fried-card`: a new colour of model sends the rows it is in and not the whole table (8 KB, not 512).
+
+## [0.106.0] - 2027-01-02
+
+### Fixed
+- `fried-card`: ground that is seen straight down keeps its grain while the camera drifts. Its patches of grain get twice as large at 52, 104, 208 m and so on, and all of a flat beach crossed such a line at once: with the camera 2 cm higher a fifth to a third of all characters became others. Now patch by patch does, within a tenth of that distance on either side. A floor that lies exactly on a step of `high`, and a wall exactly on a line between patches, keep theirs too.
+  Ground between those lines is drawn as before, but for one character in some hundreds.
+- `fried-painter`: a phone whose pace goes up and down isn't asked at every dip. Once the answer was the same, the choice stands three times as long, up to ten minutes, and it is looked at sooner only where pictures come slower than they ever did with it. In a pretended battle of 9,000 pictures 10 to 18 changes of way, where there were 20 to 60.
+
+### Added
+- `fried-mesh`: `groundGrain(x, y, z, away, high)`, the card's grain for a game's own `grain` or `pick`, so that both ways of drawing show the same ground. A game that has written the old sum out itself should take this one.
 
 ## [0.105.0] - 2027-01-02
 

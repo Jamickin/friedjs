@@ -126,13 +126,18 @@ export function createBacking(options = {}) {
   const ramp = () => { if (from !== set.ramp) { from = set.ramp; codes = Uint32Array.from(from, cp); } return codes; };
 
   /** What lies behind a cell of a surface: `albedo` its colour, `tone` (0..1) and `light` ([r, g, b]) what falls on it. */
-  function behind(albedo, tone = 0.5, light = null) {
+  const behind = (albedo, tone = 0.5, light = null) => { one.albedo = albedo; one.tone = tone; one.light = light; return under(one); };
+  const one = { albedo: 0, tone: 0.5, light: null };
+  // The same for a cell as `pick` is handed it. (fried-mesh asks this way, for thousands of characters a picture: a tone handed over as a number by itself is something to clear away each time.)
+  function under(c) {
+    const { albedo, light } = c, tone = c.tone;
     // (The light goes up in steps, so that a small change in it leaves the cell as it is drawn.)
     const { flat, strength } = set, t = tone < 0 ? 0 : tone > 1 ? 1 : Math.round(tone * 20) / 20;
     if (luma(flat) > 0.5) return even(mixColor(flat, light ? hued(albedo, light, 0.5 + 0.5 * t) : scaleColor(albedo, 0.5 + 0.5 * t), strength));
     // (It stops getting brighter before its characters do, or white ones on a white wall couldn't be read.)
     return even(mixColor(flat, light ? hued(albedo, light, 1) : albedo, Math.min(1, strength * Math.min(1.05, 0.16 + 1.3 * t))));
   }
+  Object.defineProperty(behind, "cell", { value: under });
   function hued(c, l, v) { const top = Math.max(l[0], l[1], l[2], 1e-3); return litColor(c, l[0] / top * v, l[1] / top * v, l[2] / top * v); }
 
   function room(g, keep) {

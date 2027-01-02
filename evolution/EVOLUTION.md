@@ -1904,7 +1904,7 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - gates run: see the pull request.
 - consumers migrated: none.
 
-## 166. A camera of fried's own
+## 166. A camera of fried's own (0.110.0)
 - id: 166
 - date: 2027-01-02
 - friction evidence: James: "I'd also love fried to have a stronger zoom capability by itself, the fried.camera,and have smooth non snap camera, close and not too far, but alot of functionality offered". Six examples and What Floats each had a camera of their own: a pinch that forgot where the fingers were, three fixed zooms that it snapped to, and a tilt by two fingers written by hand twice.
@@ -1919,7 +1919,71 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - found by James on his phone, the same evening: "Sail with her drag and hold causes camera stutter". With a camera that turns with a ship, each word from the finger set the turn back to where it was when she was taken hold of, and the step after it added all that she had turned since, once more each time: up to 18 degrees to and fro at 90 pictures a second. The test had a ship that stood still while she was pulled. Found beside it: a shiver of one or two pixels where the game goes sixty times a second and the screen ninety, and a jump when a finger comes down while the camera is still on its way.
 - left out: walls between the eye and what it looks at, rolling the picture, two cameras in one, a path of many places.
 - measured: in Node on a cloud machine, see the docs.
-- not checked: a real browser, a real phone, the graphics card, a touchpad, Safari, Firefox, What Floats on it.
+- not checked: a real browser on a computer, the graphics card, a touchpad, Safari, Firefox, What Floats on it.
 - tests: `tests/fried-camera.test.js`, `tests/camera-page.test.js`, `tests/types/camera.ts`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 172. The same pictures for less (0.107.0)
+- id: 172
+- date: 2027-01-02
+- friction evidence: James: "Then I'd like you to do a optimization, performance, clarity, usability, modularity, a esthetic, ui, all modules pass please", and "always keep performance as the main aim of the game". What Floats named rubbish made in busy loops as the likeliest cause of its hitches.
+- change: `fried-grid`, `fried-raster`, `fried-burst`, `fried-reflections`, `fried-mesh`, `fried-look`, `fried-march`, `fried-backing`, `fried-card`. No option, no name and no picture changes.
+- found by running every example page without a browser and counting what each function throws away. Three causes made nearly all of it:
+  - a number with a fraction handed to a function that the engine doesn't fold into its caller, given back by one, or kept in a variable that a closure shares, is a small object of its own (16 bytes). A hundred thousand characters a second make that megabytes. Such numbers now go by way of one shared `Float64Array`.
+  - a function for every cell (`box(..., (i, dx, dy) => ...)`). The one who draws now goes through the cells himself.
+  - object literals that begin with the same key and hold another kind of value in it: `{ at: 0.5 }` here and `{ at: [..] }` in a game made the engine box ours. The keys that are numbers no longer stand first.
+- and time: `fill` on a typed array costs more than it saves below some forty pixels, and a picture of coloured cells is all such strips. Pixels in full ink are now first in a glyph's mask and are written without a sum.
+- tried and dropped: passing over blanks whose ink alone changed (a third of the changed cells of a street, and no time saved).
+- measured: in Node on a cloud machine with a pretended canvas. Pages, KB a picture, before and after: blast 891 and 57, reflections 482 and 153, panel 343 and 178, far-road 153 and 100.
+- not checked: a real browser, a real phone, a real card. What sending the picture to the screen costs is the browser's and is as it was.
+- tests: `tests/fried-same-picture.test.js` (pictures of 0.105.0 boiled down to a number each, and a limit on rubbish).
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 173. Ground that keeps still under a drifting camera (0.106.0)
+- id: 173
+- date: 2027-01-02
+- friction evidence: James saw the sand flicker in the battle of What Floats on his phone, with the graphics card and not with the processor. The game found the line: one flat square from 207.99 m and again from 208.01 m, and 88.9 % of the characters had other grain. It also counted 16 to 29 changes of way by `fried-painter` in 9,000 pictures at 28 to 60 ms.
+- change: `fried-card` (the grain of `rules`), `fried-painter` (when it looks again), new `groundGrain` in `fried-mesh`.
+- why it flickered: a patch of grain is twice as large from each of 13, 52, 104, 208 m on. Seen from the side that is a line far off that nobody notices. Seen straight down all ground is equally far, so all of it crossed the line together, to and fro with every sway.
+- why dice and not a memory: each patch has its own distance at which it changes, a tenth or so on either side of the line, thrown from where it lies. So nothing has to be kept from picture to picture, both ways of drawing agree, and a drift of 2 cm changes one patch in a thousand.
+- also: a floor at a whole number of steps of `high` and a wall at a whole number of patches were rounded up in one picture and down in the next. They are 0.02 and 0.002 to one side now.
+- why the sum is public: it stood in three places outside the card, in examples and games that draw both ways.
+- the painter: it held every window of 20 pictures against the pace at its last choice, and a phone's pace swings by half. Now against the slowest it came with the same answer, and the waits grow threefold.
+- measured: on Mesa's software card, 120 x 110 characters, the camera 2 cm higher: 19 to 35 % of the characters changed at the six lines before, none now but at 13 m, where a dozen patches are in the picture and one changed. 71 scenes drawn by both ways agree as before.
+- not checked: a real card, his phone, the battle itself.
+- tests: `tests/fried-card.test.js`, `tests/fried-mesh.test.js`, `tests/fried-painter.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none. The taxi's own twin of the old sum still matches the card but for patches near those lines, until it takes `groundGrain`.
+
+## 174. The same physics for less (0.108.0)
+- id: 174
+- date: 2027-01-02
+- friction evidence: James: "Then I'd like you to do a optimization, performance, clarity, usability, modularity, a esthetic, ui, all modules pass please". What Floats named rubbish made in busy loops as the likeliest cause of its hitches.
+- change: `fried-solid`, `fried-hulls`, `fried-hulls-mesh`, `fried-break`, `fried-shipyard`. No sum changes.
+- why a body cost so much to read: `fried-float` and `fried-break` hang notes of their own on bodies, in whatever order things happen, so a scene had up to fourteen makes of body. Reading a number with a fraction off such a mixture makes a small object each time, and the solver reads a dozen of them for each of some thousand contacts, eight times a step. Now every body has one make from the start, and while the slices run what moves is a row in one `Float64Array`. Nobody outside looks at a body in that time.
+- the same in `fried-hulls`: numbers that the functions of one closure share are boxed when they are written. They are fields of one object now.
+- found on the way, by trying each setting at 0, NaN and twice: see the changelog's "Fixed".
+- looked at and left: `turnTo` stands letter for letter in `fried-solid`, `fried-float` and `fried-current`. A file for it would break every game that copies one of them by hand.
+- not done: two hundred ships still cost 9 to 13 ms a step and picture on this machine, more than a phone has. That needs far ships that are stepped and drawn less often, as an option.
+- measured: in Node on a cloud machine.
+- not checked: a phone, What Floats' battle.
+- tests: `tests/fried-same-sums.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 175. The same water for less (0.109.0)
+- id: 175
+- date: 2027-01-02
+- friction evidence: James: "Then I'd like you to do a optimization, performance, clarity, usability, modularity, a esthetic, ui, all modules pass please". His pirate game draws `fried-sea` in every picture on a phone.
+- change: `fried-sea`, `fried-sea-mesh`, `fried-fluid`, `fried-fire`, `fried-current`.
+- why the cloth of the sea cost so much: each triangle went from function to function as twelve numbers, and each of those is a small object to clear away. The corners lie in one list now and the functions are told where in it.
+- a flame is mostly cold cells, and a cold cell has nothing to cool. A fluid asks about walls only for what is carried out of its own character.
+- why a warning and not an error for `NaN`: a game that has such a number somewhere plays on today until the water is gone. An error would stop it at a place where nothing could be seen before.
+- cheaper still, and up to a game since it changes the picture: off a coast `grain: 8` halves the cloth's time, and with five waves it is less than half again.
+- measured: in Node on a cloud machine.
+- not checked: a phone, a browser, What Floats.
+- tests: `tests/fried-same-water.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.

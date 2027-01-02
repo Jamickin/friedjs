@@ -3694,7 +3694,7 @@ Metres, seconds, y up. `toward` is degrees on the ground: 0 is where x grows, 90
   `tide` 0: how high it stands without waves. `depth` Infinity: metres to the ground. `gravity` 9.81. `sharp` 1: crests sharper than troughs, as they are; 0 for plain sines. `water`: a material of `fried-materials`, or `{ density }`. `flow(x, z, out)`: a current, `fried-current`'s `at` seen from above.
 - `blown(wind, { toward, fetch, many, spread, depth, gravity })` -> `{ waves, white }`: the sea that so many m/s of wind make. `fetch` 300,000: metres of open water it has blown over; 2,000 for a lake. `many` 8: how many waves; 5 are enough on a slow phone. `spread` 30: degrees to either side of the wind.
 - `sea.level(x, z, fine)`: how high it stands. With `x` alone it is what `fried-float` asks for. `sea.up(x, z)`: how fast it rises. `sea.at(x, z, out)`: `y`, `up`, `nx`, `ny`, `nz`, `white` in one go.
-- `sea.line(x, z, dx, dz, many, y, fine, foam)`: the heights of a row of spots, in a quarter of the time for each. For a hull with hundreds of points, and for the drawing. For a picture say `[x, z]`, the way to the next row, in place of `fine`: a wave that turns too far from one spot to the next
+- `sea.line(x, z, dx, dz, many, y, fine, foam, deep)`: the heights of a row of spots, in a quarter of the time for each (and into `deep`, a list, what `sea.deep` says of each). For a hull with hundreds of points, and for the drawing. For a picture say `[x, z]`, the way to the next row, in place of `fine`: a wave that turns too far from one spot to the next
   would come out as another one, longer and false, as two fences do that are seen through each other, and is left out. `foam`: a list that gets numbers above 0 where it is white.
 - The last thing `level`, `up`, `at` and `line` take is `fine`, metres: leave out the waves shorter than this, gently from twice that on. A long ship hardly feels the ripples, and `sea.level(x, z, 5)` is quicker. Whatever is small and near should ride them all.
 - `sea.moves(x, y, z, out)`: how the water itself goes, m/s, at any depth: in circles under the waves, smaller the deeper, and with the current. It is what drag is measured against, and it carries flotsam slowly the way the waves run.
@@ -3702,7 +3702,7 @@ Metres, seconds, y up. `toward` is degrees on the ground: 0 is where x grows, 90
 - `sea.set(next, seconds)` changes any option. With `seconds` the old waves go and the new ones come little by little, and nothing jumps, also when a slider is dragged.
 - `sea.slice(z)`: for `createFloat`. Also: `sea.waves` (with the `speed` of each), `sea.high` (the mean of the highest third, as sailors say it), `sea.most` (it never stands further from the tide), `sea.tide`, `sea.depth`, `sea.gravity`, `sea.sharp`, `sea.white`, `sea.thick` (kg/m³), `sea.changing`, `sea.version`.
 - `waveSpeed(long, { depth, gravity })`: m/s.
-- `createGusts({ toward, speed, size, share })` -> `at(x, z, time)`, 0 to 1: where the wind is stronger for a while. `fried-sea-mesh` draws them as broad dark patches, and a game's sails can ask the same. `size` 70 metres across, `speed` 8 m/s, `share` 0.3 of the sea; `share` can be changed at any time, 0 for none.
+- `createGusts({ toward, speed, size, share })` -> `at(x, z, time)`, 0 to 1: where the wind is stronger for a while. `fried-sea-mesh` draws them as broad dark patches, and a game's sails can ask the same. `size` 70 metres across, `speed` 8 m/s, `share` 0.3 of the sea; `share` can be changed at any time, 0 for none. `line(x, z, dx, dz, many, out, time)`: the same for a row of spots.
 
 **Off a coast.** `coast: { bed, from, to, cells }`: `bed(x, z)` is one question that the game answers, how high the ground is there, and nothing else has to be said: a harbour of its own, `fried-terrain`'s heights or a map of `fried-world`, where it is `(x, z) => world.floor(x, -z)`.
 `from` and `to`: two corners `[x, z]` of the place to ask it for; past them it goes on as it is at the edge. `cells` 96: into how many squares the longer side is cut, so 600 m are asked every 6 m; a bar or a pier narrower than two of them gets lost. `null` takes it away. Then, in the picture and under a hull alike:
@@ -3716,7 +3716,7 @@ Off a coast: the beat, length, height (Green's law) and turning (Snell's law) of
 **What is simplified**: waves pass through each other; no crest tips over, no wake, and nothing that falls in makes rings. A hull pushes no water aside for the next one. Without a coast they go round nothing. With one, they don't run up the beach and back, nothing is thrown back by a wall, each runs one way over the place and none turns round, and they drive no current along the shore: a tide in a channel is for `flow`.
 
 **What it costs** (Node 22, a cloud machine, no phone): with 8 waves `level` 0.00014 ms, `up` 0.0002, `at` 0.0004, `moves` 0.0007, `line` 0.00004 a spot; with 5 a third less. So 1000 heights in a row take 0.04 ms.
-Off a coast `level` 0.0004, `up` 0.0005, `at` 0.0006, `moves` 0.0018, `line` 0.0002 a spot; to work it out takes 70 to 90 ms the first time, when the game loads, and about 10 for a new tide, and it keeps about 5 MB at 130 `cells`. An open sea costs what it did. Types are in `addons/fried-sea.d.ts`.
+Off a coast `level` 0.0004, `up` 0.0005, `at` 0.0006, `moves` 0.0018, `line` 0.0002 a spot; to work it out takes 70 to 90 ms the first time, when the game loads, and about 10 for a new tide (on a phone 65 to 130, so not in every picture; on an open sea it costs nothing), and it keeps about 5 MB at 130 `cells`. An open sea costs what it did. Types are in `addons/fried-sea.d.ts`.
 
 ## fried-sea-mesh.js — optional: draws a fried-sea, for fried-mesh and fried-card
 
@@ -4265,7 +4265,7 @@ function draw(time) {
 ## fried-mesh.js — optional 3D models (STL files) drawn in character cells
 
 ```js
-import { readStl, writeStl, createMesh, meshInfo, orbitCamera, stepAngle, createMeshRenderer } from "./addons/fried-mesh.js";
+import { readStl, writeStl, createMesh, meshInfo, orbitCamera, stepAngle, groundGrain, createMeshRenderer } from "./addons/fried-mesh.js";
 ```
 
 `fried-march` builds a scene from signed distance shapes. A model made in a
@@ -4308,6 +4308,10 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
   turning `step` degrees (15) a step, `fps` steps (4) a second, within
   360. fried turns things a jump at a time; with `smooth`, a `fried-smooth` setting, in smaller
   parts and as fast round.
+- `groundGrain(x, y, z, away, high)` -> grain that lies on the ground, 0 to 1, for a `grain` or `pick` of a game's own:
+  patches of 45 cm close by, twice as large from 13 on, and again at 52, 104, 208 and so on. Each patch changes at a distance of its own round those, so a beach
+  seen straight down keeps its grain while the camera drifts. `high`: other grain that many times upwards. `fried-card`'s `rules` have the same, so a game that shows
+  both ways of drawing takes this one.
 - `createMeshRenderer(defaults?)` -> `{ render, depth, ids }`.
   `render(grid, scene, { top, rows, aspect, look, pick, edgeInk, ground,
   grain, cull, fade, part, only, backing, maps, steps })` draws rows `top..top+rows` of `grid` and returns
@@ -5083,7 +5087,7 @@ function createView(cardCanvas, canvas) {
 
 **`rules`**, each of which does nothing when left out. `from`: ids below it have grain
 and what follows (all). `evenly`: the tone of flat ground's colour, times this. `high`: grain
-that changes with the height too, so many times a metre. `air: { from, over, keep }`:
+that changes with the height too, so many times a metre (`groundGrain` of `fried-mesh` is the same for the processor). `air: { from, over, keep }`:
 tone goes down to `keep` with the distance. `veil: { from, to }`: far things fade into `ground`.
 `beam: { at, way, reach, wide, spread, under, times }`: headlights, from `[x, z]`, that way.
 `height: { at, over }`: warm above that height, blue below. `lift: { from, to, least, times }`: the tone of these ids is
@@ -5209,8 +5213,8 @@ function createScreen(canvas, cardCanvas, look, kept, keep) {
   held against the one beside it, so a phone that changes its pace in the middle doesn't spoil the answer. One that is two and a half times slower is left after 11 pictures or after one turn of each. So a choice takes
   one to two seconds, and goes by what reaches the screen, not by how long a call took, which says nothing about a card.
 - What holds now need not hold in a minute. The same phone brought pictures 43 ms apart by the processor and 34 by the card, and twenty-five minutes later 18 and 30, in the same battle at 120 x 110 characters.
-  So while pictures come more than `smooth` milliseconds apart (20), the choice is looked at again: after five seconds at the least if they come a third slower than they did, otherwise after twenty seconds, then forty, up to
-  every 160 while the answer stays the same. Where they come smoothly nothing is ever tried.
+  So while pictures come more than `smooth` milliseconds apart (20), the choice is looked at again: after five seconds at the least if they come a third slower than they ever did with this answer, otherwise after twenty seconds.
+  Each time the answer stays the same both times get three times as long, up to ten minutes, since a full battle's pace goes up and down all the time; a few seconds of smooth pictures begin that anew. Where they come smoothly nothing is ever tried.
 - `createPainter({ canvas, cardCanvas, way, start, few, sooner, smooth, found, changed, font, weight, fill, pick, sky, spare, makeCanvas, fonts })`. Two canvases in the same place,
   one over the other: it shows the one that was drawn and hides the other (`visibility`). Without `cardCanvas` the processor draws everything.
   `found(way)` is told the choice; hand it back as `start` at the next visit, and the trial at the beginning is left out.

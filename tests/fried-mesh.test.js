@@ -6,7 +6,7 @@ import { createCamera } from "../addons/fried-march.js";
 import { pickLit } from "../addons/fried-march.js";
 import { createShadows } from "../addons/fried-shadows.js";
 import { createBacking } from "../addons/fried-backing.js";
-import { createMesh, readStl, writeStl, meshInfo, orbitCamera, stepAngle, createMeshRenderer, hideBehind } from "../addons/fried-mesh.js";
+import { createMesh, readStl, writeStl, meshInfo, orbitCamera, stepAngle, createMeshRenderer, groundGrain, hideBehind } from "../addons/fried-mesh.js";
 
 const near = (a, b, eps = 1e-6) => Math.abs(a - b) <= eps;
 const text = (g) => { const rows = []; for (let y = 0; y < g.rows; y++) { let l = ""; for (let x = 0; x < g.cols; x++) l += String.fromCodePoint(g.ch[y * g.cols + x]); rows.push(l); } return rows; };
@@ -310,4 +310,14 @@ test("fried-mesh: a look with a `cell` of its own, and a grid with a `set` of it
   // Into some rows of a larger grid, and only some characters of them.
   const wide = createGrid(30, 20).clear("x", 1, 2), only = Uint8Array.from({ length: 450 }, (_, i) => i % 2); createMeshRenderer().render(wide, scene, { look, top: 3, rows: 15, only });
   assert.equal(wide.ch[0], 120); assert.equal(wide.ch[3 * 30], 120); assert.notEqual(wide.bg[3 * 30 + 1], 2); assert.equal(wide.ch[18 * 30 + 1], 120);
+});
+
+test("groundGrain: even dice, patches that double with distance one by one, and steady at the lines where they do", () => {
+  const plane = (line, away) => { const all = []; for (let x = 0; x < 120; x++) for (let z = 0; z < 120; z++) all.push(groundGrain(x * line * 0.01 - 30.3, 0, z * line * 0.01 - 20.7, away)); return all; };
+  for (const line of [13, 52, 104, 208, 416, 832]) { const a = plane(line, line - 0.01), b = plane(line, line + 0.01), n = a.filter((v, i) => v !== b[i]).length; assert.ok(n < a.length * 0.03, `${n} of ${a.length} at ${line}`); assert.ok(Math.abs(a.reduce((s, v) => s + v, 0) / a.length - 0.5) < 0.1); }
+  // Well between two lines all patches are of one size, as they always were: 2.3, 1.15 and 0.575 to a metre.
+  const size = (away) => { let n = 0, was = -1; for (let x = 0; x < 400; x += 0.01) { const g = groundGrain(x, 0, 5, away); if (g !== was) { n++; was = g; } } return n / 400; };
+  for (const [away, k] of [[5, 2.3], [30, 1.15], [70, 0.575], [150, 0.2875]]) assert.ok(Math.abs(size(away) - k) < 0.02, `${size(away)} at ${away}`);
+  // A floor at a whole number of steps, and a wall at 0: rounded up or down it is the same patch.
+  for (const e of [-1e-3, 1e-3]) { assert.equal(groundGrain(3.3, 1.25 + e, 4.4, 30, 1.6), groundGrain(3.3, 1.25, 4.4, 30, 1.6)); assert.equal(groundGrain(e, 2, 4.4, 30), groundGrain(0, 2, 4.4, 30)); }
 });

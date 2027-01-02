@@ -144,7 +144,7 @@ export function createLook(id = DEFAULT_LOOK) {
     out.fg = quantize(fg, 5);
     return out;
   }
-  const whole = { at: 0.5, by: 0.5, round: false, low: 0, fg: 0 };
+  const whole = { low: 0, round: false, at: 0.5, by: 0.5, fg: 0 };
   function surface(c, middle, out) {
     face(c, whole);
     const v = whole.at + (c.grain - middle) * whole.by, last = c.ramp.length - 1, k = whole.round ? Math.round(v) : Math.floor(v);

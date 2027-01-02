@@ -32,7 +32,8 @@ const GLOWS = 16;
 // Waves: which way each runs, how many there are to a unit of the world, how fast, how high.
 const WAVES = [[0.8, 0.6, 2.1, 1.3, 0.5], [-0.45, 0.89, 3.7, 1.9, 0.32], [0.97, -0.24, 6.3, 2.7, 0.22], [0.31, 0.95, 12.1, 3.9, 0.3]];
 const hash = (x, z, k) => { let h = Math.imul(x, 374761393) + Math.imul(z, 668265263) + Math.imul(k, 2147483) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 8) / 16777216; };
-function noise(x, z) { const a = Math.floor(x), b = Math.floor(z); let u = x - a, v = z - b; u *= u * (3 - 2 * u); v *= v * (3 - 2 * v); return (hash(a, b, 1) * (1 - u) + hash(a + 1, b, 1) * u) * (1 - v) + (hash(a, b + 1, 1) * (1 - u) + hash(a + 1, b + 1, 1) * u) * v; }
+const tell = (x, z) => { A_[0] = x; A_[1] = z; noise(); return A_[7]; };
+function noise() { const x = A_[0], z = A_[1], a = Math.floor(x), b = Math.floor(z); let u = x - a, v = z - b; u *= u * (3 - 2 * u); v *= v * (3 - 2 * v); A_[7] = (hash(a, b, 1) * (1 - u) + hash(a + 1, b, 1) * u) * (1 - v) + (hash(a, b + 1, 1) * (1 - u) + hash(a + 1, b + 1, 1) * u) * v; }
 
 /**
  * What a scene is rendered with to have reflections in it: `render(grid, scene, { look, reflections })`, in fried-mesh and in fried-card.
@@ -71,7 +72,7 @@ export function createReflections(options = {}) {
 
   /** For fried-mesh, before a picture is lit: the views from behind each mirror that something in the picture looks into. Null when nothing reflects. */
   function cast(B, w, h, eye, light, draw) {
-    const { meshes } = light, { tri, mid } = B; let any = false; if (!reflections.on || !(reflections.much > 0)) return null;
+    const { meshes, only } = light, { tri, mid } = B; let any = false; if (!reflections.on || !(reflections.much > 0)) return null;
     if (has.length < meshes.length) has = new Int8Array(meshes.length * 2);
     for (let m = 0; m < meshes.length; m++) { has[m] = wants(meshes[m], light.maps); if (has[m]) any = true; }
     if (!any) return null;
@@ -80,13 +81,13 @@ export function createReflections(options = {}) {
     views.forEach((v, k) => { v.used = 0; v.up = null; v.free = false; v.x0 = w; v.x1 = -1; v.y0 = h; v.y1 = -1; if (k < mirrors.length) { const { at, up } = mirrors[k], l = Math.hypot(...up) || 1; v.up = up.map((c) => c / l); v.d = at[0] * v.up[0] + at[1] * v.up[1] + at[2] * v.up[2]; } });
     let count = 0, wasM = -1, wasT = -1, which = null, flat = false;
     for (let cy = 0, i = 0; cy < h; cy++) for (let cx = 0; cx < w; cx++, i++) {
-      const t = tri[i]; if (t < 0) continue; const m = mid[i];
+      const t = tri[i]; if (t < 0 || (only && !only[i])) continue; const m = mid[i];
       if (t !== wasT || m !== wasM) {
         wasT = t; wasM = m; which = null; if (!has[m]) continue; const e = meshes[m], N = e.mesh.normals, P = e.mesh.positions; let nx = N[t * 3], ny = N[t * 3 + 1], nz = N[t * 3 + 2];
         if (nx * (P[t * 9] - eye[0]) + ny * (P[t * 9 + 1] - eye[1]) + nz * (P[t * 9 + 2] - eye[2]) > 0) { nx = -nx; ny = -ny; nz = -nz; }
         // (Only for the rain, and it runs off what stands upright.)
         if (typeof e.reflect !== "number" && !(e.maps && smooth(e.maps.rough)) && ny < 0.5) continue;
-        which = pick(nx, ny, nz, P[t * 9], P[t * 9 + 1], P[t * 9 + 2]); flat = S[0] === 1;
+        A_[0] = nx; A_[1] = ny; A_[2] = nz; A_[3] = P[t * 9]; A_[4] = P[t * 9 + 1]; A_[5] = P[t * 9 + 2]; which = pick(); flat = S[0] === 1;
       }
       if (!which) continue; which.used++; count++; if (!flat) which.free = true;
       if (cx < which.x0) which.x0 = cx; if (cx > which.x1) which.x1 = cx; if (cy < which.y0) which.y0 = cy; if (cy > which.y1) which.y1 = cy;
@@ -96,7 +97,8 @@ export function createReflections(options = {}) {
     return reflections;
   }
   // Which mirror a face looks into: the one it lies in (S[0] is 1 then), or else the first, if it doesn't face the other way. Null: only the sky.
-  function pick(nx, ny, nz, x, y, z) {
+  function pick() {
+    const nx = A_[0], ny = A_[1], nz = A_[2], x = A_[3], y = A_[4], z = A_[5];
     let best = null; S[0] = 0;
     for (const v of views) {
       if (!v.up) continue; const u = v.up, c = nx * u[0] + ny * u[1] + nz * u[2], off = Math.abs(x * u[0] + y * u[1] + z * u[2] - v.d); if (E[0] * u[0] + E[1] * u[1] + E[2] * u[2] <= v.d + 1e-6) continue;
@@ -115,13 +117,13 @@ export function createReflections(options = {}) {
     // (Only the part of the picture that shows it, and a little more: water shifts what it shows. The whole, where something curved looks into it.)
     const more = Math.ceil(E[12] * 0.03) + 2; v.x = v.free ? 0 : Math.max(0, v.x0 - more) & -32; v.y = v.free ? 0 : Math.max(0, v.y0 - more) & -32; const w = v.w = (v.free ? W : Math.min(W, v.x1 + 1 + more)) - v.x, h = v.h = (v.free ? H : Math.min(H, v.y1 + 1 + more)) - v.y;
     M[13] -= v.x; M[14] -= v.y; floor[2] += floor[0] * v.x + floor[1] * v.y;
-    if (v.room !== n) { v.room = n; v.sheets = []; for (let a = W, b = H, k = 0; k < LEVELS; k++, a = a + 1 >> 1, b = b + 1 >> 1) v.sheets.push({ w: 0, h: 0, a: new Float32Array(a * b * 4) }); }
-    for (let a = w, b = h, k = 0; k < LEVELS; k++, a = a + 1 >> 1, b = b + 1 >> 1) { v.sheets[k].w = a; v.sheets[k].h = b; }
+    while (v.sheets.length < LEVELS) v.sheets.push({ w: 0, h: 0, a: new Float32Array(0) });
+    for (let a = w, b = h, k = 0; k < LEVELS; k++, a = a + 1 >> 1, b = b + 1 >> 1) { const q = v.sheets[k]; q.w = a; q.h = b; if (q.a.length < a * b * 4) q.a = new Float32Array(a * b * 4); }
     const A = v.sheets[0].a, said = { ch: 32, fg: 0 }, take = (c) => { const o = (c.y * w + c.x) * 4, l = c.light, t = c.tone, q = t / (Math.max(l[0], l[1], l[2], 1e-3) * 255), k = c.albedo; A[o] = (k >> 16 & 255) * l[0] * q; A[o + 1] = (k >> 8 & 255) * l[1] * q; A[o + 2] = (k & 255) * l[2] * q; A[o + 3] = t; return said; };
     const all = draw(R, w, h, n, M, floor, reflections.also, take); v.far = R.depth;
     for (let cy = 0, i = 0; cy < h; cy++) for (let cx = 0; cx < w; cx++, i++) {
       const o = i * 4;
-      if (R.tri[i] < 0) { const x = (cx + 0.5 - M[13]) / M[12], y = (M[14] - cy - 0.5) * M[15] / M[12]; heaven(M[3] + M[6] * x + M[9] * y, M[4] + M[7] * x + M[10] * y, M[5] + M[8] * x + M[11] * y); A[o] = S[1]; A[o + 1] = S[2]; A[o + 2] = S[3]; A[o + 3] = S[4]; }
+      if (R.tri[i] < 0) { const x = (cx + 0.5 - M[13]) / M[12], y = (M[14] - cy - 0.5) * M[15] / M[12]; A_[3] = M[3] + M[6] * x + M[9] * y; A_[4] = M[4] + M[7] * x + M[10] * y; A_[5] = M[5] + M[8] * x + M[11] * y; heaven(); A[o] = S[1]; A[o + 1] = S[2]; A[o + 2] = S[3]; A[o + 3] = S[4]; }
       else if (R.shine[i]) { const c = all[R.mid[i]].color ?? 0xb8b0a0; A[o] = (c >> 16 & 255) / 255 * 2.5; A[o + 1] = (c >> 8 & 255) / 255 * 2.5; A[o + 2] = (c & 255) / 255 * 2.5; A[o + 3] = 2.5; }
     }
     for (let k = 1; k < LEVELS; k++) {
@@ -130,19 +132,21 @@ export function createReflections(options = {}) {
     }
   }
   // The sky that way, into S (1 to 4).
-  function heaven(x, y, z) {
+  function heaven() {
+    const x = A_[3], y = A_[4], z = A_[5];
     const l = Math.sqrt(x * x + y * y + z * z) || 1, h = y / l, u = h <= 0 ? 0 : h * 1.5 > 1 ? 1 : h * 1.5, dark = h < 0 ? Math.max(0.45, 1 + h * 3) : 1;
     for (let k = 0; k < 4; k++) S[1 + k] = (low[k] + (top[k] - low[k]) * u) * dark;
   }
 
   // What the mirror v shows at (x, y) of its picture, added into S (1 to 4), `much` of it, from the sheet that is averaged over `level`.
-  function dip(v, x, y, level, much) {
+  function dip(v, level) {
+    const x = A_[0], y = A_[1], much = A_[2];
     const s = v.sheets[level], p = 1 << level; let a = Math.floor(x / p), b = Math.floor(y / p); a = a < 0 ? 0 : a >= s.w ? s.w - 1 : a; b = b < 0 ? 0 : b >= s.h ? s.h - 1 : b;
     const o = (b * s.w + a) * 4, f = s.a; S[1] += f[o] * much; S[2] += f[o + 1] * much; S[3] += f[o + 2] * much; S[4] += f[o + 3] * much;
   }
   // Where a line from (x, y, z) that way comes out in the mirror's picture, `d` on, into S (5, 6). False: behind it.
-  function out(M, x, y, z, rx, ry, rz, d) {
-    x += rx * d - M[0]; y += ry * d - M[1]; z += rz * d - M[2]; const q = x * M[3] + y * M[4] + z * M[5]; if (q <= 1e-6) return false;
+  function out(M) {
+    const d = A_[6], x = A_[0] + (A_[3] * d - M[0]), y = A_[1] + (A_[4] * d - M[1]), z = A_[2] + (A_[5] * d - M[2]); const q = x * M[3] + y * M[4] + z * M[5]; if (q <= 1e-6) return false;
     S[5] = (x * M[6] + y * M[7] + z * M[8]) * M[12] / q + M[13]; S[6] = M[14] - (x * M[9] + y * M[10] + z * M[11]) * M[12] / q / M[15]; return true;
   }
 
@@ -156,7 +160,7 @@ export function createReflections(options = {}) {
       film = Math.min(1, rain * 2.5) * (Ny - 0.5) * 2;
       if (Ny > 0.9) {
         // (A puddle ends in a rim: a line of water that catches the sky, and wet ground round that. At least a character wide, or it is gone at some distances and there at others.)
-        const v = noise(x / size, z / size) * 0.7 + noise(x / size * 2.7 + 9, z / size * 2.7) * 0.3 - 1.02 + rain * 0.72, wide = 0.012 + Math.min(foot, size) * 0.2 / size, blur = soft * wide;
+        A_[0] = x / size; A_[1] = z / size; noise(); const far_ = A_[7] * 0.7; A_[0] = x / size * 2.7 + 9; A_[1] = z / size * 2.7; noise(); const v = far_ + A_[7] * 0.3 - 1.02 + rain * 0.72, wide = 0.012 + Math.min(foot, size) * 0.2 / size, blur = soft * wide;
         pool = soft === 0 ? (v >= 0 ? 1 : 0) : clamp(v / blur + 0.5, 0, 1); rim = v >= 0 ? Math.max(0, 1 - v / wide) : Math.max(-1, -1 - v / wide / 2); if (v < 0 && v < -wide * 2) rim = 0; if (soft === 0) rim = rim > 0 ? 1 : rim < 0 ? -1 : 0;
       }
       g = Math.max(g, film * 0.5 + pool * (0.85 - film * 0.5)); nx += (Nx - nx) * pool; ny += (Ny - ny) * pool; nz += (Nz - nz) * pool; O[0] *= 1 - 0.16 * film - 0.34 * pool - (rim < 0 ? 0.3 * -rim : 0);
@@ -174,29 +178,29 @@ export function createReflections(options = {}) {
     // How much of it is mirror: little where one looks straight down on it, much far off. Only a real one, reflect: 1, is that from everywhere.
     const g2 = g * g, least = g2 * (0.28 + 0.72 * g2 * g2 * g2), k = Math.min(1, (least + (Math.sqrt(g) - least) * (1 - c) * (1 - c)) * reflections.much); let rx = dx + 2 * c * nx, ry = dy + 2 * c * ny, rz = dz + 2 * c * nz;
     spread += (1 - g) * (1 - g) * 0.4;
-    const v = pick(Nx, Ny, Nz, x, y, z), flat = S[0] === 1; let there = 0; S[1] = S[2] = S[3] = S[4] = 0;
+    A_[0] = Nx; A_[1] = Ny; A_[2] = Nz; A_[3] = x; A_[4] = y; A_[5] = z; const v = pick(), flat = S[0] === 1; let there = 0; S[1] = S[2] = S[3] = S[4] = 0;
     if (v && v.used) {
       const M = v.E, w = v.w, h = v.h, u = v.up, rise = flat ? 1 : clamp((rx * u[0] + ry * u[1] + rz * u[2]) * 6 + 0.5, 0, 1); let d = 0, seen;
       if (flat) { const whole = soft === 0; S[5] = cx + 0.5 - v.x + (whole ? Math.floor(side + 0.5) : side); S[6] = cy + 0.5 - v.y + (whole ? Math.floor(side * 0.25 + 0.5) : side * 0.25); seen = true; }
       else if (rise === 0) seen = false;
       else {
         // (How far what it shows is: from where the mirror's picture has it at that spot, twice, and it is near enough.)
-        d = zz; seen = true; for (let t = 0; t < 2 && seen; t++) { seen = out(M, x, y, z, rx, ry, rz, d); if (!seen) break; const a = Math.floor(S[5]), b = Math.floor(S[6]); if (a < 0 || b < 0 || a >= w || b >= h) break; const q = v.far[b * w + a]; if (q === Infinity) d = 1e6; else { const ux = (a + 0.5 - M[13]) / M[12], uy = (M[14] - b - 0.5) * M[15] / M[12]; d = Math.max(0, (M[0] + (M[3] + M[6] * ux + M[9] * uy) * q - x) * rx + (M[1] + (M[4] + M[7] * ux + M[10] * uy) * q - y) * ry + (M[2] + (M[5] + M[8] * ux + M[11] * uy) * q - z) * rz); } }
-        if (seen) seen = out(M, x, y, z, rx, ry, rz, d);
+        d = zz; seen = true; A_[0] = x; A_[1] = y; A_[2] = z; A_[3] = rx; A_[4] = ry; A_[5] = rz; for (let t = 0; t < 2 && seen; t++) { A_[6] = d; seen = out(M); if (!seen) break; const a = Math.floor(S[5]), b = Math.floor(S[6]); if (a < 0 || b < 0 || a >= w || b >= h) break; const q = v.far[b * w + a]; if (q === Infinity) d = 1e6; else { const ux = (a + 0.5 - M[13]) / M[12], uy = (M[14] - b - 0.5) * M[15] / M[12]; d = Math.max(0, (M[0] + (M[3] + M[6] * ux + M[9] * uy) * q - x) * rx + (M[1] + (M[4] + M[7] * ux + M[10] * uy) * q - y) * ry + (M[2] + (M[5] + M[8] * ux + M[11] * uy) * q - z) * rz); } }
+        if (seen) { A_[6] = d; seen = out(M); }
       }
       if (seen) {
         const X = S[5], Y = S[6], edge = Math.min(X / w, 1 - X / w, Y / h, 1 - Y / h) * 14 + 0.5; there = flat ? 1 : edge > 1 ? rise : edge < 0 ? 0 : edge * rise;
         if (there > 0) {
-          if (spread < 0.01) dip(v, X, Y, 0, 1);
+          A_[0] = X; if (spread < 0.01) { A_[1] = Y; A_[2] = 1; dip(v, 0); }
           else {
             // Rough: a streak toward the eye, as long as the roughness makes it there, five looks along it into a picture as coarse as they lie apart.
             const a = Math.floor(clamp(X, 0, w - 1)), b = Math.floor(clamp(Y, 0, h - 1)), q = v.far[b * w + a], away = q === Infinity ? 1 : clamp((q - zz) / q, 0, 1), long = Math.min(H * 0.22, spread * away * E[12] / E[15] * 2), level = Math.min(LEVELS - 1, Math.max(0, Math.round(Math.log2(Math.max(1, long / 2)))));
-            for (let t = -2; t <= 2; t++) dip(v, X, Y + t * long / 2, level, t === 0 ? 0.32 : t === 1 || t === -1 ? 0.22 : 0.12);
+            for (let t = -2; t <= 2; t++) { A_[1] = Y + t * long / 2; A_[2] = t === 0 ? 0.32 : t === 1 || t === -1 ? 0.22 : 0.12; dip(v, level); }
           }
         }
       }
     }
-    let r = S[1] * there, gg = S[2] * there, b = S[3] * there, t = S[4] * there; if (there < 1) { heaven(rx, ry, rz); const u = 1 - there; r += S[1] * u; gg += S[2] * u; b += S[3] * u; t += S[4] * u; }
+    let r = S[1] * there, gg = S[2] * there, b = S[3] * there, t = S[4] * there; if (there < 1) { A_[3] = rx; A_[4] = ry; A_[5] = rz; heaven(); const u = 1 - there; r += S[1] * u; gg += S[2] * u; b += S[3] * u; t += S[4] * u; }
     // What a mirror shows is darker than the thing and paler, but for what shines; on the rim of a puddle it is the bright sky.
     { const u = 1 - g2 * g2 * g2, grey = (r + gg + b) / 3 * 0.35 * u, dim = 1 - 0.3 * u, s = 1 - 0.35 * u; r = (r * s + grey) * dim; gg = (gg * s + grey) * dim; b = (b * s + grey) * dim; t *= dim; }
     let much = k; if (rim > 0) { const u = rim * 0.7; r += (low[0] * 1.35 - r) * u; gg += (low[1] * 1.35 - gg) * u; b += (low[2] * 1.35 - b) * u; t += (Math.min(1, low[3] * 1.25) - t) * u; much = k + (0.7 - k) * u; }
@@ -207,7 +211,7 @@ export function createReflections(options = {}) {
     if (O[8] < 0 || film > 0) {
       const sharp = 2 + g * 6.5, s = sun.dir; let c1 = 0;
       const lies = Ny > 0.9, many = lights.length, all = many + (lies ? glows.length : 0), ah = Math.sqrt(dx * dx + dz * dz) || 1, ax = dx / ah, az = dz / ah, across = 0.022 + 0.05 * (1 - g), along = 0.12 + 0.3 * (1 - g); let bars = 1;
-      if (lies) { const see = clamp(0.5 / foot - 0.4, 0, 1); bars = see > 0 ? 1 + ((noise(x * 1.5 + now * wave, z * 5 - now * wave) > 0.5 ? 1.5 : 0.35) - 1) * see * (1 - 0.6 * pool) : 1; }
+      if (lies) { const see = clamp(0.5 / foot - 0.4, 0, 1); bars = see > 0 ? 1 + ((tell(x * 1.5 + now * wave, z * 5 - now * wave) > 0.5 ? 1.5 : 0.35) - 1) * see * (1 - 0.6 * pool) : 1; }
       if (power * O[10] > 0) {
         if (!lies) c1 = glance(-s[0] - dx, -s[1] - dy, -s[2] - dz, nx, ny, nz, sharp) * power * O[10] * k * 2;
         else if (s[1] < 0) { const hx = -s[0] - dx, hy = -s[1] - dy, hz = -s[2] - dz, h = 1 / Math.sqrt(hx * hx + hy * hy + hz * hz + TINY), u = (hx * ax + hz * az) * h / along, p = (hz * ax - hx * az) * h / across * 0.6, a = u * u + p * p; if (a < 6) c1 = Math.exp(-a) * power * O[10] * g * bars; }
@@ -264,7 +268,7 @@ export function createReflections(options = {}) {
   const mark = (e) => { const own = typeof e.reflect === "number", say = e.emit || e.reflect === false ? 2 : own ? 1 : e.maps && e.maps.shine > 0 && smooth(e.maps.rough) ? 3 : 0; return say || e.ripple > 0 ? say | (own ? Math.round(clamp(e.reflect, 0, 1) * 255) : 0) << 2 | Math.round(clamp(e.ripple || 0, 0, 1) * 255) << 10 : 0; };
   return reflections;
 }
-const MIRRORS = 4, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const A_ = new Float64Array(8), MIRRORS = 4, dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 // Whether a roughness picture has smooth spots worth speaking of: a brick wall's has none, and is left alone. Looked at once.
 const known = new WeakMap();
 function smooth(picture) {
