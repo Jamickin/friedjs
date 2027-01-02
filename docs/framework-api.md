@@ -30,12 +30,24 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-smooth.js` | one setting from 8-bit steps to smooth, for everything that moves; a game's settings can offer it |
 | `fried-cycle.js` | water, rain, a glow: colours that flow through a still drawing |
 | `fried-fire.js` | fire, sparks, embers, smoke |
+| `fried-burst.js` | an explosion: a ball of fire, sparks, smoke, a burnt patch |
 | `fried-fluid.js` | water you can stir: currents, waves, ink, a sea |
 | `fried-swell.js` | the edge of a sea seen from the side, and what floats on it |
 | `fried-elements.js` | fire, water and light that act on each other: a candle, a spill, a burning floor, walls |
-| `fried-foley.js` | the sounds of things that hit, by weight and speed: swing, hush, thud, slap, splash, roll, and combo steps |
+| `fried-riff.js` | music as lines of text, on the beat: riffs, players that come and go, a tempo |
+| `fried-foley.js` | the sounds of things that hit, by weight and speed: swing, hush, thud, slap, splash, roll, combo steps, and a blast |
 | `fried-sound.js` | sounds: short ones, ones that last and bend, heard near or far and behind walls; no files |
+| `fried-engine.js` | the sound of an engine from its numbers, and how its revs rise and fall: a minibus, a small car, a diesel, a V8, a single, or your own |
+| `fried-world.js` | maps as plain data, from the side, from above and in 3D: placed by hand, filled in by rules, endless if you like |
+| `fried-zones.js` | places where something can happen: an eagle when somebody comes near |
+| `fried-world-edit.js` | changing a map: place, move, undo, as text, what differs |
+| `fried-world-mesh.js` | a `fried-world` in 3D, with anybody's models in it |
+| `fried-shape.js` | where something is, as plain data, and dice that always fall the same way |
 | `fried-terrain.js` | ground with height, known only in places: a map to uncover, hills to tilt and turn |
+| `fried-atlas.js` | any map drawn from above: pan, zoom, turn, names, marks, ways; the look is swapped |
+| `fried-atlas-looks.js` | what a map is drawn in: characters, a town plan, ink, relief, radar, blocks |
+| `fried-minimap.js` | the small map in the corner that goes along with somebody, square or round |
+| `fried-atlas-tilt.js` | the same map on a table, tipped back, with its hills standing up |
 | `fried-ornate.js` | worked metal: an old game's frame, scrolls, studs and rings, lit from one side |
 | `fried-gilt.js` | fried's own look for a UI: frames, bars, marks, names and a wall of knotwork, in characters |
 | `fried-march.js` | a 3D scene made of simple shapes, seen from any angle |
@@ -53,7 +65,12 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | **Those who decide for themselves** | |
 | `fried-minds.js` | anything with a mind: traits from a seed, whose turn it is to think |
 | `fried-drivers.js` | cars in a game that follow, stop, give way, change lane, get fed up and hear a hoot |
-| `fried-body.js` | things with weight: they fall, bounce, roll, slide, stick, squash, are hit and knock into each other |
+| `fried-body.js` | things with weight: they fall, bounce, roll, slide, stick, squash, fly as a disc or a glider does, float, fall asleep, are hit and knock into each other |
+| `fried-solid.js` | things with corners: crates, planks, walls and hulls that stack, slide, tip over and are hit |
+| `fried-break.js` | things that come apart where they are hit, into pieces with their own weight |
+| `fried-blast.js` | something goes off: a push that falls off with distance, and barrels that set each other off |
+| `fried-float.js` | what the water does to things: they float, tilt, drift, fill by a hole and sink |
+| `fried-current.js` | water or air that goes somewhere: streams, swirls, tides |
 | **Text, sites and records** | |
 | `fried-epub.js` | reading an EPUB book as plain paragraphs |
 | `fried-lexicon.js` | names in a text that can be tapped, a note for each |
@@ -68,6 +85,7 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `patcher.js` (Patch API) | a small edit to a file you'd rather not rewrite |
 | `fried-map.mjs` (fried.map) | what a file holds, without reading it all |
 | `fried-sync.mjs` (Copying fried into an app) | an app in another folder needs fried, or a newer one |
+| `fried-custom.mjs` (Changed copies) | one app wants a module to be different, and the others don't |
 | `fried-panel.js` | a game is being made and needs switches, sliders, slow motion, the time of day and timing that players never see |
 | `fried-peek.js` | a menu stands before the very thing its slider changes, and should make way while it is moved |
 | `fried-day.js` | the hour of a day in words, on a clock, as a colour, or as a slider |
@@ -1767,6 +1785,9 @@ renderer.draw(grid);
   radius, power, jets, turn, wide, deep })` drops a blob that spreads, and
   heaves the water up `deep` high over `wide` rows: that runs out as a ring,
   a real wave that bounces off what it meets and is carried by the current.
+  With `over` (seconds, 0.5 for a fingertip) none of that is there at once: the same water wells
+  up over that time out of a `mouth` so many rows wide (default a third of `radius`), its ink with
+  it, and whatever shows further out has run there. Use it for a tap, where all at once looks stuck on.
   `wipe(x0, y0, x1, y1, { radius, amount, ink })` is a rag: it takes the share
   `amount` (0..1, all of it unless you say) of the ink along a stroke, of one `ink` or of
   every one (-1, the default), and moves no water; for a rag that drags it too, `stir` with `ink: -1`.
@@ -1808,6 +1829,24 @@ renderer.draw(grid);
   its own (0, the default: none do); `stream` colours clear water while it
   moves, when there is no `sea`; `rock` and `float` are ramps for the two kinds of rock; `glyphs` (bands as in `INK_GLYPHS`), `glint` and `min` are
   the rest.
+
+**Whirlpools.** `whirlLife` (seconds until half of its turn has gone, default 0: none form) keeps
+turning what was stirred round and round:
+
+```js
+import { createFluid } from "./addons/fried-fluid.js";
+
+const pool = createFluid(80, 40, { whirlLife: 4, foam: 0.6 });
+for (let q = 0, a = 0; q < 16; q++, a += 1) {
+  pool.stir(40 + Math.cos(a) * 10, 20 + Math.sin(a) * 5, 40 + Math.cos(a + 1) * 10, 20 + Math.sin(a + 1) * 5, { dt: 1 / 8 });
+  pool.step(1 / 8);
+}
+pool.whirls;   // [{ x, y, r, spin }]: where its eye is, how wide it is (rows), how fast it turns
+```
+
+Each `stir` must begin where the last one ended, as a finger's do. The whirl dips in the middle,
+winds its foam and its ink into two arms, draws in floats, drifts on the current and breaks up on a rock. A stroke
+that doesn't go round leaves the water exactly as it did. While one turns a step costs about a fifth more.
 
 For an 8-bit look, step it 5 to 10 times a second and hold each picture.
 **Gravity.** `gravityX` and `gravityY` (rows a second faster each second, right and
@@ -2017,6 +2056,14 @@ A player has:
 - All of it dull at once: `set({ dull })`, 0..1, as under water or behind a door. `sound.dull` says how much.
 - A moment of quiet: `hush({ wait, long, deep, back })`. All goes down by `deep` (0..1, 1) for `long` seconds (0.08), and comes back over `back` (0.25), but for what is played with `over: true` (or a share of it: 0.5).
 - One that is said too late: `play(name, { from })` leaves so many seconds of its beginning out, and comes up without a click.
+- On a beat: `sound.time` is the device's clock in seconds (0 before the first tap), and `play(name, { at })` begins at that moment, to the sample. `wait` counts from now, `at` doesn't: it's one or the
+  other. A moment that is past isn't played. What has an `at` takes room only while it sounds, so a hundred notes can be planned. `long`: seconds until it's let go. `group`: a name, and
+  `cut({ group, at, ringing, soft })` takes back what of it is planned from `at` on (now), and lets go of what sounds unless `ringing` is false. `hush` takes `at` too.
+- The clock stands still while the device sleeps, is off, or the page is out of view. Turned off, what was planned is gone. `const back = sound.keep()` keeps the device from falling asleep until `back()`.
+- Samples of your own, once: `sounds: { crash: { samples, rate, vol, pitch, takes } }`. `samples` are numbers from -1 to 1, `[left, right]`, or a function that makes either (it's told which take), which
+  `ready()` calls in an idle moment. They are as loud as they are; over 1 all are brought down.
+- Sound of your own making: connect it to `sound.out` (an AudioNode, null before the first tap; `sound.out.context` is the device). It goes by the volume, `on`, a hush, `dull` and the ceiling. fried can't know how
+  loud it is, so say how much of the whole it's to have: `set({ aside: 0.4 })`, and the rest share what is left.
 - Beforehand: `ready(names?)`. A sound is worked out when it's first played, and a long one takes 3 to 15 ms on a cloud
   machine and more on a phone: a picture lost, on the very blow it goes with. `ready` does it one take at a time in the
   page's idle moments, all of them or those you name, also before the first tap. It answers a promise that is kept when they're
@@ -2044,15 +2091,21 @@ a `sound` that has `loop`:
   recorded. `freq` is the pitch it has as it is, and it follows the voice from there; without one it is only
   looped, as rain would be. One turn drawn once repeats to the letter and buzzes: several turns that differ
   a little sound alive. Loops of one voice begin together and stay in step, at `vol: 0` too, so you
-  can go over from one to the next.
+  can go over from one to the next. One at `vol: 0` isn't played but counted: it costs nothing, and comes back where it would have been.
+  (`ready: true` beside `parts` keeps all of them running.) Noise at `vol: 0` rests too; a tone or a part with a beat goes on.
 - Its pitch: `ratio` (times the voice's `freq`) or a `freq` of its own. Two parts of the same wave and ratio
   start together and stay together.
 - Its share: `vol`, counted by power: 0.71 and 0.71 are 1, so one part can go over into another at equal
   power (`Math.cos` and `Math.sin` of a quarter turn) and stay as loud. Past 1 they're all turned down.
 - What it's let through: `filter` (`"low"`, `"high"`, `"band"`), `cut` (Hz) and `q`. A narrow band is something that rings.
+- A loop that holds several turns, each a little different, says so: `wave: { …, turns: 23 }`. Then it hops to another of them now and then, in step, and
+  isn't heard over and over in the same order.
+- `once: true` beside `wave: { samples, rate }` is a part that waits: `voice.hit(name, { vol, pitch, wait })` plays it, through all the voice goes through. False if the voice isn't heard.
+- All of it can be heard through something, a cabin or a box: `shell: { vol, filters: [{ filter, cut, q, gain }] }` beside `parts`, with `filter`
+  `"low"`, `"high"`, `"band"`, `"peak"` or `"shelf"` and `gain` in dB for the last two. `set({ shell: 1 })` puts it on and 0 takes it off, in about a tenth of a second.
 - Its beat: `pulse: { ratio, rate, depth, shape }`, in time with the voice (`ratio`) or at `rate` a second.
 
-`set({ volume, freq, pitch, cut, drive, x, y, dull, pan, ease, parts: { name: { vol, freq, ratio, cut, q, rate, depth } } })`
+`set({ volume, freq, pitch, cut, drive, x, y, dull, pan, ease, shell, parts: { name: { vol, freq, ratio, cut, q, rate, depth } } })`
 changes any of it while it sounds, without a click: each value goes over within about three times `ease`
 (0.012 seconds). Only what differs is sent on. `drive` pushes a voice until it grates, if it was made
 with one, and is the way to have it louder. Say `pan`, `x` or `y` from the start if it will ever have a side. At `volume: 0` it's put away, and comes back by itself; `stop()` ends it. Voices
@@ -2092,6 +2145,12 @@ function frame(time) { const steps = world.update(time); if (steps) heard.update
 frame(0); frame(0.1);
 ```
 
+**When it breaks up.** A device works a little ahead of what is heard: on a phone about 5 to 20 thousandths of a second. If the page and
+the game keep the processor busy for longer than that, there's a gap. `createSound({ latency: 0.04 })` asks for 40: a good start for a game
+with an engine on a phone, and all sounds are heard some 30 later, which a hum hides and a tap on a button just shows. It's
+asked when the device is made, and can't be changed after. The browser gives what it can; `voice` sets its changes as far ahead as
+it says.
+
 ### The wind past something fast
 
 ```js
@@ -2118,10 +2177,64 @@ between. What it costs, on a desktop's kind of processor: half a millisecond a s
 screen on fire, far less for one fire; a lasting voice of five parts, changed every frame, 0.03 ms a frame and
 about 1.5% of one core's audio. Types are in `addons/fried-sound.d.ts`.
 
+## fried-riff.js — optional music, written down as text
+
+```js
+import { createBand } from "./addons/fried-riff.js";
+import { createSound } from "./addons/fried-sound.js";
+
+const sound = createSound({ sounds: {                                            // instruments: a bass is an E here, so a line's 0 is one
+  kick: { parts: [{ wave: "sine", freq: 190, to: 46, dur: 0.14 }] }, bass: { parts: [{ wave: "square", freq: 82.41, dur: 0.9 }] },
+} });
+const band = createBand(sound, {
+  bpm: 150,
+  layers: { kick: { sound: "kick", vol: 0.4 }, bass: { sound: "bass", vol: 0.3, one: true } },
+  riffs: {
+    calm:  { kick: "x... .... x... ....", bass: "0... .... 3... 5..." },
+    storm: { kick: "x.x. x.x. x.x. x.xx", bass: "00.0 0.00 33.3 55.7" },
+  },
+});
+band.start({ riff: "calm" });
+band.update();                                                                   // every picture
+band.set({ riff: "storm", bpm: 170 });                                           // from the next bar on
+```
+
+- `createBand(sound, { layers, riffs, bpm, beats, div, volume, ahead, group })` -> a band. `layers`: its players, each with the name of a `sound`, `vol`, `pan`, and `one` for one that holds a single note at a
+  time (a bass, a tune): until the next one, or a `-`. `riffs`: for each, a line for every layer that plays in it; a shorter line goes round. `beats` to a bar (4), `div` steps to a beat (4).
+  - A character is a step: `x` a hit, `X` a louder one, `0` to `9` and `a` to `w` a note, so many half tones over the sound as it is, `-` lets go, `.` nothing new. Blanks and `|` are for the eye. Give the
+    sounds no `pitch` range, or they're out of tune.
+  - `start({ riff, bpm, layers, volume, wait })` -> from the beginning, `wait` seconds from now (0.05). Before the first tap it waits for that.
+  - `set({ riff, bpm, layers, volume }, when)` -> from the next `"bar"` on, or `"beat"` or `"step"`. `layers: { bass: 0 }` has one hold still, 0.5 plays half as loud. What isn't said stays.
+  - `stop(when, { ring })` -> `"now"`, all of it, or at the next `"bar"`, `"beat"` or `"step"`. With `ring: true` what sounds may ring out.
+  - `update()` -> every picture. It writes `ahead` seconds (0.5) down, so a picture that takes less than that isn't heard. A change takes back what was written past it.
+  - `step`, `beat`, `bar` (gone by, with the fraction, under 0 before the first note), `into` (steps since the riff began), `riff`, `bpm`, `playing`: for what moves along with it.
+  - `next("bar")` -> the moment the next one begins, for a sound of your own on it: `sound.play("crash", { at: band.next("bar") })`.
+
+Its notes are sounds like any other. They share the room with the game's (give a full band `voices: 24`), a blow's hush goes over them, and so do `dull`, the volume and `on`. A faster tempo is only shorter
+steps: nothing is played faster, so nothing is higher.
+
+What it doesn't do: fills, swing, a player who does something else each time. That's a game's own, and with `play({ at })` it's this much:
+
+```js
+import { createSound } from "./addons/fried-sound.js";
+
+const sound = createSound(), bpm = 120, notesOf = (n) => (n % 4 ? [] : [{ name: "tap", volume: 0.5 }]);
+let next = 0, n = 0;                                                             // when the next step is due, and which it is
+const back = sound.keep();
+function update() {                                                              // every picture
+  if (!sound.awake) return;
+  if (next < sound.time) next = sound.time + 0.05;                               // (the first, and after a gap)
+  for (; next < sound.time + 0.5; next += 60 / bpm / 4, n++) for (const note of notesOf(n)) sound.play(note.name, { at: next, group: "band", ...note });
+}
+function change(step, at) { sound.cut({ group: "band", at, ringing: false }); n = step; next = at; }
+```
+
+`examples/riff/` has three riffs, seven players to tap in and out, a tempo, and a blow over all of it.
+
 ## fried-foley.js — optional sounds of things that hit, by plain numbers
 
 ```js
-import { createFoley, FOLEY, FOLEY_RULES, GROUNDS } from "./addons/fried-foley.js";
+import { BOOMS, createFoley, FOLEY, FOLEY_RULES, GROUNDS } from "./addons/fried-foley.js";
 import { createSound } from "./addons/fried-sound.js";
 
 const sound = createSound({ sounds: { ...FOLEY } });                             // recipes like any other: your own go beside them
@@ -2144,13 +2257,17 @@ A game knows what a thing weighs and how fast it comes, and says that. All calls
   - `hush({ wait, long, deep, still })` -> the quiet alone.
   - `splash({ size, speed, wait })` -> into water: a smack, spray, the hole as it closes, and drops that fall back after it. Bigger is lower and longer with more drops (4 to 20, up to
     1.7 seconds in all). `size` is measured by the rule `big`.
+  - `boom({ size, far, wet, wait })` -> something blows up: a crack, a low thump, a tail that rolls off, and bits that fall after it. Bigger (by the rule `blast`) is louder, lower and longer. `far`: how
+    far off, and so later (340 a second, the rule `travels`), quieter (half as loud at `near`, 20) and duller; the crack goes first, the tail last. With `x` and `y` the sound's hearing says how
+    loud and how dull, and `far` only how late. `wet` 0..1: how much of it is under water, where there's no crack but a bubble that falls shut and springs open again. A row of them shares one tail.
+    Its sounds are a list of their own, so that a game in which nothing blows up has nothing to work out: `createSound({ sounds: { ...FOLEY, ...BOOMS } })`.
   - `roll()` -> something that rolls or slides, for as long as it does. Every frame `roll.update({ speed, weight, ground, slide }, dt)`, with `speed: 0` in the air or at rest: it dies away in a
     tenth of a second and then costs nothing. `ground` is a name of `GROUNDS` or `{ hard, rough }`, `slide` 0..1 how much of it slides and doesn't turn. `roll.stop()` ends it for good.
   - `combo({ step })` -> a row of good things: each step (0, 1, 2 ...) is one note up. For a multiplier that doubles that's `step: Math.log2(times)`: x1 is a D and x32 the D above it (past the 15th step it stays there). With
     `lost: true` it falls from that step to the first. It comes 0.09 seconds after the call (`wait`), so that a blow at that moment isn't in its way. Slow motion leaves it in tune.
   - `time` -> how fast the game's time goes. Set it every frame if the game has slow motion: `foley.time = loop.speed`. What begins then is deeper and longer, half as far as a tape would be
     (`slow`). At 0, while a game holds still for a blow, the blow sounds as it is.
-- `FOLEY_RULES` -> its settings: `volume`, `heavy`, `fast`, `hush` (0.07 seconds; 0 for none; never more than the last third of `wait`), `deep` (0.85), `through` (0.5, how much of a swing is heard through it), `back` (seconds until all else is as loud as before, 0.25), `slow` (0.5), `big` (1, for `splash`), `key` (293.66 Hz, the first step of a combo). `set(rules)` changes them.
+- `FOLEY_RULES` -> its settings: `volume`, `heavy`, `fast`, `hush` (0.07 seconds; 0 for none; never more than the last third of `wait`), `deep` (0.85), `through` (0.5, how much of a swing is heard through it), `back` (seconds until all else is as loud as before, 0.25), `slow` (0.5), `big` (1, for `splash`), `blast` (1, for `boom`), `near` (20) and `travels` (340, 0 for at once) for how far off one is, `key` (293.66 Hz, the first step of a combo). `set(rules)` changes them.
 - `FOLEY` -> the recipes: five thuds, three slaps, three swings, a ring, four splashes, six kinds of drops, two notes. What lies between two weights is the nearer one, bent. Render them beforehand with `sound.ready()`.
 
 The hush is `fried-sound`'s own, for any sound of yours: `sound.hush({ wait, long, deep, back })`, and `sound.play(name, { over: true })` for what it isn't to touch. What is `over` gets the
@@ -2160,7 +2277,99 @@ room that the others left, so a blow is louder after a hush than over a full win
 
 Under water: `sound.set({ dull: 0.8 })` when the ear goes under and `dull: 0` when it comes up. That's `fried-sound`'s, and takes in all there is, music and wind too.
 
-`examples/foley/` has a light, a heavy and a perfect hit, each layer alone, what comes after a hit, wind behind it all, and slow motion.
+`examples/foley/` has a light, a heavy and a perfect hit, each layer alone, what comes after a hit, a blast near, far and under water, wind behind it all, and slow motion.
+
+## fried-engine.js — optional engine sounds, worked out from an engine's numbers
+
+```js
+import { createEngine, soundEngine, createRevs, renderEngine, enginePull, ENGINE, BODY, HANG, ENGINES, LIVELIER, ENGINE_SOUNDS, ENGINE_RULES } from "./addons/fried-engine.js";
+```
+
+An engine is a list of numbers: how many cylinders, how big, in which order they fire, how long its pipes
+are, how worn it is. Its sound follows from them, with no recordings: one cylinder is followed through its two turns, the
+gas goes down the pipes and echoes, and the intake, the block, the valves and the fan come on top. The
+answer is some two dozen loops of a second, for one lasting voice of `fried-sound`. `docs/engine-sounds.md`
+says why engines sound as they do and how to describe one of your own.
+
+```js
+import { createSound } from "./addons/fried-sound.js";
+import { createEngine, soundEngine, ENGINES, ENGINE_SOUNDS } from "./addons/fried-engine.js";
+
+const sound = createSound({ sounds: { ...ENGINE_SOUNDS } });
+if (typeof window !== "undefined") sound.attach(window);                  // it wakes at the first tap
+const heard = soundEngine(sound, createEngine({ ...ENGINES.minibus, limit: 5700 }));
+// every frame, with what the game's car knows:
+function frame(car, seconds) { heard.update({ revs: car.revs, load: car.load, burning: car.burning, starter: car.starter }, seconds); }
+frame({ revs: 750, load: 0, burning: true, starter: false }, 1 / 60);
+```
+
+The model of the car stays with the game. `load` is how hard the engine pulls, 0..1, and not how fast it
+goes: foot down in a high gear is 1 at any speed, rolling with the foot off is 0.
+
+- `ENGINES` -> five to start from: `minibus` (2.7 petrol four), `hatch` (1.4 petrol four, light), `pickup` (3.0 turbo diesel four), `muscle` (5.7 V8), `thumper`
+  (one cylinder of 400 cc). Spread one and change numbers.
+- `LIVELIER` -> what to lay over each of them for a sound closer to a real one: `{ ...ENGINES.muscle, ...LIVELIER.muscle }`. The guide says what it changes.
+- `ENGINE` -> every number there is, and what it is if you leave it out. A name that isn't there is refused.
+  - The cylinders: `cylinders`, `order`, `gaps` (degrees between firings), `bore` and `stroke` (mm), `squeeze` (compression), `valves`,
+    `opens`, `shuts`, `fuel` (`"petrol"` or `"diesel"`), `boost` (bar).
+  - How it runs: `idle`, `limit`, `cut` (off the petrol nothing burns above these revs; `Infinity` for never).
+  - The pipes, in metres `long` and millimetres `wide`: `runners` (one length for each cylinder) and `runner` (their width), `exhaust` and `intake`
+    (pieces one after another; a silencer is a wide one, `wool` 0..1 in it), `banks` (which cylinders share an exhaust), `second`
+    (how loud the other bank's is), `turbo`.
+  - How alive it is, each 0..1 and 0 unless you say: `lively` (bangs that differ, loops that don't come round the same), `weight` (more of each bang, less hiss), `air`
+    (what stands round it), `crackle` (how much petrol gets past it unburnt once the foot is off, for `pops()` below), and `afterfire` (when
+    that petrol burns in the pipe: any of `AFTERFIRE`'s numbers, or `null`).
+  - How its revs go, for `createRevs`: `inertia` (kg m², `null` by its size) and `hang` (`{ much, hold, close }`, any of `HANG`'s, or `null`).
+  - Wear and noise: `wear`, `pops` (as `crackle`, but inside the loops, so they repeat), `fan`, `whine`, `teeth`; and what is heard: `exhaustLoud`, `intakeLoud`, `blockLoud`, and
+    `rollLoud` (off the petrol, how loud beside pulling at the same revs: `[at rest, at the limit]`, so a change down is heard; `null`: as worked out).
+  - What it sits in: `body`, any of `BODY`'s numbers, or `null`. `long` and `wide` (metres inside), `boom` (dB where its air swings along), `muffle` (dB
+    off the top) round `from` (Hz), `rattle` (0..1), `rings` (`[{ hz, loud, q }]`, booms by hand); and where you
+    sit in it: `exhaust` (how loud that still is), `behind` (metres it comes from further off) and `engine` (how loud that is close by). Heard only with `body: 1`, below.
+- `createEngine(numbers?, { seed, steps })` -> an engine. It costs nothing until worked on.
+  - Making it: `work(ms)` works for about that long and answers how far it is, 0..1 (`work(Infinity)`: all of it). `ready`, `progress`, `speeds`, `numbers`.
+  - `voice()` -> what `sound.voice()` takes. Its `freq` is revs / 120.
+  - `mix({ revs, load, burning, starter, body }, into?)` -> how loud each part is now, by name. `loudness(state, even?)` -> the whole, 0..1, by `rollLoud` off the petrol.
+  - `pops(state, seconds)` -> the bangs in the pipe that begin in this frame, most often none: `{ name, vol, pitch, wait }` for `voice.hit(name, …)`. They come of what the engine does: it needs a pull before it to heat the pipe, then the foot off, revs, and petrol that isn't cut.
+  - `pipe` -> what `pops` goes by: `heat` (°C), `fuel` in the pipe unburnt (0..1) and `why`, one of `"pop"` (it just did), `"soon"`, `"pulls"`, `"cold"`, `"dry"`, `"cut"`, `"clean"`, `"rest"`, `"off"`, `"diesel"`. The same object each time.
+- `AFTERFIRE` -> when petrol burns in the exhaust: `lights` and `sure` (°C from which the pipe can light it, and does), `cool` and `hot` (°C it comes to at an easy pace, and flat out), `warms` and `cools` (seconds), `wet` and `dries` (seconds the intake's walls take to get wet with petrol and to lose it).
+- `soundEngine(sound, engine, opts?)` -> does all of that: `update(state, seconds)` every frame, `set(rules)`, `ready`, `progress`,
+  `stop()`. Silent until the loops are ready. The state also takes `body` (0 to 1: heard through what it sits in; change it any time, it doesn't click), `volume`, `pitch`, `pan`, `dull`, `x` and `y`.
+- `ENGINE_RULES` -> its settings: `volume`, `even` (how near together quiet and loud are, 0.3; 1 is as real, too much for a game), `work` (ms a
+  frame, 4), `foot` (seconds until the sound follows it), `body` (0: what `update` takes if it isn't told), `hunt` (how it wanders at rest), `kick` (dB louder for a moment as the foot goes down; `null` is 3 for an engine with all its `weight`), `pops` (how loud petrol that burns in the pipe is, 1; 0 for never), `stutter` (times a second the limiter cuts; 0 if
+  your car's own limiter does).
+- `createRevs(numbers?)` -> how the revs rise and fall by themselves. `update({ foot, revs, burning, starter, drag }, seconds)` answers `{ revs, load, burning, starter, torque, hanging }`, the same object each
+  time, ready for `soundEngine`. Leave `revs` out in neutral or with the clutch in; give what the wheels make of it while it's out. `torque` is Nm at the crank now, `drag` Nm a slipping clutch asks.
+  `pull(revs, foot?)` is what it gives once it runs evenly. `revs` and `hang` can be set at any time, `inertia` read.
+- `ENGINE_SOUNDS` -> `engineClick`, `engineCatch`, `engineCough` and `engineShudder`, heard once each where they belong, if the player knows them.
+- `enginePull(numbers, revs, load?)` -> `{ torque, power, hot }` (Nm, kW, kelvin in the exhaust), to check numbers against the maker's.
+- `renderEngine(numbers, { revs, load, burning, seed })` -> one loop at once, `{ samples, rate, freq, loud, power }`, for a test or a worker.
+
+```js
+import { createRevs, ENGINES } from "./addons/fried-engine.js";
+
+const turning = createRevs(ENGINES.minibus);
+const alone = turning.update({ foot: 0.4, starter: true }, 1 / 60);            // in neutral: it decides itself
+const driven = turning.update({ foot: 0.4, revs: 2400 }, 1 / 60);              // in gear: the wheels do, and torque says what they get
+turning.hang = null;                                                           // its revs drop as soon as the foot is off
+```
+
+To mix it yourself, with a voice of your own:
+
+```js
+import { createEngine, ENGINES } from "./addons/fried-engine.js";
+
+const engine = createEngine(ENGINES.thumper), vols = {};
+while (engine.work(4) < 1);                       // (in a page: once a frame)
+const voice = engine.voice(), parts = Object.fromEntries(Object.keys(voice.parts).map((name) => [name, { vol: 0 }]));
+engine.mix({ revs: 3200, load: 0.6 }, vols);
+for (const name in vols) parts[name].vol = vols[name];           // then: mine.set({ freq: 3200 / 120, volume: 0.6, parts }), and shell: 1 for its body
+                                                                 // each frame: for (const p of engine.pops(state, seconds)) mine.hit(p.name, p)
+```
+
+What it costs, on one core of a cloud machine: 0.4 to 1.7 seconds of work to make an engine, in pieces of a few
+milliseconds, 2.2 to 2.9 MB for its loops (up to 5.8 with a seat in its body), then under 0.001 ms a frame for the mix, and what `fried-sound` needs for some
+22 loops, of which the 2 to 4 that are heard run. `examples/engines/` is a page to hear them all, with a petrol pedal, a drive
+through three gears, pops on or off with a line that says why, and the old sound beside the new; `node examples/engines/build.mjs` makes it one HTML file. Types are in `addons/fried-engine.d.ts`.
 
 ## fried-terrain.js — optional ground with height, in character cells
 
@@ -2212,6 +2421,210 @@ and a height is in the same unit.
 A phone's screen of cells takes a few milliseconds: draw when the view
 changes, not every frame, and turn and tilt in steps. Types are in
 `addons/fried-terrain.d.ts`.
+
+## fried-atlas.js — optional: any map, drawn in as many ways as there are looks
+
+```js
+import { createAtlas, createMapView } from "./addons/fried-atlas.js";
+import { plain, ink } from "./addons/fried-atlas-looks.js";
+import { createGrid } from "./addons/fried-grid.js";
+
+const map = {
+  size: [0, 0, 200, 120], ground: { stuff: "grass" },
+  areas: [{ name: "Lake", stuff: "water", at: [40, 80], r: 18 }],
+  lines: [{ name: "Church Street", stuff: "tar", wide: 7, points: [[0, 40], [200, 60]] }],
+  props: [{ kind: "house", x: 90, y: 70, w: 14, d: 10 }],
+};
+const grid = createGrid(60, 24), atlas = createAtlas(map, { look: plain() });
+const view = createMapView({ box: atlas.box, cols: 60, rows: 24 });
+atlas.draw(grid, view, { names: true, marks: [{ x: 90, y: 55, ch: "@", fg: 0xffffff }] });
+view.zoom(2).pan(3, 0);          // closer, and along: then draw again
+atlas.look = ink();              // the same map, in another look
+atlas.draw(grid, view);
+```
+
+The map is the land and the atlas a painter who stands before it: it reads the
+map, never changes it, and several can paint one land at once. Three things,
+kept apart: the **map** (the game's), the **look** (what a street turns into,
+see fried-atlas-looks.js) and the **view** (what is seen, how close, which way
+up). x runs east and y north, in any unit; a turn is in degrees, 0 along x and
+round to the left.
+
+**The map** is any of three, and `mapSource(map, { as, kinds })` makes the same
+questions of them all (`createAtlas` calls it itself; call it yourself only to
+share one reading among several atlases):
+
+- plain data: `size` ([x, y, x, y], or [width, height]), `ground`, `areas`,
+  `lines`, `props` and `kinds`, as above. An area is a `box`, an `at` and `r`, or a `poly`;
+- a world: an object with the map in `map` and its own `between` and `height`,
+  which is asked piece by piece. Rules that fill a map in, mounds written as data
+  and endless ground are a world's work: given the data alone, the painter draws
+  what is written in it. `createWorld` in `fried-world.js` makes one; the other two
+  kinds need no other file;
+- a game's own: the same parts, with functions where it likes. `stuff(x, y)`
+  says what the ground is (a map of squares needs nothing more) and
+  `height(x, y)` how high. `stamp` is a number that goes up when the map
+  changes; without one, call `atlas.fresh()`.
+
+A map whose `form` is `"side"` is drawn from the side: x across, `up` upwards.
+
+`SORTS` are the seventeen things a look knows, in the order they are drawn
+over each other (`SORT_NAMES` has them as a list): void, sky, land, grass,
+sand, field, rock, trees, water, floor, path, rail, road, main, wall, building,
+thing. Common words are known already (tar, river, hut, forest). `as` says the
+rest: `createAtlas(map, { look, as: { kraal: "wall", crumb: null } })`, and null
+leaves a thing out. A name that nothing explains is said once in the console.
+
+- `createAtlas(map, options)`:
+  - `look`, `as`, `kinds` (how big each kind is, where the map doesn't say),
+    `colors` (a colour of its own for a name);
+  - `backing`: colours behind the characters or characters alone. True, false or
+    a fried-backing setting, live; left out, it is as the look is meant;
+  - `most`: tiles one draw may paint, for a slow phone. `draw` gives false while
+    there are more to come: draw again with the next picture. `keep`: tiles kept.
+
+  It gives `draw(grid, view, options)`, `box`, `look`, `backing`, `back` (colours
+  are on), `last` (tiles `made` and `left`), `fresh()`, `named(view)` (the names
+  there is room for, and where) and `cell(frame, i, j)` (one painted character,
+  for a picture of another kind). `draw` takes:
+
+  - `x`, `y`: where in the grid; `mask`: a number a character, 0 stays untouched;
+  - `marks`: who stands on it, `{ x, y, ch, fg, bg, turn, blink }`. With a `turn`
+    and no `ch` a mark is an arrow; `hidden: true` leaves it out;
+  - `trails`: ways over it, `{ points, fg, ch, run }`, `run` moving along by `time`;
+  - `names`: the map's own, and `places`, `[{ x, y, name }]`, a game's. None
+    covers another, and a name keeps its spot while the map is pulled. `busy`,
+    `[[x, y, wide, high]]`, is where none may go (under a minimap);
+  - `time`: seconds, for what blinks and runs.
+
+`createMapView({ box, cols, rows, x, y, unit, least, most, step, aspect, turn, smooth })`
+is what is seen. `unit` is how much of the map one character is wide; left out,
+all of it is in view. `pan(dx, dy)` in characters, `zoom(by, cx, cy)` round one
+spot of the picture (two fingers), `zoomTo(unit)`, `look(x, y)`, `fit(box)`,
+`size(cols, rows)` for a phone that is turned; `turn` can be set. `to(x, y)` is
+where a spot is in the picture and `at(cx, cy)` what was tapped.
+`smooth` is a game's own setting. At 0 the map moves by whole characters and
+zooms in steps, as 8-bit games do. Above 0 it also says what lies between:
+show the canvas `view.stretch` times as large and moved by `view.slide`
+characters. The characters themselves stay on the same steps. With
+fried-smooth it is `view.smooth = smooth.value`, and `view.zoom(1)` after a
+change.
+
+`arrowFor(turn, up)` is the one of the eight `ARROWS` for somebody who looks
+that way, on a map whose top is `up`.
+
+The ground is painted in tiles of 32 x 16 characters, once each. A phone's
+screen anew (72 x 63) takes 2 to 4 ms, the same pulled along or standing still
+0.05 to 0.15 (Node, a cloud machine). `examples/atlas/` is one town to walk in,
+with every look. Types are in `addons/fried-atlas.d.ts`.
+
+## fried-atlas-looks.js — optional: what a map is drawn in
+
+```js
+import { streets, MAP_LOOKS, mapSign } from "./addons/fried-atlas-looks.js";
+import { createAtlas } from "./addons/fried-atlas.js";
+
+const atlas = createAtlas({ size: [0, 0, 90, 60] }, { look: streets({ night: true }) });
+atlas.look = MAP_LOOKS.radar();                                     // at any time
+atlas.look = { ground: 0x101010, ink: 0xe0e0e0, cell(c) { c.ch = mapSign(c) || "."; c.fg = 0x80ff80; } };  // a game's own
+```
+
+Each is a function that gives a look, and takes `colors` (by the names of
+`SORTS`) unless it says otherwise:
+
+- `plain({ look })`: the look fried games are drawn in, `look` being
+  fried-look's or its id, so that the map goes with the game round it;
+- `streets({ night })`: a town plan in flat colours, by day or by night;
+- `ink({ paper, ink })`: an old map on parchment, trees and hills drawn;
+- `relief({ every, ramp })`: the land by its height, with a lit side and a height
+  line `every` so many metres (left out: about twelve of them). It needs a map
+  that has heights;
+- `radar({ color, ground })`: one colour and fine dots, eight to a character, so a
+  small minimap still shows streets. It takes no `colors`;
+- `blocks()`: coloured squares, two to a character, as on an old console.
+
+`MAP_LOOKS` has all six by name, for a menu. Only those a game imports by
+themselves are in its bundle.
+
+A look of your own is an object with `ground`, `ink` and `cell(c)`, which fills
+in `c.ch`, `c.fg` and `c.bg`. It reads `c.sort` (what it is), `c.under` (what
+lies below it), `c.same` and `c.roads` (which neighbours are the same, or streets:
+1 left, 2 right, 4 up, 8 down), `c.way`, `c.grain` (a number from 0 to 1 that
+stays with the spot), `c.color` (the map's own, or -1) and `c.back` (colours are
+on). With `high: true` it gets `c.h`, `c.light` and `c.line` too; with
+`sub: [2, 4]` each character in smaller parts, `c.subs`; with `thin: true` small
+streets are one character wide.
+
+Four parts to make one of: `roadSign(c, wide)` joins streets to their neighbours
+(`─ ┐ ┼`, or `═ ╗ ╬`), `edgeSign(c)` outlines a house, `mapSign(c)` has a
+character for anything, and `roundStep(high, parts)` is a round number for
+height lines. Types are in `addons/fried-atlas-looks.d.ts`.
+
+## fried-minimap.js — optional: the small map in the corner
+
+```js
+import { createMinimap } from "./addons/fried-minimap.js";
+import { radar } from "./addons/fried-atlas-looks.js";
+import { createGrid } from "./addons/fried-grid.js";
+
+const map = { size: [0, 0, 200, 120], lines: [{ stuff: "tar", wide: 6, points: [[0, 40], [200, 60]] }] };
+const grid = createGrid(60, 24), player = { x: 80, y: 48, turn: 90 };
+const mini = createMinimap(map, { look: radar(), cols: 21, rows: 11, unit: 2, round: true, up: "ahead" });
+if (mini.at(player.x, player.y, player.turn)) mini.draw(grid, grid.cols - 22, 1, { marks: [{ x: 190, y: 60, ch: "*", fg: 0xffd060, rim: true }] });
+```
+
+A window cut in a card that slides over the map.
+
+- `createMinimap(map, options)` takes a map as createAtlas does, or an atlas
+  there is already: its tiles are then shared, and so is its look.
+  - `cols`, `rows`: how big, the rim included; `unit`: how much of the map one
+    character is wide; `least` and `most`: how close and far `zoom(by)` goes;
+  - `up`: `"north"`, or `"ahead"`: the map turns and who walks is always going up.
+    It turns in `turns` steps to a round (16), and each new one is painted once;
+  - `round`: a circle; `outside` fills its corners (fried-grid's TRANSPARENT, on a
+    canvas of its own), or they stay as they were;
+  - `rim`: false, or its characters; `north`: the letter on it, `""` for none;
+  - `me`: the mark in the middle, null for none; `inside: true`: it stops at the
+    map's edge and the mark walks to the side;
+  - `tiles`: how many tiles one draw may paint (createAtlas's `most`), and
+    `smooth`, `as`, `colors`, `backing` and the rest as createAtlas takes them.
+
+`at(x, y, turn)` each step: true when anything would look different, and only
+then is there something to draw. `draw(grid, x, y, { marks, trails, names, places, time })`:
+a mark with `rim: true` that lies outside is pointed at from the rim (its `far`
+says with which character). `hit(cx, cy)` is the spot of the map under a tap, null outside
+it. `atlas`, `view`, `unit` and `up` are there to read, and to change.
+
+With somebody walking, 33 x 17 takes under 0.1 ms; the first time at each new
+turn 2 to 14 ms, once (`tiles` spreads it). Types are in `addons/fried-minimap.d.ts`.
+
+## fried-atlas-tilt.js — optional: the map on a table
+
+```js
+import { drawTilted } from "./addons/fried-atlas-tilt.js";
+import { createAtlas, createMapView } from "./addons/fried-atlas.js";
+import { relief } from "./addons/fried-atlas-looks.js";
+import { createGrid } from "./addons/fried-grid.js";
+
+const map = { size: [0, 0, 200, 120], height: (x, y) => 10 + 8 * Math.sin(x / 30) * Math.cos(y / 25) };
+const grid = createGrid(60, 24), atlas = createAtlas(map, { look: relief() }), view = createMapView({ box: atlas.box, cols: 60, rows: 24 });
+const table = drawTilted(grid, atlas, view, { tilt: 45, lift: 2 });
+const spot = table.at(30, 12);           // what was tapped: [x, y], or null beside the land
+```
+
+The same atlas, view and look, laid over the heights and tipped back. There is no
+vanishing point: a street is as wide at the back as at the front.
+
+`drawTilted(grid, atlas, view, options)` takes `tilt` (90 straight down, 30 low
+over the land), `lift` (how many times taller than they are heights are drawn),
+`light` (0 to 1, how strongly slopes are lit), `edge` (how deep the cut side of the
+land is, 0 for none), and `x`, `y`, `marks`, `trails`, `names`, `places` and `time`
+as `atlas.draw` does. What stands behind a hill is drawn dim. It gives
+`at(cx, cy)`, `to(x, y)`, `left` (tiles still to paint) and `land`, fried-terrain's.
+
+A map from the side can't be tilted, nor one without an end. It is worked out
+anew each time, 2 ms for a phone's screen: draw it when the view changes. It uses
+fried-terrain.js. Types are in `addons/fried-atlas-tilt.d.ts`.
 
 ## fried-ornate.js — optional worked metal, in character cells
 
@@ -2609,7 +3022,7 @@ spin run anticlockwise, so rolling right is a negative `spin`. A game that
 counts in units of its own gives `gravity`, radius and speeds in those, and
 `air` as 1.2 divided by (units in a metre)³.
 
-- `createBodies({ view, step, gravity, air, windX, windY, ground, place })`.
+- `createBodies({ view, step, gravity, air, windX, windY, ground, place, rest })`.
   `view`: `"side"` (x right, y up, it falls) or `"top"` (from above: it lies on
   the ground and its weight presses). `step`: seconds in one step, 1 / 120.
   `gravity` 9.81, down; `air` 1.2 kg/m³, 0 for none, 1000 for water; these and
@@ -2619,10 +3032,10 @@ counts in units of its own gives `gravity`, radius and speeds in those, and
   measured), `surface(x, body)`. From above: `slope(x, y)` -> `[per metre x, per metre y]`,
   `surface(x, y, body)`.
 - A surface is multipliers, missing is 1: `{ bounce, grip, roll, stick }`, and
-  `vx` for one that moves, a belt. However high, no more than all the speed
-  comes back. As it lands, `body.vx` and `body.vy` are still what it comes in with.
+  `vx` for one that moves, a belt; `tack` is m/s of stickiness of its own, for what isn't sticky itself. However high its `bounce`, no more than all the speed
+  comes back: a trampoline is `strike` with a `vy` for what is hit. As it lands, `body.vx` and `body.vy` are still what it comes in with.
 - The air and the pull: `place(x, y, body)` -> `{ gravity, air, windX, windY }` or nothing, asked at
-  every step. Hand back the same objects, make none; and call nothing of
+  every step. Also `forceX`, `forceY`, a push in N beside the body's own (warm air that carries: wind hardly moves what is heavy; a push that never ends holds things up for ever, so let it fall off with `body.vy`), and `water`, see "Water, mud and sleep". Hand back the same objects, make none; and call nothing of
   `bodies` in there or in `surface`.
 - `bodies.add({ ... })` -> the body, a plain object. A name it doesn't know is
   an error. `bodies.remove(body)`, `bodies.list`, `bodies.time`, `bodies.stepTime`.
@@ -2641,14 +3054,19 @@ is no number as the normal one, so no upgrade breaks it.
 | `grip` | hold on the ground, as a share of what presses it down | 0.6 |
 | `roll` | what going along the ground costs, same share | 0.02 |
 | `stick` | m/s: a bounce slower than this stays, a faster one gets away with less; it hangs on walls too, with enough grip | 0 |
-| `drag` | 0.47 a ball, 0.05 a drop, 1.2 a parachute | 0.47 |
-| `lift` | how much the air holds it up while it flies, whichever way | 0 |
+| `drag` | 0.47 a ball, 0.05 a drop, 1.2 a parachute; or a function, see "What flies" | 0.47 |
+| `lift` | how much the air holds it up while it flies, whichever way; or a function | 0 |
 | `curl` | how much spin bends its flight | 0 |
 | `float` | how much of what it pushes aside carries it: 1 as in life | 0 |
 | `pull` | gravity times this | 1 |
 | `soft`, `wobble`, `settle` | how much of its squash shows; swings a second (low: looser and flatter); how soon that dies | 0, 3, 0.25 |
 | `forceX`, `forceY`, `twist` | N, N and N·m for as long as they are set | 0 |
+| `sides` | 0 is round; 4 a crate, 2 a plank: it tumbles over its corners and lies down on a side | 0 |
+| `lies` | the `angle` at which it lies on a side: 1.57 for a plank drawn upright | 0 |
 | `held` | the rules leave it alone | false |
+| `data` | the game's own: `add` takes it, `split` hands the same one on | null |
+| `tail`, `trim` | how firmly the air turns its nose to `trim` radians above its way; below 0 it turns itself across the air, as a plate does | 0, 0 |
+| `whirl`, `fades` | radians a second of a spin out of the picture, a disc's: it holds how it lies; seconds until a third of it is left | 0, 8 |
 | `push`, `brake` | N along its nose (`angle`), from above | 0 |
 | `wheels`, `side` | from above: it rolls along its nose and holds across it, `side` times as hard | false, 1 |
 
@@ -2656,7 +3074,7 @@ is no number as the normal one, so no upgrade breaks it.
 hit something with, 0 when it didn't), `surface` (your own object), `slip` (m/s
 it scrapes along), `wide`, `tall`, `slant` for the art (`wide` x `tall` is 1), `flattest` (0, but in the one
 step it is flattest after a blow: how wide it is then, against a wall how tall; for holding the picture there),
-`wasX`, `wasY`, `wasAngle`.
+`wasX`, `wasY`, `wasAngle`, `asleep`, `wet` (how much of it is under water, 0 to 1).
 
 - `bodies.shove(body, jx, jy)`: a kick in N·s, 8 on 4 kg is 2 m/s.
 - `bodies.hit(body, bat, swing)` -> m/s it gained, 0 for a miss. `bat`:
@@ -2665,7 +3083,8 @@ step it is flattest after a blow: how wide it is then, against a wall how tall; 
   (metres from the hands where it caught), `dirX`, `dirY`, and `faceX`,
   `faceY` where the face looks another way: that gives spin. A `speed` in `bat` counts
   where `swing` has none. A fourth argument, `out`, is filled with what became of the bat: `speed` along
-  the swing, below 0 when it springs back, `vx`, `vy`, `hard` (m/s they met at) and `kick` (N·s).
+  the swing, below 0 when it springs back, `vx`, `vy`, `hard` (m/s they met at), `kick` (N·s) and
+  `share`, how much of the blow stayed in the bat: near 0 when it hit something light, near 1 for a rock.
 - `bodies.dent(body, hard, nx, ny)`: the squash that a landing at `hard` m/s on something
   that looks (`nx`, `ny`) its way gives, for a blow the game deals itself; up if left out. Its speed stays.
 - `bodies.weigh(body, mass, moving)`: another weight, and the radius with it, by the
@@ -2674,7 +3093,8 @@ step it is flattest after a blow: how wide it is then, against a wall how tall; 
 - `bodies.crosses(body, box, out)`: whether it touched the box (`x`, `y` its
   middle, `w`, `h`) anywhere on its way in the last step, however fast.
   `bodies.strike(body, out, surface)` -> how hard: bounces it off there. `out`
-  may have `vx`, `vy` and `mass` of its own: something that moves.
+  may have `vx`, `vy` and `mass` of its own: something that moves. What the game writes into `out` stays there for the next box too. Said of the box,
+  `{ x, y, w, h, vx, mass }`, `crosses` writes them, and takes them off at the next box that has none.
 - `bodies.split(body, { share, apart, dirX, dirY })` -> the new one, with
   `share` of the weight. `bodies.join(body, other)`: `other` goes into `body`.
   The radius goes with the square root of the weight; `size: false` leaves it.
@@ -2686,7 +3106,8 @@ step it is flattest after a blow: how wide it is then, against a wall how tall; 
   `step()`. `may(a, b)`, a second argument, is asked first about two that are near each other: what it says no to pass
   through each other, a stone over a cloth: `meetAll(null, (a, b) => a !== cloth && b !== cloth)`. `each(a, b, out)` hears of every two that met, `a` the one further left; in a heap also of those that lie on
   each other, with a small `hard`. It takes the pairs from left to right, so a
-  heap can settle otherwise than with a game's own loop over them. A game that doesn't call it pays nothing.
+  heap can settle otherwise than with a game's own loop over them. Adding, removing, splitting or joining inside `each` ends it for that step: note them down, and do it after.
+  `meet` also takes two bodies of different worlds. A game that doesn't call it pays nothing.
 - While it is `held` the game may move it by `x` and `y` before each step; `at` draws it
   smoothly, and it leaves with the `vx`, `vy` it has when `held` goes false.
 - `bodies.place(body, x, y, angle)`: it is there now and came from nowhere. Written into `x` and `y`, a held
@@ -2695,6 +3116,7 @@ step it is flattest after a blow: how wide it is then, against a wall how tall; 
   What it is put on is moved aside, not hit. Its speed stays.
 - What pushes for as long as it lasts goes into `forceX` and `forceY`, or a kick at every step. The same push given in one
   kick a picture makes a heap tremble (measured: 6 times as much at two steps a picture, 13 at four), as each kick is a small blow.
+- `bodies.carries(body)`: how much of its weight the air could hold now, at the best angle its lift has: 1 is all of it.
 - `bodies.energy(body)`: joules. `slowed(v, by)`: `v` with `by` taken off,
   never past 0: what a brake or a tyre does.
 
@@ -2711,14 +3133,83 @@ change: `{ ...HITTERS.bat, mass: 1.4 }`. A bat and a hammer are swung; the other
 
 On 65 kg the bat gives 0.8 m/s and springs back at 19; the car gives 18 and drives on at 13.
 
-**A car or cart** (`view: "top"`, `wheels: true`): set `push`, `brake` and
+**What flies.** For a disc, a glider, or anything whose way depends on how it lies, `lift` and `drag` take a function
+`(tilt, speed, body)` in place of a number. `tilt` is how far its nose (`angle`) is above the way it goes through the air, from
+-π to π; `speed` is m/s through the air. `wing(shape)` makes both, with a stall, and asks your object every time, so an upgrade
+changes a number in it; `FLYERS` has a `disc` (175 g) and a `glider` (50 g) in real weights:
+
+```js
+import { createBodies, wing, FLYERS } from "./addons/fried-body.js";
+
+const bodies = createBodies();
+const disc = bodies.add({ ...FLYERS.disc, y: 1.5, vx: 20, vy: 2.8, angle: 0.19 });      // 40 m; with `whirl: 0` it tumbles down after 9
+const ears = { most: 1.2, stall: 0.5, drag: 0.05, cost: 0.08 };
+const flyer = bodies.add({ mass: 0.2, radius: 0.2, y: 3, vx: 9, ...wing(ears), tail: 0.4, trim: 0.15 });
+bodies.step(); ears.most += 0.1;                                                        // longer ears
+if (bodies.carries(flyer) > 1) { /* fast enough for the air to hold it */ }
+```
+
+- A `shape`: `most`, the lift at the best angle; `stall`, that angle, past which the air lets go; `bulge`, the angle's worth of lift it has
+  lying flat; `drag` edge on; `cost`, what lift costs, times lift squared; `broad`, its drag across the air. Area is that of its circle.
+- Something has to turn it. `tail` above 0 holds its nose at `trim` above its way: a glider then finds its own speed, swoops, and
+  loops when it is thrown hard. The stiffer, the quicker: 4 kg with a radius of 1 m at 20 m/s comes round in 0.2 s with a `tail` of 1, in 0.08 with 10. To come round as
+  quickly at any speed, set `tail` at each step to a number divided by the speed squared. Below 0 the air turns it over, and a `whirl` keeps it from that: 50 is 8 turns a second. `twist` turns it by hand,
+  slowly while it whirls. For a finger that says where the nose is, write `angle` at each step and leave `tail` at 0.
+- Whether a glide is one at all: `carries` over 1 for 0.12 s and it is, under 0.8 for 0.2 s and it is over. So it doesn't flicker.
+- What is up as it sets out is its top until it touches something or is put somewhere with `place`, whichever way its nose looks: thrown to the left it has an `angle` near
+  π. Lift from a function is towards the top, tail first too, so it can turn a loop, and what tumbles is lifted up and down by turns; a plain number always lifts up.
+- Whatever a function says, in still air it gains nothing: lift only turns its way, drag only slows it, and the turning by a tail is paid for out of its
+  speed. What is no number counts as the normal one. So does `body.drag += 0.1` on what `wing` made, as nothing can be added to a function: the console says so. Change its shape, `ears.drag += 0.1`. Wind does give: who finds one that goes up stays up, so let the wings tire.
+- For the same path on every machine a function of your own may use plus, minus, times, divide and `Math.sqrt`, and no `Math.sin`. It is called once a step: make
+  nothing in it and change nothing of the body.
+- Real: the shape of the lift and its stall, drag that goes with lift squared, weights, sizes, how far a disc flies. Simplified: a real disc that is
+  turned over leans to the side, out of the picture, and curves; here it tips slowly in the picture and flies straight. The air doesn't slow
+  the whirl more when it is fast, the ground doesn't carry what flies low, and for the ground a wing or a disc is as round as a ball: it rolls.
+
+`examples/glide/` has a brick, a ball, a disc and a glider to throw.
+
+**Water, mud and sleep.** All of it is off until a game asks for it.
+
+```js
+import { createBodies } from "./addons/fried-body.js";
+
+const mud = { tack: 6 }, pond = { water: 0, thick: 1000, flowX: 0.5 };
+const bodies = createBodies({
+  rest: 0.5,
+  ground: { height: (x) => (x > 5 && x < 12 ? -3 : 0), surface: (x) => (x < 5 ? mud : null) },
+  place: (x) => (x > 5 && x < 12 ? pond : null),
+});
+const crate = bodies.add({ x: 8, y: 4, radius: 0.4, mass: 134, float: 1, sides: 4, data: { id: "crate" } });
+bodies.step(); bodies.meetAll();
+if (crate.asleep) { /* nothing about it has changed since it fell asleep */ }
+```
+
+- **Water**, from the side: `place` says how high it stands, `water`; how thick it is, `thick` (kg/m³, 1000); how fast it goes, `flowX`, `flowY`. A body with `float: 1` comes to lie
+  as deep as it is heavy, half as heavy as water half under, and stays there. A ball as heavy as water weighs 524 kg at a radius of 0.5 m, 4.2 at 0.1. The first step with
+  `wet` above 0 is a splash. For waves say another `water` at each `x`. What has `sides` comes round to the nearest of them on top of the water, in a second or two. Simplified: the water is flat for one body, and doesn't move with what falls in.
+- **Mud**: the surface's `tack` is added to what the body's own `stick` makes there. What comes in slower than that stays, and a kick has to be harder to get it off.
+- **Sleep**: `rest` is how many seconds something has to lie still, on the ground or on something that lies, until it sleeps. `step` then leaves it out, `meet` leaves out two that both sleep,
+  and awake again it is the same object. 12 that lie still take 0.0002 to 0.0003 ms a step in place of 0.003, `meetAll` included. A blow, a kick, a force, a new place or speed wakes it, and so does
+  whoever moves and touches it, with the blow it would have had awake. What floats doesn't sleep.
+- When the world changes under sleepers (the ground, the water, what `surface` or `place` says), call `bodies.wake()`. `bodies.wake(body)` wakes one.
+- `bodies.sleep(body)` puts one to sleep now, wherever it is, in the air too: it stops there until something happens to it. Without `rest` nothing else falls asleep, and whatever
+  touches it wakes it.
+- Still is: not a fiftieth of its radius away from its place in that time, or 3 hundredths where it touches others, and there it may turn by up to 2 radians a second. So what creeps or
+  turns more slowly is stopped. A heap that rolls about first takes its time: 15 things 14 s, 40 half a minute. Piled deep in a pit, 40 go on stirring and most stay awake.
+- **Sides**: with `sides` it loses speed at every corner it goes over, turns onto its nearest side once it can't get over the next, and slides from then on. For all else it stays as round as
+  before: `radius` is half a crate's width, its corners dip into the ground while it tumbles, and two crates touch as balls do. Something long lies on its long sides with `sides: 2`: a log
+  drawn lying as it is, one drawn upright with `lies: 1.57`.
+
+`examples/pond/` has mud, a pond and grass to drop things on.
+
+**A car or cart** (`view: "top"`, `wheels: true`; from the side these do nothing, and `add` says so once): set `push`, `brake` and
 `spin`, and it slides out when a turn asks more than its tyres have. Tyres,
 weight and hills come to the same numbers as the rules of the taxi game it grew from.
 
 The same start and calls give the same path at any frame rate and in any
 browser: only plus, minus, times, divide and the square root are used. A body
 is a plain object: `JSON` puts it away, `add` takes it back and it goes on as
-it would have (`surface` and `rim: Infinity` aside). A step takes 0.0003 ms for
+it would have (`surface`, `rim: Infinity` and functions for `lift` and `drag` aside: hand those in again). A step takes 0.0003 ms for
 one body and 0.011 for 36 (Node 22, a cloud machine, no phone); `meetAll` adds 0.001 for 40
 that lie touching and 0.004 for 40 that fly about.
 
@@ -2726,15 +3217,257 @@ that lie touching and 0.004 for 40 that fly about.
 flattest a few pictures after it touched, when it is on its way up again. So the pancake hangs in the air, unless its
 foot comes from `bodies.foot(body, alpha)`: that stays on what it landed on until it is flattest, 0.15 s at most, and
 lets go over 0.1 s; a `shove`, a `hit` or a `dent` ends the wait at once. For drawing only: nothing of the body changes, and a stiff one is never held.
+It lets go only while `step()` runs: a game that moves the body itself after its last step calls `place()` first, or its foot stays behind.
 
-**Not in it**: boxes that tumble on their corners, towers that bear weight, joints, ropes. A dozen round things in a heap lie
+**Not in it**: boxes that touch each other with corners and sides, towers that bear weight, joints, ropes. A dozen round things in a heap lie
 still; forty sink into each other by up to a tenth and still stir a little. A blow goes down a tight row by one or more of them a step. Every
 body is round, and touches the ground straight below its middle: so make walls
 boxes, and not steps in `height`, or it goes in up to its middle. A ridge
 narrower than its radius can be jumped at more than 32 radii a step, but it
-never ends up in the ground. Air slows its flight and not its spin. No engine,
+never ends up in the ground. Air slows its flight, and its spin only where it has a `tail`. No engine,
 gears or steering. `examples/body/` is one to hit. Types are in
 `addons/fried-body.d.ts`.
+
+## fried-solid.js — optional things with corners: they stack, slide, tip and are hit
+
+Reach for it when things lie on each other, lean, or hit with an edge: crates, planks, a wall, a hull. What is round and
+alone (a ball, a slime, a car with tyres) is better off with `fried-body`, which knows squash, air and tyres. Rules only:
+the game keeps the world and draws.
+
+```js
+import { box, createSolids, measure, SOLID } from "./addons/fried-solid.js";
+
+const solids = createSolids({ ground: { height: (x) => 0 } });
+const crate = solids.add({ x: 0, y: 3, w: 1, h: 1, density: 300, data: { id: "crate" } });
+const ball = solids.add({ x: -9, y: 1, radius: 0.1, density: 7200, vx: 90 });
+const raft = solids.add({ x: 20, y: 1, shapes: [0, 1, 2].map((i) => ({ points: box(1, 0.2, i, 0), deep: 2 })) });
+
+for (let i = 0; i < 120; i++) solids.step((a, b, at) => { if (at.hard > 2) { /* a thud, as loud as at.hard */ } });
+const seen = solids.at(crate, 0.5);                                   // where to draw it: seen.x, seen.y, seen.angle
+const corner = solids.spot(raft, 2.5, 0.1);                           // a point of the raft's own drawing, in the world
+measure(raft.shapes[0]).area * SOLID.density;                         // kg for each metre of depth
+```
+
+**How it works.** Think of a doorman with three questions. Who stands near whom? All of them are kept in a row from left to right, which hardly changes
+from one step to the next. Do the boxes round them touch? That throws out most of what is left. Only then are corners held against edges. What
+touches pushes back like a very stiff spring with a good damper, in four small pieces of a step, and starts from what it pushed with a step ago: that is what keeps a tower still.
+
+**Units**: metres, seconds, kilograms, newtons, radians; y up, angles and spin anticlockwise. The picture is a slice, so a thing has a
+depth, `deep`, and weighs its area times `deep` times `density`.
+
+- `createSolids({ step, slices, gravity, rest, ground, meet })`. `step` 1 / 60 s; `slices` 4, more for very heavy things on very light ones; `gravity` 9.81, and 0 for a
+  world seen from above; `rest` 0.5, seconds of lying still until things sleep, 0 for never; `ground`: `height(x)`, `slope(x)` (missing: measured), `surface(x, body)` -> `{ grip, bounce, vx }`,
+  multipliers, and `vx` for a belt. Without `ground` there is none. `meet`: see below.
+- `solids.add({ ... })` -> the thing, a plain object. Its shape: `w` and `h`; or `radius`, a ball; or `points`, x, y, x, y, ... without an inward corner, 16 at most; or `shapes`, several of those, each with
+  `density`, `deep`, `grip`, `bounce` and whatever the game wants to find on it again. `SOLID` has what is normal: 600 kg/m³ (wood), 1 m, 0.5, 0.1. A ball is as deep as a ball. `x`, `y` is the middle of its weight;
+  `vx`, `vy`, `angle`, `spin`, `forceX`, `forceY` and `twist` (N and N·m while they are set), `pull` (gravity times this), `held` (carried by the game: move `x` and `y` before a step), `data`.
+- What it says: `mass`, `turns` (how hard it is to turn, kg·m²), `radius` (to its furthest corner), `x0`, `y0`, `x1`, `y1` (the box round it), `asleep`, `on` (it touched something), `landed` (m/s it was hit with).
+- `solids.step(each)`: `each(a, b, at)` hears of every two that begin to touch: `at.x`, `at.y`, `at.nx`, `at.ny` (from `a` to `b`), `at.hard` (m/s), `at.kick` (N·s), `at.energy` (J), `at.partA`, `at.partB`. `a` is null where it is the ground.
+- `solids.meet = (a, b, at) => ...` is asked just before two touch for the first time: false, and they pass through each other until they are apart. `fried-break` has one ready.
+- `solids.part(body, pieces)` -> the things it is now, the biggest first and still the same object. Each goes on as its place in the whole did; not while a step runs. `solids.remove(body)`, `solids.list`.
+- `solids.shove(body, jx, jy, x, y)`: a kick in N·s, at a point of the world or through its middle. `solids.place(body, x, y, angle)`: it is there now and came from nowhere.
+- `solids.pick(x, y)` -> what is there. `solids.ray(x0, y0, x1, y1, out)` -> the first thing on the way, with `x`, `y`, `nx`, `ny`, `far`, `part` in `out`. `solids.spot(body, x, y)` and `solids.back(body, x, y)`: from its own drawing to the world and back.
+- For blasts: `solids.shields(x0, y0, x1, y1, body)` -> 1 where nothing stands between, else 0; `solids.facing(body, x, y)` -> m² it turns to a point.
+- `solids.wake()` after the ground has changed, `solids.wake(body)` for one. A touch, a shove, a force, a new place or speed wakes by itself, and the whole heap with it.
+- `box(w, h, x, y)` -> the points of a box. `measure(shape)` -> `area`, `x`, `y`, `turns`.
+
+What flies further in a step than it is big is looked for along its way, so a cannonball at 300 m/s doesn't jump a plank. Crates slide over the seams of a deck without catching on them: an edge that lies against a neighbour is never touched.
+The same calls give the same path in any browser. `JSON` puts a thing away and `add` takes it back.
+
+**What it costs** (Node 22, a cloud machine, no phone), ms a step of 1 / 60 s: 12 things in a heap 0.02, 50 0.11, 200 0.63; asleep 0.001, 0.005 and 0.02.
+
+**Simplified**: nothing bends; air does nothing (`fried-body` has that); the ground is asked under the corners of a thing, so a sharp peak can poke into the middle of a long plank: make peaks things that are `held`. A thing seen from above
+(`gravity: 0`) meets and turns as it should, and nothing rubs on the ground under it yet. In 3D all of it needs another solver: a corner then has three ways to go, and a thing three ways to turn. Types are in `addons/fried-solid.d.ts`.
+
+## fried-break.js — optional breaking: things come apart where they are hit
+
+Reach for it when a blow should leave something in pieces: a hull, a wall, a crate. Rules only, and repeatable: the same seed and the same blows break it the same way.
+
+```js
+import { createBreaks, cut, TOUGH } from "./addons/fried-break.js";
+import { box, createSolids } from "./addons/fried-solid.js";
+
+const solids = createSolids({ ground: { height: () => 0 } }), breaks = createBreaks(solids, { seed: 7 });
+const bricks = []; for (let y = 0; y < 6; y++) for (let x = 0; x < 4; x++) bricks.push({ points: box(0.5, 0.25, x * 0.5, y * 0.25), density: 2000, deep: 0.3, tough: TOUGH.stone });
+const wall = solids.add({ y: 0.75, shapes: bricks });
+solids.meet = breaks.meet;                                            // what flies into it breaks it
+solids.add({ x: -5, y: 1, radius: 0.1, density: 7200, vx: 40 });
+for (let i = 0; i < 60; i++) { solids.step(); breaks.step((pieces, at) => { /* a crash, as loud as at.hard */ }); }
+const now = breaks.hit(wall, { x: wall.x, y: wall.y, kick: 900 });    // or a blow of the game's own: null if it held
+cut(box(2, 1), 0, 0, 0.3, 1).length;                                  // a shape in two
+```
+
+**How it works.** A bar of chocolate breaks at its grooves. A thing here is made of parts, and the grooves are the seams where two parts lie against each other. Tearing costs work, so many joules for every square metre torn open, and a blow brings so much work and no more.
+The nearest crack is offered all of it, those further off less and less of what is left. A crack that gets what it costs goes right through; one that gets a tenth of it or more has begun, and the next blow finds it there. What no longer hangs together is a thing of its own, with its own weight, and floats or sinks by itself.
+
+- `createBreaks(world, { seed, hole, shards, crumb, reach })`. `world`: what `createSolids` gives. `reach` 0.5: how far a blow spreads, m. `shards` 4: the most pieces a part that is hit through breaks into, and `crumb` 0.003: smaller than so many m² they are gone. `hole` 0.3: how far into the picture a shot goes, for the water.
+- **Toughness**: `tough` on a part says what it costs, J/m², and only parts that have it break. `TOUGH`: `glass` 10, `ice` 5, `stone` 120, `wood` 8000, `iron` 150000, real ones, roundly. For a game that wants more splinters, take less. No two seams are quite as good: a third more or less, by the seed.
+- `breaks.hit(body, { x, y, kick, energy, reach })` -> null, or the things it is now, the biggest first and still the same object, so a game's `ship` stays its ship. `kick` in N·s (it does kick² / (2 × mass) of work), or `energy` in J. They keep the speed they had: a push is the game's to give. Not while `solids.step()` runs.
+- `solids.meet = breaks.meet` and `breaks.step(each)` after every step: what is hit hard enough comes apart, and what hit it goes on through the hole with the work that is left. Half of its push goes into the splinters. `each(pieces, at)` hears of it. A game with a `meet` of its own calls this one in it.
+- `breaks.frame(body)` finds the seams, and the gaps in its `rooms`, before the first blow does: for a hull without a deck. `breaks.worn(body)` -> 0 to 1, how cracked it is. `breaks.spent`: J that the last blow used up.
+- **Rooms**, `rooms` (see `fried-float`), go with the piece that has most of their walls. A wall that was shot away leaves a gap `hole` metres deep, one that tore off along its seams leaves the whole side open, and a wall between two rooms lets one run into the other.
+- `cut(points, x, y, dx, dy)` -> the shape in two, along that line.
+
+**With a blast** (`fried-blast`): in its `onReach(hit)` call `breaks.hit(hit.body, { x: hit.x, y: hit.y, energy: hit.energy, reach: 1.5 })` and don't return false. Take `energy`, not `kick`: the planks that caught it get all the work, and a kick on the whole of a heavy ship is little. The pieces are in the world then, and the blast pushes each by its size. A wooden ship of 24 t stays whole at a `power` of 600 and of 2000, gets holes at 6000 from a metre or so off, and breaks up at 12000 under her keel.
+
+**Simplified**: a thing at rest never breaks under its own weight, however long and thin, so a ship doesn't break her back on a rock unless she hits it; cracks run along seams and across the part that was hit, and not through the middle of a part next to it; nothing bends or dents.
+
+**What it costs** (Node 22, a cloud machine, no phone): nothing until a blow falls. The seams once 0.06 ms for 12 parts, 0.8 for 48, 1.9 for 200; a blow that breaks it 0.3, 0.7 and 3.4. Types are in `addons/fried-break.d.ts`.
+
+## fried-float.js — optional buoyancy: what the water does to things, and to a hull with a hole in it
+
+Reach for it when things have to float, drift, tilt with their load, fill and sink. Rules only: `fried-fluid` draws water,
+this says what it does to what lies in it. It works on `fried-solid`'s things and on any object with the same few fields.
+
+```js
+import { createFloat, SEA } from "./addons/fried-float.js";
+
+const sea = createFloat({ level: (x) => 0.2 * Math.sin(x), flow: (x, y, out) => { out.x = 0.5; out.y = 0; } }), dt = 1 / 60;
+// A box of wood, 4 m long, 1 m high and hollow, that weighs 1200 kg: with fried-solid `solids.add` makes one, here it is made by hand.
+const plank = (x0, y0, x1, y1) => ({ points: [x0, y0, x1, y0, x1, y1, x0, y1], deep: 2 });
+const hull = { x: 0, y: 1, angle: 0, vx: 0, vy: 0, spin: 0, mass: 1200, turns: 2400, cx: 0, cy: 0.3, shapes: [plank(-2, 0, 2, 0.2), plank(-2, 0.2, -1.8, 1), plank(1.8, 0.2, 2, 1)], rooms: [{ ...plank(-1.8, 0.2, 1.8, 1), water: 0, gaps: [] }] };
+sea.hole(hull.rooms[0], 1, 0.2, 0.3);                                  // 0.3 m wide, in her bottom
+for (let i = 0; i < 600; i++) {
+  sea.push([hull], dt);                                                // with fried-solid: sea.push(solids.list, solids.stepTime); solids.step();
+  if (!hull.borne) hull.vy -= SEA.gravity * dt; hull.borne = false;
+  hull.x += hull.vx * dt; hull.y += hull.vy * dt; hull.angle += hull.spin * dt;
+}
+hull.inside;                                                          // kg of water in her
+```
+
+**How it works.** A bath that is full to the brim runs over when you get in, by as much as you are big. Water pushes up with the weight of what ran over, and that is all there is to it: a thing goes down until what it
+pushes aside weighs as much as it does. So each part is cut off at the waterline, and what lies under it is pushed up at its own middle: that is why a hull tilts with its load, a plank lies flat, and a square beam half as heavy as water lies on its corner (real ones do).
+A hull is mostly air, so it pushes aside much more than it weighs. Let the sea into that air and it no longer does.
+
+- `createFloat({ level, flow, ... })`. `level`: how high the water stands, a number or a function of x, so waves are yours to choose (two sines, a tide, or `fried-swell`: `(x) => 5 * swell.height(x * 4)` at four characters a metre). `flow(x, y, out)`: how it goes, m/s (`fried-current`'s `at`). All can be changed at any time.
+- `SEA` has the other settings and what is normal: `thick` 1000 kg/m³ (1025 for the sea, 1400 for honey), `gravity`, `front` 1 and `back` 0.3 (what a face that goes through the water costs, before it and behind it), `skin` 0.02 (along it), `ripple` 0.25 (what bobs sends waves out and comes to rest),
+  `along` 0.5 (water that has to move with it), `leak` 0.6 (how much of the water that could come in by a hole does).
+- `sea.push(solids.list, dt)` before every step. What sleeps is left out: after the water has risen call `solids.wake()`. Afterwards each thing has `wet` (0 to 1) and `wasWet` (a splash: the first step over 0), and `inside`, kg of water in its rooms.
+- **Rooms**: `rooms` on a thing are its hollow places: `{ points, deep, water, gaps }`, `water` in m³, which a pump may take out. `gaps` are where there is no wall: `{ x0, y0, x1, y1, deep, to }` in the thing's own coordinates; `to` is the number of the room behind it, or the sea.
+  Water comes in as fast as the height of the sea over the hole sends it, runs level in there however the hull lies, and weighs where it is. `fried-break` finds the gaps of a broken hull by itself.
+- `sea.hole(room, x, y, long, deep)` -> a gap, there. `sea.air(body)` -> m³ of air left. `sea.at(x)` -> how high the water stands. `sea.lies(density)` -> how much of such a thing is under water; over 1 it goes down.
+
+**Without `fried-solid`** a thing needs `x`, `y`, `angle`, `vx`, `vy`, `spin`, `mass`, `turns`, `cx`, `cy` (the middle of its weight in its own coordinates) and `shapes` with `points` and `deep`. Where `borne` is true after `push`, its weight is in its speed already: add no gravity in that step, and set it to false.
+
+**What is real**: what floats lies within a millimetre of where the sum says, and water comes in by a hole as in the school book (Torricelli, times `leak`). **Simplified**: the sea doesn't feel the ship, so no wake; air never stays caught in a room, so a diving bell fills; water in a room is always level and never sloshes;
+the faces of the parts are all there is, so a hull that isn't smooth in the picture isn't smooth in the water either. From above a ship is always in the water: give her a drag of her own there. 3D would need the same cuts through a solid, by a plane in place of a line.
+
+**What it costs** (Node 22, a cloud machine, no phone): 0.005 ms a step for 12 things in waves, 0.02 for 50, 0.08 for 200. Types are in `addons/fried-float.d.ts`.
+
+## fried-current.js — optional currents: water or air that goes somewhere
+
+Reach for it when things should drift: a river, a whirlpool, a tide, a wind over a field. A few plain pieces that add up, to ask at any point and to draw. For water that is stirred and has waves of its own there is `fried-fluid`.
+
+```js
+import { arrow, createCurrent, KINDS } from "./addons/fried-current.js";
+
+const current = createCurrent({ parts: [{ kind: "stream", y: -1, flowX: 1.2, wide: 6 }, { kind: "tide", flowX: 0.8, period: 60, high: 0.5 }] });
+const whirl = current.add({ kind: "swirl", x: 30, y: -4, speed: 3, radius: 2, pull: 0.5 });
+current.step(1 / 60);
+const w = current.at(31, -4);                                          // m/s: w.x, w.y
+arrow(w.x, w.y);                                                       // the arrow for a chart
+current.drift([{ x: 1, y: -1 }], 1 / 60);                              // a leaf goes along
+KINDS.length;                                                          // stream, swirl, tide
+```
+
+- `createCurrent({ parts, bed, top })`. `KINDS` has the three kinds of pieces there are. They are plain objects in `current.parts`, and every number in them can be changed at any time:
+  - `stream`: `x`, `y` a point in its middle, `flowX`, `flowY` m/s there, `wide` from bank to bank (everywhere if left out). Fastest in the middle and nothing at the banks.
+  - `swirl`: `x`, `y`, `speed` m/s at `radius`, where it is fastest (below 0 it goes round clockwise), `pull` m/s towards its middle there, `reach`, where nothing is left of it. Inside it turns like a wheel, outside ever more slowly.
+  - `tide`: `flowX`, `flowY` at its strongest, `period` s from flood to flood, `high` m it rises and falls, `from` s it is ahead. It runs fastest at half height and stands still when it turns.
+- `current.at(x, y, out)` -> `out.x`, `out.y`. It can be handed on by itself: `createFloat({ flow: current.at })`. `current.high`: how high the tides stand now, to add to the water's level.
+- **The bottom**: `bed` (a number or a function of x) and `top`: from the side, the water goes slower the nearer the bottom it is. `current.strength`: all of it times this.
+- `current.add(part)`, `current.remove(part)`, `current.step(dt)`, `current.time`, which can be set.
+- `current.drift(points, dt)` moves `{ x, y }` along: foam or leaves that show how it goes. `arrow(x, y, least)` -> one of eight arrows, or a dot.
+
+It is the same field from the side and from above: a swirl is a whirlpool from above, and water that turns over from the side. **Simplified**: the pieces don't know of each other, of rocks or of the shore, and nothing that swims stirs them. In 3D a swirl would need an axis, the rest stays.
+1000 questions to three pieces take 0.05 ms (Node 22, a cloud machine, no phone). Types are in `addons/fried-current.d.ts`.
+
+## fried-blast.js — optional: something goes off and throws things about
+
+Reach for it when a bomb, a barrel or a shell goes off among the bodies of `fried-body`. Rules only: the picture is
+`fried-burst`, and either goes without the other.
+
+```js
+import { createBlasts, BLAST } from "./addons/fried-blast.js";
+import { createBodies } from "./addons/fried-body.js";
+
+const bodies = createBodies(), blasts = createBlasts(bodies, { onBlast: (blast) => { /* a picture and a bang at blast.x, blast.y */ } });
+const crate = bodies.add({ x: 2, y: 0.4, radius: 0.4, mass: 25 }), barrel = bodies.add({ x: 4, y: 0.4, radius: 0.4, mass: 50 });
+blasts.arm(barrel, { power: 1800 });                                // goes off once something reaches it
+blasts.set({ x: 0, y: 0.2, power: BLAST.power * 3, reach: 12 });    // goes off now
+bodies.step(); bodies.meetAll(); blasts.step();                     // at every step, after the bodies
+```
+
+Each thing gets a kick by how big it is, so what is big and light flies far and what is small and heavy stays. It falls off as one over the
+distance, and to nothing over the last half of its reach. The front takes its time: what is near goes first.
+
+- `createBlasts(bodies, options)`. `BLAST` has what is normal, and any of it in `options` is normal for all of them:
+
+| name | what | normal |
+|---|---|---|
+| `power` | the kick at 1 m, N·s for each m² turned to it | 600 |
+| `reach` | m, where nothing is left of it | 12 |
+| `speed` | m/s of its front; 40 to see it go by. It throws nothing faster than it goes itself | 340 |
+| `up` | how much the ground turns it upwards; seen from above 0 | 0.3 |
+| `twirl` | how much of it spins what it hits | 0.5 |
+| `near` | m: nearer than this counts as this | 0.5 |
+| `wait` | seconds until it goes off | 0 |
+
+- `blasts.set({ x, y, data, ... })` -> the blast: `age`, `front` (m it has gone), `gone` (it went off), `over`, `body` (the armed one that it was), `data`, the game's own.
+- `blasts.step()` -> how many were reached. After every `bodies.step()`; with nothing on its way it costs nothing.
+- `blasts.arm(body, { from, wait, data, ... })`: it goes off by itself once at least `from` comes by it, in the measure of `power`, after `wait` seconds
+  (between 0.05 and 0.15 if left out), where it is by then, and is taken out of `bodies`. Each goes off once, so a chain always ends. Armed again the last counts; `null` disarms it.
+  `light(body, wait)` sets one off by hand, `isArmed(body)` and `isLit(body)` (its fuse burns) say how it is.
+- Option `onReach(hit)`: each thing as the front gets to it, before it is pushed: `body`, `blast`, `kick` (N·s), `hard` (m/s it gains), `x`, `y` (where it is caught), `nx`, `ny` (the way it is pushed), `far`,
+  and `energy` (J), the work it does to the thing's parts, for what breaks.
+  One object, used again for the next. Return false and it isn't pushed. **What breaks** is the game's to say here, by `kick`: take the body out, add its
+  pieces where it was, and they are pushed in the same step, each by its own size. Four pieces of half the radius get together what the whole one would have.
+  If the thing itself stays and is only smaller now, go on without returning false: it is measured again and gets what is its own.
+  Pieces that come about later, behind the front, aren't pushed: they had their push as a whole.
+- Option `onBlast(blast)`: as one goes off, for its picture and sound: with `fried-foley`, `foley.boom({ size: blast.power, far })`, `far` the metres to who hears it.
+- Option `shields(x0, y0, x1, y1, body)` -> 0 to 1: how much gets past what stands between. Without it nothing shields.
+- `blasts.felt(x, y)`, after `step`: what came by there in that step, in the measure of `power`, and 0 if nothing did. For the hit stop, the shake and the game's hero:
+  `if (blasts.felt(me.x, me.y) > 200) loop.impact(IMPACTS.heavy)`. In a chain it tells only of what is harder than what came in the last `lull` seconds (1), so twenty barrels don't stop the game twenty times.
+- `blasts.level(blast, far)`: what it would be at so many metres. `blasts.list`, `blasts.clear()`.
+
+**Things with corners** (`fried-solid`'s `createSolids`) go in just as bodies do: `createBlasts(solids, { shields: solids.shields, onReach })`. Where a world has `facing`, `spot` and `back`, a thing is pushed part by part:
+each by how near and how broad it is, and together no more than what the whole thing turns to the blast. So a flat hull isn't taken for a ball as big as she is long, and a bomb under her bow lifts her bow. Seen from above set `up: 0`.
+What breaks by `fried-break` is one line in `onReach`. **Don't return false after it**: the pieces are in the world by then, and the biggest is the same object as before.
+`onReach: (hit) => { breaks.hit(hit.body, { x: hit.x, y: hit.y, energy: hit.energy, reach: 1.5 }); }`
+Take `energy`, not `kick`: a kick on the whole of a heavy ship is little work, and the planks that caught it get it all. A wooden ship of 24 t holds at 600 a few metres off, gets a hole at ten times that close by and can break up at twenty.
+
+It uses `shove`, so what sticks comes loose, and what is `held` stays. Which way things spin and how long a fuse burns comes from `seed`: the same calls give the same path.
+
+**What is real**: for a kilogram of TNT on the ground the kick on a wall, times its distance, was measured between 580 and 625 N·s for a m² from 5 to 15 m (Rigby and others, 2014), which is one over the distance, and `power: 600`.
+Times eight in weight is times four in `power`. Simplified: closer than that a real one is harder, nothing is sucked back after it, walls throw nothing back unless `shields` says so, and every body of `fried-body` is round; under water it is as in air.
+
+A whole blast takes 0.003 ms with one thing, 0.011 with 40 and 0.015 with 40 crates; a ship of 30 parts 0.003 (Node 22, a cloud machine, no phone). `examples/blast/` has crates, barrels and a chain. Types are in `addons/fried-blast.d.ts`.
+
+## fried-burst.js — optional: what an explosion looks like, in characters
+
+```js
+import { createBursts, BURST_COLORS, BURST_SMOKE } from "./addons/fried-burst.js";
+import { createGrid } from "./addons/fried-grid.js";
+
+const bursts = createBursts(), grid = createGrid(98, 60);
+const view = { x: 0, y: -1.5, unit: 0.1, aspect: 2, floor: (x) => 0 };     // metres at the left and bottom edge, metres a character is wide
+bursts.add({ x: 5, y: 0.4, size: 1.8 }, 3.2);                               // at 3.2 seconds
+bursts.drawBurnt(grid, 3.4, view);                                          // after the ground, before what stands on it
+bursts.draw(grid, 3.4, view);                                               // over all of it
+```
+
+A ball of fire that swells and breaks up, sparks that fall, smoke that rises and thins out, a glow on what is near, and a burnt patch that stays. What it looks like follows from its
+age alone: nothing has to be stepped, a pause holds it still (give it `loop.now`), and the same `seed` gives the same picture.
+
+- `createBursts({ max, burnt, burns, smooth, calm, seed, colors, smoke })`: how many at once (32, the oldest goes first) and how many patches stay (24); `colors` from the coolest to the hottest and `smoke`, its dark
+  and its light side, as in `BURST_COLORS` and `BURST_SMOKE`. `smooth` and `calm` can be set on the result at any time.
+- `bursts.add({ x, y, size }, time)` -> the burst. `size` is how far its fire goes from its middle, in the units of `view`. For a blast of `fried-blast` about `0.16 * Math.cbrt(power)` metres looks right.
+- A `view`: `x` and `y` are its left and its bottom edge, y upwards, `unit` how wide a character is, `aspect` how much taller than wide, `floor(x)` how high the ground is. Without `floor` it is seen from above, and goes out all round.
+- `bursts.draw(grid, time, view)` -> how many can be seen. `bursts.drawBurnt(grid, time, view)`. `bursts.drawFront(grid, x, y, r, view, much)`: the front of a blast as it goes by, a bright ring.
+- `bursts.bed(cells, cols, rows, time, view)`: what still burns on the ground, for `burns` seconds (3), written into your array as fuel for `fire.setBed`. -> whether any does.
+- Option `smooth`: 0 goes in 12 pictures a second and a few shades, 1 as finely as the screen shows.
+- **Flashes**: no more than two in a second light up the picture, however many go off, and none with `calm: true`. Set that from `matchMedia("(prefers-reduced-motion: reduce)")`, and don't flash the page yourself beside it.
+- `bursts.list`, `bursts.clear()`. A burst takes 0.2 ms a picture at its biggest on a phone's 98 x 80 characters, and 20 on top of each other 3 (Node 22, a cloud machine). Types are in `addons/fried-burst.d.ts`.
 
 ## fried-epub.js — optional: an EPUB book read into plain paragraphs
 
@@ -3044,6 +3777,259 @@ own (millimetres for a print). Plain data and arithmetic: runs in Node.
 (`samples.js`), or an STL you open, turned in steps by a button or a drag,
 in any look. `node examples/mesh-viewer/build.mjs` makes it one HTML file,
 in its own `dist` folder (or at a path you give it).
+
+## fried-world.js — optional maps: a map as plain data, and the world made of it
+
+A map is JSON that a person, an editor or an AI can write; `createWorld` turns it into a world that answers questions. Five small files:
+
+- `fried-world.js`: ground, things, streets, filling in, real data that stays as it is, endless ground.
+- `fried-zones.js`: who is in which zone, and what happens there and when.
+- `fried-world-edit.js`: place, move, take away, undo, text, differences.
+- `fried-world-mesh.js`: the same world as models for `fried-mesh`, `fried-far` and `fried-card`.
+- `fried-shape.js`: the shapes and the dice the others stand on.
+
+Nothing here draws, keeps time or asks `Math.random`. (Not `fried-maps`: pictures on models.)
+
+### One way of measuring for 2D and 3D
+- Three ways: `x` runs along (east), `y` runs away from you (north), `up` is the height above the ground. Turns are in degrees, 0 looks along x, and they go round to the left.
+- From the side you look along `y`: x across, up upwards, and `y` says how far back something stands (0: in the row where the game is played).
+- From above: x across, y up the screen. In fried-mesh's space a spot is `[x, height + up, -y]`.
+- The unit is the game's own (`unit` is only for people): metres, characters, a quarter of a metre.
+- `form: "side"` is a map that is a line: ground, filling in and endless ground go along x only. `form: "land"` has both ways.
+
+### A map
+All of it is JSON. Only `fried` is needed; what is left out is empty or off.
+
+| part | what |
+|---|---|
+| `fried: "map 1"` | the format's number |
+| `name`, `unit`, `form`, `seed` | the same data and the same seed always give the same world, in whatever order it is looked at |
+| `size` | what is made: `[x0, y0, x1, y1]`, from the side `[x0, x1]`. Past it is nothing, or endless ground |
+| `high` | how high the sky goes, in the same unit. `world.high` |
+| `kinds` | `{ tree: { w, d, h, keep } }`: how big each kind is, and how much is kept free round it. How it looks is the game's: `createWorld(map, { kinds })` |
+| `ground` | `{ stuff, base, hills: [[high, long]], waves: [[high, long]], points: [[x, h]], grid: [x0, y0, nx, ny, step], h: [..], mounds: [{ at, r, high }] }`: added together. `points` is a side map's own line (the curve never goes over or under them), `hills` are never twice the same, `waves` always are, `grid` measured heights from the south (`times: 0.01` and `steps: true` if each is in cm and the step from the one before) |
+| `areas` | `[{ id, stuff, SHAPE, level, soft, deep, shore }]`: other ground (grass, tar, water). With `level` the ground is brought to that height there, over `soft` round it. With `deep` (a depth, not a colour) it is water: `height` is the water's own, `world.floor(x)` what lies under it. What else you write on an area stays on it, so a `surface` for `fried-body` can stand there: `world.on(x).surface`. The last one wins |
+| `lines` | `[{ id, kind, name, wide, keep, points: [[x, y], ..] }]`: streets, rivers, fences. `keep`: how much beside them stays free (a verge) |
+| `layers` | `[{ id: "hills", depth: 0.25 }, { id: "front", depth: 1.8 }]`: what stands behind and before, going by at a quarter of the speed or faster than the road. A thing or a rule goes there with `layer: "front"`, and then every length of it is that layer's own (`depth` left out is 1, the road's own speed): its x, and the shapes of `in` and `not`. A layer is filled as far as it is seen, the map's size times its `depth` and a screen's width more at either end: of 520 to 1280 the hills at 0.25 show 130 to 320 and a screen. `size: [x0, x1]` on a layer says it outright |
+| `view` | how wide the screen is, in the same unit, for the layers. Left out, there is room for a wide one |
+| `props` | `[{ id, kind, x, y, up, turn, size, keep, .. }]`: placed by hand. `keep`: nothing is filled in within so much of it. Whatever else you write on one stays on it |
+| `zones` | where something can happen: see `fried-zones.js` |
+| `rules` | how the rest is filled in, see below |
+| `without` | `["trees:12:5"]`: filled-in things taken away by hand |
+| `locked` | `{ streets: { covers: SHAPE, ground, areas, lines, props } }`: data from outside. Nothing in fried changes it |
+| `endless` | `{ on: false, needs, rules, roads }`, see below |
+
+**SHAPE** is one of these, written straight into the area, zone or rule. `up: [lo, hi]` can go with any of them: a band of heights.
+- `at: [x, y], r`: round. `at: [x, y, up], r`: a ball in the air. From the side `at: [x], r` or `at: [x, 0, up], r`
+- `box: [x0, y0, x1, y1]`, with `turn` if it stands at an angle. From the side `box: [x0, x1]`
+- `x: [from, to]`, `y: [from, to]`, or both: a stretch
+- `poly: [[x, y], ..]`: drawn with a finger. From the side the points are `[x, up]`
+- `along: "church-street", from, to, wide`: a stretch of a line
+- nothing of these: everywhere
+
+#### Who wins
+Locked data, then what was placed by hand, then the rules in the order they stand. What comes later keeps clear of all that came before. Moving one thing by hand changes only what is close by.
+
+#### `rules`: filling in
+`{ id, kind, every }` is enough: one `kind` for every `every` by `every` of ground (from the side: every `every`). `kind` can be a choice with weights, `[["tree", 3], ["bush", 1]]`.
+
+| option | what |
+|---|---|
+| `in`, `not` | a SHAPE, or the id of an area or zone; a list means any of them |
+| `on` | the ground it takes: `["grass"]` |
+| `odds` | how many of the spots are used, 0 to 1 |
+| `keep` | how much is kept free round it, more than its size |
+| `stray` | how far from its even spot it may stand, 0 (a row) to 1. 0.9, beside a street 0 |
+| `layer`, `data` | the layer it belongs to; whatever the game wants to find on each |
+| `apart` | at least that far from its own kind |
+| `beside` | `{ line: "street", from, to }`: along streets of that kind, so far from the kerb, one each `every`, on both sides (`side: "left"`), turned to the street. Lamps, houses, walls. Or `{ kind: "roof", from }`: one by each such thing that real data or a hand put there, on the side where the street is: gates |
+| `y`, `up`, `turn`, `size` | a number, or `[from, to]`. `turn: "any"` |
+| `zone` | in place of `kind`: lays zones and not things, so that endless ground has them too |
+
+#### `endless`: off at the start
+`{ "on": true, "needs": "streets-loaded", "rules": ["trees"], "roads": { "kind": "street", "wide": 7, "every": 120, "wander": 25, "odds": 0.8 } }`
+
+Past `size` the ground goes on by the map's own hills and rules (those without an `in`, or the ones you list). `needs` is the second setting: nothing grows until that fact is true. `roads` lets streets grow too, from the ends of those there are. It comes and goes in pieces round the player. What was placed stays as it is, and when real data for a spot turns up (`world.lock(id, data)`), it takes the place of what had grown there.
+
+### In a game
+
+`createWorld(map, options)` makes the world. `checkMap(map, options)` is the list of plain sentences by itself, without making one. `FORMAT` is the format's number (`"map 1"`). `way(x, y)` is the way something points, in degrees, the same on every machine.
+
+```js
+import { createWorld } from "./addons/fried-world.js";
+const map = { fried: "map 1", form: "side", seed: 7, size: [0, 600], kinds: { taxi: { w: 58, h: 28 }, bin: { w: 18, h: 26 } },
+  ground: { stuff: "tar", points: [[0, 0], [300, 12], [600, 0]] }, props: [{ id: "taxi-1", kind: "taxi", x: 200 }], rules: [{ id: "bins", kind: "bin", every: 80 }] };
+const world = createWorld(map, { kinds: { taxi: { draw: () => {} } } });      // your own looks, by name: a drawing, a model, an STL
+world.problems;                                    // plain sentences: a kind that isn't there, two things in one place, a zone nobody can reach
+world.height(40);  world.slope(40, 0, [0, 0]);  world.floor(40);  world.stuff(40);  world.on(40);      // for the rules, the picture and the shadows alike
+world.between(100, 400);                           // things from left to right: { id, kind, x, y, up, ground, w, h, by: "real" | "hand" | "rule" }; the same list each time
+world.between(100, 400, { layer: "front" });       // in that layer's own lengths: from camera x * depth on, a screen wide
+world.lines();  world.areas();  world.zones();       // for a painter: real data's too, each with `by`; of two areas over each other the later one shows
+world.walker({ reach: 400, layer: "front" });       // the pieces of a layer, told where the player is on the road; the road's own pieces hold nothing of the layers
+
+const walk = world.walker({ reach: 400, most: 2 });      // for big or endless maps: the pieces round the player
+const { came, went } = walk.move(40, 0);                 // { props, parts (of streets), zones }, no more than `most` made in one go
+world.facts.add("streets-loaded");                       // what `needs` asks for
+world.lock("parked", { props: [{ id: "taxi-9", kind: "taxi", x: 480 }] });      // real data that turned up later
+```
+
+### A whole map, from the side
+
+```json
+{
+  "fried": "map 1", "name": "Church Street", "unit": "a quarter of a metre", "form": "side", "seed": 7,
+  "size": [520, 1280],
+  "kinds": {
+    "church": { "w": 74, "h": 132 }, "taxi": { "w": 58, "h": 28 }, "skateboard": { "w": 26, "h": 8 }, "bin": { "w": 18, "h": 26 },
+    "hydrant": { "w": 14, "h": 18 }, "robot": { "w": 10, "h": 62 }, "cones": { "w": 30, "h": 14 }, "house": { "w": 60, "h": 54 },
+    "crumb": { "w": 14, "h": 14 }, "hadeda": { "w": 32, "h": 16 }, "eagle": { "w": 44, "h": 20 }
+  },
+  "ground": { "stuff": "tar", "points": [[520, 0], [640, 4], [760, 12], [800, 0], [920, 0], [1010, 10], [1120, 3], [1280, 0]] },
+  "areas": [{ "id": "zebra", "stuff": "zebra", "box": [968, 1000] }],
+  "props": [
+    { "id": "church", "kind": "church", "x": 860 },
+    { "id": "taxi-1", "kind": "taxi", "x": 660 }, { "id": "taxi-2", "kind": "taxi", "x": 734 },
+    { "id": "bin-1", "kind": "bin", "x": 786 }, { "id": "hydrant", "kind": "hydrant", "x": 940 },
+    { "id": "robot", "kind": "robot", "x": 1006 }, { "id": "cones", "kind": "cones", "x": 1070 },
+    { "id": "board", "kind": "skateboard", "x": 1130 }, { "id": "taxi-3", "kind": "taxi", "x": 1200 }
+  ],
+  "zones": [
+    { "id": "tower-eagle", "at": [860, 0, 190], "r": 90, "holds": "eagle", "when": "arrive", "odds": 0.6, "most": 1, "rest": 20, "edge": 30, "spot": "ahead" },
+    { "id": "wires", "box": [600, 1240], "up": [90, 160], "holds": "hadeda", "when": "start", "count": [2, 4] },
+    { "id": "church-door", "at": [860], "r": 40, "up": [0, 30] }
+  ],
+  "rules": [
+    { "id": "houses", "kind": "house", "every": 90, "y": [30, 40], "odds": 0.8 },
+    { "id": "crumbs", "kind": "crumb", "every": 70, "up": [16, 120], "odds": 0.7 }
+  ],
+  "endless": { "on": false }
+}
+```
+
+### What it costs, ms (Node 22, a cloud machine)
+| | |
+|---|---|
+| `height`, from the side / with measured ground | 0.00003 / 0.0002 |
+| `between` / `zones.step` with 3 zones / with 50 | 0.0004 / 0.00015 / 0.0009 |
+| one piece of 64 x 64 m, about 45 things, made for the first time | 0.8, and 0.4 more as models |
+| the page on a phone, one picture: above, side, 3D | 1.8, 2.4, 1.4 (endless 1.7, 2.5, 2.1; the worst 14) |
+| the page on a desk, 1280 wide: above, side, 3D | 1.1, 4.5, 2.7 |
+| one thing put down, the whole picture made anew | 15 |
+
+To draw it from above, or as a small map in the corner, hand the world to `createAtlas(world)` or `createMinimap(world)`
+(`fried-atlas.js`, `fried-minimap.js`): what rules put down, endless ground and every change show by themselves. One difference to know of: where a
+street crosses an area, `on` and `stuff` give the area (a zebra on the road) and `world.road(x, y, 0)` the street, and the atlas draws the street on top.
+
+`world.change(map)` (every edit) makes all pieces anew when they are asked for: show a thing that is being dragged by itself, and change the map when the finger lets go, as the page does.
+
+`examples/map-maker/` is a page to make a map on with a finger: one village from above, from the side and in 3D, zones to draw and to walk into (`node examples/map-maker/build.mjs` makes it one HTML file). Types are in `addons/fried-world.d.ts`.
+
+Not checked: a real phone, Safari, Firefox, a whole game with it.
+
+## fried-zones.js — optional places where something can happen
+
+An eagle when somebody comes near, washing on its line once in three visits, a word when they walk through a door. `createZones(world, options)` watches the zones of a `fried-world`, or a list of zones by itself. It says that something happens; the game does it.
+
+```js
+import { createWorld } from "./addons/fried-world.js";
+import { createZones } from "./addons/fried-zones.js";
+const world = createWorld({ fried: "map 1", form: "side", size: [0, 2000], zones: [{ id: "tower-eagle", at: [860, 0, 190], r: 90, holds: "eagle", odds: 0.6, most: 1 }] });
+let justBought = true; const flying = [];
+const zones = createZones(world, { odds: (zone) => (zone.id === "tower-eagle" && justBought ? 1 : undefined) });      // undefined: what the zone says
+for (const e of zones.step(1 / 60, { x: 850, up: 180 })) {      // { type: "in" | "come" | "gone" | "out", zone, kind, x, y, up, id }
+  if (e.type === "come" && e.kind === "eagle") flying.push(e.id);
+}
+zones.done(flying[0]);                             // that eagle is dealt with: there is room for another
+zones.run();                                       // the next flight: nothing has come yet, limits count from 0. run(3): flight 3, always the same
+zones.load(zones.save());
+```
+
+| option | what |
+|---|---|
+| `id`, SHAPE | |
+| `holds` | `"eagle"`, or `[["eagle", 1], ["hadeda", 3]]`. Left out: it only tells you who comes in and goes out |
+| `when` | `"start"`: made with the map, in the same spots each time. `"arrive"`: when the player comes in |
+| `odds` | the chance each time, 0 to 1 |
+| `count` | how many at a time: `1`, or `[1, 3]` |
+| `most` | how many of its things there may be at once. `zones.done(id)` frees a place |
+| `total` | how many in one run |
+| `props` | things with a spot of their own that come when it fires: the washing on its line |
+| `every` | while the player stays: again after so many seconds |
+| `rest` | after they have left: so many seconds before it can happen again |
+| `edge` | how far out they have to be to count as gone, so standing on the edge does not set it off again and again |
+| `leave` | `"stay"`, or `"go"`: what came is taken back when they leave |
+| `needs` | a fact that has to be true first: `"met-the-chief"` |
+| `spot` | where in the zone: `"any"`, `"middle"`, `"player"`, `"ahead"` of them. Or `{ where: "ahead", up: [60, 90] }`: higher than the zone itself. Or one of a few places, `{ at: [290, 388, 590] }` from the side, `{ at: [[4, 9], [12, 30]] }` on a land, a third number for `up` |
+
+What a zone holds need not be a thing. Wind, load shedding, a song: give it a name in `kinds` with nothing in it, `kinds: { wind: {} }`, and what the game wants to know in the zone's `data`, `{ up: 74 }`. It comes as anything else does, as `e.kind` and `e.zone.data`, with the same odds and limits; a `"start"` zone has it there from the beginning.
+
+Every throw belongs to the seed, the zone's id, the number of the visit and the run. One more zone changes no other.
+
+Somebody who goes through a zone between two steps, however fast, has still been in it. Without a world: `createZones(list, { seed: 7 })`. Types are in `addons/fried-zones.d.ts`.
+
+## fried-world-edit.js — optional changing of a map, by finger, by script or by an AI
+
+```js
+import { createWorld } from "./addons/fried-world.js";
+import { createEdit, toText, fromText, joinFaults, emptyStretches } from "./addons/fried-world-edit.js";
+const map = { fried: "map 1", form: "side", size: [0, 1000], kinds: { taxi: { w: 58, h: 28 } }, ground: { stuff: "tar", points: [[0, 0], [1000, 3]] } };
+const world = createWorld(map), edit = createEdit(map, { world });
+const id = edit.place("taxi", { x: 700 });  edit.move(id, { x: 720 });  edit.take(id);  edit.undo();  edit.redo();
+edit.zone({ at: [860, 0, 190], r: 90, holds: "eagle" });
+edit.begin();  edit.end();                         // a finger that drags is one step back
+fromText(toText(edit.map));                        // one thing on each line; { map, problems }
+joinFaults(world, createWorld({ ...map, size: [1000, 1400], ground: { stuff: "tar" } }));      // "The ground ends at 3 and goes on at 0."
+emptyStretches(world, 300);                        // "There is nothing from 256 to 1000."
+```
+
+- `createEdit(map, { world, undo, changed })`: each change is a new map, the one before stays as it was. What is locked can't be moved or taken, and a filled-in thing that is moved by hand becomes the hand's own.
+- `toText(map)`, `fromText(text)`: a map to send, keep or paste. Text that can't be read gives sentences, never an error.
+- `diffMaps(a, b)`, `applyDiff(map, changes)`: what differs, as data, so that two people's work can be put together.
+- `joinFaults(a, b, { step, steep })`: what one would trip over where world b comes after world a. `emptyStretches(world, most)`: where there is nothing to do for too long.
+
+Types are in `addons/fried-world-edit.d.ts`.
+
+## fried-world-mesh.js — optional models for a fried-world, in 3D
+
+```js
+import { createWorld } from "./addons/fried-world.js";
+import { createModels, block, roof, cone } from "./addons/fried-world-mesh.js";
+const world = createWorld({ fried: "map 1", seed: 7, size: [-60, -60, 60, 60], kinds: { tree: { w: 4, h: 7, keep: 3 }, house: { w: 9, d: 7, h: 7 } },
+  lines: [{ id: "church-street", kind: "street", wide: 7, points: [[-60, 0], [60, 4]] }], props: [{ id: "home", kind: "house", x: 10, y: 20 }], rules: [{ id: "trees", kind: "tree", every: 12 }] });
+const models = createModels(world, { step: 8, lift: 1, stuff: { grass: { color: 0x6a9a48 },
+  street: { color: 0x6c6e74, dashes: { color: 0xe8e2cc, every: 7, long: 3, wide: 0.45 }, edge: { color: 0xa8a294, wide: 0.5 } } } });
+world.use("tree", { model: cone(4, 7), fit: true });      // anybody's model, by name, such as readStl(bytes), made to fit that kind's size. Without one: a box
+world.use("house", { model: [{ mesh: block(9, 4, 7), color: [0xe6d7b8, 0xd9c7a0] }, { mesh: roof(10, 3, 8, 4), color: 0xc8603c }] });      // each house has one of the colours, always the same one
+for (const p of world.walker({ reach: 60, most: 99 }).move(0, 0).came) models.piece(p).meshes;      // for fried-mesh, and as a piece for fried-far and fried-card
+models.thing(world.thing("home"));                 // one thing alone
+models.spot(10, 20, 2);                            // a spot as fried-mesh has it: [x, height + up, -y]
+models.hit([0, 20, 0], [0, -1, -1]);               // the spot on the ground under a finger, from an eye and a ray: { x, y }
+```
+
+`step: 0` makes no ground, for a game that draws its own; `height: (x, y) => ..` says how high things stand then. `lift: 2` draws hills twice as steep.
+
+- `createModels(world, options)`: pieces, single things and the ground under a finger. What was made is kept until the map changes.
+- `block(w, h, d, at)`, `roof(w, h, d, at, hip)`, `cone(w, h, { at, sides, top })`: three plain solids to make houses, trees and poles of, standing on the ground, `at` so much above it.
+
+Types are in `addons/fried-world-mesh.d.ts`.
+
+## fried-shape.js — optional shapes as plain data, and dice that always fall the same way
+
+What `fried-world` and `fried-zones` stand on, and of use without them: a shape in JSON, and chance that depends on nothing but what one puts in.
+
+```js
+import { createShape, roll, dice, code } from "./addons/fried-shape.js";
+const shape = createShape({ box: [0, 0, 20, 8], turn: 30 });
+shape.has(4, 3);                                   // is it in there?
+roll(code("church"), 12, 5);                       // 0 to 1, always the same for these three
+const next = dice(7);  next();  next();            // a row of them from one seed
+```
+
+- `createShape(data, { form, line })`: any SHAPE of a `fried-world` map. `shapeFault(data, side)`: what is wrong with one, as a sentence, or nothing.
+- `roll(a, b, c, d)`: a number from 0 up to 1 out of up to four others. `code(..parts)`: words and numbers made into one number for it. `dice(seed)`: one throw after another.
+- `sin(degrees)`, `cos(degrees)`: the same last digit in every browser, which `Math.sin` doesn't promise.
+
+Types are in `addons/fried-shape.d.ts`.
 
 ## fried-maps.js — optional pictures on a fried-mesh model: colour, normal, roughness, light
 
@@ -4718,22 +5704,58 @@ the first time and whenever fried has a newer version:
 
 ```json
 { "dest": "src/vendor/fried",
-  "files": ["fried.js", "addons/fried-db.js"],
+  "needs": true,
+  "files": ["fried.js", "addons/fried-mesh.js"],
   "targets": [{ "dest": "server/lib", "flat": true, "files": ["addons/server/fried-serve.js"] }],
   "test": "npm test" }
 ```
 
-`targets` (more folders; `"flat": true` drops `addons/server/`) and `test`
-are optional. It runs the test afterwards and puts everything back when that
+**`"needs": true` copies what the listed files import as well**, and what those
+import: with `fried-mesh` come `fried-grid`, `fried-look`, `fried-raster` and `fried-march`, and
+whatever it comes to need later. So list only what the app itself imports.
+A file goes where the one that imports it looks for it, a `.d.ts` brings the
+`.d.ts` files it names, and a file of the app's own that stands in the way is
+not written over. `targets` (more folders; `"flat": true` drops `addons/server/`),
+`needs` and `test` are optional. It runs the test afterwards and puts everything back when that
 fails, and records the version, the commit and each file's hash in
-the consumer's lock file (fried.lock.json). It warns when a copied file imports one that isn't in the
-list (`fried-grid-ui`, `fried-look`, `fried-cycle`, `fried-fire`, `fried-fluid` and
-`fried-march` need `fried-grid`; `fried-elements` needs grid, fire, fluid and light; `fried-mesh` needs grid, look, raster and
-march, `fried-far` needs `fried-mesh`, `fried-maps` needs mesh and grid, `fried-shadows` nothing but is for mesh and card, `fried-reflections` needs mesh, and `fried-fine` needs `fried-grid`; `fried-drivers` needs `fried-minds`, `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
+the consumer's lock file (fried.lock.json). Without `needs` it warns when a copied file imports one that isn't in the
+list, and the app opens as a blank page until it is there (`fried-grid-ui`, `fried-look`, `fried-backing`, `fried-cycle`, `fried-fire`, `fried-fluid`,
+`fried-march`, `fried-fine` and `fried-smooth` need `fried-grid`; `fried-elements` needs grid, fire, fluid and light; `fried-mesh` needs grid, look, raster and
+march, `fried-far` and `fried-maps` need `fried-mesh`, `fried-card` needs grid, look and march, `fried-reflections` needs `fried-march`; `fried-gilt` needs grid and ornate;
+`fried-panel` needs grid, grid-ui, pointer, day and peek; `fried-drivers` needs `fried-minds`, `fried-world` and `fried-zones` need `fried-shape`,
+`fried-world-edit` needs `fried-world`, `fried-world-mesh` needs shape and mesh, `fried-brain` needs `fried-db`). **A copy that was changed in the project is not written over**: it
 stops, names the file and the command that shows the change, and writes
 nothing. Make the change here and sync again, or pass `--overwrite` to drop
 it. Also `--dry-run`, `--no-test` and `--force` (keep the new files even when
 the test fails).
+
+## Changed copies (tooling/fried-custom.mjs)
+
+One app wants a module to be different, and the module is right for the others.
+Settings come first: most things are a number the module takes. Where that
+isn't enough the app gets a copy of its own, beside the main one:
+
+```sh
+node tooling/fried-custom.mjs make ../game ../game/vendor/addons/fried-body.js bouncy-fall "Heaps come apart faster."
+node tooling/fried-custom.mjs why ../game bouncy-fall "A broom to hit with."     # each further change, in a few words
+node tooling/fried-custom.mjs list ../game                                        # all of them: what was changed, and why
+node tooling/fried-custom.mjs update ../game                                      # after a sync brought a newer fried
+```
+
+- `make` writes custom/bouncy-fall.js in the app. Change it as you like, and import
+  it where the app wants it. What it imports itself are still the main copies. In fried nothing changes.
+- **`--cover` for one function or list**: the new file is `export * from` the main
+  copy, and what you write into it stands in place of the main one's, which you import
+  under another name if you need it. It always has the newest fried. Prefer it to a whole copy.
+- `fried.custom.json` in the app's folder is the list: what each is a copy of, the version it
+  began from, the reasons. What was changed is worked out from that version, so a clone of fried made with `--depth` has to fetch the rest first.
+- `update` joins fried's own changes to yours, line by line, and runs the app's `test` from its `fried.json`; when that fails
+  the copy is put back. **Where both changed the same lines the copy stays as it was**, on its old version, and both are
+  laid side by side in custom/bouncy-fall.js.clash: choose at each mark, take the marks out, and update again.
+- A sync that brings a newer file says which changed copies wait. If the app's test can't pass
+  before they are joined: `fried-sync --no-test`, then `update`.
+- A limit: fried's modules go on using the main ones. A changed `fried-fire` isn't the
+  fire that `fried-elements` lights.
 
 ## Starting an app (create-fried-app.sh)
 

@@ -7,13 +7,188 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
-## [Unreleased]
+## [0.96.0] - 2027-01-02
 
 ### Added
 - `fried-mesh`: types, `addons/fried-mesh.d.ts`, for models, scenes, cameras, options and what `pick` is handed.
 
 ### Fixed
 - `fried-maps`: an app written in TypeScript with a strict check stopped at `fried-maps.d.ts`, because it leans on `fried-mesh`, which had no types.
+
+## [0.95.0] - 2027-01-02
+
+### Added
+- `fried-world`: maps as plain data. `createWorld(map)` gives a world from one format, seen from the side, from above or in 3D: ground, things placed by hand, streets, rules that fill in the rest
+  (the same map and seed are the same world from whichever side one comes), real map data that stays as it is, kinds by name, and endless ground as a setting, off at the start.
+- `fried-zones`: places where something can happen, at the start or when somebody arrives, with odds, limits, a rest and an edge. It says that it happens; the game does it.
+- `fried-world-edit`: place, move, take away, undo, a map as text and back, what differs between two, and what one would trip over where two are joined.
+- `fried-world-mesh`: a world's pieces as models for `fried-mesh`, `fried-far` and `fried-card`, with anybody's STL in the place of a kind.
+- `fried-shape`: shapes as plain data, and dice that fall the same way on any machine.
+- `examples/map-maker/`: a village to change with a finger, from above, from the side and in 3D.
+
+Nothing that was there changes.
+
+## [0.94.0] - 2027-01-02
+
+### Added
+- `fried-blast`: something goes off among the bodies of `fried-body`. A push that falls off as one over the distance, near things first, as strong as in life or stronger; armed things
+  that go off when something reaches them, in chains that always end; `onReach`, where a game says what breaks; things with corners (`fried-solid`) pushed part by part; `felt`, for the hit stop.
+- `fried-burst`: what that looks like: a ball of fire, sparks, smoke, a glow, a burnt patch, and fuel for `fried-fire` where the grass goes on burning. 8-bit, or smooth if asked. Never more than two flashes in a second.
+- `examples/blast/`: crates, barrels and balls to blow about, each bang heard from near by, from far off or as under water.
+
+Nothing that was there changed.
+
+## [0.93.0] - 2027-01-02
+
+### Added
+- `fried-foley`: `boom({ size, far, wet })`, something blows up: a crack, a low thump, a tail and bits that fall after it. Further off it's later, quieter and duller, under water there's no
+  crack but a bubble that falls shut. Its sounds are a list of their own, `BOOMS`: a game without it has nothing more to work out. Rules `blast`, `near` and `travels`.
+- `examples/foley/`: a button for it, further off at each press.
+
+Without it every sound is what it was, to the last sample.
+
+## [0.92.0] - 2027-01-02
+
+### Added
+- `examples/ship/`: a small ship sawn open, to shoot holes in, load, blow up and pump dry, in a swell or a storm, with all four of them.
+
+Nothing that was there changes.
+
+## [0.91.0] - 2027-01-02
+
+### Added
+- `fried-current`: streams, swirls and tides that add up. `createCurrent({ parts })`, `at(x, y)`, `drift(points, dt)` for foam that shows how it goes, `arrow` for a chart.
+
+Nothing that was there changes.
+
+## [0.90.0] - 2027-01-02
+
+### Added
+- `fried-break`: things that come apart where they are hit. `createBreaks(solids, { seed })`, `hit(body, { x, y, kick })` -> null or the pieces; `solids.meet = breaks.meet` for what flies into them. `TOUGH` has what a square metre of crack costs in glass,
+  stone, wood and iron. A hull's rooms go with their walls and are open where those are gone.
+
+Nothing that was there changes.
+
+## [0.89.0] - 2027-01-02
+
+### Added
+- `fried-float`: what the water does to things. `createFloat({ level, flow }).push(list, dt)` before every step: each part is held up by what it pushes aside, so a plank lies flat and a hull tilts with its load. `rooms` with `gaps` fill, run into each
+  other, and take a hull down.
+
+Nothing that was there changes.
+
+## [0.88.0] - 2027-01-02
+
+### Added
+- `fried-solid`: things with corners. `createSolids({ ground })`, `add({ w, h })`, `{ points }`, `{ radius }` or `{ shapes }`, a thing of many parts: they fall, stack, slide, tip over and sleep once they lie still. `step(each)` tells who hit
+  whom and how hard, `meet` is asked before, `part` takes a thing apart. A cannonball doesn't jump a plank, however fast, and a crate doesn't catch on the seams of a deck.
+
+Nothing that was there changes.
+
+## [0.87.0] - 2027-01-02
+
+### Added
+- `fried-fluid`: whirlpools. With `whirlLife`, what `stir` takes round and round goes on turning by itself: one round whirl with a dip, two arms of foam and a pull on what
+  floats, that drifts on the current, breaks on a rock and dies down by itself. `water.whirls` says where they are.
+- `fried-fluid`: `splash({ over, mouth })`: the water wells up out of a small mouth over so many seconds and runs out from there, instead of standing there wide at once.
+
+Without them water is drawn and moves as it did.
+
+## [0.86.0] - 2027-01-02
+
+### Added
+- `fried-atlas`: any map drawn from above, in characters. It takes map data, a world made of it or a game's own functions, and only reads them. Pan, zoom round a finger, turn, names that keep out of
+  each other's way, marks, ways over it, and what was tapped. By whole characters at first, as 8-bit games move, and smooth as a setting.
+- `fried-atlas-looks`: six looks to swap at any time (plain, streets by day and night, ink, relief, radar, blocks), each by itself, and the parts to make another.
+- `fried-minimap`: the small map in the corner that goes along with somebody: square or round, north up or the way they look, with what lies further off pointed at from its rim.
+- `fried-atlas-tilt`: the same map on a table, tipped back, with its hills standing up.
+- `examples/atlas/`: one town to walk in, seven ways to draw it.
+
+Nothing that was there changes.
+
+## [0.85.0] - 2027-01-02
+
+### Added
+- `tooling/fried-custom.mjs`: changed copies of fried's files for one app, beside the main ones, with a list of what was changed and why (`fried.custom.json`). `make`, `why`, `list`,
+  and `update`, which joins a newer fried to the changes line by line, runs the app's test, and overwrites nothing where both changed the same lines. `make --cover` is for one function: the rest always comes from the main file.
+- `tooling/fried-sync.mjs`: after a sync it names the changed copies that wait for an update, and where it stops for a copy that was changed by hand it says how to keep that.
+
+## [0.84.0] - 2027-01-02
+
+### Added
+- `tooling/fried-sync.mjs`: `"needs": true` in a `fried.json` copies what the listed files import as well, and what those import, so the list holds only what the
+  app itself uses and can't fall behind when a file of fried's comes to need another one. Types bring the types they name. A file of the app's own that stands in the way is not written over.
+
+A `fried.json` without it does what it did.
+
+## [0.83.0] - 2027-01-02
+
+### Added
+- `fried-body`: `createBodies({ rest })`, seconds of lying still until a body falls asleep and is left out of the steps; `asleep`, `wake()`, and `sleep()` for one the game wants to stop. It wakes as the same body.
+- `fried-body`: `tack`, for ground that is sticky by itself. `water`, `thick`, `flowX` and `flowY` from `place`, for water with a level: things lie in it as deep as they are heavy; `wet`.
+- `fried-body`: `forceX` and `forceY` from `place`, a push; `data`, a game's own mark on a body; `sides` and `lies`, for crates and planks that tumble, lie down, and come round in water; `share` in what `hit` says of the bat;
+  `vx`, `vy` and `mass` of a box, which `crosses` hands on to `strike` and takes off again.
+- `fried-body`: a warning, once a world, for `wheels`, `push`, `brake` and `side` seen from the side, and `tail` and `whirl` seen from above, which do nothing there.
+- `examples/pond/`: mud, a pond and grass, and things to drop on them.
+
+Everything that uses none of them gives the same results. A game that puts marks of its own on things now has new names to keep clear of: `tack` on a surface, and `water`, `thick`,
+`flowX`, `flowY`, `forceX`, `forceY` on what `place` says.
+
+## [0.82.0] - 2027-01-02
+
+### Added
+- `fried-body`: `lift` and `drag` take a function of how a body lies to the air and how fast it is, in place of a number. `wing(shape)` makes both, with a
+  stall; `FLYERS` has a disc and a glider ready to throw.
+- `fried-body`: `tail` and `trim`, for what the air turns by itself, the stiffer the quicker; `whirl` and `fades`, the spin of a disc out of the picture, which holds it as it was thrown.
+- `fried-body`: `carries(body)`, how much of its weight the air can hold: whether a glide is one at all.
+- `examples/glide/`: a brick, a ball, a disc and a glider to throw.
+
+Everything that uses none of them gives the same results.
+
+## [0.81.0] - 2027-01-02
+
+### Added
+- `fried-riff`: music written down as text that goes along with a game. `createBand(sound, { layers, riffs, bpm })`: riffs change on the bar, players come in and go on the beat, the tempo changes
+  and no note is higher for it, and `stop()` is now. Each note begins on its very sample, however late the pictures come.
+- `fried-sound`: `sound.time`, the device's clock, and `play(name, { at })`, a sound at a moment on it. What is planned takes room only while it sounds. `long` lets go of it, `group` and `cut({ group, at })` take it back.
+- `fried-sound`: `sound.out`, a way in for sound of your own making, before the volume, the hush, the dull and the ceiling. `set({ aside })` keeps a part of the whole for it, `keep()` keeps the device awake.
+- `fried-sound`: samples of your own as a sound that is played once, in stereo too: `sounds: { crash: { samples: [left, right], rate } }`, or a function that makes them.
+- `examples/riff/`: three riffs, seven players, and a tempo, changed while they play.
+
+### Changed
+- `fried-sound`: a voice's part that is given another `wave` in `set` says that it can't be. It took it without a word and went on as before.
+
+Without them every sound is what it was, to the last sample.
+
+## [0.80.0] - 2027-01-02
+
+### Added
+- `fried-engine`: the sound of an engine, worked out from its numbers, with no recordings. `createEngine(numbers)`
+  follows one cylinder through its two turns and its gas down the pipes, and makes loops for a lasting voice of
+  `fried-sound`, a few milliseconds a frame. `soundEngine(sound, engine)` drives it by revs, load, whether it
+  burns and the starter: starting, at rest, pulling, off the petrol, at the limit, stalling, stopped.
+- Five to start from (`ENGINES`): a 2.7 petrol four in a van, a 1.4 in a small car, a 3.0 turbo diesel, a V8 and a single cylinder.
+  `enginePull` says what an engine would pull, to check numbers against the maker's.
+- `rollLoud` in an engine's numbers: how loud it is off the petrol, at low revs and at high, so a change down is heard.
+- `docs/engine-sounds.md`: why engines sound as they do, with sources, and how to describe one of your own.
+- `body` in an engine's numbers: what it sits in, a van's cabin, a cab or a helmet, which takes off the top, booms at some revs and rattles.
+  `body: 1` in `update` puts it on, 0 (as it is unless you say) takes it off, while it plays.
+- `LIVELIER`: the same engines closer to real ones, laid over `ENGINES`. `lively`, `weight`, `air` and `crackle` in an engine's numbers: bangs that differ, weight behind them, something round it, and pops
+  with a cause: petrol that a shut throttle leaves unburnt, lit by a pipe that is hot from pulling. None at rest, with a cold pipe, once the petrol is cut, or in a diesel. `AFTERFIRE` has the numbers,
+  `engine.pipe` says why it pops now or doesn't, and `pops: 0` in `soundEngine` turns them off. `exhaust`, `behind` and `engine` in `body`: where you sit in it. All are off unless told.
+- `createRevs(numbers)`: how the revs rise and fall in neutral, with the clutch in, at the start and at a stall, by `inertia` and the engine's own rubbing, and `hang`, which holds them up for a moment.
+- `fried-sound`: `shell` for a voice, a few filters it can be heard through or not. `turns` for a loop that hops between its turns, and `once` with `voice.hit()` for a part that is played now and then.
+- `examples/engines/`: a page to hear them, with a petrol pedal, a drive through three gears, pops on and off with a line that says why, and the old sound beside the new.
+
+### Changed
+- `fried-sound`: a voice's loops and noise that are at `vol: 0` no longer run. A loop comes back in step, as if it had never
+  stopped. An engine plays 2 to 4 loops at a time where it played 22. `ready: true` keeps all of a voice's parts running.
+- `fried-sound`: a hearing whose listener moves is worked out again in 1.1 ms where it took 1.5 (126 x 126), and in 1.2 where it took 4.1 (646 x 186). The answers are the same.
+- `fried-sound`: a loop's speed goes to a new value in a straight line of 18 ms, not along a curve, so where it is can be worked out. A
+  stand-in for an AudioContext in a test needs `setValueAtTime`, `linearRampToValueAtTime` and `cancelScheduledValues` on its parameters.
+- `fried-sound`: what a voice with loops of its own changes is set as far ahead as the device works, whether `latency` was asked for or not: its loops are kept in step by counting. All else changes as soon as it did.
+
+Nothing else changes.
 
 ## [0.79.0] - 2027-01-02
 
@@ -287,6 +462,8 @@ Nothing else changed.
 
 Without them everything is drawn as it was.
 
+(There is no 0.57.0 and no 0.59.0: the engine sounds, see 0.80.0, had those for a while.)
+
 ## [0.56.0] - 2026-12-28
 
 ### Added
@@ -354,7 +531,7 @@ Without them every picture is what it was, and takes as long.
 
 ## [0.50.0] - 2026-12-28
 
-(0.49.0 is the engine sounds, in a pull request of their own.)
+(There is no 0.49.0: the engine sounds had it in their pull request, and came in as 0.80.0.)
 
 ### Added
 - `fried-drivers`: drivers who decide for themselves, for a game with cars in it. `drivers.think(id, see, wish)`: the game tells one

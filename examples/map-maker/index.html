@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Make a map with a finger</title>
+  <meta name="claude:search" content="A small map editor made of text characters, for a phone. Put down trees, houses and taxis, drag them about, draw a zone for an eagle and walk into it. The same village shows from above, from the side and in 3D. Endless ground is a switch, and the whole map can be copied as text.">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;700&display=swap">
+  <style>
+    html, body { margin: 0; height: 100%; background: #070605; overflow: hidden; }
+    #stage { position: fixed; inset: 0; overflow: hidden; }
+    #stage canvas { position: absolute; }
+    #words { touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+    #sheet { position: fixed; inset: 0; box-sizing: border-box; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: #0b0908; color: #e8dcc0; font: 15px/1.45 "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; }
+    #sheet[hidden] { display: none; }
+    #note { margin: 0; min-height: 1.45em; max-height: 30%; overflow: auto; }
+    #text { flex: 1; min-height: 0; width: 100%; box-sizing: border-box; resize: none; background: #14110e; color: #e8dcc0; border: 1px solid #6a5f4c; border-radius: 0; padding: 10px; font: 16px/1.4 "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace; white-space: pre; overflow: auto; }
+    #sheet div { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+    #sheet button { min-height: 44px; background: #14110e; color: #e8dcc0; border: 1px solid #6a5f4c; border-radius: 0; font: inherit; padding: 4px; }
+    #sheet #copy { color: #ffd27a; border-color: #ffd27a; }
+    #sheet button:focus-visible, #text:focus-visible { outline: 2px solid #ffd27a; outline-offset: 1px; }
+    @media (min-width: 560px) { #sheet div { grid-template-columns: repeat(4, 1fr); } }
+  </style>
+</head>
+<body>
+  <div id="stage"><canvas id="picture" role="img" aria-label="A village drawn in characters: a street, houses, a church, trees, a pond, and you."></canvas><canvas id="words" role="img" aria-label="Views, tools and what just happened."></canvas></div>
+  <section id="sheet" aria-label="The map as text" hidden>
+    <p id="note" role="status"></p>
+    <textarea id="text" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="The map as text"></textarea>
+    <div><button id="copy">Copy</button><button id="use">Use this text</button><button id="again">Start again</button><button id="close">Close</button></div>
+  </section>
+  <script type="module" src="./app.js"></script>
+</body>
+</html>

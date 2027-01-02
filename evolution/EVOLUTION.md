@@ -1410,7 +1410,306 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-swell.test.js`.
 - gates run: see the pull request.
 
-## 135. Types for fried-mesh (unreleased)
+## 111. Engines, from their numbers (0.80.0)
+- id: 111
+- date: 2026-12-27
+- friction evidence: the owner (2026-12-27), about his taxi game, passed on by its session: "have it create profile for engines or the like, and do deep research on how an engine works, why it works, what sounds it makes because of its mechanics", "digitise the sounds even if none found, from all evidence and understanding", "we use it and create workeable templates from whichwe and eventually many others will use". The game had one engine, drawn by hand in code (`motor.js`), with nothing in it to change for another car.
+- change: `addons/fried-engine.js` and its types, `docs/engine-sounds.md`, `examples/engines/`. Nothing else in fried changed.
+- why the cylinder is worked out and not drawn: a drawn push has to be drawn again for each engine, speed and load. With the gas followed (one volume, valves, heat, half a degree at a time) a diesel's knock, the hollow sound off the petrol, where gas falls back into the cylinders, and a dying engine come out of the same lines. It can also be checked: the minibus pulls 233 Nm and 108 kW where the maker says 241 and 111.
+- why loops, and not an engine that runs live: `fried-sound` plays loops and changes them without a click, for little. Live would need an AudioWorklet, a file of its own that a page has to load, and a phone would work at it all the time.
+- why the pipes are fixed for each loop: the notes of a pipe stay where they are while the revs move. Loops a third apart in speed bend them by a sixth at most.
+- why the loops begin at the moment the push comes out of the pipe: that way takes as long at any speed, which is more of a turn the faster it goes. Without it neighbours pull against each other as they cross.
+- why a loop's pitch is worked out from its length: rounded to the revs asked for, as the taxi's were, two neighbours drift apart by a turn in some minutes, and their crossing begins to beat.
+- why the mix knows how alike two loops are: at equal power two that are alike add up to 3 dB more in the middle. With it, revs up and down on any load keep within 3 dB (the taxi's within 4.5).
+- why the pull and the roll are compared evenly (`even`): flat out it's some 20 dB louder than at rest, as measured in the model; a game with that has no engine at rest.
+- why how loud it is off the petrol is a number (`rollLoud`): the owner of the taxi, of its present sound: "When downshifting and revs are high, cant hear it, revs are high if petrol or not, then must make the appropriate amount of noise". Worked out, it's 5 to 9 dB quieter than pulling. The minibus closes that gap as the revs climb: 2.6 dB under pulling at 1,000 as it's heard in a game, 0.3 at 5,000, and dragged up from 2,700 to 4,900 it gains 3.
+- why only the loops that are heard run: the owner, driving on his phone with this in the taxi (passed on by its session): "Getting some juttering, don't know what it is. Seems everything jumps. Sound breaks on high speed and revs." All 22 loops ran at once, 18 to 20 of them silent, the slowest read ten times as fast as made. Now 2 to 4 do. It's done in `fried-sound`, for every voice. A browser won't say where a loop is, so it's worked out: the device reads a loop's speed once in 128 samples, and a speed that changes in straight lines makes that a plain sum. Along a curve, as before, browsers differ by up to such a block in where it begins.
+- why it may not be the whole cause: the arithmetic of 22 loops is 6 to 9% of a cloud machine's core, and 2 to 3% now. A phone that is drawing a game has 5 to 20 ms of sound in reserve, and any longer pause is heard. So `latency` as well, which the game picks (0.54.0 has it from the rat game, by the same name).
+- why it's made livelier (2026-12-28): the owner: "the cars still sound very fake, especially the pop of the v8 engine", and that it lacks oomph. Held beside recorded V8s at rest: each bang was the last one again, the pops were clicks with nothing under 2,000 Hz that came round with their loop every second, and more than half of what the exhaust gave when pulling was hiss at 1,000 to 2,000 Hz.
+- why the pops are played by themselves: inside a loop they repeat, however long it is. So a voice of `fried-sound` can hold parts that wait for a `hit`, and they go through the body as all of it does.
+- why the pops have a cause (2026-12-28): the owner, of the livelier V8: "New ones better, but now I'm missing the pop, methinks keep it if it makes sense, the pops being systematically understood vs what actually happens in the engine and why there is a pop in the first place." By figures: the first V8 had some 20 clicks at each lift of the foot that stood 9 to 26 dB over it above 2,000 Hz, the livelier one none: they were there, and the engine drowned them. They were also dealt out by the clock of the loop. Now a pop needs a pipe that is hot from pulling, petrol that a shut plate left unburnt, revs, and enough of it in one place; without one of those it's quiet, and `engine.pipe.why` says which.
+- why their numbers are settings (`AFTERFIRE`): the chain comes from sources, its rates don't. No recording of a pop could be used.
+- why loops of your own look further ahead than the rest: 0.54.0 sets a change 10 ms ahead unless `latency` was asked for. A loop that is counted has to know the moment a change begins, or it comes back beside the others, and a device that works 21 ms at a time has 10 ms behind it already. So those voices go by what the device says, and a tap, a hiss or a tone changes as soon as it did.
+- why a loop hops and isn't made longer: twice as long is twice the memory and the time to make it, and it still comes round. Hopping costs a tenth more loops running.
+- why beside the first ones (`LIVELIER`) and not in their place: he said "The new is sick!" of the first, and nobody had heard these then.
+- why the revs: the owner: "the revs drop too linearly, real cars feel like some have a built in thing to keep revs going so shifting isn't weird, my opel corsa revs drop fast". So `createRevs`, with the hang as a setting of its own, on in the van and off in the small car.
+- why the revs are worked out from air that passes the plate at so much a second: then an engine finds its own resting speed, and a half pressed pedal its own revs, without a rule for either.
+- why the exhaust from behind is a second loop after all: the exhaust and the rest are made apart, so a loop for inside comes from the same work. One hears either set, so a phone has no more to do while it plays. It's twice the memory (5 MB).
+- why a body: the owner, of this: "Add to engine profile, the engine sits inside a body, so sound will be different. Toggle able". Off is the same to the last bit, as he had just said "The new is sick!" of it, and it's off unless told.
+- why filters on the whole engine and not a second set of loops: a boom stays at its pitch while the revs climb, a loop's pitches climb along. Four filters cost 12 to 16 ms for each second of sound in the test's device, where the loops now cost about 22 and cost 60 to 90 before.
+- why it takes off less than was measured in cars (12 to 16 dB where they have 24 to 45): the engine is in with the people in a van like that, and a telephone's loudspeaker has nothing below 300 Hz to be left with.
+- how it was checked without a browser: `tests/helpers/offline-audio.js` renders the graph by the standard's rules (held beside Chromium's source, by eye). All loops running beside only the heard ones, over a sweep, two changes down, a stall and the limiter, in blocks of 1, 3 and 8: 43 dB or more apart. Beside 0.46's player: within 0.1 dB in seven bands, within 0.3 dB in loudness, but for the last turns of a stall.
+- left out: pipes that act back on the cylinders, blow-off valves, gears; and recordings: none of this engine was found under a clear licence, and he asked for code.
+- measured against recordings of other engines (named in the guide): at rest and near it, seven bands are 4.4 dB off on average (the taxi's own sound 5.6), the firing orders 5.5 (5.6). None of an engine that pulls was at hand.
+- heard since: the owner, of the livelier sounds (2026-12-28): "New ones better". And of the V8's pops (2026-12-29), after riding it in the taxi on his phone, asked whether they were right, too soft or too much, passed on by its session: "Pops are right". So `AFTERFIRE` and the V8's `crackle` stay as they are.
+- not checked: the single cylinder's pops to an ear; what it costs on a phone, in figures.
+- cost: 24 KB gzipped, comments and all; nothing for an app that doesn't import it: no other module does.
+- tests: `tests/fried-engine.test.js` (50, seven of them the example's page at 280, 360, 390 and 800 wide), and six more in `tests/fried-sound.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none. The taxi can put it in the place of its `motor.js`: the guide's numbers are its engine's.
+
+## 120. A clock, a way in, and a band (0.81.0)
+- id: 120
+- date: 2026-12-29
+- friction evidence: the session of Bat That Ori, whose flights have music, wrote down nine things that `fried-sound` lacks for it, each with a line that shows it. It had to build a mixing desk and a clock beside fried, and to
+  keep the device awake with a voice of zeros. Seven were run again here, on draft 62, and two read in the code: all nine hold.
+- change 1: `sound.time`, `play({ at })`, `sound.out`, and samples of a game's own played once, in stereo: the three it needs most.
+- why `at` counts room in another way than `wait`: sixteen taps planned a tenth of a second apart got 0.35, 0.35, 0.21, 0.06, 0.02 and then nothing, as each counted from the moment it was planned. With `at` it counts while it sounds,
+  and whatever begins later has to find the room it was given. `wait` stays as it was, or games that have it would sound different.
+- why `out` lies before the hush: the hush, the dull, the volume, on and off and the ceiling then hold for it as for all else. One way in, no copies of any of them.
+- why `aside` and no measuring: what comes in there is known only as it sounds, which is too late to make room for.
+- change 2: `addons/fried-riff.js`, 150 lines. A module of its own: a game without music doesn't load it, and `fried-sound` knows nothing of bars.
+- why `fried-riff` and not `fried-band`, as it was called at first: `fried.band` is the owner's name for all of sound, and two names one sign apart get mixed up. What it makes is still a band (`createBand`).
+- why at all, when a clock and `at` make a sequencer of thirty lines: the thirty are easy and the rest isn't. What was written has to be taken back when something changes, two changes that wait for different moments must not undo
+  each other, the tempo has to keep its place, a picture may come late, and the sound may be turned off in between. Each has a test. Fills, swing and players with a will of their own are not in it; for those the thirty lines are
+  in the docs, and Bat That Ori keeps its own.
+- why lines of text: it's how fried's people and models read and write everything else, and a riff can be seen to be right.
+- not done, of the nine: `at` for a voice's layers and another loop for a part (notes on a clock do both), and `drive` for each part (two voices, or a shaper of one's own before `out`). The second now says that it can't.
+- not changed: every sound that was there is the same to the last sample. Without `at` the room is worked out by the same lines as before.
+- not checked: how any of it sounds; a real browser or phone; Bat That Ori on it.
+- tests: `tests/fried-riff.test.js`, and seven in `tests/fried-sound.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 107. Things that fly by how they lie (0.82.0)
+- id: 107 (99 to 106 are taken by open drafts)
+- date: 2026-12-29
+- friction evidence: the batting game with a flat, long-eared thing in it. fried-body took lift as one number and nothing steadied a disc, so the game worked both out beside it and wrote them into the body before every step: `u * (3 - u * u) / 2` up to the stall and 0.55 of it past that, and a disc that lies as it was thrown while its spin lasts.
+- change, `addons/fried-body.js`: a function for `lift` and `drag`; `wing(shape)` is that game's own rule, tested against it number for number in the range it uses, and carried on all the way round (nothing left across the air, backwards as well as forwards); `FLYERS`, a disc and a glider in real weights.
+- the limits hold for any function: lift only turns the way (at most 44 degrees a step, as before), drag only slows it, what is no number is the normal one. 400 throws with functions that say a billion, noise or nothing, in air and in water: nothing gained in still air.
+- not asked for and needed: `tail`. A spin that holds a lie has nothing to hold against unless the air turns the thing. Below 0 it is a plate that turns across the air. The turning is worked out as if it knew where it will be, so that a tail of 1000 doesn't swing past; what it takes is paid for out of the speed.
+- `whirl`: first as a real top gives way, by its turning force over its spin. In life that is a lean to the side, out of the picture, and the lie in the picture hardly changes; in the picture the disc had turned over after 10 m. So it holds 8 times as firmly, and thrown at 20 m/s with 8 turns a second it goes 40 m in 3.4 s, about what a good throw does. Without whirl it tumbles down after 9.
+- what is up is decided as it sets out and stays until it touches something. First it went by the side it flew to, as the plain number does: a glider thrown hard stood in the air on its tail, because past the upright its lift turned round. Seen in a picture of the page, by no test. Now it loops, and there is a test.
+- own arc tangent: `Math.atan2` isn't promised to be the same everywhere. A guess by three products, put right once by sine and cosine of its own.
+- `carries`: the test for a glide, with the game's own times and limits in the docs. (Over 1 rather than its 0.74: here it is the whole weight.)
+- results as before: 270,000 steps with 5,500 meetings the same to the last bit as 0.65.0, and as fast; a disc takes twice to three times as long as a ball.
+- the page, `examples/glide/`: a window shows from close by how it lies to the air, as on the field it is three characters thick. Looked at as pictures drawn from its grids at 280, 360, 390, 740 by 360 and 1280.
+- the line on `foot()`: it lets go only while `step()` runs.
+- not checked: a real browser or phone, Safari, Firefox, and the game with it.
+- 2 Jan, tried by the batting game. It took the rest and kept its own glide, and found two faults, both repeated first. Lift from a function went by the side the nose was on: a thing with its `angle` at 0 thrown to the left was pulled down. It is towards its top now, also tail first, and `wing` with it. And `body.drag += 0.1` on what `wing` made is a string, which counted as the normal number without a word: it is said now.
+- why it kept its own: a nose took 9.2 radii of way to come round, however stiff the tail, as the air that slows the turning grew with the tail. Now a stiff one is slowed no more than keeps it from swinging past. What the turning needs comes out of the way, and a tail of 1000 used up all of it, so it turns no faster than a tenth of that is enough for. The disc and the glider fly as before, to the last bit.
+- tests: 13 more in `tests/fried-body.test.js` (48).
+- gates run: see the pull request.
+
+## 113. Things that lie still, stick and float (0.83.0)
+- id: 113 (108 to 112 are taken by open drafts)
+- date: 2026-12-29
+- friction evidence: a batting game used fried-body hard and wrote down 15 things; 1 to 11 are about the rules. It froze and woke bodies by hand (a new body each time), added a stickiness of its own to every body on sticky ground, held things at the water's top because they trembled there, and kept a map from bodies to what they are.
+- change, `addons/fried-body.js`: `rest` and `wake()`, a surface's `tack`, water with a level from `place`, a push from `place`, `data`, `sides`, `share` in what `hit` says, the speed of a box said of the box itself.
+- all of it off unless asked for: 270,000 steps with 5,500 meetings are the same to the last bit as 0.65.0.
+- sleep: still is a place left by less than a fiftieth of a radius, not a speed: with a limit on speed no heap ever slept, as round things in one stir for good. A blow used to wake a whole heap, link by link; now who is woken by a neighbour that was still itself starts half way to sleep again. What lay on something that went away is woken with it, so nothing is left hanging.
+- 12 lying still, `meetAll` included, Node 22 on a cloud machine: 0.0029 ms a step before, 0.0029 with sleep off, 0.00016 asleep and apart, 0.00027 asleep and touching. 36 that move: 0.007 to 0.009 before and after.
+- water: the first try let the push jump from nothing to all at the top, which is the trembling. It goes by the share of the ball that is under, and the step looks at where the body will be, so a thing comes to rest.
+- `crosses` keeps what a game wrote into `out`: the docs promise that, and the games lean on it. So it isn't wiped; a box says its own speed, and that is taken off again.
+- `sides` stayed small, as the ground alone knows of them. Two crates that touch by their corners would be another kind of meeting, by faces and edges, for every pair: not in it.
+- lines in the docs for the rest: no joining or removing inside `each`, a trampoline is `strike`, `meet` across two worlds; and a warning for tyres seen from the side.
+- known: a light thing held down in the water by a heavy one doesn't sleep, nor does the one on it. 40 piled deep in a pit go on stirring and most stay awake.
+- 2 Jan, tried by the batting game, which takes it for all that lies about. Two faults, both repeated first. A ball wedged on two others never slept: it was asked to be held from below by more than half; held by both at a slant counts now. And `glue` was a mark that game already had on its mud, so it stuck twice, unasked: it is `tack`, and the changelog says which names are new. What `place` says of `water` counts only as a number, for the same reason.
+- looked at over a hundred heaps then: most that stayed awake only turned on the spot, one against the other, for ever. Under 2 radians a second that is still now, and in a heap 3 hundredths of a radius is, not 2. Left awake after 40 s, 15 on the flat: 59 of 300 before, 4 now; 40 on the flat: 632 of 800 before, 20 now. With 5 hundredths nearly all slept, but some in mid roll: woken, they went on by up to two radii.
+- its wishes: `sleep()`, for the thirteenth that moves; what has sides comes round on top of the water, which no step did as nothing there turns it; `lies`, the angle at which a long thing drawn upright lies. All small, and off.
+- the page, `examples/pond/`. Looked at as pictures drawn from its grids at 280, 360, 390, 740 by 360 and 1280. The first time two crates lay on each other on their corners: something with sides now lies down on what it lies on, not only on the ground.
+- not checked: a real browser or phone, Safari, Firefox, and the game with it.
+- tests: 18 more in `tests/fried-body.test.js` (66).
+- gates run: see the pull request.
+
+## 114. An app's list of files can't fall behind (0.84.0)
+- id: 114
+- date: 2027-01-02
+- friction evidence: James wants names for fried's engines, each imported as it's needed. A name will be a file that hands on its parts. Tried in a scratch copy: when such a file, or any other, comes to import one more, an app that lists its files by hand gets a warning from the sync and then a blank page (`ERR_MODULE_NOT_FOUND`). 23 of the 49 files in `addons/` need others today, `fried-far` five of them.
+- change, `tooling/fried-sync.mjs`: `"needs": true`. What a copied file imports by a path is copied too, and what that imports. It goes where the importing file looks for it, which in a flat target can be a folder up. A `.d.ts` brings the `.d.ts` files it names.
+- off unless asked for: an app that has its own stand-in for a file, or a bundler that finds it elsewhere, must go on getting its warning and no more.
+- not a list of what each module needs, kept by hand: the docs have such a sentence, and it is what fell behind.
+- two things it refuses: to write outside the app's folder, and over a file that nobody listed and no sync put there (`--overwrite` does it).
+- not followed: `import()` with a path. fried's files have none.
+- tests: 7 more in `tests/fried-sync.test.js`. One copies every file of `addons/` by its name alone and opens it.
+- gates run: see the pull request.
+- consumers migrated: none. A `fried.json` without `needs` gives the same files.
+
+## 115. Changed copies with a list (0.85.0)
+- id: 115
+- date: 2027-01-02
+- friction evidence: James asked for "fried.custom": components or modules that were changed, that deviate from the main one and can be used, without changing the system. Until now an app that changed a copy of fried's got stuck: the sync stops at it, and the only ways on were to change fried for everybody or to drop the change.
+- change, `tooling/fried-custom.mjs`: a file of the app's own in custom/, and a list beside it: what it is a copy of, the version and commit it began from, and why it was changed.
+- what was changed isn't written down by anybody. It is worked out from the main file of that commit, so it can't be wrong. Only the reason is a person's.
+- kept in the app and not in fried: one source of truth, and a change that turns out to be good for all is made in fried, by hand, as ever.
+- an update is a three-way join by lines (`git merge-file`), with the file it began from as the middle. Tried on the real `fried-body`: a changed constant and a new hitter on 0.60.0 were joined to 0.63.0 without help. To draft 73, where new lines stand right beside the constant, they weren't: the copy stayed on 0.63.0 and worked, and both stood side by side.
+- a join without a clash isn't yet a working file, so the app's own test runs on it, and the copy is put back when it fails.
+- `--cover` came out of trying: most of what an app wants different is one function or one list, and `export * from` with an export of the same name beside it is plain JavaScript. It has nothing to join.
+- not done: settings saved as a changed copy (for a front screen), a changed copy that the other modules use too, and types for one.
+- `tooling/fried-sync.mjs` exports `runCommand` for it, and names the copies that wait.
+- tests: `tests/fried-custom.test.js` (12), on a small fried with a history of its own.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 130. One map, drawn many ways (0.86.0)
+- id: 130
+- date: 2027-01-02
+- friction evidence: James: "Maps and minimaps to become fried modules too for rendering in different ways a map". The taxi draws its city map and its little map itself, each tied to its own list of streets, and the village draws its own again. Another look meant writing the map anew.
+- change: `addons/fried-atlas.js`, `addons/fried-atlas-looks.js`, `addons/fried-minimap.js` and `addons/fried-atlas-tilt.js`. Three things are kept apart: the map (the game's, only read), the look (what a street turns into) and the view (what is seen of it). A look never sees the map, only one character at a time with what lies there and beside it, so a new one is a page long and works for every map.
+- not one of `fried-terrain`'s drawings: that uncovers ground whose heights are known in places. The table uses it for its hills.
+- a word list in the middle: a map says "jacaranda-row", a look knows seventeen sorts. `as` joins them, and a word nobody explains is said once in the console.
+- the ground is painted in tiles of 32 x 16 characters. The first way painted the whole window at each step: 2 to 4 ms a picture while somebody walks, now 0.01 to 0.09 for a minimap. The smallest thing on the screen is always the same for one spot of the map, so nothing shimmers when it is pulled.
+- zoom goes in steps of the square root of two and by whole characters; `smooth` tells the canvas what lies between and draws nothing of its own. So 8-bit is the start and smooth a setting.
+- found on the way: houses of one size came out in three sizes by where they fell between characters (they are set on whole ones now); streets thinner than a character had gaps when one ran exactly between two rows, which a test at five turns and five distances found; where a thin street moved over by a row its line broke (`─` above `─`), so it takes the corner too now (`─┐`, `└─`); a contour that ran level looked like a street.
+- works with `fried-world` (a draft of its own, 76) but doesn't need it. What waits for 76: rules that fill a map in, mounds written as data, and endless ground.
+- measured (Node 22, a cloud machine, 72 x 63 characters): a screen anew 2.1 to 4.2 ms, pulled 0.04 to 0.13, still with names 0.05 to 0.16, tilted 2.2. Minified and packed: the atlas 11.4 KB, all six looks 3.7, the minimap 1.9, the table 2.4.
+- left out: finding the way from here to there (a game hands in the line), fog over what nobody has seen yet, several floors of one house.
+- not checked: a real browser or phone, Safari, Firefox, a screen reader, two fingers on glass, a whole game with it.
+- tests: `tests/fried-atlas.test.js` (19) and a consumer in `tests/types/atlas.ts`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 126. A whirl that stays, and a splash that starts small (0.87.0)
+- id: 126
+- date: 2027-01-02
+- friction evidence: James, of Pivot's Dynamix: "Clicking immediately makes effect, isntead of simulating from its source." and "Why doesn't vortex appear? When swirling".
+- found, the splash: `splash` puts a dome six rows wide, a disc of ink and its jets down in one go, before the first step: at eight pictures a second the first one already showed a ring eleven rows out.
+- found, the whirl: the water did turn, 22 rows a second round a circle of five. But carrying speeds along a grid rounds them off a little at every step, `swirl` feeds an eddy at its middle and so draws it in, and all of it slows by `stirLife`: after 1 s it was a speck two rows wide, after 2 s half as fast, in a river gone in 1 s. And nothing in the picture showed that water turned.
+- change: `whirl` and `watch` in `addons/fried-fluid.js`. What a stroke sets turning is noted at the corners of the squares, goes with the water and is forgotten by `whirlLife`; where the water turns slower than is noted it is turned on, as a stream function, so it heaps up nowhere. Each whirl has an eye, that gathers what was stirred raggedly into one round hill of turning and drains a little, which makes the dip.
+- what counts as a whirl: first any push whose water turned more than it sheared. Every plain stroke then left four or five of them, its eddies kept alive. How strong or wide they are doesn't tell them apart; where the stroke went does: it has to have gone round, more than a third of a turn lately and always the same way (`goesRound`), each stroke taken up where the last one ended, so two fingers don't mix.
+- the arms: foam carried round by the water winds itself into a plain disc within two turns. So it is drawn under sooner inside a whirl, and shed afresh along two arms that go round at about half the speed of the water.
+- ink: seen on the page, a small swirl was one bright disc of ink with the whirl unseen under it. So `draw` shows the ink of a whirl along the same two arms (`wound`), with open water between them and in the eye. How much ink there is doesn't change by it.
+- floats: near a whirl they were thrown out, since the rim stands high and a crest shoves a float on up to five times as fast. In a whirl they aren't shoved but held on their round, and drawn in.
+- `splash({ over, mouth })`: as much water as the dome holds, through a small mouth, gently, then hard, then gently. No jets.
+- measured (Node 22, 98 x 100, four rocks, a step and a picture): idle 1.26 ms before and 1.27 after; while whirls turn 1.68 and 2.02, in a river 1.98 and 2.29; splashes 1.81 and 1.83. Round the eye: before 13 rows a second after 1 s and 3 after 6 s, now 14 after 3 s and 9 after 6 s (`whirlLife: 6`).
+- not changed: water without `whirlLife` and `over`, 720 pictures compared with the version before, every character: none differ. A plain stroke with `whirlLife` on is the same too.
+- hardened: 140,000 steps of swirls and splashes with any settings, sizes, edges, rocks, walls and gravity: no number that isn't one, no character outside ASCII, nothing faster than the limits allow. Left alone it comes to rest as often as it did (30 of 280 waters still moved a little after 200 s, and 30 before).
+- tests: 7 more in `tests/fried-fluid.test.js`.
+
+## 145. Things with corners (0.88.0)
+- id: 145
+- date: 2027-01-02
+- friction evidence: James, 2 Jan: "I'd also like fried to have collision, destruction, buoyancy, currents. This will come in, handy in "what floats" a pirate game". `fried-body` is round in every meeting, and its docs say so: "Not in it: boxes that tumble on their corners, towers that bear weight".
+- change: `addons/fried-solid.js`, a module of its own and not a flag in `fried-body`: round things that touch in one point can be worked out exactly, one after the other; corners in a stack push on each other all at once and need to be solved together.
+- how: soft contacts in four slices of a step, warm started, as Box2D's third version does it. Tried on a tower of 12 and a pyramid of 105: both asleep within a second.
+- found on the way: a crate that slid over a deck of planks turned a somersault at every seam. Leaving out the covered edges of the deck wasn't enough: the crate's own front edge met them. Now an edge isn't touched either way where it would meet a covered one.
+- found on the way: what rouses a sleeping heap in the middle of a step had its contacts left out for that step, so it dropped by 3 mm each time.
+- what is fast goes to where it is first stopped, and not further in that step: it loses a sixtieth of a second and never a wall.
+- not checked: a real phone, Safari, Firefox, any game with it.
+- tests: `tests/fried-solid.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 146. What floats (0.89.0)
+- id: 146
+- date: 2027-01-02
+- friction evidence: the same words of James (entry 145). `fried-body`'s water (0.83.0) carries a ball by how deep it lies; a ship has a length, a list and an inside.
+- change: `addons/fried-float.js`. It needs nothing of `fried-solid`: any object with a shape and a weight will do, and its test has one of its own.
+- why all forces go into one small sum (three by three) solved at once: pushed by what was true before the step, a light box on water jumps off it, and the more so the larger the step. As it is, 1 kg/m³ stays down at 10 steps a second.
+- why it takes gravity over (`borne`): what floats has to move water as well as itself. Gravity added for the thing alone, a slice of the step at a time, left it with a speed of 6 cm/s in its numbers while it lay still, and half a centimetre off.
+- why what bobs sends out waves (`ripple`): drag goes with the square of the speed, so a small bob would never end.
+- measured: draught within a millimetre of what Archimedes says, a beam half as heavy as water on its corner at 45 degrees, water through a hole as Torricelli has it.
+- not checked: a real phone, Safari, Firefox, any game with it.
+- tests: `tests/fried-float.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 147. What comes apart (0.90.0)
+- id: 147
+- date: 2027-01-02
+- friction evidence: the same words of James (entry 145). `fried-body` can split a ball in two and nothing else breaks.
+- change: `addons/fried-break.js`. In joules for a square metre of crack, since those are known for glass, stone and wood; a strength of our own would have to be guessed anew for every thing.
+- the first way gave every crack near a blow its share at once: 60 J on a wall spread over 40 seams and broke none, and 900 J broke nearly all of 48 bricks apart. Now the nearest is offered all of it and the next what is left: a ball makes a hole.
+- why `meet` slows the ball by what the cracks cost: otherwise a ball that has broken a plank bounces off the splinters, which weigh ten times as much.
+- rooms and gaps: found from where the walls lie, so no game has to list which plank keeps which room dry.
+- for `fried-blast`: `hit` takes the place and the energy its `onReach` tells.
+- not checked: a real phone, Safari, Firefox, any game with it.
+- tests: `tests/fried-break.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 148. Water that goes somewhere (0.91.0)
+- id: 148
+- date: 2027-01-02
+- friction evidence: the same words of James (entry 145). `fried-fluid` has a current for the water it draws; a thing off that picture had none to ask.
+- change: `addons/fried-current.js`. Plain pieces that add up and no grid, so it reaches as far as the world does and costs nothing where nobody asks.
+- why a swirl that turns like a wheel inside and ever more slowly outside: that is how real ones go (Kaufmann, 1962), and nothing in its middle is infinitely fast.
+- why the tide stands still at its highest: in a bay it does, and it gives a game its turn of the tide.
+- not checked: a real phone, Safari, Firefox, any game with it.
+- tests: `tests/fried-current.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 149. A ship to break (0.92.0)
+- id: 149
+- date: 2027-01-02
+- friction evidence: four modules that were never used together. Each had its own tests and all of them passed.
+- change: `examples/ship/`, a ship of 35 parts with three rooms, and `tests/helpers/hull-cost.mjs`, which times all four.
+- found by it in the modules: things that touched each other afloat on a calm sea fell asleep there and stayed behind when the sea rose. What swims doesn't sleep now; what lies on the bottom does.
+- found by it: cargo dropped from 4 m goes through the deck. That is right, 1 t from there brings 40 kJ and a plank holds 7; so the page lets it down from just over what lies there.
+- not checked: a real phone, Safari, Firefox, how it sounds.
+- tests: `tests/ship-page.test.js`.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 140. A blast, near and far (0.93.0)
+- id: 140
+- date: 2027-01-02
+- friction evidence: the owner asked for explosions in his games, and the plan for them (the draft of `fried-blast`) found no sound for one: the biggest thud there is, is a bat's, and over in half a second.
+- change: `boom({ size, far, wet })` in `addons/fried-foley.js`, and `BOOMS`, its recipes. Nothing in `fried-sound` changed.
+- why in `fried-foley`: it's a thing that happens, told in plain numbers, and it uses what is there: the hush, slow motion, the splash and its drops.
+- why a list of recipes of its own: they are 31 seconds of sound, 2.7 MB and some 35 ms of a cloud core to work out, which a game about a bat shouldn't carry.
+- why pieces and not one sound for each distance: what changes with distance is their shares. The crack goes as the square of the loudness, the tail slowest, so far off it's nearly all tail, as thunder is.
+- from sources: a blast's peak falls about 25 dB for ten times the distance (Sorrell, Gee and others, blast tests of 30 and 120 lb of C4, Proc. Meetings on Acoustics 46, 040004). Here it's half at `near` (20 m) and 20 dB for ten times from there on: with more a game hears none of them.
+- from sources, under water: the gas blows a bubble that falls shut and opens again, each time weaker and sooner; 42 thousandths of a second for a charge of 31 g at 18 m, a quarter of a second for 4.7 kg at about 10 m
+  (Dall'Osto, Dahl and Chapman, Acoustics Today 19, 1, 2023). Here 0.07 to 0.27 by size, three times.
+- measured, rendered by `tests/helpers/offline-audio.js`: half of it lies under 620, 230 and 50 Hz for the smallest, a middle and the biggest; 2.4 seconds until the biggest is 40 dB down. On a small phone's loudspeaker (over 450 Hz) the biggest is 5 dB under what it is on a good one, since noise and a square wave go along with what is too low for it.
+- a row of them: every sound gets a share of the room that is left, so tails would eat up the next blast. One that goes off within the first third of another's tail has none of its own, unless it's half as loud again. Twelve, 0.2 seconds apart, then each stand 6 dB and more over the moment before. Forty at once stay under the whole.
+- not checked: how it sounds to an ear; a real phone; with the blasts themselves. How loud the pieces are beside each other is choice.
+- tests: 4 more in `tests/fried-foley.test.js`, and the button on its page.
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 116. Something goes off (0.94.0)
+- id: 116 (107 to 115 are taken by open drafts)
+- date: 2027-01-02
+- friction evidence: James, in his notes of 31 December, wants explosions next, after the physics.
+- change: `addons/fried-blast.js`, a module of its own on top of `fried-body`, which didn't change: it uses `shove`, `dent` and `remove` and nothing hidden. No blast, no difference, tested to the last digit.
+- the fall-off is real. Measured kicks on a wall for 5 to 15 m from a charge (Rigby and others, 2014, table 2), times the distance, are the same within 7%: one over the distance. So `power` 600 is about a kilogram of TNT on the ground, and a game that wants more than life says more. Closer in a real one is harder; `near` keeps that from being without end.
+- a ball of 0.6 kg got 1,000 m/s out of three times that. Nothing is carried faster than what carries it, so the front's speed is the most a thing gains.
+- the kick goes by the area turned to it, so four pieces of half the radius get together what the whole one would have. What breaks is not decided here: `onReach` tells of each thing before it is pushed, and what it adds is pushed in the same step.
+- a chain is a list of fuses, each taken off as it is lit, so it can't go round. With 40 barrels on the page it ends.
+- `felt` remembers for a second, or a chain of twenty stops the game twenty times.
+- tried with the drafts for ships (`fried-solid`, `fried-break`). A flat hull 9 m long was taken for a ball of 130 m² and flew off at 5 m/s. Where a world says with `facing` how much a thing turns to a point, that is taken, part by part, and the distance is to its side and not to the circle round it.
+- trying it showed three more. The biggest piece of what broke got the push of the whole ship: 565 m/s. It is measured again now. What came apart in a crash while the front was still on its way was pushed afresh at every step: 1,038 m/s, 450 now. And without the false size a ship hardly broke, as the kick on a whole ship is little work: `hit.energy` adds up what each part gets.
+- not in it: walls that throw it back, the pull after the push, blasts under water.
+- tests: `tests/fried-blast.test.js` (14, one of them with `fried-solid` and `fried-break`).
+- gates run: see the pull request.
+
+## 117. What an explosion looks like (0.94.0)
+- id: 117
+- date: 2027-01-02
+- friction evidence: as 116. `fried-fire` has flames that rise from fuel and sparks, and nothing that swells, breaks up and turns to smoke.
+- change: `addons/fried-burst.js`. All of a burst follows from its age: no state to step, so a hit stop holds it still and the same seed gives the same picture at any number of pictures a second. 12 a second as it comes, `smooth` up to as fine as the screen shows.
+- flashes: three in a second over a quarter of the view is where it becomes dangerous to some (WCAG 2.3.1). However many go off, two in a second light up the picture, and none with `calm`.
+- heard by `fried-foley`'s `boom`, in the example from near by, from 200 m off and as under water. Its sounds are `{ ...FOLEY, ...BOOMS }`: with `BOOMS` alone a blast under water has no splash to play, and says so.
+- seen in pictures and mended: the fire had corners, as far from its middle a heat below 0 times a distance below 0 came out hot; the smoke fell to bits too early; at 280 the slider's words ran into each other.
+- cost: twenty glows on top of each other took as long as twenty balls of fire, and nobody sees more than four.
+- the page, `examples/blast/`. Looked at as pictures drawn from its grids at 280, 360, 390, 740 by 360 and 1280.
+- not checked: a real browser or phone, Safari, Firefox, how the bang sounds, and any game with it.
+- tests: `tests/fried-burst.test.js` (13, the page at six sizes among them).
+- gates run: see the pull request.
+
+## 125. Maps somebody makes (0.95.0)
+
+- the ask: James, for Bat That Ori and his taxi game: a curated map, in 2D and 3D, with zones where something can happen, models anybody can bring, and ground that goes on where the data ends. "As a setting of course."
+- looked at first: the slime game's road (places, things laid by dice, clearances by hand), the village's list of places, the taxi's streets (real lines and heights, all else invented by rule), `fried-terrain`, `fried-far`, `fried-drivers`, `fried-forge`. All three games had written the same thing three times: dice by spot, room round things, pieces that come and go. None could be edited.
+- one way of measuring for all: x along, y away, `up` over the ground. A side view looks along y, a map from above looks down, 3D is both. That is why one map can be all three.
+- what a rule puts down is a function of the seed, its own name and the spot. No list is walked through in order, so a piece is the same from whichever side one comes, and moving a house shakes no tree a street further on. Two of its own that stand too close are settled by a number each has: the luckier one stays, if it stands at all. That needs to look only at the neighbours.
+- who wins is one sentence: real data, the hand, rules in their order. The thing says which it is (`by`).
+- `Math.cos` differs in its last digit between browsers, so sine, cosine and the way a line points are the piece's own.
+- found on the way: water has two heights, its own and its floor's; a clearance belongs to a thing as often as to its kind; a word that nothing reads (`room` for `keep`) has to be said, or an AI's map looks right and isn't.
+- kerbs went across every crossing that grew. A strip asks now whether another street lies there.
+- 2 January, tried in Bat That Ori: a rule on a layer filled the road's length, so hills at a quarter of the speed stood from 520 to 1280 where 130 to 320 is seen, and nothing said so. A layer has its own stretch now (`size` times `depth`, and a screen, `view`), its own pieces and its own walker: those round the player held the layer's things at the road's place, the same slip. `in` and `not` of a rule on a layer were not read at all; they are, in its lengths. A zone's step: the state by the hand, the box first, no words put together: 0.42 us to 0.15 for three, 4.2 to 0.9 for fifty, the same events over 120,000 chance steps.
+- then a whole street made by hand (2.4 km, 295 things, 11 zones) flew on it, the same to the last bit as with the game's own reader, and its first part is in the tests. `on(x)` is asked several times a step and looked through every area each time: from the side the ends of the areas are in order now and the last stretch is remembered, 0.20 us to 0.03 with 15 areas, the same answers over 240,000 questions, right at the ends too.
+- left out: lanes on streets that grew, plots, walking round things, a zone's events over a network, and any look: how a tree is drawn is the game's.
+- not checked: a real browser or phone, Safari, Firefox, a whole game with it, map data as big as the taxi's.
+- drawn by `fried-atlas` and `fried-minimap`, which went in before it with a stand-in of a world: 25,000 spots of three maps the same as the world says but for edges, and where a street crosses an area (`on` gives the area, the atlas draws the street; the docs say so).
+- tests: `tests/fried-world.test.js` (30), `tests/map-maker-example.test.js` (5).
+- gates run: see the pull request.
+- consumers migrated: none.
+
+## 135. Types for fried-mesh (0.96.0)
 - id: 135
 - date: 2027-01-02
 - friction evidence: a strict check run straight on fried's type files stops at `addons/fried-maps.d.ts(2,27)`: no declaration for `./fried-mesh.js` (TS7016). Every app written in TypeScript that imports the maps, and checks strictly, meets it. fried's own types test didn't, since it never used the maps.
