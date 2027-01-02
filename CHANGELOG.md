@@ -7,6 +7,18 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [Unreleased]
+
+### Added
+- `fried-plates` (new): worked metal under the words of a UI, as a setting that starts off. Gold frames one step finer, buttons that show whether they are chosen, off, under the mouse or where the Tab key is, and a stone to hold a slider by. `ui.skin = createPlates({ canvas })` puts it on any UI of `fried-grid-ui`.
+- `fried-front`: `ornate: true`, and `screen.ornate` while it runs. `fried-panel`: `plates: createPlates` with `ornate: true`, and `panel.ornate` while it runs; a game that doesn't bring the metal loads nothing more.
+- `fried-grid-ui`: `off` for a button that can't be pressed now, `mark` for a place on a slider with a skin, `fitText`, and `ui.say` to tell a screen reader what has just happened. A screen reader hears whether a button is chosen or off.
+- `examples/ornate-look/`: a page with a switch for it.
+
+### Changed
+- `fried-grid-ui`: a button's label that is longer than its box ends in "…"; it was written over what stands beside it. Where the Tab key is, a mark stands before the words.
+- `fried-front` takes its metal from `fried-plates`: an app with a copy of it needs that file too. The pictures are the same.
+
 ## [0.113.0] - 2027-01-02
 
 ### Added

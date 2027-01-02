@@ -347,7 +347,7 @@ export function createPanel({
     let row = [], used = 0; for (const b of list) { if (row.length && used + gap + b.w > w) { rows.push(row); row = []; used = 0; } used += (row.length ? gap : 0) + b.w; row.push(b); } if (row.length) rows.push(row);
     return rows.map((row) => ({ h: 3, draw(x, y) {
       let spare = w - row.reduce((n, b) => n + b.w, gap * (row.length - 1)), at = x;
-      row.forEach((b, k) => { const more = Math.floor(spare / (row.length - k)), W = b.w + more; spare -= more; if (gui.button(b.id, at, y, b.text, { w: W, h: 3, box: true, on: b.on, edge: T.faint, label: b.label || b.text }) && !job) { b.go(); redo = true; } at += W + gap; });
+      row.forEach((b, k) => { const more = Math.floor(spare / (row.length - k)), W = b.w + more; spare -= more; if (gui.button(b.id, at, y, fitText(b.text, W - 2), { w: W, h: 3, box: true, on: b.on, edge: T.faint, label: b.label || b.text }) && !job) { b.go(); redo = true; } at += W + gap; });
     } }));
   }
   const lines = (text, w, ink = T.dim) => wrapText(text, w).map((t) => ({ h: 1, draw: (x, y) => { gui.text(x, y, t, ink); } }));

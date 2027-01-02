@@ -258,7 +258,7 @@ export function createFrontScreen({ front, picture, metal, words, size, look = F
   function shelfBox() { const list = front.versions(), per = perLeaf(), shown = Math.min(per, Math.max(1, list.length)), w = Math.min(box.cols - 2, 60), h = 3 + ROW * (1 + shown) + ROW + 1; return { x: Math.floor((box.cols - w) / 2), y: Math.max(0, Math.floor((box.rows - h) / 2)), w, h, per, shown }; }
 
   /** The ornate look, on or off while it runs. */
-  function wear(on) { if (!!fancy === !!on) return; if (on) fancy = createPlates({ canvas: metal, look, rendererOptions, ...(rendererOptions.makeCanvas ? { makeCanvas: rendererOptions.makeCanvas } : {}) }); else { fancy.destroy(); fancy = null; } laid = ""; fit(); if (!fancy) metallic.invalidate(); }
+  function wear(on) { if (!!fancy === !!on) return; if (on) fancy = createPlates({ canvas: metal, look, rendererOptions, ...(/** @type {any} */ (rendererOptions).makeCanvas ? { makeCanvas: /** @type {any} */ (rendererOptions).makeCanvas } : {}) }); else { fancy.destroy(); fancy = null; } laid = ""; fit(); if (!fancy) metallic.invalidate(); }
   const like = (id, lit, off = false) => (off ? "off" : lit ? "on" : gui.hot === id ? "hot" : ""), inkOf = (lit, hot, off) => (fancy ? fancy.ink(off ? "off" : lit ? "on" : hot ? "hot" : "") : off ? look.faint : lit ? look.accent : hot ? look.ink : look.dim);
   function polished() {
     const P = fancy, s = box.scene, all = (b, kind, state) => P.plate(kind, b.x, b.y, b.w, b.h, state); P.begin(); P.fill(0, 0, box.cols, box.rows); P.clear(s.x, s.y, s.w, s.h); all(s, "scene"); all(box.head, "plaque", like("versions", false));

@@ -19,7 +19,7 @@ export function createButtons({ canvas, under, size, buttons, ornate = true, ren
     const { w, h, dpr } = size(), wide = Math.max(1, Math.round(8 * dpr)) / dpr, cols = Math.floor(w / wide), rows = Math.floor(h / wide / 2);
     if (grid.cols !== cols || grid.rows !== rows) grid = createGrid(cols, rows);
     letters.resize(cols, rows, cols * wide, rows * wide * 2, dpr); plates.resize(cols, rows, wide, dpr);
-    grid.clear(" ", theme.ink, TRANSPARENT); gui.skin = ornate ? plates : null; plates.begin(); gui.begin(grid, ptr.inside ? { x: Math.floor(ptr.at.x), y: Math.floor(ptr.at.y), down: false } : { x: -1, y: -1, down: false });
+    grid.clear(32, theme.ink, TRANSPARENT); gui.skin = ornate ? plates : null; plates.begin(); gui.begin(grid, ptr.inside ? { x: Math.floor(ptr.at.x), y: Math.floor(ptr.at.y), down: false } : { x: -1, y: -1, down: false });
     const list = buttons(), each = Math.floor(cols / list.length); let pressed = null;
     list.forEach((b, i) => { if (gui.button(b.id, i * each, 0, b.label, { w: i < list.length - 1 ? each : cols - i * each, h: rows, box: true, on: b.on })) pressed = b; });
     gui.end(); plates.end(); letters.draw(grid);

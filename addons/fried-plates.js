@@ -7,7 +7,7 @@
 //   const ui = createGridUi(plates.theme); ui.skin = plates;
 //   plates.resize(cols, rows, 8, devicePixelRatio);        // the words' own characters, the width of one in CSS pixels
 //   // each time it is drawn:
-//   grid.clear(" ", 0, TRANSPARENT); plates.begin(); ui.begin(grid, pointer);
+//   grid.clear(32, 0, TRANSPARENT); plates.begin(); ui.begin(grid, pointer);
 //   ui.button("go", 2, 2, "sail", { box: true });          // as ever
 //   ui.end(); plates.end(); words.draw(grid);
 //
@@ -71,7 +71,7 @@ export function createPlates({ canvas, look = {}, makeCanvas = () => document.cr
   function picture(w, h, paint) {
     const cols = Math.max(1, Math.floor(w / fine)), rows = Math.max(1, Math.floor(h / fine / 2)), W = cols * fine, H = rows * fine * 2, out = makeCanvas(), grid = createGrid(cols, rows); out.width = w; out.height = h;
     if (!press) { scratch = makeCanvas(); press = createGridRenderer({ canvas: scratch, pixels: true, alpha: true, fill: 1.3, weight: "700", makeCanvas, ...rendererOptions }); }
-    grid.clear(" ", 0, TRANSPARENT); paint(grid, fine / dpr); press.resize(cols, rows, W / dpr, H / dpr, dpr); press.draw(grid);
+    grid.clear(32, 0, TRANSPARENT); paint(grid, fine / dpr); press.resize(cols, rows, W / dpr, H / dpr, dpr); press.draw(grid);
     out.getContext("2d").drawImage(scratch, 0, 0, W, H, (w - W) >> 1, (h - H) >> 1, W, H); return out;
   }
   // (At most a few hundred: a page that gives its boxes ever other sizes begins anew.)

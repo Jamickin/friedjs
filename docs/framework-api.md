@@ -3002,14 +3002,15 @@ import { createGrid, createGridRenderer, TRANSPARENT } from "./addons/fried-grid
 import { createGridUi } from "./addons/fried-grid-ui.js";
 import { createPlates } from "./addons/fried-plates.js";
 
-const plates = createPlates({ canvas: under });                              // a canvas of its own, under the words
-const words = createGridRenderer({ canvas: over, pixels: true, alpha: true });
+const under = document.createElement("canvas"), over = document.createElement("canvas");   // the metal's canvas lies under the words'
+const plates = createPlates({ canvas: under }), pointer = { x: -1, y: -1, down: false }; let sound = true, volume = 0.5;
+const words = createGridRenderer({ canvas: over, alpha: true });
 const ui = createGridUi({ theme: plates.theme }), grid = createGrid(40, 30); ui.skin = plates;
 words.resize(40, 30, 320, 480, 3); plates.resize(40, 30, 8, 3);              // 8: how wide a character is in CSS pixels; 3: the screen's pixels to one
 
 function draw() {
-  grid.clear(" ", 0, TRANSPARENT); plates.begin(); ui.begin(grid, pointer);
-  if (ui.button("play", 1, 1, "play", { w: 12, h: 3, box: true })) play();
+  grid.clear(32, 0, TRANSPARENT); plates.begin(); ui.begin(grid, pointer);
+  if (ui.button("play", 1, 1, "play", { w: 12, h: 3, box: true })) console.log("play");
   if (ui.button("sound", 14, 1, "sound", { w: 12, h: 3, box: true, on: sound })) sound = !sound;
   volume = ui.slider("volume", 1, 5, 25, volume, { h: 3, mark: 0.5 });
   ui.end(); plates.end(); words.draw(grid);
@@ -3023,7 +3024,7 @@ look what it is. It starts nowhere by itself: a UI wears it once it has a `skin`
 - With `ui.skin`, `ui.box`, `ui.slider` and every `ui.button` that has a `box` are drawn by it. A button is resting, `hot` (under the mouse), `on` (chosen),
   `key` (where the Tab key is) or `off`. Without a skin they look as they always did.
 - On their own: `plate(kind, x, y, w, h, state)`, kind `"slim"`, `"button"`, `"panel"`, `"plaque"` or `"scene"`; `slider(x, y, w, value, { state, mark, tint, tall })`;
-  `fill` and `clear`; `ink(state)`, what the words on it are written in; `within(from, to)`, only between these rows, for a list that scrolls.
+  `fill` and `clear`; `plateMetal(kind, w, h)` is the bare shape, for `fried-ornate`; `ink(state)`, what the words on it are written in; `within(from, to)`, only between these rows, for a list that scrolls.
 - Each plate is carved once and then put down as a picture. Buttons are one picture for all lengths, so a page of thirty carves two or three.
   `end()` draws only if something is other than last time, and says whether it was.
 - Who wears it already: `createFrontScreen({ ornate: true })` and `createPanel({ plates: createPlates, ornate: true })`. Both have `ornate`, on or off while they run. `examples/ornate-look/` is a page with a switch for it.
@@ -3058,7 +3059,7 @@ Widgets are known by the id you pass.
   `begin` the pointer only while it is there (`ptr.inside ? { ...ptr.at,
   down: ptr.presses.size > 0 } : { x: -1, y: -1, down: false }`, with
   `fried-pointer`). `button(id, x, y, label, { w, h, box, on, off })` returns
-  true when clicked; `row(id, x, y, w, label, value)` returns -1 / +1 for
+  true when clicked, never while `off`, and cuts a label that is too long with "…" (`fitText(text, room)` does that for any text); `row(id, x, y, w, label, value)` returns -1 / +1 for
   a click on the left / right of its value; `slider(id, x, y, w, value, { h, fg, bg, label, mark })` returns the new
   value, 0..1 (`h` rows take a finger: 1, and a thumb wants about 44 CSS pixels, so 3 of 16; from 2 on it has a knob through all of them); `scroll(id, x, y, w, h, total, { end, stick, drag, flick })` returns the first
   line to show (`drag: true` lets a finger pull the list, given a pointer

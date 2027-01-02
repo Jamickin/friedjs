@@ -41,7 +41,7 @@ test("fried-plates: the words on a button that isn't chosen are as easy to read 
 
 test("fried-grid-ui: a skin draws the boxes, and a button says what it is", () => {
   const g = createGrid(40, 12), ui = createGridUi(), seen = []; ui.skin = { plate: (...a) => seen.push(["plate", ...a]), slider: (...a) => seen.push(["slider", ...a]), ink: (s) => (s ? 0xffffff : 0x999999) };
-  const draw = (pointer = { x: -1, y: -1, down: false }) => { seen.length = 0; g.clear(" ", 0, TRANSPARENT); ui.begin(g, pointer); const out = [ui.button("a", 0, 0, "go", { w: 8, h: 3, box: true }), ui.button("b", 10, 0, "on", { w: 8, h: 3, box: true, on: true }), ui.button("c", 20, 0, "no", { w: 8, h: 3, box: true, off: true })]; ui.box(0, 4, 10, 4); ui.slider("s", 0, 9, 20, 0.5, { mark: 0.2 }); ui.end(); return out; };
+  const draw = (pointer = { x: -1, y: -1, down: false }) => { seen.length = 0; g.clear(32, 0, TRANSPARENT); ui.begin(g, pointer); const out = [ui.button("a", 0, 0, "go", { w: 8, h: 3, box: true }), ui.button("b", 10, 0, "on", { w: 8, h: 3, box: true, on: true }), ui.button("c", 20, 0, "no", { w: 8, h: 3, box: true, off: true })]; ui.box(0, 4, 10, 4); ui.slider("s", 0, 9, 20, 0.5, { mark: 0.2 }); ui.end(); return out; };
   draw(); assert.deepEqual(seen.map((s) => [s[0], s[1], s[6]]), [["plate", "slim", ""], ["plate", "slim", "on"], ["plate", "slim", "off"], ["plate", "panel", undefined], ["slider", 0, undefined]]); assert.equal(seen[4][5].mark, 0.2);
   draw({ x: 2, y: 1, down: false }); assert.equal(seen[0][6], "hot"); ui.tap(2, 1); assert.deepEqual(draw(), [true, false, false]); ui.tap(22, 1); assert.deepEqual(draw(), [false, false, false], "one that is off can't be pressed");
   assert.ok(!String.fromCodePoint(...Array.from(g.ch, (k) => k || 32)).includes("┌")); ui.skin = null; draw(); assert.equal(seen.length, 0); assert.ok(String.fromCodePoint(...Array.from(g.ch, (k) => k || 32)).includes("┌"));
@@ -49,7 +49,7 @@ test("fried-grid-ui: a skin draws the boxes, and a button says what it is", () =
 
 test("fried-grid-ui: words too long for their button are cut with a sign, and only then", () => {
   assert.equal(fitText("how smoothly", 12), "how smoothly"); assert.equal(fitText("how smoothly", 11), "how smooth…"); assert.equal(fitText("how smoothly", 5), "how…"); assert.equal(fitText("how", 1), "h"); assert.equal(fitText("how", 0), ""); assert.equal(fitText(42, 5), "42");
-  const g = createGrid(20, 3), ui = createGridUi(); ui.begin(g); ui.button("a", 0, 0, "how smoothly", { w: 9, h: 3, box: true }); ui.end(); assert.ok(String.fromCodePoint(...g.ch.subarray(20, 29)).includes("how sm…"));
+  const g = createGrid(20, 3), ui = createGridUi(); ui.begin(g); ui.button("a", 0, 0, "how smoothly", { w: 7, h: 3, box: true }); ui.end(); assert.ok(String.fromCodePoint(...Array.from(g.ch.subarray(20, 40), (k) => k || 32)).startsWith("how sm…   "));
 });
 
 /** A panel on a page of its own. */

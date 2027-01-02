@@ -2032,3 +2032,18 @@ Every change to FriedJS goes around one loop, and leaves an entry here.
 - tests: `tests/fried-camera.test.js`.
 - gates run: see the pull request.
 - consumers migrated: none.
+
+## 179. The ornate look for a UI, as a setting (unreleased)
+- id: 179
+- date: 2027-01-02
+- friction evidence: James, in Pivot, of its gold frames: "This will then be Fried's new kind of posture when it comes to UI. It'll be a native way to render a UI in this very ornate high fantasy style". In fried only the settings screen had it, drawn by code of its own; the tester's panel and a game's buttons were plain lines. He saw a picture of the panel in it, and said yes to taking it on.
+- change: new `fried-plates`; `fried-grid-ui` (`ui.skin`, `off`, `fitText`, `ui.say`), `fried-panel` (`plates`, `ornate`), `fried-front` (`ornate`; its metal is `fried-plates`' now), `examples/ornate-look`.
+- why it is a skin and not a new UI: a game's buttons stay where and what they are, and one line puts the metal on or takes it off while it runs.
+- why the panel is handed the metal and doesn't import it: five games carry a copy of the panel. None of them needs a new file, and none loads more.
+- why the words are brighter than in the picture he saw: on a button that isn't chosen they were darker than today's. They are at 11.7 to 1 now, today's at 10.9.
+- why one picture for all lengths of a button: the panel took twice as long to open, for carving every button anew. A page of thirty carves two or three, and keeps them while the panel is shut.
+- measured: in Node on a cloud machine with real canvases, 360 x 780 at 3.00: first opening 50 to 65 ms, 25 to 30 without; the next time 10 in both; a list that scrolls 9 ms a picture, 2.4 without; the settings screen with a slider in the hand the same in both.
+- not checked: a phone, a browser, a screen reader.
+- tests: `tests/fried-plates.test.js` (8). With the look off every picture is the same as before: the settings screen at five sizes (22 pictures), the panel at 280, 360 and 390.
+- gates run: see the pull request.
+- consumers migrated: none needed: the look starts off.
