@@ -2537,14 +2537,14 @@ distance, and to nothing over the last half of its reach. The front takes its ti
 - `blasts.arm(body, { from, wait, data, ... })`: it goes off by itself once at least `from` comes by it, in the measure of `power`, after `wait` seconds
   (between 0.05 and 0.15 if left out), where it is by then, and is taken out of `bodies`. Each goes off once, so a chain always ends. Armed again the last counts; `null` disarms it.
   `light(body, wait)` sets one off by hand, `isArmed(body)` and `isLit(body)` (its fuse burns) say how it is.
-- `onReach(hit)`: each thing as the front gets to it, before it is pushed: `body`, `blast`, `kick` (N·s), `hard` (m/s it gains), `x`, `y` (where it is caught), `nx`, `ny` (the way it is pushed), `far`,
+- Option `onReach(hit)`: each thing as the front gets to it, before it is pushed: `body`, `blast`, `kick` (N·s), `hard` (m/s it gains), `x`, `y` (where it is caught), `nx`, `ny` (the way it is pushed), `far`,
   and `energy` (J), the work it does to the thing's parts, for what breaks.
   One object, used again for the next. Return false and it isn't pushed. **What breaks** is the game's to say here, by `kick`: take the body out, add its
   pieces where it was, and they are pushed in the same step, each by its own size. Four pieces of half the radius get together what the whole one would have.
   If the thing itself stays and is only smaller now, go on without returning false: it is measured again and gets what is its own.
   Pieces that come about later, behind the front, aren't pushed: they had their push as a whole.
-- `onBlast(blast)`: as one goes off, for its picture and sound.
-- `shields(x0, y0, x1, y1, body)` -> 0 to 1: how much gets past what stands between. Without it nothing shields.
+- Option `onBlast(blast)`: as one goes off, for its picture and sound.
+- Option `shields(x0, y0, x1, y1, body)` -> 0 to 1: how much gets past what stands between. Without it nothing shields.
 - `blasts.felt(x, y)`, after `step`: what came by there in that step, in the measure of `power`, and 0 if nothing did. For the hit stop, the shake and the game's hero:
   `if (blasts.felt(me.x, me.y) > 200) loop.impact(IMPACTS.heavy)`. In a chain it tells only of what is harder than what came in the last `lull` seconds (1), so twenty barrels don't stop the game twenty times.
 - `blasts.level(blast, far)`: what it would be at so many metres. `blasts.list`, `blasts.clear()`.
@@ -2580,13 +2580,13 @@ age alone: nothing has to be stepped, a pause holds it still (give it `loop.now`
 
 - `createBursts({ max, burnt, burns, smooth, calm, seed, colors, smoke })`: how many at once (32, the oldest goes first) and how many patches stay (24); `colors` from the coolest to the hottest and `smoke`, its dark
   and its light side, as in `BURST_COLORS` and `BURST_SMOKE`. `smooth` and `calm` can be set on the result at any time.
-- `add({ x, y, size }, time)` -> the burst. `size` is how far its fire goes from its middle, in the units of `view`. For a blast of `fried-blast` about `0.16 * Math.cbrt(power)` metres looks right.
-- `view`: `x` and `y` are its left and its bottom edge, y upwards, `unit` how wide a character is, `aspect` how much taller than wide, `floor(x)` how high the ground is. Without `floor` it is seen from above, and goes out all round.
-- `draw(grid, time, view)` -> how many can be seen. `drawBurnt(grid, time, view)`. `drawFront(grid, x, y, r, view, much)`: the front of a blast as it goes by, a bright ring.
-- `bed(cells, cols, rows, time, view)`: what still burns on the ground, for `burns` seconds (3), written into your array as fuel for `fire.setBed`. -> whether any does.
-- `smooth`: 0 goes in 12 pictures a second and a few shades, 1 as finely as the screen shows.
+- `bursts.add({ x, y, size }, time)` -> the burst. `size` is how far its fire goes from its middle, in the units of `view`. For a blast of `fried-blast` about `0.16 * Math.cbrt(power)` metres looks right.
+- A `view`: `x` and `y` are its left and its bottom edge, y upwards, `unit` how wide a character is, `aspect` how much taller than wide, `floor(x)` how high the ground is. Without `floor` it is seen from above, and goes out all round.
+- `bursts.draw(grid, time, view)` -> how many can be seen. `bursts.drawBurnt(grid, time, view)`. `bursts.drawFront(grid, x, y, r, view, much)`: the front of a blast as it goes by, a bright ring.
+- `bursts.bed(cells, cols, rows, time, view)`: what still burns on the ground, for `burns` seconds (3), written into your array as fuel for `fire.setBed`. -> whether any does.
+- Option `smooth`: 0 goes in 12 pictures a second and a few shades, 1 as finely as the screen shows.
 - **Flashes**: no more than two in a second light up the picture, however many go off, and none with `calm: true`. Set that from `matchMedia("(prefers-reduced-motion: reduce)")`, and don't flash the page yourself beside it.
-- `list`, `clear()`. A burst takes 0.2 ms a picture at its biggest on a phone's 98 x 80 characters, and 20 on top of each other 3 (Node 22, a cloud machine). Types are in `addons/fried-burst.d.ts`.
+- `bursts.list`, `bursts.clear()`. A burst takes 0.2 ms a picture at its biggest on a phone's 98 x 80 characters, and 20 on top of each other 3 (Node 22, a cloud machine). Types are in `addons/fried-burst.d.ts`.
 
 ## fried-epub.js — optional: an EPUB book read into plain paragraphs
 
