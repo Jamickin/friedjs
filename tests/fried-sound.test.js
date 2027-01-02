@@ -7,6 +7,8 @@ import { createMouse, findText, gridText } from "../addons/fried-probe.js";
 import { createApp as createWindApp, flight, LOOPS } from "../examples/wind/app.js";
 import { offline } from "./helpers/offline-audio.js";
 
+const TAU = Math.PI * 2;
+
 // ---- a sound device that writes down what it's told
 
 function device({ state = "running" } = {}) {
@@ -525,6 +527,39 @@ test("sound: a loop's flutter goes in steps, or with drift from one level to the
   const jump = (l) => l.slice(1).reduce((m, v, i) => Math.max(m, Math.abs(v - l[i])), 0), hard = level(made({})), soft = level(made({ drift: 0.7 }));
   assert.ok(jump(hard) > 0.3, `${jump(hard)}`); assert.ok(jump(soft) < 0.05, `${jump(soft)}`); assert.ok(Math.max(...soft) - Math.min(...soft) > 0.2, "and it does swell");
   assert.ok(Math.abs(soft[0] - soft.at(-1)) < 0.05, "its end goes on into its start"); assert.throws(() => made({ drift: -1 }), /drift is a number/);
+});
+
+test("sound: a hush takes all but what is over it, gives it back, and leaves that its room", async () => {
+  const rate = 24000, run = async (hushed) => { const ctx = offline({ rate }), sound = createSound({ context: () => ctx, rest: 0, volume: 1, seed: 3, sounds: { low: { vol: 1, parts: [{ wave: "sine", freq: 300, dur: 0.4 }] } } }).wake(), hum = sound.voice({ freq: 1000, parts: { a: { wave: "sine" } } }, { volume: 0.6 }), out = new Float32Array(1.6 * rate); let i = 0;
+    while (i < 0.5 * rate) i = ctx.render(out, i);
+    if (hushed) sound.hush({ wait: 0.1, long: 0.1, deep: 0.9, back: 0.2 }); hum.set({ volume: 0.6 });
+    while (i < 0.7 * rate) i = ctx.render(out, i);
+    if (hushed !== null) sound.play("low", { over: true }); while (i < out.length) i = ctx.render(out, i); return out; };
+  const with_ = await run(true), without = await run(false), hum = await run(null), piece = (a, t, long = 0.03) => loudOf(a, Math.round(t * rate), Math.round((t + long) * rate));
+  assert.ok(Math.abs(piece(with_, 0.55) - piece(hum, 0.55)) < 0.1, "nothing before its time"); assert.ok(piece(with_, 0.65) < piece(hum, 0.65) - 15, `${piece(with_, 0.65)} ${piece(hum, 0.65)}`); assert.ok(Math.abs(piece(with_, 1.5) - piece(hum, 1.5)) < 0.3, "and back");
+  const low = (a) => { let c = 0, d = 0; for (let i = 0; i < 0.02 * rate; i++) { const v = a[Math.round(0.715 * rate) + i], w = (TAU * 300 * i) / rate; c += v * Math.cos(w); d += v * Math.sin(w); } return Math.hypot(c, d); };
+  assert.ok(low(with_) > 1.5 * low(without), `what is over it gets the room: ${low(with_)}, ${low(without)}`); assert.ok(peak(with_) < 1);
+  const bare = createSound(); assert.equal(bare.hush(), bare); assert.throws(() => bare.hush({ deep: 2 }), /deep is a number from 0 to 1/);
+});
+
+test("sound: `from` leaves the beginning out softly, and a hush takes only the rest of what is partly `over`", async () => {
+  const rate = 24000, sounds = { up: { vol: 1, parts: [{ wave: "sine", freq: 300, dur: 0.3, attack: 0.2 }] }, low: { vol: 1, parts: [{ wave: "sine", freq: 300, dur: 0.6 }] } };
+  const run = async (does) => { const ctx = offline({ rate }), sound = createSound({ context: () => ctx, rest: 0, volume: 1, sounds }).wake(), out = new Float32Array(0.8 * rate); let i = 0; while (i < 0.1 * rate) i = ctx.render(out, i); const t = i / rate; does(sound); while (i < out.length) i = ctx.render(out, i); return { out, t, at: (s, long = 0.01) => loudOf(out, Math.round((t + s) * rate), Math.round((t + s + long) * rate)) }; };
+  const all = await run((s) => s.play("up")), late = await run((s) => s.play("up", { from: 0.12 })), fast = await run((s) => s.play("up", { from: 0.06, pitch: 2 }));
+  assert.ok(late.at(0, 0.008) < -80, "nothing before the device is ready for it"); for (const [a, b] of [[0.04, 0.16], [0.07, 0.19]]) assert.ok(Math.abs(late.at(a) - all.at(b)) < 1, `${a}: ${late.at(a)} ${all.at(b)}`); assert.ok(Math.abs(fast.at(0.03) - all.at(0.18)) < 1.2, `seconds as they are heard, at any pitch: ${fast.at(0.03)} ${all.at(0.18)}`);
+  let jump = 0, was = 0; for (let i = 1; i < all.out.length; i++) { jump = Math.max(jump, Math.abs(late.out[i] - late.out[i - 1])); was = Math.max(was, Math.abs(all.out[i] - all.out[i - 1])); } assert.ok(jump < 1.05 * was, "no click");
+  const hushed = async (over) => (await run((s) => { s.hush({ long: 0.3, deep: 1 }); s.play("low", { over }); })).at(0.15, 0.05), full = await hushed(true), half = await hushed(0.5), none = await hushed(false); assert.ok(Math.abs(full - half - 6) < 0.5 && none < -80, `${full} ${half} ${none}`);
+  const bare = createSound({ context: () => offline() }).wake(); assert.throws(() => bare.play("pop", { from: -1 }), /from is a number from 0 up/);
+});
+
+test("sound: `dull` takes the top off all of it at once, and all is as it was when it's taken back", async () => {
+  const rate = 24000, run = async (steps) => { const ctx = offline({ rate }), sound = createSound({ context: () => ctx, rest: 0, volume: 1 }).wake(), low = sound.voice({ freq: 200, parts: { a: { wave: "sine" } } }, { volume: 0.4 }), high = sound.voice({ freq: 6000, parts: { a: { wave: "sine" } } }, { volume: 0.4 }), out = new Float32Array(1.5 * rate); let i = 0;
+    for (const [until, dull] of steps) { if (dull !== null) sound.set({ dull }); while (i < until * rate) i = ctx.render(out, i); } low.set({}); high.set({}); return { out, sound }; };
+  const strong = (a, hz, t) => { let c = 0, d = 0; const n = 0.1 * rate; for (let i = 0; i < n; i++) { const v = a[Math.round(t * rate) + i], w = (2 * Math.PI * hz * i) / rate; c += v * Math.cos(w); d += v * Math.sin(w); } return (2 * Math.hypot(c, d)) / n; };
+  const { out, sound } = await run([[0.5, null], [1, 0.8], [1.5, 0]]), bare = (await run([[1.5, null]])).out;
+  assert.ok(strong(out, 6000, 0.85) < 0.1 * strong(out, 6000, 0.3)); assert.ok(strong(out, 200, 0.85) > 0.7 * strong(out, 200, 0.3)); assert.ok(Math.abs(strong(out, 6000, 1.4) / strong(out, 6000, 0.3) - 1) < 0.02, `${strong(out, 6000, 1.4)} ${strong(out, 6000, 0.3)}`);
+  assert.deepEqual(out.slice(0, 0.5 * rate), bare.slice(0, 0.5 * rate)); let jump = 0; for (let i = 1; i < out.length; i++) jump = Math.max(jump, Math.abs(out[i] - out[i - 1])); let was = 0; for (let i = 1; i < bare.length; i++) was = Math.max(was, Math.abs(bare[i] - bare[i - 1])); assert.ok(jump < 1.05 * was, "no click on the way");
+  assert.equal(sound.dull, 0); assert.throws(() => sound.set({ dull: 2 }), /dull is a number from 0 to 1/); assert.equal(createSound().set({ dull: 0.5 }).dull, 0.5, "asked for before the first tap, it holds from then on");
 });
 
 test("wind: it takes the game's own measure of speed, its settings, a side and a wall, and says what is wrong", () => {
