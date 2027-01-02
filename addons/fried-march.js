@@ -220,7 +220,7 @@ function litFace(cell, out) {
   out.fg = litColor(cell.albedo, lr * v, lg * v, lb * v);
   return out;
 }
-const LIT = { at: 0.5, by: 0.5, round: false, low: 0, fg: 0 };
+const LIT = { low: 0, round: false, at: 0.5, by: 0.5, fg: 0 };
 Object.defineProperty(pickLit, "face", { value: litFace });
 // The same in a look of fried's own (a createLook from fried-look), any of which may be on paper.
 const pickLook = (look, c) => (c.emit ? { ch: c.ch || 0x2a, fg: look.shine(c.emit) } : c.ch ? { ch: c.ch, fg: look.drawn(c.albedo, c.tone, c.light) } : look.bare(c.ramp, c.albedo, c.tone, c.grain - 0.5, c.light));

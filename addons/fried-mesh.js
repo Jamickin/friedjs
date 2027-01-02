@@ -401,6 +401,7 @@ function shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick,
   // (Nothing mirrors, no model has pictures on it, and the characters are chosen fried's own way: then a face is worked out at once.)
   if (face && !re && !meshes.some((e) => e.maps && !bare && !e.emit)) return flat(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, grain, only, backing, steps, cast, idOf, face });
   const power = sun.power === undefined ? 1 : sun.power, sees = lights.length > 0, finely = steps === undefined ? 10 : steps;
+  const lies = backing ? backing.behind.cell || ((c) => backing.behind(c.albedo, c.tone, c.light)) : null;
   // (Shadows: how much of light j gets to character i, 0 the sun and 1 the first lamp, is much[j][mask[i] >> from[j] & with_[j]]. A mask of 0: all of all.)
   const mask = cast ? cast.mask : null, from = cast ? cast.first : null, with_ = cast ? cast.last : null, much = cast ? cast.much : null;
   for (const e of meshes) if (e.maps && typeof e.maps.ready !== "function") throw new TypeError("fried-mesh: a model's maps come from fried-maps: { mesh, maps: createMaps({ color, normal, rough, size: 2 }) }");
@@ -441,7 +442,7 @@ function shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick,
       cell.x = cx; cell.y = cy; cell.tone = maps.out[0]; cell.light = light; cell.albedo = c2; cell.ramp = entry.ramp || RAMPS.dense; cell.ch = 0; cell.emit = 0; cell.own = 0; cell.fade = fade; cell.grain = grain === grainOf ? 0.5 : grain(cx, cy);
       const r = pick(cell);
       glyph[i] = cp(r.ch) || BLANK; ink[i] = r.fg; alb[i] = maps.mean || albedo;
-      if (backing) paper[i] = r.bg !== undefined ? r.bg : look && look.mono ? backing.behind(r.fg, cell.tone) : backing.behind(cell.albedo, cell.tone, cell.light);
+      if (backing) paper[i] = r.bg !== undefined ? r.bg : look && look.mono ? backing.behind(r.fg, cell.tone) : lies(cell);
       continue;
     }
     let lr = r0, lg = g0, lb = b0;
@@ -473,7 +474,7 @@ function shade(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, pick,
     const r = pick(cell);
     glyph[i] = cp(r.ch) || BLANK; ink[i] = r.fg; alb[i] = albedo;
     // (By the tone and the light as `pick` left them: evening air and headlights lie on the ground colour too.)
-    if (backing) paper[i] = r.bg !== undefined ? r.bg : look && look.mono ? backing.behind(r.fg, cell.tone) : backing.behind(cell.albedo, cell.tone, cell.light);
+    if (backing) paper[i] = r.bg !== undefined ? r.bg : look && look.mono ? backing.behind(r.fg, cell.tone) : lies(cell);
   }
   return { hits, triangles: count };
 }
@@ -492,9 +493,10 @@ function stepsOf(n) {
   }
   return list;
 }
-const FACE = { at: 0.5, by: 0.5, round: false, low: 0, fg: 0 };
+const FACE = { low: 0, round: false, at: 0.5, by: 0.5, fg: 0 };
 function flat(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, grain, only, backing, steps, cast, idOf, face }) {
   const { depth, ids, tri, mid, glyph, ink, alb, shine, nrm, cell, light, paper, shows, first } = B, px0 = E[0], py0 = E[1], pz0 = E[2], power = sun.power === undefined ? 1 : sun.power, usual = grain === grainOf;
+  const lies = backing ? backing.behind.cell || ((c) => backing.behind(c.albedo, c.tone, c.light)) : null;
   const mask = cast ? cast.mask : null, from = cast ? cast.first : null, with_ = cast ? cast.last : null, much = cast ? cast.much : null, lists = new Map(), lamps = lights.length, focal = E[12], aspect = E[15], edges = steps > 0 && steps <= 32 && Number.isInteger(steps) ? stepsOf(steps) : null;
   let hits = 0, count = 0, wasM = -1, wasT = -1, wasBits = -1, entry = null, glows = false, glyphs = null, ramp = null, id = 0, albedo = 0, nx = 0, ny = 0, nz = 0, r0 = 0, g0 = 0, b0 = 0, fg = 0, bg = 0, ch = -1, last = 0, at = 0.5, by = 0.5, low = 0, round = false;
   for (let cy = 0, i = 0; cy < H; cy++) for (let cx = 0; cx < W; cx++, i++) {
@@ -544,7 +546,7 @@ function flat(B, W, H, E, { meshes, amb, sun, lights, fade, look, ground, grain,
         light[0] = lr; light[1] = lg; light[2] = lb; cell.light = light; cell.tone = tone; cell.albedo = albedo; cell.ramp = entry.ramp || RAMPS.dense;
         face(cell, FACE); at = FACE.at; by = FACE.by; low = FACE.low; round = FACE.round; fg = FACE.fg;
         if (cell.ramp !== ramp) { ramp = cell.ramp; glyphs = lists.get(ramp); if (!glyphs) lists.set(ramp, glyphs = Uint32Array.from(ramp, (c) => cp(c) || BLANK)); last = glyphs.length - 1; }
-        if (backing) bg = look && look.mono ? backing.behind(fg, tone) : backing.behind(albedo, tone, light);
+        if (backing) bg = look && look.mono ? backing.behind(fg, tone) : lies(cell);
       }
     }
     ink[i] = fg; if (backing) paper[i] = bg;
@@ -607,8 +609,8 @@ function rule(B, W, H, E, angle, ends, only) {
 }
 
 // A list of numbers for each of a picture's n characters, all empty, and with room for `most`.
-function roomFor(B, n, most) {
-  if (!B.depth || B.depth.length !== most) {
+function roomFor(B, n, most, grow = false) {
+  if (!B.depth || (grow ? B.depth.length < most : B.depth.length !== most)) {
     B.depth = new Float32Array(most); B.ids = new Int32Array(most); B.tri = new Int32Array(most); B.mid = new Int32Array(most);
     B.glyph = new Uint32Array(most); B.ink = new Uint32Array(most); B.alb = new Uint32Array(most); B.shine = new Uint8Array(most); B.nrm = new Float32Array(most * 3); B.mark = new Uint32Array(most);
   }
@@ -674,7 +676,7 @@ export function createMeshRenderer(defaults = {}) {
     // (What shines shows what is round it: fried-reflections asks for the same models seen from behind the mirror, before this picture itself is lit.)
     const reflections = o.reflections || null; if (reflections && typeof reflections.cast !== "function") throw new TypeError("fried-mesh: reflections come from fried-reflections: render(grid, scene, { reflections: createReflections() })");
     const re = reflections ? reflections.cast(B, W, H, E, { meshes, amb, sun, lights, fade, maps: o.maps !== false, only }, (R, w, h, most, eye, floor, also, take) => {
-      const all = also && also.length ? meshes.concat(also) : meshes, S = reflections.shadows ? shadows : null; roomFor(R, w * h, most); if (!R.shows) { R.shows = new Uint8Array(0); R.light = [0, 0, 0]; R.cell = { ...B.cell }; }
+      const all = also && also.length ? meshes.concat(also) : meshes, S = reflections.shadows ? shadows : null; roomFor(R, w * h, most, true); if (!R.shows) { R.shows = new Uint8Array(0); R.light = [0, 0, 0]; R.cell = { ...B.cell }; }
       FLOOR = floor; try { for (let m = 0; m < all.length; m++) place(m, all[m].mesh, eye, R, w, h, false, null); } finally { FLOOR = null; }
       shade(R, w, h, eye, { meshes: all, amb, sun, lights, fade, look: null, face: null, ground, pick: take, grain, only: null, offX: 0, offY: 0, backing: null, steps: 0, bare: o.maps === false, cast: S ? S.cast(R, w, h, eye, all, scene.sun ? sun : null, lights, null) : null, re: null });
       return all;

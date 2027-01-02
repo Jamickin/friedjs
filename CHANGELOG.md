@@ -7,6 +7,17 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [0.107.0] - 2027-01-02
+
+### Changed
+- Less work and far less rubbish for the same picture, to the last pixel. A game changes nothing.
+  - `fried-grid` with `pixels`: a picture where every cell has a colour of its own is drawn about twice as fast at 180 x 165 characters, dark ink on paper 1.4 times, one where a few cells change 1.4 times. `put` makes no list of a text's letters any more.
+  - `fried-raster`: an outline throws away a hundredth of what it did and takes half the time.
+  - `fried-burst`: a blast throws away a fiftieth of what it did.
+  - `fried-reflections`: a third of the rubbish; one `createReflections` shared by pictures of two sizes (with `fried-fine`) no longer makes its sheets anew in each; with `only` it looks at no other characters.
+  - `fried-mesh`, `fried-look`, `fried-march`: none for the light and the colour behind a character.
+  - `fried-card`: a new colour of model sends the rows it is in and not the whole table (8 KB, not 512).
+
 ## [0.106.0] - 2027-01-02
 
 ### Fixed
