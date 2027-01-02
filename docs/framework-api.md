@@ -37,6 +37,10 @@ are written as from an app beside `fried.js` and the `addons/` folder.
 | `fried-swell.js` | the edge of a sea seen from the side, and what floats on it |
 | `fried-elements.js` | fire, water and light that act on each other: a candle, a spill, a burning floor, walls |
 | `fried-riff.js` | music as lines of text, on the beat: riffs, players that come and go, a tempo |
+| `fried-comic.js` | a game with physics should show its sounds as a comic does: BOOOOM behind a cannonball, SPLASH, CRACK, CLANG, by what it is made of and how hard |
+| `fried-pops.js` | any word that jumps out of the picture, or trails behind what flies: HIT, DAMAGED, LEVEL 2 |
+| `fried-board.js` | big letters made of characters, over a game's picture, without drawing that picture again |
+| `fried-rings.js` | a ring on the ground round what is chosen, a target, what can be upgraded, how far a gun reaches |
 | `fried-foley.js` | the sounds of things that hit, by weight and speed: swing, hush, thud, slap, splash, roll, combo steps, and a blast |
 | `fried-sound.js` | sounds: short ones, ones that last and bend, heard near or far and behind walls; no files |
 | `fried-engine.js` | the sound of an engine from its numbers, and how its revs rise and fall: a minibus, a small car, a diesel, a V8, a single, or your own |
@@ -2280,6 +2284,119 @@ function change(step, at) { sound.cut({ group: "band", at, ringing: false }); n 
 ```
 
 `examples/riff/` has three riffs, seven players to tap in and out, a tempo, and a blow over all of it.
+
+## fried-board.js — optional: a clear sheet over a game's picture, for big letters
+
+Think of a pane of glass laid over the picture: what is written on it can be wiped off without painting the picture again. It is a second canvas, so a game drawn by the processor and one drawn by the graphics card take it alike.
+The letters are 5 by 7 dots and each dot is two small characters, cut once and then only copied. Nothing written: nothing is drawn, and the sheet is hidden.
+
+```js
+import { createBoard, createPins, createSigns } from "./addons/fried-board.js";
+
+const canvas = document.createElement("canvas");                     // right over the game's canvas, `pointer-events: none`
+const board = createBoard({ canvas }), signs = createSigns(board), pins = createPins(board);
+const camera = { pos: [0, 30, 40], look: [0, 0, 0], fov: 50 };
+board.resize(360, 400, 3);                                           // where the game sizes its own canvas: CSS pixels, and devicePixelRatio
+// each picture
+board.look(camera);                                                  // 3D. In 2D: board.flat(x, y, unit), the corner at the bottom left and CSS pixels a unit
+signs.put("SUNK", 350, 8, 2, 0xffe08a, "right", 12);                 // on the glass: SUNK 12
+pins.put(4, 9, -2);                                                  // over something in the world
+board.draw(performance.now() / 1000);
+```
+
+- `createBoard({ canvas, smooth, calm, loud, edge, font, makeCanvas })`. `smooth` null: in steps, twelve a second, in whole dots; a `createSmooth` lets it glide, and can be put in at any time. `calm` false: for who asks for less motion, and then nothing jumps, grows or climbs: words stand still and fade. `loud` 1, 0 to 1: how much is said at all, for a slider.
+  `edge`: the colour round the letters, which makes them readable on anything. `font`: of the small characters.
+- `board.resize(width, height, dpr)`, `board.look(camera, { cols, rows, aspect })`: the camera of `fried-march`, `fried-mesh` and `fried-card`; the size only if the characters aren't drawn in their own shape. `board.flat(x, y, unit)`, for a 2D world with y up. `board.project(x, y, z)` -> `{ x, y, z, unit }` in the canvas's own pixels, or null behind the eye; with `z` null, x and y are CSS pixels on the board.
+- `board.draw(time)`, once a picture, after the game's. `board.on`. `board.ready([["BOOM", 4, 0xffb020]])` cuts letters while the game loads, so that the first shot doesn't pay for them (0.1 to 0.3 ms a letter). `board.destroy()`.
+- `createSigns(board)`: `put(text, x, y, size, color, align, number)`, each picture; a number is written without making a text of it. `createPins(board)`: `put(x, y, z, sign, color, size)`, a mark that bobs over its place.
+- A piece of your own: `board.add({ draw(time) {} })`, and in it `board.letter`, `write`, `number`, `box`, `fade`, in the canvas's pixels, and `board.touch(x0, y0, x1, y1)`: what was written there, so that it is wiped. `spell(text)`, `wideOf(sign)`, `dotOf(board, size)`, `board.digits(n)` and `board.beat(time)` help with it; `STAGES` is in how many stages a letter falls apart, `BEATS` how many steps a second there are at 8-bit, `TIMES_SIGN` the sign in HIT ×12.
+- Letters are the 26 of English, the digits and the usual signs; anything else is a question mark. Text that has to be read by a screen reader goes into the page: this is a picture.
+
+**What it costs** (Node 22 with a pretended canvas, a cloud machine, no phone): nothing written 0.001 ms; each letter one `drawImage`. It keeps one sheet of 1024 x 1024 pixels (4 MB) for some 200 letters of a size and colour, and eight at most. `board.made` tells how many there are. Types are in `addons/fried-board.d.ts`.
+
+## fried-pops.js — optional: words that jump out of what happens, and words that trail
+
+BOOM, in big letters, where it happened, for a second. And BOOOOOM, drawn out behind what flies as a skywriter's plane draws smoke: the B stays where it set off, the M keeps close behind the ball, and there is an O for every letter's width in between. The game brings the words; for those that physics makes by itself there is `fried-comic`, below.
+
+```js
+import { createBoard } from "./addons/fried-board.js";
+import { createPops, createTrails } from "./addons/fried-pops.js";
+
+const board = createBoard({ canvas: document.createElement("canvas") }), trails = createTrails(board);
+const pops = createPops(board, { words: { HIT: { color: 0xffffff }, DAMAGED: { size: 3, color: 0xff6a4a, way: "ring" } } });
+pops.add("DAMAGED", 4, 6, -2);                                       // in the game's world
+pops.add("LEVEL 2", 180, 200, null, { size: 4, long: 2 });           // z null: CSS pixels on the board
+const id = trails.start("BOOM", 0, 3, 0, { stretch: "O", tall: 2 }); // a gun goes off,
+trails.to(id, 8, 5, -9);                                             // each picture, where the ball is,
+trails.end(id);                                                      // and when it has arrived
+```
+
+- `createPops(board, { words, most, near, within })`. `words`: what each of the game's words looks like, any part of `POP`: `size` 1 to 7, the same at any zoom; or `tall`, in the game's own metres, so that it grows as the eye comes nearer, isn't drawn where it is too small to read, and never fills the screen; `color`, `long` in seconds, `way`, `gather`.
+  `pops.add(text, x, y, z, how, time)` -> whether it is shown. `pops.count`, `pops.clear()`, `pops.on`.
+- How a word moves, `way` in the words above, is one of `POP_WAYS`: `hop`, `burst` (out of the middle, shaking), `ring` (to and fro, less and less), `splash` (thrown up and back), `rise` (as flames), `fall` (drops and lies there), `still`.
+- **It can't bury the screen.** The same word again within `near` 64 CSS pixels and `within` 0.7 seconds counts up, HIT ×12, or is left out with `gather: "once"`; one that would lie over another stands above or below it, and where there is no place either, the one that came first may be read for a third of a second, unless the new one is a good deal bigger; there are `most` 24 at once, and where there is no room the smallest goes first. `board.loud` lowers all of that together, and 0 is silence.
+- `createTrails(board, { most, letters, long })`: `start` -> a number, or 0 where there is no room or it couldn't be read. `stretch`: which letter comes again; by itself the first that stands twice. `most` 8 at once, `letters` 18 in one, `long` 0.5 s that it hangs there afterwards. It reads from the left or from the top, whichever way it flies. It lies along the way the ball went, so it works behind a slow arcade shot and a real one that is there in three pictures.
+
+**What it costs** (as above): adding a word 0.0005 ms; 200 in one moment 0.1 ms; 24 words and eight trails on the screen 0.02 ms, one `drawImage` for each letter. Nothing is made anew for a word, apart from the first time it is spelled. Types are in `addons/fried-pops.d.ts`.
+
+## fried-comic.js — optional: what physics does, written out as the sound it makes
+
+A comic has no loudspeaker, so it draws the sound. This does it for a game: nobody writes the words into it, they follow from what happened, how hard, and what the things are made of, and fried's physics knows all three. Iron on oak is a THUNK or a CRACK, a hollow can CLANGs and gets smaller as it bounces, glass goes TINKLE or SMASH, fire CRACKLEs and water HISSSes on it.
+
+```js
+import { createBoard } from "./addons/fried-board.js";
+import { createComic } from "./addons/fried-comic.js";
+import { createSolids } from "./addons/fried-solid.js";
+import { createBreaks } from "./addons/fried-break.js";
+
+const board = createBoard({ canvas: document.createElement("canvas") }), solids = createSolids(), breaks = createBreaks(solids);
+const comic = createComic(board, { words: { hit: { oak: ["thock", "crack"] }, roll: false } });   // the game's own for oak, and nothing that rolls is heard
+// each step: fried's own physics says it by itself
+solids.step(comic.touch); breaks.step(comic.broke); comic.moves(solids.list); comic.water(solids.list);
+// a game with its own physics says it in a line, in joules
+const ball = { x: 0, y: 3, z: 0 };
+comic.shot(ball, ball.x, ball.y, ball.z, 180000);                    // a gun goes off,
+comic.fly(ball, ball.x, ball.y, ball.z);                             // each picture, for as long as it flies,
+comic.landed(ball);                                                  // it is there,
+comic.happens("splash", ball.x, 0, ball.z, 60000);                   // and fell into the sea
+```
+
+- `createComic(board, { words, rules, materials, foley, pops, trails, most, trail })`. `most` 24 words and `trail` 8 trails at once. `materials`: a game's `createMaterials`, so that its driftwood sounds like wood. `pops`, `trails`: the game's, if it has them already.
+- `comic.happens(what, x, y, z, energy, stuff, hard, mass)` -> whether the word is shown. `what` is one of `COMIC_KINDS`: `hit`, `break`, `splash`, `blast`, `burn`, `crackle`, `douse`, `roll`, `shot`, `fly`, `fall`; or something that only the game's own words have. `energy` in joules, half the mass times the speed twice. `stuff`: a name from `fried-materials`. `hard` (m/s) and `mass` (kg) are for the ear only.
+- `comic.shot(key, x, y, z, energy)`, `comic.fly(key, x, y, z)`, `comic.landed(key)`: the word that flies along. `key` is the ball itself, or its number. One that isn't said to fly for a tenth of a second has arrived.
+- For fried's own: `touch` for `solids.step` or as the `meet` of `fried-solid`; `broke` for `breaks.step`; `blast` as `onBlast` of `createBlasts`; `water(list, liquid)` after `push` of `fried-float`; `moves(list)` for what flies fast enough to be heard, or rolls; `fire(elements, place)` after `update` of `fried-elements`, where `place(x, y)` says where a character of it lies in the world.
+  Of two things that touch, the weaker is heard, as the plank is under a hammer. Something hollow that rings says so on its part: `shapes: [{ points, stuff: "steel", rings: true }]`.
+- **The game's own words**: `words`, or `comic.say(words)` at any time. Laid over `COMIC`, by what happens and then by material, by its kind (`wood`, `metal`, `stone`, `glass`, `ice`, `soft`) or `any`: a list from soft to loud, or `{ words, color, way, long }`, or false for silence. `from` and `to`: joules of the first word and of the last.
+- **How big**: the letters of one joule are `tall` 0.14 m high and grow with the fourth root of the energy: sixteen times as much, twice as high. So a clink can be read from a few metres, a cannon from a few hundred, and from far off it is quiet. `big`: for a game that draws its things bigger than life. `comic.rules` (`COMIC_RULES`) has the rest, and can be changed while it runs: `quiet`, `slow`, `fast`, `air`, `lull`.
+- **Word and sound are one event**: with a `foley` (`createFoley` of `fried-foley`) the same call is heard, at most once in `lull` 0.07 s for each kind. `comic.sound = false` is words only. So far that ear knows a thud, a splash, a boom, and a ring for metal and glass: wood that cracks is a thud to it.
+- **Switches**: `comic.on`, `comic.pops.on`, `comic.trails.on`, each kind by `words`, all of it by `board.on`, and `board.loud` as the one dial.
+
+**Nothing flickers**: with 200 ships firing at 8-bit no spot of the picture (30 x 30 CSS pixels) goes light and dark more than 1.5 times a second, and 2 when smooth; three is the limit for people who can't stand flashes. Calm has none.
+
+**What is simplified**: how loud something is goes by its whole energy, and nothing is worked out of how a thing rings. Two dimensions or three: fried's 2D physics is put at z 0.
+
+**What it costs** (Node 22 with a pretended canvas, a cloud machine, no phone), for 200 ships that all fire: 0.006 to 0.02 ms a picture, 0.07 to 0.15 in the worst twentieth, with 20 to 27 letters copied and wiped. 200 hits in one moment 0.1 to 0.13 ms. Switched off 0.0001. `examples/comic/` has all of it to set off by hand, near and far, and a button that measures it on the screen it is open on; `node examples/comic/build.mjs` makes it one HTML file. Types are in `addons/fried-comic.d.ts`.
+
+## fried-rings.js — optional: a ring on the ground round what is chosen
+
+Like a chalk circle round a piece on the board: it lies on the ground or rides the water, what stands in it hides its far side, and it is never thinner than a character, from anywhere. Rings are ordinary models, so `fried-mesh` and `fried-card` draw them with the rest.
+
+```js
+import { createRings } from "./addons/fried-rings.js";
+
+const rings = createRings({ height: (x, z) => 0 });                  // how high the ground is there: or a sea's `level`
+const camera = { pos: [0, 30, 40], look: [0, 0, 0], fov: 50 }, view = { cols: 90, rows: 50, aspect: 2 };
+// each picture: what has a ring is said again, and what isn't, has none
+rings.put("ship 7", 4, 0, -2, 9);                                    // who, where, how wide (metres from the middle)
+rings.put("range", 4, 0, -2, 60, "reach");
+const meshes = [...rings.draw(camera, view, performance.now() / 1000)];
+```
+
+- `createRings({ height, lift, kinds, smooth, calm, ramp, id })`. `lift` 0.15: metres above the ground. `smooth` and `calm` as on the board; calm, it stands still.
+- `rings.put(key, x, y, z, r, kind, color)`, and `rings.draw(camera, { cols, rows, aspect }, time)` -> models for the scene, without light of their own needed.
+- `RINGS`, the kinds: `select` (gold, turns, closes in on what has just been chosen), `target` (red, four pieces), `better` (green, widens: there is something to upgrade), `reach` (thin dashes, exactly as far as `r`). `kinds`: others, or changes to these: `color`, `dashes`, `share` (how much of it is drawn), `thin` (characters), `turns` (a second), `dark` (an edge to stand out on a bright ground), `grows`, `closes`.
+
+**What it costs** (as above): 0.036 ms a ring; drawing it is `fried-mesh`'s work, some 200 small triangles. Types are in `addons/fried-rings.d.ts`.
 
 ## fried-foley.js — optional sounds of things that hit, by plain numbers
 

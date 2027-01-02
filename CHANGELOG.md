@@ -7,6 +7,18 @@ equal `package.json`'s `version` and `fried.js`'s `VERSION` export
 (`tests/version.test.js` checks it). Why each change was made is in
 `evolution/EVOLUTION.md`.
 
+## [Unreleased]
+
+### Added
+- `fried-comic`: what physics does, written out as the sound it makes. A shot drags BOOOOM behind it, and a hit, a break, a splash, a blast, a fire, what rolls and what flies each have words by material and by energy, in metres, so they are for near by.
+  `fried-solid`, `fried-break`, `fried-float`, `fried-blast`, `fried-body` and `fried-elements` tell it by themselves; any other game says it in joules. A game's own words, or silence, for each kind and material. With `fried-foley` the word and the sound are one event.
+- `fried-pops`: words that jump out of what happens, which count up and make way for each other, and words that trail behind what flies.
+- `fried-board`: a clear canvas over a game's own, with big letters made of characters. It wipes only what it wrote, and is hidden when nothing is written.
+- `fried-rings`: a ring on the ground round what is chosen, a target, what can be upgraded, how far a gun reaches.
+- `examples/comic/`: a pier, a can, an oak plank, a pane, a crate to burn, and 200 ships.
+
+All of it is new files: nothing that was there is changed, and no game loads any of it.
+
 ## [0.102.0] - 2027-01-02
 
 ### Added
