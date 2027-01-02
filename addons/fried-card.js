@@ -71,18 +71,20 @@ const WHOLE = HEAD + "void main() { gl_Position = vec4(gl_VertexID == 1 ? 3. : -
 const FACES = [HEAD + `
 layout(location = 0) in vec3 at; layout(location = 1) in vec3 facing; layout(location = 2) in uvec3 who;
 uniform vec3 eye, ahead, right, up; uniform vec3 lens;             // lens: across, down, and how near the eye things are cut off
-flat out vec3 normal; flat out uvec3 what;
+flat out vec3 normal; flat out uvec3 what; out float far;
 void main() {
-  vec3 d = at - eye; float z = dot(d, ahead);
+  vec3 d = at - eye; float z = dot(d, ahead); far = z;
   gl_Position = facing == vec3(0.) ? vec4(2., 2., 2., 1.) : vec4(dot(d, right) * lens.x, -dot(d, up) * lens.y, z - 2. * lens.z, z);
   normal = dot(facing, d) > 0. ? -facing : facing;
   what = who;
 }`, HEAD + `
-flat in vec3 normal; flat in uvec3 what; uniform vec3 lens;
+flat in vec3 normal; flat in uvec3 what; in float far; uniform vec3 lens;
 layout(location = 0) out uvec4 face; layout(location = 1) out uvec4 id;
 void main() {
-  gl_FragDepth = gl_FragCoord.w * lens.z;                          // (nearness, 1/z: what is far off keeps its order)
-  face = uvec4(floatBitsToUint(normal), floatBitsToUint(1. / gl_FragCoord.w)); id = uvec4(what, 1u);
+  // (Nearness, 1/z, its fourth root: what is far off keeps its order also on a card that holds depth in 24 bits, whatever it was asked for.
+  // From a number of fried's own: gl_FragCoord.w says the same, but there are phones where it is a coarse one.)
+  gl_FragDepth = sqrt(sqrt(lens.z / far));
+  face = uvec4(floatBitsToUint(normal), floatBitsToUint(far)); id = uvec4(what, 1u);
 }`];
 
 // A character as it is kept: two whole numbers, its ink and its ground, each red, green, blue and eight bits more (the glyph's number, and marks).
@@ -627,31 +629,33 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     gl.bindBuffer(gl.ARRAY_BUFFER, S.buf); gl.bufferSubData(gl.ARRAY_BUFFER, at.first * size, F);
     at.kept = true; stats.held = S.used / 3;
   }
-  // Which triangles of `meshes` there are to draw: those the card holds, in runs, and those that go over now (by `send_`, once all of a picture are sorted).
+  // Which triangles of `meshes` there are to draw, in runs, in the scene's own order: of two faces in one plane the first one shows, as in fried-mesh, whichever of them is kept.
+  // (A run: where it begins and how long it is, among those the card holds, or, with `over`, among those that go over now, by `send_`, once all of a picture are sorted.)
   // throwing: the same of those that throw shadows, their first triangles and how many, for those that are kept and for those that go over.
   function gather(meshes) {
-    const firsts = [], counts = [], fresh = [], throwing = { kept: [], sent: [] }; let end = -1, tris = 0, total = 0;
+    const firsts = [], counts = [], over = [], fresh = [], throwing = { kept: [], sent: [] }; let end = -1, tris = 0, total = 0;
+    const draw = (first, n, sent) => { const k = firsts.length - 1; if (k >= 0 && over[k] === sent && first === end) counts[k] += n; else { firsts.push(first); counts.push(n); over.push(sent); } end = first + n; };
+    const send = (e, n) => { fresh.push(e); draw(total, n, true); total += n; };
     for (const e of meshes) {
       let at = on.held.get(e); const n = e.mesh.triangles * 3; if (!n) continue; tris += n / 3;
       if (!at) {
-        if (!on.met.has(e)) { on.met.add(e); fresh.push(e); total += n; continue; }
+        if (!on.met.has(e)) { on.met.add(e); send(e, n); continue; }
         on.held.set(e, at = { first: -1, room: 0, kept: false, calm: 0, wait: 1, since: pictures, often: 0, positions: null, n: 0, list: null, colour: 0, id: 0, ramp: -1, lamp: 0, stamp: undefined, maps: 0, mean: 0, gleam: 0, frames: -1, framed: 0, looks: new Float32Array(LOOKS * 2) }); changed_(at, e); keep(e, at);
       } else {
         const what = changed_(at, e);
         // (The more often it changed of late, the longer it has to stand still before it is kept again. One that only got another colour or ramp is written anew where it lies,
-        // unless it does that all the time: what is kept is drawn before what goes over, and of two faces in one plane the first one shows.)
+        // unless it does that all the time.)
         if (what) {
           const since = pictures - at.since; at.since = pictures; at.often = since < 4 ? at.often + 1 : 0;
           if (what === 1 && at.kept && at.often < 8) keep(e, at); else { at.kept = false; at.calm = 0; at.wait = since > 60 ? 2 : Math.min(32, at.wait * 2); }
         }
         else if (!at.kept && ++at.calm * 2 >= at.wait) keep(e, at);
       }
-      if (!at.kept) { fresh.push(e); total += n; continue; }
-      if (at.first === end) counts[counts.length - 1] += n; else { firsts.push(at.first); counts.push(n); }
-      end = at.first + n; if (cutting && !e.emit && e.shadow !== false) run(throwing.kept, at.first / 3, n / 3);
+      if (!at.kept) { send(e, n); continue; }
+      draw(at.first, n, false); if (cutting && !e.emit && e.shadow !== false) run(throwing.kept, at.first / 3, n / 3);
     }
     stats.triangles += tris; stats.moving += total / 3;
-    return { firsts, counts, total, fresh, start: 0, throwing };
+    return { firsts, counts, over, total, fresh, start: 0, throwing };
   }
   const run = (list, first, n) => { const k = list.length; if (k && list[k - 2] + list[k - 1] === first) list[k - 1] += n; else list.push(first, n); };
   // (All in one go: the scene's, the layer's, and those that only throw shadows. Each list counts its triangles from a number of its own.)
@@ -713,9 +717,10 @@ export function createCardRenderer({ canvas, font = LOOK_FONT, weight = "400", f
     gl.bindFramebuffer(gl.FRAMEBUFFER, S.f); gl.viewport(0, 0, S.w, S.h); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); if (cull) gl.enable(gl.CULL_FACE);
     gl.clearBufferuiv(gl.COLOR, 0, [0, 0, 0, 0]); gl.clearBufferuiv(gl.COLOR, 1, [0, 0, 0, 0]); gl.clearBufferfv(gl.DEPTH, 0, [0]);
     gl.useProgram(p); sets(u, { eye: cam.pos, ahead: cam.fw, right: cam.rt, up: cam.up, lens: [2 * focal / cols, 2 * focal / (rows * aspect), near] }); if (also) sets(u, also);
-    for (const them of Array.isArray(all) ? all : [all]) { const { firsts, counts, total } = them; stats.calls += firsts.length + (total ? 1 : 0);
-    if (firsts.length) { gl.bindVertexArray(on.still.vao); for (let k = 0; k < firsts.length; k++) gl.drawArrays(gl.TRIANGLES, firsts[k], counts[k]); }
-    if (total) { gl.bindVertexArray(on.moving.vao); gl.drawArrays(gl.TRIANGLES, them.start, total); } }
+    for (const them of Array.isArray(all) ? all : [all]) {
+      const { firsts, counts, over, start } = them; stats.calls += firsts.length;
+      for (let k = 0; k < firsts.length; k++) { if (!k || over[k] !== over[k - 1]) gl.bindVertexArray(over[k] ? on.moving.vao : on.still.vao); gl.drawArrays(gl.TRIANGLES, over[k] ? start + firsts[k] : firsts[k], counts[k]); }
+    }
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
   }
 

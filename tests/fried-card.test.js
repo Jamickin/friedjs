@@ -276,3 +276,17 @@ test("fried-card: ground seen straight down keeps its grain while the camera dri
   // (Two centimetres higher. In 0.105.0 a fifth to a third of all characters became others where patches double. Close by, one of the dozen patches in the picture may.)
   for (const [where, much] of Object.entries(changed)) assert.ok(much <= (where.startsWith("13 ") ? 10 : 1), `${where}: ${much}% of the characters changed`);
 });
+
+test("fried-card: of two faces in one plane the scene's first one shows, whichever of them the card has kept", () => {
+  const { card, gl } = make(), flat = (n) => ({ mesh: createMesh(Array.from({ length: n }, () => [-9, 0, 9, 9, 0, 9, 9, 0, -9]).flat()), color: 0xd8c080, id: n }), still = flat(3), other = flat(1), last = flat(2), seen = new Set(); let drawn = [];
+  card.resize(40, 20, 330, 330, 1); /** @type {any} */ (gl).drawArrays = (_, first, n) => drawn.push(n);
+  // (The one in the middle changes every 20 pictures, and so it is sent, kept, sent again. All three kept, they are drawn in one go.)
+  for (let k = 0; k < 200; k++) { if (k % 20 === 0) other.mesh.stamp = k; drawn = []; card.render({ camera: { pos: [0, 9, 9], look: [0, 0, 0], fov: 50 }, meshes: [still, other, last] }, { look }); seen.add(drawn.slice(0, drawn.length - 2).join(" ")); }
+  assert.deepEqual([...seen].sort(), ["18", "9 3 6"]);
+});
+
+test("fried-card: a sea that is kept and sent by turns doesn't take the sand's place (on Mesa's software card, where there is one)", { timeout: 60000 }, (t) => {
+  const run = spawnSync(process.execPath, [fileURLToPath(new URL("./helpers/card-compare.mjs", import.meta.url)), "--planes"], { encoding: "utf8" });
+  if (run.status === 77) return t.skip(run.stdout.trim());
+  assert.equal(run.status, 0, run.stderr.slice(0, 2000)); assert.deepEqual(JSON.parse(run.stdout.trim().split("\n").pop()), { changed: [0, 0], whose: [1, 2], apart: 100 });
+});

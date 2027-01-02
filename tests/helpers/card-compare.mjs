@@ -201,8 +201,23 @@ async function drift() {
   console.log(JSON.stringify(said)); close(); process.exit(0);
 }
 
+// Two sheets in one plane, one of which changes every 20 pictures: in how many of 120 pictures is anything else shown than in the one before, and whose is it? (What was asked comes back a picture or two later: the first ones don't count.) And two
+// that are a hand's breadth apart, 5 km off, the further one first: on how many characters of a hundred does the nearer one show?
+async function planes() {
+  const { canvasOf, close } = await openCard(), cols = 48, rows = 24, look = createLook("scratch"), sheet = (y, id, color) => ({ mesh: createMesh([-9000, y, 9000, 9000, y, 9000, 9000, y, -9000, -9000, y, 9000, 9000, y, -9000, -9000, y, -9000]), color, id, ramp: RAMPS.dense }), said = { changed: [], whose: [], apart: 0 };
+  const card = createCardRenderer({ canvas: canvasOf(), makeCanvas: inkCanvas, fonts: null }), camera = { pos: [0, 5000, 10], look: [0, 0, 0], fov: 12 }; card.resize(cols, rows, cols * 4, rows * 8, 1);
+  const ids = (meshes) => { for (let k = 0; k < 2; k++) { if (k === 0 || !card.last) card.render({ camera, meshes }, { look, ask: "ids" }); card.finish(); } return card.last.ids.slice(); };
+  for (const turned of [false, true]) {
+    const sand = sheet(0, 1, 0xd8c080), sea = sheet(0, 2, 0x40a0c0), list = turned ? [sea, sand] : [sand, sea]; let was = null, n = 0;
+    for (let k = 0; k < 120; k++) { if (k % 20 === 0) sea.mesh.stamp = k + 1; const now = ids(list); if (k > 3 && now.some((v, i) => v !== was[i])) n++; was = now; }
+    said.changed.push(n); said.whose.push(was[0]);
+  }
+  const near = ids([sheet(0, 1, 0xd8c080), sheet(0.1, 2, 0x40a0c0)]); said.apart = near.filter((v) => v === 2).length / near.length * 100; console.log(JSON.stringify(said)); close(); process.exit(0);
+}
+
 async function main() {
   if (process.argv.includes("--drift")) return drift();
+  if (process.argv.includes("--planes")) return planes();
   const args = process.argv.slice(2), json = args.includes("--json"), told = args.includes("-v"), only = args.find((a) => !a.startsWith("-")), said = [], { canvasOf, gl, close } = await openCard();
   for (const [name, o] of Object.entries(CASES)) {
     if (only && !name.includes(only)) continue;
